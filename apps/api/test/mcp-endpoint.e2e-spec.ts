@@ -11,6 +11,7 @@ import type { INestApplication } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { Logger } from '@nestjs/common';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { AiTaskHandlerRegistry } from '../src/modules/ai-tasks/ai-task-handler.registry.js';
 import { AiTaskService, AI_TASK_LEASE_MS } from '../src/modules/ai-tasks/ai-task.service.js';
@@ -80,6 +81,7 @@ describe.skipIf(!url)('MCP endpoint and AI tasks against PostgreSQL', () => {
         await tx.aiTaskEvent.create({
           data: { workspaceId: task.workspaceId, taskId: task.id, action: 'CONTEXT_READ', detail: { marker: 'handler-write' } },
         });
+        if ((result as { boom?: unknown }).boom === true) throw new Error('secret database detail 12345');
         const questions = (result as { questions?: unknown }).questions;
         if (!Array.isArray(questions) || questions.length !== 2) {
           throw new AiTaskRejection('validation_failed', 'The question set is incomplete.');
@@ -192,7 +194,7 @@ describe.skipIf(!url)('MCP endpoint and AI tasks against PostgreSQL', () => {
     expect(again).toMatchObject({ isError: true, data: { code: 'already_completed' } });
 
     const row = await prisma.aiTask.findUniqueOrThrow({ where: { id: task.id } });
-    expect(row).toMatchObject({ status: 'DONE', claimedByPmId: pmA1, attempts: 1 });
+    expect(row).toMatchObject({ status: 'DONE', claimedByPmId: pmA1, attempts: 0 });
     expect(row.completedAt).toBeInstanceOf(Date);
     const audit = await auditOf(task.id);
     expect(audit.map((event) => event.action)).toEqual(['CREATED', 'CLAIMED', 'CONTEXT_READ', 'SAVED']);
@@ -207,7 +209,7 @@ describe.skipIf(!url)('MCP endpoint and AI tasks against PostgreSQL', () => {
     const lost = results.find((result) => result.isError);
     expect(lost?.data.code).toBe('already_claimed');
     const row = await prisma.aiTask.findUniqueOrThrow({ where: { id: task.id } });
-    expect(row.attempts).toBe(1);
+    expect(row.attempts).toBe(0);
     expect([pmA1, pmA2]).toContain(row.claimedByPmId);
     expect(await events(task.id)).toEqual(['CREATED', 'CLAIMED']);
   });
@@ -227,7 +229,7 @@ describe.skipIf(!url)('MCP endpoint and AI tasks against PostgreSQL', () => {
 
     const taken = await call(two, 'claim_ai_task', { taskId: task.id });
     expect(taken.isError).toBe(false);
-    expect(await prisma.aiTask.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({ claimedByPmId: pmA2, attempts: 2 });
+    expect(await prisma.aiTask.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({ claimedByPmId: pmA2, attempts: 0 });
     expect(await call(one, 'save_task_result', { taskId: task.id, result: { questions: ['a', 'b'] } })).toMatchObject({
       isError: true, data: { code: 'not_claimed_by_you' },
     });
@@ -235,20 +237,26 @@ describe.skipIf(!url)('MCP endpoint and AI tasks against PostgreSQL', () => {
     expect(await events(task.id)).toEqual(['CREATED', 'CLAIMED', 'RECLAIMED', 'SAVED']);
   });
 
-  it('an invalid result comes back as isError, counts attempts, rolls the save back and FAILS the task at 3', async () => {
+  it('an invalid result comes back as isError, counts rejected saves only, rolls the save back and FAILS the task on the 3rd', async () => {
     const task = await newTask();
     const client = await connect(tokenA1);
     await call(client, 'claim_ai_task', { taskId: task.id });
+    expect((await prisma.aiTask.findUniqueOrThrow({ where: { id: task.id } })).attempts).toBe(0);
 
     const first = await call(client, 'save_task_result', { taskId: task.id, result: { questions: [] } });
     expect(first.isError).toBe(true);
     expect(first.result.isError).toBe(true);
     expect(first.result.structuredContent).toEqual({ code: 'validation_failed', message: 'The question set is incomplete.', taskFailed: false });
     let row = await prisma.aiTask.findUniqueOrThrow({ where: { id: task.id } });
-    expect(row).toMatchObject({ status: 'CLAIMED', attempts: 2, lastError: 'validation_failed: The question set is incomplete.' });
+    expect(row).toMatchObject({ status: 'CLAIMED', attempts: 1, lastError: 'validation_failed: The question set is incomplete.' });
 
     const second = await call(client, 'save_task_result', { taskId: task.id, result: { questions: [1] } });
-    expect(second.data).toMatchObject({ code: 'validation_failed', taskFailed: true });
+    expect(second.data).toMatchObject({ code: 'validation_failed', taskFailed: false });
+    row = await prisma.aiTask.findUniqueOrThrow({ where: { id: task.id } });
+    expect(row).toMatchObject({ status: 'CLAIMED', attempts: 2 });
+
+    const third = await call(client, 'save_task_result', { taskId: task.id, result: { questions: [1, 2, 3] } });
+    expect(third.data).toMatchObject({ code: 'validation_failed', taskFailed: true });
     row = await prisma.aiTask.findUniqueOrThrow({ where: { id: task.id } });
     expect(row).toMatchObject({ status: 'FAILED', attempts: 3 });
 
@@ -258,12 +266,36 @@ describe.skipIf(!url)('MCP endpoint and AI tasks against PostgreSQL', () => {
     expect(await call(client, 'claim_ai_task', { taskId: task.id })).toMatchObject({ isError: true, data: { code: 'not_claimable' } });
 
     const all = await prisma.aiTaskEvent.findMany({ where: { taskId: task.id }, orderBy: { createdAt: 'asc' } });
-    expect(all.map((event) => event.action)).toEqual(['CREATED', 'CLAIMED', 'REJECTED', 'FAILED']);
+    expect(all.map((event) => event.action)).toEqual(['CREATED', 'CLAIMED', 'REJECTED', 'REJECTED', 'FAILED']);
     expect(all.some(isMarker)).toBe(false);
 
     const requeued = await tasks.requeue({ workspaceId: wsA, pmId: pmA1 }, task.id);
     expect(requeued).toMatchObject({ ok: true, value: { status: 'QUEUED', attempts: 0, lastError: null } });
     expect(await call(client, 'claim_ai_task', { taskId: task.id })).toMatchObject({ isError: false });
+  });
+
+  it('a handler that throws a plain Error gives the agent internal_error without the original text, and is logged', async () => {
+    const task = await newTask();
+    const client = await connect(tokenA1);
+    await call(client, 'claim_ai_task', { taskId: task.id });
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const outcome = await call(client, 'save_task_result', { taskId: task.id, result: { boom: true } });
+      expect(outcome.isError).toBe(true);
+      expect(outcome.result.structuredContent).toEqual({ code: 'internal_error', message: 'Server error. Try again later.' });
+      expect(JSON.stringify(outcome.result)).not.toContain('secret database detail');
+      expect(log).toHaveBeenCalledTimes(1);
+      const logged = String(log.mock.calls[0][0]);
+      expect(logged).toContain('save_task_result');
+      expect(logged).toContain(task.id);
+      expect(logged).toContain('secret database detail 12345');
+    } finally {
+      log.mockRestore();
+    }
+    const row = await prisma.aiTask.findUniqueOrThrow({ where: { id: task.id } });
+    expect(row).toMatchObject({ status: 'CLAIMED', attempts: 0 });
+    expect(await events(task.id)).toEqual(['CREATED', 'CLAIMED']);
+    expect(await call(client, 'save_task_result', { taskId: task.id, result: { questions: ['a', 'b'] } })).toMatchObject({ isError: false });
   });
 
   it('keeps workspaces apart: a token of workspace B never sees or touches A\'s tasks', async () => {

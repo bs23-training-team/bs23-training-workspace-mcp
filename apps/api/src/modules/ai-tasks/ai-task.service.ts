@@ -14,7 +14,7 @@ import {
 
 /** A claim older than this is abandoned: another PM's agent may claim the task again. */
 export const AI_TASK_LEASE_MS = 30 * 60_000;
-/** `attempts` counts claims and rejected results. The task is FAILED when it reaches this number on a rejection. */
+/** `attempts` counts rejected saves only (a claim or a reclaim does not count). The task is FAILED on the rejection that brings it to this number. */
 export const AI_TASK_MAX_ATTEMPTS = 3;
 export const AI_TASK_LAST_ERROR_MAX = 500;
 
@@ -173,7 +173,7 @@ export class AiTaskService {
           ...scope(actor, taskId),
           OR: [{ status: 'QUEUED' }, { status: 'CLAIMED', claimedAt: { lt: leaseCutoff(now) } }],
         },
-        data: { status: 'CLAIMED', claimedByPmId: pmId, claimedAt: now, attempts: { increment: 1 } },
+        data: { status: 'CLAIMED', claimedByPmId: pmId, claimedAt: now },
       });
       if (count === 0) {
         const current = await tx.aiTask.findFirst({ where: scope(actor, taskId) });

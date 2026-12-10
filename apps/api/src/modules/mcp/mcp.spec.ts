@@ -1,10 +1,10 @@
-import { ForbiddenException, HttpException, UnauthorizedException, type ExecutionContext } from '@nestjs/common';
+import { Logger, ForbiddenException, HttpException, UnauthorizedException, type ExecutionContext } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { McpTokensService } from '../mcp-tokens/mcp-tokens.service.js';
 import { McpHostGuard } from './mcp-host.guard.js';
 import { allowedMcpHosts, hostProblem } from './mcp-hosts.js';
 import { MCP_RATE_LIMIT, McpTokenGuard, bearerToken, type McpRequest } from './mcp-token.guard.js';
-import { identityOf, toolError, toolOk } from './mcp.server.js';
+import { guardTool, identityOf, toolError, toolOk } from './mcp.server.js';
 
 const context = (request: unknown) => ({ switchToHttp: () => ({ getRequest: () => request }) }) as ExecutionContext;
 
@@ -115,5 +115,45 @@ describe('tool helpers', () => {
     expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual({ code: 'not_found', message: 'Task not found.' });
     expect(result.structuredContent).toEqual({ code: 'not_found', message: 'Task not found.' });
     expect(toolOk({ a: 1 }).isError).toBeUndefined();
+  });
+});
+
+describe('guardTool', () => {
+  it('returns the tool result when nothing goes wrong', async () => {
+    const result = await guardTool('x', undefined, async () => toolOk({ a: 1 }));
+    expect(result.isError).toBeUndefined();
+  });
+
+  it('logs an unexpected error and answers internal_error without its message', async () => {
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const result = await guardTool('save_task_result', 'TASK-1', async () => {
+        throw new Error('password=hunter2 relation "AiTask" does not exist');
+      });
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toEqual({ code: 'internal_error', message: 'Server error. Try again later.' });
+      const text = JSON.stringify(result);
+      expect(text).not.toContain('hunter2');
+      expect(text).not.toContain('does not exist');
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(String(log.mock.calls[0][0])).toContain('save_task_result');
+      expect(String(log.mock.calls[0][0])).toContain('TASK-1');
+      expect(String(log.mock.calls[0][0])).toContain('hunter2');
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('handles a thrown value that is not an Error', async () => {
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const result = await guardTool('list_ai_tasks', undefined, async () => {
+        throw 'plain string';
+      });
+      expect(result.structuredContent).toMatchObject({ code: 'internal_error' });
+      expect(log).toHaveBeenCalledTimes(1);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

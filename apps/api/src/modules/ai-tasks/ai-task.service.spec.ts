@@ -73,8 +73,18 @@ describe('AiTaskService.claim', () => {
     const cutoff: Date = where.OR[1].claimedAt.lt;
     expect(before - cutoff.getTime()).toBeGreaterThanOrEqual(AI_TASK_LEASE_MS - 5);
     expect(before - cutoff.getTime()).toBeLessThan(AI_TASK_LEASE_MS + 1000);
-    expect(data).toMatchObject({ status: 'CLAIMED', claimedByPmId: 'PM1', attempts: { increment: 1 } });
+    expect(data).toMatchObject({ status: 'CLAIMED', claimedByPmId: 'PM1' });
+    expect(data).not.toHaveProperty('attempts');
     expect(events()).toEqual([expect.objectContaining({ action: 'CLAIMED', pmId: 'PM1', tokenId: 'T1', taskId: 'A1' })]);
+  });
+
+  it('does not count a reclaim as an attempt', async () => {
+    const { aiTask, service } = setup();
+    aiTask.findFirst.mockResolvedValueOnce(task({ status: 'CLAIMED', claimedByPmId: 'PM2', claimedAt: new Date(0), attempts: 2 }));
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'CLAIMED', claimedByPmId: 'PM1', attempts: 2 }));
+    await service.claim(actor, 'A1');
+    expect(aiTask.updateMany.mock.calls[0][0].data).not.toHaveProperty('attempts');
   });
 
   it('writes RECLAIMED when it takes over an expired claim', async () => {

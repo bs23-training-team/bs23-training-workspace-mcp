@@ -1,4 +1,5 @@
 import { McpServer, type AuthInfo, type CallToolResult, type McpRequestContext } from '@modelcontextprotocol/server';
+import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import {
   AI_TASK_LEASE_MS,
@@ -34,6 +35,28 @@ export const toolError = (code: string, message: string, extra: Record<string, u
   return { isError: true, content: [{ type: 'text', text: json(data) }], structuredContent: data };
 };
 
+const logger = new Logger('McpTools');
+
+/**
+ * Runs one tool. An unexpected error (a bug, a database failure) is logged on the server with the tool name, the task id and the error,
+ * and the agent gets only `internal_error`: the original message is never sent to it.
+ */
+export async function guardTool(
+  name: string,
+  taskIdOf: string | undefined,
+  work: () => Promise<CallToolResult>,
+): Promise<CallToolResult> {
+  try {
+    return await work();
+  } catch (error) {
+    logger.error(
+      `MCP tool ${name} failed${taskIdOf ? ` (taskId ${taskIdOf})` : ''}: ${error instanceof Error ? error.message : String(error)}`,
+      error instanceof Error ? error.stack : undefined,
+    );
+    return toolError('internal_error', 'Server error. Try again later.');
+  }
+}
+
 const failure = (f: AiTaskFailure) =>
   toolError(f.code, f.message, f.taskFailed === undefined ? {} : { taskFailed: f.taskFailed });
 
@@ -65,19 +88,21 @@ export function createMcpServer(ctx: McpRequestContext, tasks: AiTaskService): M
       }),
     },
     async (args, toolCtx) => {
-      const actor = actorFor(toolCtx.http?.authInfo);
-      if (!actor) return denied;
-      const items = await tasks.list(actor, { status: args.status, kind: args.kind, limit: args.limit ?? 20 });
-      return toolOk({
-        tasks: items.map(({ task, claimedByMe, summary }) => ({
-          id: task.id,
-          kind: task.kind,
-          status: task.status,
-          createdAt: task.createdAt.toISOString(),
-          attempts: task.attempts,
-          claimedByMe,
-          summary,
-        })),
+      return guardTool('list_ai_tasks', undefined, async () => {
+        const actor = actorFor(toolCtx.http?.authInfo);
+        if (!actor) return denied;
+        const items = await tasks.list(actor, { status: args.status, kind: args.kind, limit: args.limit ?? 20 });
+        return toolOk({
+          tasks: items.map(({ task, claimedByMe, summary }) => ({
+            id: task.id,
+            kind: task.kind,
+            status: task.status,
+            createdAt: task.createdAt.toISOString(),
+            attempts: task.attempts,
+            claimedByMe,
+            summary,
+          })),
+        });
       });
     },
   );
@@ -89,16 +114,18 @@ export function createMcpServer(ctx: McpRequestContext, tasks: AiTaskService): M
       inputSchema: z.object({ taskId }),
     },
     async (args, toolCtx) => {
-      const actor = actorFor(toolCtx.http?.authInfo);
-      if (!actor) return denied;
-      const result = await tasks.claim(actor, args.taskId);
-      if (!result.ok) return failure(result);
-      const task = result.value;
-      return toolOk({
-        taskId: task.id,
-        status: task.status,
-        claimedAt: task.claimedAt?.toISOString() ?? null,
-        leaseExpiresAt: leaseExpiresAt(task)?.toISOString() ?? null,
+      return guardTool('claim_ai_task', args.taskId, async () => {
+        const actor = actorFor(toolCtx.http?.authInfo);
+        if (!actor) return denied;
+        const result = await tasks.claim(actor, args.taskId);
+        if (!result.ok) return failure(result);
+        const task = result.value;
+        return toolOk({
+          taskId: task.id,
+          status: task.status,
+          claimedAt: task.claimedAt?.toISOString() ?? null,
+          leaseExpiresAt: leaseExpiresAt(task)?.toISOString() ?? null,
+        });
       });
     },
   );
@@ -110,15 +137,17 @@ export function createMcpServer(ctx: McpRequestContext, tasks: AiTaskService): M
       inputSchema: z.object({ taskId }),
     },
     async (args, toolCtx) => {
-      const actor = actorFor(toolCtx.http?.authInfo);
-      if (!actor) return denied;
-      const result = await tasks.readContext(actor, args.taskId);
-      if (!result.ok) return failure(result);
-      return toolOk({
-        taskId: result.value.task.id,
-        kind: result.value.task.kind,
-        leaseExpiresAt: leaseExpiresAt(result.value.task)?.toISOString() ?? null,
-        context: result.value.context,
+      return guardTool('get_task_context', args.taskId, async () => {
+        const actor = actorFor(toolCtx.http?.authInfo);
+        if (!actor) return denied;
+        const result = await tasks.readContext(actor, args.taskId);
+        if (!result.ok) return failure(result);
+        return toolOk({
+          taskId: result.value.task.id,
+          kind: result.value.task.kind,
+          leaseExpiresAt: leaseExpiresAt(result.value.task)?.toISOString() ?? null,
+          context: result.value.context,
+        });
       });
     },
   );
@@ -127,19 +156,21 @@ export function createMcpServer(ctx: McpRequestContext, tasks: AiTaskService): M
     'save_task_result',
     {
       description:
-        'Save the result of a task you have claimed. The server validates it. When it is not acceptable you get isError with a code and message; fix it and save again (a task fails after 3 attempts).',
+        'Save the result of a task you have claimed. The server validates it. When it is not acceptable you get isError with a code and message; fix it and save again (a task fails on the 3rd rejected save; a claim does not count).',
       inputSchema: z.object({ taskId, result: z.record(z.string(), z.unknown()) }),
     },
     async (args, toolCtx) => {
-      const actor = actorFor(toolCtx.http?.authInfo);
-      if (!actor) return denied;
-      const saved = await tasks.saveResult(actor, args.taskId, args.result);
-      if (!saved.ok) return failure(saved);
-      const output = saved.value.output;
-      return toolOk({
-        taskId: saved.value.task.id,
-        status: saved.value.task.status,
-        ...(typeof output === 'object' && output !== null ? (output as Record<string, unknown>) : {}),
+      return guardTool('save_task_result', args.taskId, async () => {
+        const actor = actorFor(toolCtx.http?.authInfo);
+        if (!actor) return denied;
+        const saved = await tasks.saveResult(actor, args.taskId, args.result);
+        if (!saved.ok) return failure(saved);
+        const output = saved.value.output;
+        return toolOk({
+          taskId: saved.value.task.id,
+          status: saved.value.task.status,
+          ...(typeof output === 'object' && output !== null ? (output as Record<string, unknown>) : {}),
+        });
       });
     },
   );
