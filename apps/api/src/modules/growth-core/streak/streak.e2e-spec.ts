@@ -157,7 +157,7 @@ describe('StreakService (database)', () => {
 
       expect((await row())?.current).toBe(3); // Tue 17 no longer breaks it
       expect(await streaks.listOwnFreezes(USER)).toEqual([{ date: d('17'), source: 'LEAVE' }]); // no reason
-      const forPm = await streaks.listFreezesForPm(workspaceId, 'PM001', USER);
+      const forPm = await streaks.listFreezesForPm(workspaceId, USER);
       expect(forPm).toMatchObject([{ date: d('17'), reason: 'Sick leave, certificate seen', grantedById: 'PM001', managedByYou: true }]);
     });
 
@@ -175,16 +175,19 @@ describe('StreakService (database)', () => {
       }
     });
 
-    it("refuses granting for another PM's user (FORBIDDEN_SCOPE); an unknown user is NOT_FOUND", async () => {
-      await expect(freeze(d('17'), 'x', 'PM002')).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
-      await expect(streaks.listFreezesForPm(workspaceId, 'PM001', 'BS99999')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    it('an unknown user, or a user of another workspace, is NOT_FOUND and nothing is written', async () => {
+      await expect(streaks.listFreezesForPm(workspaceId, 'BS99999')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(streaks.listFreezesForPm(randomUUID(), USER)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(
+        streaks.grantFreeze({ workspaceId: randomUUID(), pmId: 'PM002', userId: USER, date: d('17'), source: 'LEAVE', reason: 'x' }),
+      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
       expect(await prisma.streakFreeze.count({ where: { userId: USER } })).toBe(0);
     });
 
-    it("lets another PM read an active user's freezes, marked as not managed by them (FR-GRW-59)", async () => {
-      await freeze(d('17'), 'Approved leave');
-      const other = await streaks.listFreezesForPm(workspaceId, 'PM002', USER);
-      expect(other).toMatchObject([{ date: d('17'), reason: 'Approved leave', managedByYou: false }]);
+    it("lets another PM of the workspace grant and read freezes of any user (managedByYou is always true)", async () => {
+      await freeze(d('17'), 'Approved leave', 'PM002');
+      const other = await streaks.listFreezesForPm(workspaceId, USER);
+      expect(other).toMatchObject([{ date: d('17'), reason: 'Approved leave', grantedById: 'PM002', managedByYou: true }]);
     });
 
     it('validates: a reason, a real date, a known source, an existing user', async () => {

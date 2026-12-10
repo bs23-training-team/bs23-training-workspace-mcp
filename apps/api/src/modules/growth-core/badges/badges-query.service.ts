@@ -46,10 +46,10 @@ export interface PmBadgeAwardView {
   awardId: string;
   userId: string;
   userName: string;
-  /** true when this PM manages the user. Only then may the PM revoke the award (FR-GRW-59). */
+  /** Always true: any PM of the workspace may revoke the award (FR-GRW-59). */
   managedByYou: boolean;
   source: BadgeAwardSource;
-  /** What the badge was awarded for. null unless this PM manages the user (FR-GRW-50). */
+  /** What the badge was awarded for (FR-GRW-50). Any PM of the workspace reads it. */
   evidence: string | null;
   awardedAt: string;
   /** The PM who awarded it by hand. null for an automatic award: the UI shows "System". */
@@ -121,7 +121,7 @@ export class BadgesQueryService {
    * The catalogue for a PM: every badge, retired ones too, each with the first page of its holders among the users the
    * PM can see.
    */
-  async forPm(workspaceId: string, pmId: string, input: PageInput = {}) {
+  async forPm(workspaceId: string, input: PageInput = {}) {
     const skip = parseCursor(input.cursor);
     const take = pageSize(input.limit);
     const rows = await this.prisma.badge.findMany({
@@ -141,14 +141,14 @@ export class BadgesQueryService {
 
     const badges: PmBadgeView[] = rows.slice(0, take).map((b) => ({
       ...baseOf(b),
-      awards: b.badgeAwards.slice(0, DEFAULT_PAGE).map((a) => awardView(a, pmId)),
+      awards: b.badgeAwards.slice(0, DEFAULT_PAGE).map((a) => awardView(a)),
       awardsNextCursor: b.badgeAwards.length > DEFAULT_PAGE ? String(DEFAULT_PAGE) : null,
     }));
     return { viewer: 'PM' as const, badges, nextCursor: rows.length > take ? String(skip + take) : null };
   }
 
   /** One page of the holders of one badge, for a PM: what follows the first page in the catalogue. */
-  async holders(workspaceId: string, pmId: string, badgeId: string, input: PageInput = {}) {
+  async holders(workspaceId: string, badgeId: string, input: PageInput = {}) {
     const badge = await this.prisma.badge.findFirst({ where: { id: badgeId, workspaceId }, select: { id: true } });
     if (!badge) {
       throw new GrowthError('NOT_FOUND', 'Badge not found');
@@ -163,7 +163,7 @@ export class BadgesQueryService {
       take: take + 1,
     });
     return {
-      awards: rows.slice(0, take).map((a) => awardView(a, pmId)),
+      awards: rows.slice(0, take).map((a) => awardView(a)),
       nextCursor: rows.length > take ? String(skip + take) : null,
     };
   }
@@ -187,10 +187,10 @@ export class BadgesQueryService {
   }
 }
 
-const HOLDER = { user: { select: { name: true, pmId: true } } } as const;
+const HOLDER = { user: { select: { name: true } } } as const;
 const OLDEST_AWARD_FIRST = [{ awardedAt: 'asc' }, { id: 'asc' }] as const;
 
-/** One holder as a PM sees them. The evidence is only for the PM who manages the user (FR-GRW-50). */
+/** One holder as a PM sees them. Any PM of the workspace sees the evidence (FR-GRW-50). */
 function awardView(
   a: {
     id: string;
@@ -201,18 +201,16 @@ function awardView(
     awardedById: string;
     revokedAt: Date | null;
     revokeReason: string | null;
-    user: { name: string; pmId: string };
+    user: { name: string };
   },
-  pmId: string,
 ): PmBadgeAwardView {
-  const managedByYou = a.user.pmId === pmId;
   return {
     awardId: a.id,
     userId: a.userId,
     userName: a.user.name,
-    managedByYou,
+    managedByYou: true,
     source: a.source,
-    evidence: managedByYou ? a.evidence : null,
+    evidence: a.evidence,
     awardedAt: a.awardedAt.toISOString(),
     awardedBy: a.source === 'AUTOMATIC' ? null : a.awardedById,
     revokedAt: a.revokedAt ? a.revokedAt.toISOString() : null,

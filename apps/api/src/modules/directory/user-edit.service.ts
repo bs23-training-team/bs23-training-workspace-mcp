@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { SYSTEM_FEEDBACK_PREFIX, type UpdateUserRequest, type UserProfileResponse } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { orgToday } from '../identity/account.js';
-import { forbiddenScope, type PmActor } from './directory.actor.js';
+import type { PmActor } from './directory.actor.js';
 import { checkDepartureDate } from './departure-rules.js';
 import { UserProfileService } from './user-profile.service.js';
 
@@ -30,11 +30,9 @@ export class UserEditService {
 
     const current = await this.prisma.user.findFirst({
       where: { userId, workspaceId },
-      select: { pmId: true, archivedAt: true, departureDate: true, position: true, customPosition: true },
+      select: { archivedAt: true, departureDate: true, position: true, customPosition: true },
     });
     if (!current) throw new NotFoundException('User not found.');
-    // Every PM sees every user, but only the managing PM changes one (decision in the PR #31 review).
-    if (current.pmId !== actor.pmId) throw forbiddenScope('user');
 
     if (input.position === 'OTHER' && (current.position !== 'OTHER' || !current.customPosition)) {
       throw new BadRequestException('Custom positions can only be set when creating a user.');

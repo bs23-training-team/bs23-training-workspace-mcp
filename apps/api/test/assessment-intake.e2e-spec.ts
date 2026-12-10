@@ -62,15 +62,18 @@ it('recommends topics below 80 percent in score order, including all-skipped top
 describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => {
   const run = randomUUID();
   const pmId = `PM-${run}`;
-  const otherPmId = `PM-OTHER-${run}`;
+  const otherPmId = `PM-OTHER-${run}`; // a PM of ANOTHER workspace: sees and changes nothing here
+  const peerPmId = `PM-PEER-${run}`; // a second PM of the SAME workspace: manages everything here
   const userId = `BS-${run}`;
   const archivedUserId = `BS-ARCHIVED-${run}`;
   const otherUserId = `BS-OTHER-${run}`;
   let workspaceId: string | undefined;
+  let otherWorkspaceId: string | undefined;
   let prisma: PrismaService;
   let app: INestApplication;
   let pm: string;
   let otherPm: string;
+  let peerPm: string;
   let trainee: string;
   let archived: string;
   let otherTrainee: string;
@@ -90,9 +93,15 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
       data: { name: 'Assessment e2e', slug: run },
     });
     workspaceId = workspace.id;
+    const otherWorkspace = await prisma.workspace.create({
+      data: { name: 'Assessment e2e other', slug: `${run}-other` },
+    });
+    otherWorkspaceId = otherWorkspace.id;
     await prisma.pm.createMany({
-      data: [pmId, otherPmId].map((id) => ({
-        pmId: id, workspaceId: workspace.id, name: id, email: `${id}@example.test`,
+      data: [
+        { id: pmId, ws: workspace.id }, { id: peerPmId, ws: workspace.id }, { id: otherPmId, ws: otherWorkspace.id },
+      ].map(({ id, ws }) => ({
+        pmId: id, workspaceId: ws, name: id, email: `${id}@example.test`,
       })),
     });
     await prisma.user.createMany({
@@ -107,14 +116,14 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     const token = async (owner: { userId: string } | { pmId: string }) => {
       const session = await prisma.session.create({
         data: {
-          ...owner, workspaceId: workspace.id, tokenHash: randomUUID(), device: 'Assessment e2e',
+          ...owner, workspaceId: 'pmId' in owner && owner.pmId === otherPmId ? otherWorkspace.id : workspace.id, tokenHash: randomUUID(), device: 'Assessment e2e',
           expiresAt: new Date(Date.now() + 600_000),
         },
       });
       return jwt.sign({ sub: 'userId' in owner ? owner.userId : owner.pmId, sid: session.id }, { secret });
     };
-    [pm, otherPm, trainee, archived, otherTrainee] = await Promise.all([
-      token({ pmId }), token({ pmId: otherPmId }), token({ userId }), token({ userId: archivedUserId }),
+    [pm, otherPm, peerPm, trainee, archived, otherTrainee] = await Promise.all([
+      token({ pmId }), token({ pmId: otherPmId }), token({ pmId: peerPmId }), token({ userId }), token({ userId: archivedUserId }),
       token({ userId: otherUserId }),
     ]);
     const module = await Test.createTestingModule({
@@ -127,23 +136,23 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
 
   afterAll(async () => {
     try {
-      if (workspaceId) {
-        await prisma.session.deleteMany({ where: { workspaceId } });
-        await prisma.notification.deleteMany({ where: { workspaceId } });
-        await prisma.recommendation.deleteMany({ where: { workspaceId } });
-        await prisma.course.deleteMany({ where: { workspaceId } });
-        await prisma.proctoringViolation.deleteMany({ where: { workspaceId } });
-        await prisma.expertiseAnswer.deleteMany({ where: { workspaceId } });
-        await prisma.expertiseQuestion.deleteMany({ where: { expertiseVersion: { workspaceId } } });
-        await prisma.questionOption.deleteMany({ where: { workspaceId } });
-        await prisma.question.deleteMany({ where: { workspaceId } });
-        await prisma.expertiseTechnologyResult.deleteMany({ where: { workspaceId } });
-        await prisma.skill.deleteMany({ where: { workspaceId } });
-        await prisma.expertiseVersion.deleteMany({ where: { workspaceId } });
-        await prisma.retakeRequest.deleteMany({ where: { workspaceId } });
-        await prisma.user.deleteMany({ where: { workspaceId } });
-        await prisma.pm.deleteMany({ where: { workspaceId } });
-        await prisma.workspace.delete({ where: { id: workspaceId } });
+      for (const ws of [workspaceId, otherWorkspaceId].filter(Boolean) as string[]) {
+        await prisma.session.deleteMany({ where: { workspaceId: ws } });
+        await prisma.notification.deleteMany({ where: { workspaceId: ws } });
+        await prisma.recommendation.deleteMany({ where: { workspaceId: ws } });
+        await prisma.course.deleteMany({ where: { workspaceId: ws } });
+        await prisma.proctoringViolation.deleteMany({ where: { workspaceId: ws } });
+        await prisma.expertiseAnswer.deleteMany({ where: { workspaceId: ws } });
+        await prisma.expertiseQuestion.deleteMany({ where: { expertiseVersion: { workspaceId: ws } } });
+        await prisma.questionOption.deleteMany({ where: { workspaceId: ws } });
+        await prisma.question.deleteMany({ where: { workspaceId: ws } });
+        await prisma.expertiseTechnologyResult.deleteMany({ where: { workspaceId: ws } });
+        await prisma.skill.deleteMany({ where: { workspaceId: ws } });
+        await prisma.expertiseVersion.deleteMany({ where: { workspaceId: ws } });
+        await prisma.retakeRequest.deleteMany({ where: { workspaceId: ws } });
+        await prisma.user.deleteMany({ where: { workspaceId: ws } });
+        await prisma.pm.deleteMany({ where: { workspaceId: ws } });
+        await prisma.workspace.delete({ where: { id: ws } });
       }
     } finally {
       await app?.close();
@@ -179,13 +188,19 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     expect(inbox.body).toEqual([expect.objectContaining({
       title: 'About you submitted', link: `/pm/assessment/intakes/${first.body.id}`,
     })]);
+    const peerInbox = await call('get', '/notifications', peerPm).expect(200);
+    expect(peerInbox.body).toEqual([expect.objectContaining({
+      title: 'About you submitted', link: `/pm/assessment/intakes/${first.body.id}`,
+    })]);
+    expect((await call('get', '/notifications', otherPm).expect(200)).body).toEqual([]);
   });
 
-  it('allows only the assigned PM to configure a saved intake once', async () => {
+  it('lets any PM of the workspace configure a saved intake once, and no PM of another workspace', async () => {
     const intake = await call('post', '/intake', trainee).send(form).expect(200);
     const path = `/intakes/${intake.body.id}`;
     await call('get', path, otherPm).expect(404);
     await call('patch', `${path}/configuration`, otherPm).send(configuration).expect(404);
+    expect((await call('get', path, peerPm).expect(200)).body.id).toBe(intake.body.id);
     const read = await call('get', path, pm).expect(200);
     expect(read.body.intake).toMatchObject(form);
     vi.mocked(openRouterJson).mockReset().mockRejectedValue(new Error('Provider failure'));

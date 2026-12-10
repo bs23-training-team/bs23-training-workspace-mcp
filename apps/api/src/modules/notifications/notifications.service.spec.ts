@@ -32,6 +32,33 @@ describe('NotificationsService', () => {
     expect(create.mock.calls[0][0].data).not.toHaveProperty('userId');
   });
 
+  it('notifyAllPms writes one row per PM of that workspace only, and returns how many', async () => {
+    const findMany = vi.fn().mockResolvedValue([{ pmId: 'PM001' }, { pmId: 'PM002' }]);
+    const many = { notification: { create }, pm: { findMany } } as never;
+    const sent = await service.notifyAllPms(many, {
+      workspaceId: 'ws1',
+      category: 'Assessment',
+      title: 'About you submitted',
+      message: 'Rafi submitted the form.',
+      link: '/pm/assessment/intakes/1',
+    });
+    expect(sent).toBe(2);
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: 'ws1' } }));
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls.map((c) => c[0].data.pmId)).toEqual(['PM001', 'PM002']);
+    for (const c of create.mock.calls) {
+      expect(c[0].data.workspaceId).toBe('ws1');
+      expect(c[0].data).not.toHaveProperty('userId');
+    }
+  });
+
+  it('notifyAllPms writes nothing when the workspace has no PM', async () => {
+    const many = { notification: { create }, pm: { findMany: vi.fn().mockResolvedValue([]) } } as never;
+    const sent = await service.notifyAllPms(many, { workspaceId: 'ws1', category: 'Assessment', title: 't', message: 'm', link: '/x' });
+    expect(sent).toBe(0);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('notifyUser writes a row for the user only (no pmId)', async () => {
     await service.notifyUser(db, {
       workspaceId: 'ws1',

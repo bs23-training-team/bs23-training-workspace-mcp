@@ -136,13 +136,15 @@ describe('XpReviewService (database)', () => {
     expect((await row(pending)).status).toBe('PENDING');
   });
 
-  it("refuses a PM deciding another PM's user's event (FORBIDDEN_SCOPE), but the owner can", async () => {
+  it("lets any PM of the workspace decide an event of a user another PM created, and a PM of another workspace gets NOT_FOUND", async () => {
     const id = await makeEvent({ userId: OTHER_PM_USER });
-    await expect(decide(id, 'AWARDED', 'Checked', 'PM001')).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+    await expect(
+      review.decide({ workspaceId: randomUUID(), eventId: id, pmId: 'PM001', toStatus: 'AWARDED', reason: 'x' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect((await row(id)).status).toBe('PENDING');
     expect(await prisma.xpReview.count({ where: { xpEventId: id } })).toBe(0);
 
-    await expect(decide(id, 'AWARDED', 'Checked', 'PM002')).resolves.toMatchObject({ toStatus: 'AWARDED' });
+    await expect(decide(id, 'AWARDED', 'Checked', 'PM001')).resolves.toMatchObject({ toStatus: 'AWARDED' });
   });
 
   it('returns NOT_FOUND for an unknown event or one from another workspace', async () => {

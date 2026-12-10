@@ -16,7 +16,7 @@ const REASON_LABEL: Record<ArchiveReason, string> = {
 
 /**
  * Archive a user by hand (POST /directory/users/:userId/archive). A reason and a note are required: the note says why.
- * The API checks every rule (only the managing PM, not archived yet); this dialog only shows what came back.
+ * The API checks every rule (the user is in the workspace, not archived yet); this dialog only shows what came back.
  * The user can no longer sign in and moves to the Archive; Active or Edit user brings them back.
  */
 export function ArchiveUserDialog({ userId, name, onClose, onArchived }: { userId: string; name: string; onClose: () => void; onArchived: () => void }) {

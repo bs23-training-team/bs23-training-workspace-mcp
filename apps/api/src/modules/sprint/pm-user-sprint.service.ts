@@ -22,7 +22,7 @@ import { SprintService } from './sprint.service.js';
  *
  * Every PM sees every user (docs/architecture.md section 4.3). The user must belong to the PM's
  * workspace; a user of another workspace is "not found". The PM's write routes
- * (`PmSprintService`: the owner reply) keep their own rule: only the managing PM.
+ * (`PmSprintService`: the owner reply) follow the same rule: any PM of the workspace.
  */
 @Injectable()
 export class PmUserSprintService {

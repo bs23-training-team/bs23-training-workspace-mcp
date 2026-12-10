@@ -9,8 +9,8 @@ import type { ClockPort } from './time/clock.port.js';
  * The rules of the PM side of the sprint module.
  *
  * The rules under test:
- * - a PM records the owner's answer **only for their own users**; somebody else's task is
- *   403 `FORBIDDEN_SCOPE` (PRD BR-08, SRS DS-02.5),
+ * - any PM of the workspace records the owner's answer for any user of it; a task of another
+ *   workspace is 404,
  * - the answer is recorded **once**: the second attempt is 409 `ALREADY_DECIDED`, and the
  *   write itself is conditional so two PMs at the same moment produce one decision
  *   (PRD BR-07, F-06),
@@ -47,7 +47,7 @@ const pendingTask = (overrides: Record<string, unknown> = {}) => ({
   createdAt: new Date('2026-11-22T04:00:00Z'),
   updatedAt: new Date('2026-11-22T04:00:00Z'),
   owner: { name: 'L&D team', email: 'lnd@example.test' },
-  user: { pmId: 'PM001', name: 'A User' },
+  user: { name: 'A User' },
   ...overrides,
 });
 
@@ -77,6 +77,9 @@ const makeService = (options: { now?: Date } = {}) => {
   const clock: ClockPort = { now: () => options.now ?? NOW };
   const notifications = {
     notifyPm: vi.fn<(tx: unknown, notice: Record<string, unknown>) => Promise<void>>(
+      async () => undefined,
+    ),
+    notifyAllPms: vi.fn<(tx: unknown, notice: Record<string, unknown>) => Promise<void>>(
       async () => undefined,
     ),
     notifyUser: vi.fn<(tx: unknown, notice: Record<string, unknown>) => Promise<void>>(
@@ -181,28 +184,17 @@ describe('PmSprintService.recordOwnerReply (P7)', () => {
     });
   });
 
-  it('refuses a task of a user another PM manages', async () => {
-    const { service, repository } = makeService();
-    repository.findTaskForOwnerReply.mockResolvedValue(
-      pendingTask({ user: { pmId: 'PM002', name: 'A User' } }),
-    );
-
-    await expect(service.recordOwnerReply(PM, 'task-1', 'VERIFIED')).rejects.toThrow(SprintError);
-    await expect(service.recordOwnerReply(PM, 'task-1', 'VERIFIED')).rejects.toMatchObject({
-      code: 'FORBIDDEN_SCOPE',
-    });
-  });
-
-  it('writes nothing when the task is out of scope', async () => {
+  it('lets another PM of the workspace record the answer, and the notice goes to that PM', async () => {
     const { service, repository, notifications } = makeService();
-    repository.findTaskForOwnerReply.mockResolvedValue(
-      pendingTask({ user: { pmId: 'PM002', name: 'A User' } }),
-    );
+    repository.findTaskForOwnerReply.mockResolvedValue(pendingTask());
+    repository.decideOwnerReply.mockResolvedValue({ count: 1 });
+    repository.findTaskById.mockResolvedValue(pendingTask({ verification: 'VERIFIED' }));
 
-    await expect(service.recordOwnerReply(PM, 'task-1', 'VERIFIED')).rejects.toThrow(SprintError);
+    await service.recordOwnerReply(OTHER_PM, 'task-1', 'VERIFIED');
 
-    expect(repository.decideOwnerReply).not.toHaveBeenCalled();
-    expect(notifications.notifyPm).not.toHaveBeenCalled();
+    expect(repository.findTaskForOwnerReply).toHaveBeenCalledWith('w1', 'task-1');
+    expect(repository.decideOwnerReply.mock.calls[0]?.[2]).toMatchObject({ ownerReplyById: 'PM002' });
+    expect(notifications.notifyPm.mock.calls[0]?.[1]).toMatchObject({ pmId: 'PM002', workspaceId: 'w1' });
   });
 
   it('refuses a PM who tries to answer for another workspace', async () => {
@@ -304,12 +296,12 @@ describe('PmSprintService.runNoReplyCheck (S1)', () => {
     title: 'Fix the login bug',
     ownerId: 'owner-1',
     ownerRequestedAt: new Date('2026-11-22T03:00:00Z'),
-    user: { pmId: 'PM001', name: 'A User' },
+    user: { name: 'A User' },
     owner: { name: 'L&D team', email: 'lnd@example.test' },
     ...overrides,
   });
 
-  it('tells the PM about a task whose owner has not answered for a day', async () => {
+  it('tells every PM of the workspace about a task whose owner has not answered for a day', async () => {
     const { service, repository, notifications } = makeService();
     repository.findWorkspacesWithPendingTasks.mockResolvedValue([{ id: 'w1' }]);
     repository.findStalePendingTasks.mockResolvedValue([staleTask()]);
@@ -318,11 +310,13 @@ describe('PmSprintService.runNoReplyCheck (S1)', () => {
     const escalated = await service.runNoReplyCheck(NOW);
 
     expect(escalated).toBe(1);
-    expect(notifications.notifyPm).toHaveBeenCalledTimes(1);
-    const call = notifications.notifyPm.mock.calls[0];
+    expect(notifications.notifyAllPms).toHaveBeenCalledTimes(1);
+    expect(notifications.notifyPm).not.toHaveBeenCalled();
+    const call = notifications.notifyAllPms.mock.calls[0];
     if (!call) throw new Error('the notice was never sent');
     const [, notice] = call;
-    expect(notice).toMatchObject({ pmId: 'PM001', workspaceId: 'w1' });
+    expect(notice).toMatchObject({ workspaceId: 'w1', category: 'Sprint awaiting review' });
+    expect(notice).not.toHaveProperty('pmId');
   });
 
   it('looks a day back from the moment the job runs', async () => {
@@ -361,7 +355,7 @@ describe('PmSprintService.runNoReplyCheck (S1)', () => {
     expect(taskId).toBe('task-1');
     expect(sentAt).toBe(NOW);
 
-    const noticeCall = notifications.notifyPm.mock.calls[0];
+    const noticeCall = notifications.notifyAllPms.mock.calls[0];
     if (!noticeCall) throw new Error('the notice was never sent');
     expect(noticeCall[0]).toBe(tx);
   });
@@ -376,7 +370,7 @@ describe('PmSprintService.runNoReplyCheck (S1)', () => {
     const escalated = await service.runNoReplyCheck(NOW);
 
     expect(escalated).toBe(0);
-    expect(notifications.notifyPm).not.toHaveBeenCalled();
+    expect(notifications.notifyAllPms).not.toHaveBeenCalled();
   });
 
   it('escalates nothing when no workspace has a stale task', async () => {
@@ -387,7 +381,7 @@ describe('PmSprintService.runNoReplyCheck (S1)', () => {
 
     expect(escalated).toBe(0);
     expect(repository.findStalePendingTasks).not.toHaveBeenCalled();
-    expect(notifications.notifyPm).not.toHaveBeenCalled();
+    expect(notifications.notifyAllPms).not.toHaveBeenCalled();
   });
 
   it('counts the tasks it escalated across every workspace', async () => {
@@ -403,7 +397,7 @@ describe('PmSprintService.runNoReplyCheck (S1)', () => {
     expect(repository.findStalePendingTasks).toHaveBeenCalledWith('w2', expect.any(Date));
   });
 
-  it('skips a task whose user has no PM to tell', async () => {
+  it('skips a task whose user row is gone', async () => {
     const { service, repository, notifications } = makeService();
     repository.findWorkspacesWithPendingTasks.mockResolvedValue([{ id: 'w1' }]);
     repository.findStalePendingTasks.mockResolvedValue([staleTask({ user: null })]);
@@ -412,7 +406,7 @@ describe('PmSprintService.runNoReplyCheck (S1)', () => {
     const escalated = await service.runNoReplyCheck(NOW);
 
     expect(escalated).toBe(0);
-    expect(notifications.notifyPm).not.toHaveBeenCalled();
+    expect(notifications.notifyAllPms).not.toHaveBeenCalled();
   });
 
   it('uses the clock when no moment is given', async () => {

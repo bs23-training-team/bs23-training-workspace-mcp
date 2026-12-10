@@ -16,7 +16,7 @@ This is a cross-module read: `DsSheetCell` belongs to the sprint module (E06), w
 
 Same rules as `GET /attendance/erp`:
 - A trainee reads only their own data. `traineeId` is ignored.
-- A PM may send `traineeId` (the user must have `pmId = the PM`, else 403). Without `traineeId` a PM gets the notes of all users they manage, and `trainee` in the response is `null`.
+- A PM may send `traineeId` (the user must be in the PM's workspace, else 403). Without `traineeId` a PM gets the notes of all active users of the workspace, and `trainee` in the response is `null`.
 - **What the text field holds.** The DS sheet is a PM-only area. A PM gets the full cell text. A trainee gets only a fixed label of the kind ("Did not attend the DS meeting", "Did not join the DS meeting on time", "DS file not updated on time"), never the PM's own words.
 - `from` and `to` are valid `YYYY-MM-DD` dates, `from <= to`, at most 62 days (else 400).
 - No login gives 401. Another role gives 403.

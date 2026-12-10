@@ -77,7 +77,7 @@ export class KudosService {
     return this.prisma.$transaction(async (tx) => {
       const people = await tx.user.findMany({
         where: { workspaceId: input.workspaceId, userId: { in: [input.fromUserId, input.toUserId] } },
-        select: { userId: true, name: true, pmId: true, resource: true, archivedAt: true },
+        select: { userId: true, name: true, resource: true, archivedAt: true },
       });
       const sender = people.find((p) => p.userId === input.fromUserId);
       const receiver = people.find((p) => p.userId === input.toUserId);
@@ -185,16 +185,13 @@ export class KudosService {
         message: `${sender.name} sent you kudos: ${message}`,
       });
       if (mutual) {
-        // The PM of each person, but only one notice when both have the same PM.
-        for (const pmId of new Set([sender.pmId, receiver.pmId])) {
-          await this.notifications.notifyPm(tx, {
-            workspaceId: input.workspaceId,
-            pmId,
-            category: 'Suspicious kudos',
-            title: 'Suspicious kudos',
-            message: `Mutual kudos between ${sender.name} and ${receiver.name} this week were held for review.`,
-          });
-        }
+        // Every PM of the workspace is told, one notice each.
+        await this.notifications.notifyAllPms(tx, {
+          workspaceId: input.workspaceId,
+          category: 'Suspicious kudos',
+          title: 'Suspicious kudos',
+          message: `Mutual kudos between ${sender.name} and ${receiver.name} this week were held for review.`,
+        });
       }
 
       return {

@@ -11,7 +11,7 @@ badges. The only module that writes XP. Other modules ask it through its exporte
 | --- | --- |
 | **XP ledger** | Append-only `XpEvent`, unique per `(workspace, key)` so reporting a fact twice pays once. Only `AWARDED` XP counts. Quest, manual and on-time sprint XP start `AWARDED`, everything else `PENDING`. |
 | **Reward core** | Other modules report a FACT (a sprint, a mastered topic, a Progress Check); this module decides the day, the amount and the key. An on-time sprint is `AWARDED` at once (with a level-up notice; a PM can reverse it); a mastered topic and a final assessment are `PENDING`. |
-| **PM review** | A PM awards, holds, rejects or reverses an event, always with a reason, for their own users. One transaction, per-user lock, never below 0 XP, one `XpReview` row per decision, notice to the user. |
+| **PM review** | A PM awards, holds, rejects or reverses an event, always with a reason, for any user of the workspace. One transaction, per-user lock, never below 0 XP, one `XpReview` row per decision, notice to the user. |
 | **Manual adjustment** | A PM changes a user's XP by a non-zero whole number with a reason. `AWARDED` at once, no review row, never takes the total below 0, even when several arrive together. |
 | **Levels and XP rules** | A level set is saved as one set (retire changed levels first, then insert). A "Level up" notice is created only when EARNED XP crosses a threshold. XP rules are editable; five are stored but not enforced. |
 | **Streak and freezes** | Consecutive working days with an **on-time** sprint (a late one is a missed day); Friday and Saturday, leave, holidays and PM freezes neither count nor break it. The `Streak` row is a cache recomputed on demand (`runStreakRefresh` is the nightly entry point; scheduling it is not wired yet). No XP comes from a streak. |
@@ -39,15 +39,15 @@ growth-core/
 | Route | Who |
 | --- | --- |
 | `POST /pm/xp-events/:id/decision`, `POST /pm/xp-adjustments` | PM |
-| `GET /pm/xp-events?status=&userId=&cursor=&limit=` (review queue over every active user; `status` is one status or several joined by commas, e.g. `PENDING,HELD`; each event carries the user's name and `managedByYou`) | PM |
+| `GET /pm/xp-events?status=&userId=&cursor=&limit=` (review queue over every active user; `status` is one status or several joined by commas, e.g. `PENDING,HELD`; each event carries the user's name and `managedByYou`, always true; the queue also lists archived users) | PM |
 | `GET /pm/xp-rules`, `PUT /pm/xp-rules` | PM |
 | `GET /levels` (any), `PUT /pm/levels` | any / PM |
-| `POST /pm/streak-freezes`, `GET /pm/streak-freezes?userId=` (any active user; each freeze says `managedByYou`) | PM |
+| `POST /pm/streak-freezes`, `GET /pm/streak-freezes?userId=` (any user of the workspace; each freeze says `managedByYou`, always true) | PM |
 | `POST /pm/badges` (`kind` optional: a rule means Behavioral, no rule means Special), `POST /pm/badges/:id/retire`, `POST /pm/badges/:id/awards`, `POST /pm/badge-awards/:id/revoke` | PM |
-| `GET /badges?cursor=&limit=` (a user: own award and progress; a PM: every badge with who holds it, each award marked `managedByYou`; an automatic award shows no awarding PM. Evidence: a user gets it for their own awards; a PM for their own users' awards, `null` for the others. A PM's badge carries the first 20 holders and `awardsNextCursor`) | any |
+| `GET /badges?cursor=&limit=` (a user: own award and progress; a PM: every badge with who holds it, each award marked `managedByYou` (always true); an automatic award shows no awarding PM. Evidence: a user gets it for their own awards; a PM for every award. A PM's badge carries the first 20 holders and `awardsNextCursor`) | any |
 | `GET /pm/badges/:id/awards?cursor=&limit=` (the next holders of one badge) | PM |
-| `GET /pm/growth-summary?cursor=` (one line per user: XP, level, streak, `managedByYou`; the users come from `visibility/pm-visible-users.ts`, the directory's rule) | PM |
-| `GET /pm/users/:id/growth` (one user's level, XP, streak and held badges, for a profile screen; any active user, or the PM's own archived user) | PM |
+| `GET /pm/growth-summary?cursor=` (one line per user: XP, level, streak, `managedByYou`, always true; the users come from `visibility/pm-visible-users.ts`, the directory's rule) | PM |
+| `GET /pm/users/:id/growth` (one user's level, XP, streak and held badges, for a profile screen; any user of the workspace, archived ones too) | PM |
 | `GET /me/growth/insights` (`week`: the Sunday-to-Saturday streak days; `xpBySource`: AWARDED XP per source; `kudosXp`: XP of each received kudos) | user |
 | `GET /me/growth` (level, `nextLevel` and `xpToNext`), `GET /me/xp-events?cursor=&limit=` (no `flag`: "Suspicious exchange" is a PM's information), `GET /me/streak-freezes` | user |
 

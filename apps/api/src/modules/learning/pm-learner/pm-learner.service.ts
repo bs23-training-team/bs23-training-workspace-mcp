@@ -20,7 +20,7 @@ import { ProgressService, type AssignmentProgress } from '../progress/progress.s
  *
  * Every PM sees every user (docs/architecture.md section 4.3). The user must belong to the PM's
  * workspace; a user of another workspace is "not found". Writes (grading, approving, assigning)
- * keep their own rule: only the managing PM.
+ * follow the same rule: any PM of the workspace.
  */
 @Injectable()
 export class PmLearnerService {

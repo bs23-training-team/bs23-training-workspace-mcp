@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ARCHIVE_NOTE_MAX, ARCHIVE_REASONS, SYSTEM_FEEDBACK_PREFIX, type ArchiveUserRequest, type UserProfileResponse } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { forbiddenScope, type PmActor } from './directory.actor.js';
+import type { PmActor } from './directory.actor.js';
 import { UserProfileService } from './user-profile.service.js';
 
 /** The words written into the history, one per reason. */
@@ -16,7 +16,7 @@ const REASON_TEXT: Record<ArchiveUserRequest['reason'], string> = {
 /**
  * Archive a user by hand, before the departure date (the departure-date job still archives the rest).
  *
- *  - only the PM who manages the user may do it; a user of another workspace is "not found"
+ *  - any PM of the workspace may do it; a user of another workspace is "not found"
  *  - the reason and a note are required: the note says why
  *  - the user can no longer sign in and every request of the user is refused: E01's rule (identity/account.ts `isUserInactive`)
  *    treats an archived user as inactive. This service writes only the `User` row, never the identity tables.
@@ -38,10 +38,9 @@ export class UserArchiveService {
 
     const user = await this.prisma.user.findFirst({
       where: { userId, workspaceId: actor.workspaceId },
-      select: { pmId: true, archivedAt: true },
+      select: { archivedAt: true },
     });
     if (!user) throw new NotFoundException('User not found.');
-    if (user.pmId !== actor.pmId) throw forbiddenScope('user');
     if (user.archivedAt) throw new ConflictException('This user is already archived.');
 
     const now = new Date();

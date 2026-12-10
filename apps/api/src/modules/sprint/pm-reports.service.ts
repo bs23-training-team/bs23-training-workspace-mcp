@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { SprintError } from './errors.js';
 import { SprintRepository } from './sprint.repository.js';
-import { pmIdOf, workspaceIdOf, type SprintActor } from './http/actor.js';
+import { requirePm, workspaceIdOf, type SprintActor } from './http/actor.js';
 import {
   addDays,
   monthEnd,
@@ -24,9 +24,9 @@ import type {
  *
  * The rules:
  * - **The caller is the PM who signed in.** Nothing in the query says whose report this is.
- * - **The scope** is `User.pmId === pmId` (ASSUMPTIONS D8). A team report covers the members
- *   of that team **that the PM manages**; a member another PM manages is left out. A team of
- *   another PM is 403 `FORBIDDEN_SCOPE` and nothing is read.
+ * - **The scope** is the PM's workspace. Any PM sees every active user of the workspace, and a team
+ *   report covers every member of any team of the workspace. A team of another workspace is 403
+ *   `FORBIDDEN_SCOPE` and nothing is read.
  * - **A missing value is never a zero** (PRD NFR-09, ASSUMPTIONS E8). A figure is `MISSING`
  *   when the source table has **no rows** for that user in the window; it is a **real zero**
  *   when the table has rows that sum or count to zero. The two are different facts.
@@ -73,14 +73,14 @@ export class PmReportsService {
    * The order of the rules matters:
    * 1. who the caller is (a user gets 403),
    * 2. which days the report covers,
-   * 3. **the scope check**, before anything is read — a team of another PM answers 403
+   * 3. **the scope check**, before anything is read — a team of another workspace answers 403
    *    `FORBIDDEN_SCOPE` and no task or submission is looked at,
    * 4. the users in that scope,
    * 5. the tasks and the submissions of those users,
    * 6. one row per user.
    */
   async getReports(actor: SprintActor, query: SprintReportQueryDto): Promise<SprintReportView> {
-    const pmId = pmIdOf(actor);
+    requirePm(actor);
     const workspaceId = workspaceIdOf(actor);
 
     const window = this.windowOf(query.type, query.date);
@@ -88,10 +88,10 @@ export class PmReportsService {
     // --- The scope check, before anything is read.
     let users: ReportUser[];
     if (query.teamId !== undefined) {
-      await this.assertOwnTeam(workspaceId, pmId, query.teamId);
-      users = await this.teamUsers(workspaceId, pmId, query.teamId, window);
+      await this.assertWorkspaceTeam(workspaceId, query.teamId);
+      users = await this.teamUsers(workspaceId, query.teamId, window);
     } else {
-      users = await this.repository.findReportUsers(workspaceId, pmId);
+      users = await this.repository.findReportUsers(workspaceId);
     }
 
     const userIds = users.map((user) => user.userId);
@@ -188,39 +188,34 @@ export class PmReportsService {
   // ---------------------------------------------------------------------------
 
   /**
-   * Checks that the team is the PM's own, and answers 403 `FORBIDDEN_SCOPE` when it is not.
+   * Checks that the team is a team of the PM's workspace, and answers 403 `FORBIDDEN_SCOPE` when it is not.
    *
-   * The same helper and the same message as the team sheet (P1–P5): a team of another PM and
-   * a team that does not exist answer the same way, so the caller cannot probe for the teams
-   * of other PMs.
+   * The same answer as the team sheet (P1–P5): a team of another workspace and a team that does
+   * not exist answer the same way, so the caller cannot probe for the teams of other workspaces.
    */
-  private async assertOwnTeam(workspaceId: string, pmId: string, teamId: string): Promise<void> {
+  private async assertWorkspaceTeam(workspaceId: string, teamId: string): Promise<void> {
     const team = await this.repository.findTeam(workspaceId, teamId);
-    if (!team || team.pmId !== pmId) {
-      throw new SprintError('FORBIDDEN_SCOPE', 'You can only work on your own teams');
+    if (!team) {
+      throw new SprintError('FORBIDDEN_SCOPE', 'Team not found in your workspace');
     }
   }
 
   /**
-   * The users of one team that belong in this PM's report.
+   * The users of one team that belong in the report.
    *
-   * Three rules, and all three matter:
-   * - the member must be managed by **this** PM (`user.pmId === pmId`) — a member another PM
-   *   manages is not in this report (ASSUMPTIONS D8),
+   * Two rules, and both matter:
    * - the member must not be **archived**,
    * - a member who **left before the window** is out; a member who left **inside** it stays,
    *   and their row shows that there was no data (ASSUMPTIONS L8).
    */
   private async teamUsers(
     workspaceId: string,
-    pmId: string,
     teamId: string,
     window: ReportWindow,
   ): Promise<ReportUser[]> {
     const memberships = await this.repository.findReportTeamUsers(workspaceId, teamId);
 
     return memberships
-      .filter((membership) => membership.user.pmId === pmId)
       .filter((membership) => membership.user.archivedAt === null)
       .filter(
         (membership) =>

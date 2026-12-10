@@ -62,10 +62,10 @@ export class QuestsController {
     return this.quests.progressForUser(actor.workspaceId, userIdOf(actor));
   }
 
-  /** The progress of the PM's own users. */
+  /** The progress of every user of the workspace. */
   @Get('pm/quest-progress')
   @Roles('PM')
   pmProgress(@CurrentActor() actor: Actor, @Query('questId') questId?: unknown) {
-    return this.quests.progressForPm(actor.workspaceId, pmIdOf(actor), query(questId));
+    return this.quests.progressForPm(actor.workspaceId, query(questId));
   }
 }

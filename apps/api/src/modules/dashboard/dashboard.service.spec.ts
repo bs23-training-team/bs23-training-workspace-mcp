@@ -73,7 +73,7 @@ describe('DashboardService.pmDashboard', () => {
     expect(result.growth.months).toEqual([]);
   });
 
-  it('reads only the users this PM manages, and counts figures only for the active ones', async () => {
+  it('reads every user of the workspace, and counts figures only for the active ones', async () => {
     const { service, prisma } = setup();
     prisma.user.findMany.mockResolvedValue([
       person('BS0001'),
@@ -83,7 +83,7 @@ describe('DashboardService.pmDashboard', () => {
 
     const result = await service.pmDashboard(PM);
 
-    expect(prisma.user.findMany.mock.calls[0][0].where).toEqual({ workspaceId: 'ws1', pmId: 'PM001' });
+    expect(prisma.user.findMany.mock.calls[0][0].where).toEqual({ workspaceId: 'ws1' });
     const mine = { workspaceId: 'ws1', userId: { in: ['BS0001', 'BS0002'] } };
     expect(prisma.courseRequest.count).toHaveBeenCalledWith({ where: { ...mine, status: 'PENDING' } });
     expect(prisma.sprintSubmission.findMany.mock.calls[0][0].where).toMatchObject(mine);

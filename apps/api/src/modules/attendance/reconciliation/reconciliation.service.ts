@@ -68,16 +68,14 @@ export class ReconciliationService {
     return { items: await this.toItems(actor.workspaceId, rows) };
   }
 
-  /** GET /reconciliation. A PM sees the requests of the own trainees only. */
+  /** GET /reconciliation. A PM sees the requests of every user of the workspace. */
   async listForPm(actor: AttendanceActor, status?: string): Promise<{ items: ReconItem[] }> {
     if (status !== undefined && !RECON_STATUSES.includes(status as ReconciliationStatus)) {
       throw new BadRequestException('status must be OPEN or RESOLVED.');
     }
     const { workspaceId } = actor;
-    const trainees = await this.prisma.user.findMany({ where: { workspaceId, pmId: actor.sub }, select: { userId: true } });
-    if (trainees.length === 0) return { items: [] };
     const rows = (await this.prisma.reconciliationRequest.findMany({
-      where: { workspaceId, userId: { in: trainees.map((t: { userId: string }) => t.userId) }, ...(status ? { status: status as ReconciliationStatus } : {}) },
+      where: { workspaceId, ...(status ? { status: status as ReconciliationStatus } : {}) },
       orderBy: { createdAt: 'desc' },
       select: RECON_SELECT,
     })) as ReconRow[];
@@ -89,8 +87,6 @@ export class ReconciliationService {
     const { workspaceId } = actor;
     const request = (await this.prisma.reconciliationRequest.findFirst({ where: { id, workspaceId }, select: RECON_SELECT })) as ReconRow | null;
     if (!request) throw new NotFoundException('Reconciliation request not found.');
-    const owner = await this.prisma.user.findFirst({ where: { userId: request.userId, workspaceId, pmId: actor.sub }, select: { userId: true } });
-    if (!owner) throw new NotFoundException('Reconciliation request not found.');
     if (request.status !== 'OPEN') throw new ConflictException('This reconciliation request is already resolved.');
 
     // The status filter makes a concurrent second resolve fail instead of overwriting the first.

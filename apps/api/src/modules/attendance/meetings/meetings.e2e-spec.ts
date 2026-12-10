@@ -189,16 +189,21 @@ describe('GET /attendance/meetings: access', () => {
     await get('PM001', `/attendance/meetings?traineeId=NOPE&${Q}`).expect(403);
   });
 
-  it('a PM without traineeId gets the notes of all own trainees, with names and ids', async () => {
+  it('a PM without traineeId gets the notes of every active user of the workspace, with names and ids', async () => {
     const res = await get('PM001', `/attendance/meetings?${Q}`).expect(200);
     expect(res.body.trainee).toBeNull();
     expect(ids(res.body)).toEqual([
+      'BS5|2026-11-19|NOT_ATTENDED',
       'BS1|2026-11-18|FILE_NOT_UPDATED_ON_TIME',
       'BS1|2026-11-18|NOT_ON_TIME',
       'BS1|2026-11-17|NOT_ATTENDED',
       'BS2|2026-11-16|NOT_ON_TIME',
+      'BS3|2026-11-16|NOT_ATTENDED',
     ]);
-    expect(res.body.items[3]).toMatchObject({ traineeUserId: 'BS2', traineeName: 'Trainee Two' });
+    expect(res.body.items[4]).toMatchObject({ traineeUserId: 'BS2', traineeName: 'Trainee Two' });
+    // The same answer for the other PM of the workspace; a PM of another workspace sees only their own workspace.
+    expect(ids((await get('PM002', `/attendance/meetings?${Q}`).expect(200)).body)).toEqual(ids(res.body));
+    expect(ids((await get('PMX', `/attendance/meetings?${Q}`).expect(200)).body)).toEqual(['BSX|2026-11-17|NOT_ATTENDED']);
   });
 });
 

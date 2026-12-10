@@ -31,7 +31,7 @@ export class PmSprintController {
    * P7 — record the owner's answer to a task.
    *
    * The answer is recorded **once**: a second attempt answers 409 `ALREADY_DECIDED`. A task
-   * of somebody else's user answers 403 `FORBIDDEN_SCOPE`.
+   * of another workspace answers 404.
    */
   @Post('tasks/:id/owner-reply')
   @HttpCode(200)

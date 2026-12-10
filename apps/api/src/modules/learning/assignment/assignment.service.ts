@@ -136,10 +136,10 @@ export interface AssignmentTraineeView {
  *
  * ## Who may grade
  *
- * **Only the PM who manages the trainee who submitted.** Every PM of a workspace sees every user
- * of it, but a trainee's mark belongs to the PM who manages them: the check reads the trainee's
- * `pmId` and compares it with the caller's account id, and it is made before any evaluation, any
- * grade or any other side effect. See {@link requireManagingPm}.
+ * **Any PM of the workspace.** Every PM may evaluate, grade and approve the work of every trainee
+ * of their own workspace, whoever created the trainee. The check reads the trainee inside the
+ * caller's workspace and is made before any evaluation, any grade or any other side effect; a
+ * trainee of another workspace is "not found". See {@link requireWorkspaceTrainee}.
  */
 @Injectable()
 export class AssignmentService {
@@ -541,9 +541,8 @@ export class AssignmentService {
      * grade**: `aiScore` and `pmScore` are separate fields in the contract for exactly this
      * reason, and the trainee's mark is the PM's mark.
      *
-     * Only the PM who **manages** the trainee who submitted may do this. The check is made before
-     * the AI is asked anything, so a PM who may not touch the submission causes no work and no
-     * row.
+     * Any PM of the trainee's workspace may do this. The check is made before the AI is asked
+     * anything, so a PM of another workspace causes no work and no row.
      */
     async evaluateSubmission(
         actor: AssignmentActor,
@@ -552,7 +551,7 @@ export class AssignmentService {
         this.requirePm(actor);
 
         const submission = await this.requireSubmission(actor, submissionId);
-        await this.requireManagingPm(actor, submission.userId);
+        await this.requireWorkspaceTrainee(actor, submission.userId);
         const assignment = await this.requireAssignment(actor, submission.assignmentId);
         const rubric = await this.requireRubric(actor, assignment.rubricId);
 
@@ -605,9 +604,9 @@ export class AssignmentService {
      * The PM's mark is the one that counts: the evaluation is written with `isFinal` true and
      * every other evaluation of that submission loses its final flag.
      *
-     * Only the PM who **manages** the trainee who submitted may do this, and the check is made
-     * before any row is written: a PM who may not touch the submission leaves the grade, the
-     * feedback and the submission's own status exactly as they were.
+     * Any PM of the trainee's workspace may do this, and the check is made before any row is
+     * written: a PM of another workspace leaves the grade, the feedback and the submission's own
+     * status exactly as they were.
      */
     async gradeSubmission(
         actor: AssignmentActor,
@@ -617,7 +616,7 @@ export class AssignmentService {
         this.requirePm(actor);
 
         const submission = await this.requireSubmission(actor, submissionId);
-        await this.requireManagingPm(actor, submission.userId);
+        await this.requireWorkspaceTrainee(actor, submission.userId);
         const assignment = await this.requireAssignment(actor, submission.assignmentId);
         const rubric = await this.requireRubric(actor, assignment.rubricId);
 
@@ -739,40 +738,22 @@ export class AssignmentService {
     }
 
     /**
-     * The PM who manages the trainee, or a refusal when the caller is not that PM.
+     * The trainee, or a 404 when the trainee is not in the caller's workspace.
      *
      * ## The rule
      *
-     * Only the PM who manages the trainee who submitted may evaluate that submission or set its
-     * final grade. Every PM of a workspace sees every user of it, but the mark of a trainee
-     * belongs to the PM who manages them — the same rule the directory module applies when a PM
-     * writes feedback on a user (`directory/feedback.service.ts`) and when a PM edits one
-     * (`directory/user-edit.service.ts`).
-     *
-     * ## The two refusals
-     *
-     * - A trainee who is **not in the caller's workspace** is **not found**: the submission's
-     *   owner must not be learnable by a PM of another workspace.
-     * - A trainee of the caller's workspace who is **managed by another PM** is **forbidden**: the
-     *   PM may see that the trainee exists, and is told plainly that the trainee is not theirs.
-     *   This is the `FORBIDDEN_SCOPE` shape the directory module uses, so the two read the same to
-     *   a client.
+     * Any PM of the workspace may evaluate a submission or set its final grade. A trainee who is
+     * **not in the caller's workspace** is **not found**: the submission's owner must not be
+     * learnable by a PM of another workspace.
      *
      * The check is made **before** any evaluation, any grade and any other side effect, so a
      * refused request leaves the submission and its evaluations exactly as they were.
      */
-    private async requireManagingPm(actor: AssignmentActor, userId: string): Promise<void> {
-        const user = await this.users.findManagingPm(actor.workspaceId, userId);
+    private async requireWorkspaceTrainee(actor: AssignmentActor, userId: string): Promise<void> {
+        const user = await this.users.findUserInWorkspace(actor.workspaceId, userId);
 
         if (!user) {
             throw new NotFoundException('Submission not found.');
-        }
-
-        if (user.pmId !== actor.accountId) {
-            throw new ForbiddenException({
-                code: 'FORBIDDEN_SCOPE',
-                message: 'This trainee is not managed by you.',
-            });
         }
     }
 

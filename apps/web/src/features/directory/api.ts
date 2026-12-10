@@ -43,7 +43,7 @@ export function createPM(input: { name: string; email: string; pmCode: string; p
   });
 }
 
-/** Add user (FR-DIR-03). `input.teamIds` must be team IDs of the API (see `listMyTeams`). */
+/** Add user (FR-DIR-03). `input.teamIds` must be team IDs of the API (see `listWorkspaceTeams`). */
 export function createTrainee(input: TraineeInput & { customPosition?: string }): Promise<Result<AccountCredentials>> {
   return run(async () => {
     const tempPassword = input.tempPassword ?? "";
@@ -67,11 +67,11 @@ export function createTrainee(input: TraineeInput & { customPosition?: string })
   });
 }
 
-/** The teams the signed-in PM manages. A new user can only be added to one of these. */
-export function listMyTeams(): Promise<Result<ApiTeam[]>> {
+/** Every active team of the signed-in PM's workspace. Any PM may add a user to, rename or remove any of them. */
+export function listWorkspaceTeams(): Promise<Result<ApiTeam[]>> {
   return run(async () => {
     const r = await request<TeamListResponse>("/directory/teams");
-    return r.items.filter((t) => t.managedByYou);
+    return r.items;
   });
 }
 
@@ -108,7 +108,7 @@ export function listSkills(): Promise<Result<string[]>> {
   return run(async () => (await request<SkillListResponse>("/directory/skills")).items);
 }
 
-/** Personal information and feedback history of one user. The API says `managedByYou` and hides feedback of other PMs' users. */
+/** Personal information and feedback history of one user. The API always says `managedByYou: true`. */
 export function getUserProfile(userId: string): Promise<Result<UserProfileResponse>> {
   return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}`));
 }
@@ -133,7 +133,7 @@ export function activateUser(userId: string, input: ActivateUserRequest): Promis
   return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}/activate`, { method: "POST", body: input }));
 }
 
-/** The Archive: users whose departure date has passed. The API says `managedByYou` for each one. */
+/** The Archive: users whose departure date has passed. The API says `managedByYou` (always true) for each one. */
 export function listArchivedUsers(): Promise<Result<ArchivedUserListResponse["items"]>> {
   return run(async () => (await request<ArchivedUserListResponse>("/directory/archive")).items);
 }

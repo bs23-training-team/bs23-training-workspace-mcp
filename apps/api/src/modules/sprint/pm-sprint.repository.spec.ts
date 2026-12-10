@@ -53,14 +53,14 @@ describe('SprintRepository.findTaskForOwnerReply', () => {
     );
   });
 
-  it('asks for the PM who manages the user, so the scope can be decided from the row', async () => {
+  it('asks for the name of the user, inside the workspace', async () => {
     const { repository, db } = makeRepository();
     db.sprintTask.findFirst.mockResolvedValue(null);
 
     await repository.findTaskForOwnerReply('w1', 'task-1');
 
     const call = db.sprintTask.findFirst.mock.calls[0][0];
-    expect(call.select.user).toEqual({ select: { pmId: true, name: true } });
+    expect(call.select.user).toEqual({ select: { name: true } });
   });
 });
 

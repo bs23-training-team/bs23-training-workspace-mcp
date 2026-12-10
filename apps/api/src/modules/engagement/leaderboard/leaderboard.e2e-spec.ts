@@ -67,7 +67,6 @@ describe('LeaderboardService (database)', () => {
     workspaceId = (await prisma.workspace.create({ data: { name: 'Board test', slug: `t-board-${tag}` } })).id;
     await levels.save(workspaceId, [{ name: 'Rookie', minXp: 0 }, { name: 'Builder', minXp: 50 }]);
     for (const u of [A, B, C, D]) await makeUser(u, 'PM001');
-    await makeUser(P, 'PM002');
     await makeUser(ARCH, 'PM001', new Date('2026-06-01T00:00:00Z'));
   });
 
@@ -93,7 +92,7 @@ describe('LeaderboardService (database)', () => {
       await xp(C, 500, '2026-11-17', 'HELD');
       await xp(C, 500, '2026-11-17', 'REJECTED');
       await xp(D, 500, '2026-11-17', 'REVERSED');
-      const page = await get({ role: 'PM', pmId: 'PM001' });
+      const page = await get({ role: 'PM' });
       expect(page.rows.map((r) => [(r as { userId: string }).userId, (r as { xp: number }).xp, (r as { rank: number }).rank])).toEqual([
         [A, 30, 1],
         [B, 20, 2],
@@ -105,9 +104,9 @@ describe('LeaderboardService (database)', () => {
     it('a reversed event drops out at once and the rank moves', async () => {
       await xp(A, 30, '2026-11-17');
       const big = await xp(B, 90, '2026-11-17');
-      expect(rowsOf(await get({ role: 'PM', pmId: 'PM001' }))[0]).toMatchObject({ userId: B, rank: 1 });
+      expect(rowsOf(await get({ role: 'PM' }))[0]).toMatchObject({ userId: B, rank: 1 });
       await prisma.xpEvent.update({ where: { id: big.event.id }, data: { status: 'REVERSED' } });
-      expect(rowsOf(await get({ role: 'PM', pmId: 'PM001' }))[0]).toMatchObject({ userId: A, rank: 1 });
+      expect(rowsOf(await get({ role: 'PM' }))[0]).toMatchObject({ userId: A, rank: 1 });
     });
 
     it('ties share a rank: 1, 2, 2, 4', async () => {
@@ -115,7 +114,7 @@ describe('LeaderboardService (database)', () => {
       await xp(B, 50, '2026-11-17');
       await xp(C, 50, '2026-11-17');
       await xp(D, 10, '2026-11-17');
-      const ranks = (await get({ role: 'PM', pmId: 'PM001' })).rows.map((r) => (r as { rank: number }).rank);
+      const ranks = (await get({ role: 'PM' })).rows.map((r) => (r as { rank: number }).rank);
       expect(ranks).toEqual([1, 2, 2, 4]);
     });
   });
@@ -129,7 +128,7 @@ describe('LeaderboardService (database)', () => {
       await xp(A, 16, '2026-10-19'); // 30 days ago: outside
     });
     const xpOfA = async (window: LeaderboardWindow) =>
-      (rowsOf(await get({ role: 'PM', pmId: 'PM001' }, window)).find((r) => r.userId === A) as { xp: number }).xp;
+      (rowsOf(await get({ role: 'PM' }, window)).find((r) => r.userId === A) as { xp: number }).xp;
 
     it('weekly counts from this week\'s Monday to today', async () => expect(await xpOfA('weekly')).toBe(6));
     it('monthly counts the last 30 days including today', async () => expect(await xpOfA('monthly')).toBe(1 + 2 + 4 + 8));
@@ -138,23 +137,34 @@ describe('LeaderboardService (database)', () => {
     it('the level always comes from ALL-TIME XP, even on the weekly board', async () => {
       // A has 31 all-time XP (Rookie, threshold 50). Add 30 more long ago: 61 all-time = Builder, only 6 this week.
       await xp(A, 30, '2026-01-10');
-      const row = rowsOf(await get({ role: 'PM', pmId: 'PM001' }, 'weekly')).find((r) => r.userId === A);
+      const row = rowsOf(await get({ role: 'PM' }, 'weekly')).find((r) => r.userId === A);
       expect(row).toMatchObject({ xp: 6, level: 'Builder' });
     });
   });
 
   describe('scope', () => {
-    it('shows only the viewer\'s PM group: other groups never appear and never shift ranks; archived users are not listed', async () => {
-      await xp(P, 999, '2026-11-17'); // PM002's user is far ahead, but in another group
+    it('one board for the whole workspace: users of every PM share ranks; archived users are not listed', async () => {
+      await makeUser(P, 'PM002');
+      await xp(P, 999, '2026-11-17'); // PM002's user is on the same board and ahead
       await xp(ARCH, 999, '2026-11-17');
       await xp(A, 10, '2026-11-17');
       const forUser = await get(asUser(A));
-      expect(forUser.rows).toHaveLength(4); // A, B, C, D
-      expect(rowsOf(forUser)[0]).toMatchObject({ rank: 1, name: 'You', xp: 10 });
-      const forOtherGroup = await get(asUser(P));
-      expect(forOtherGroup.rows).toHaveLength(1);
-      expect(JSON.stringify(forUser)).not.toContain(NAME(P));
+      expect(forUser.rows).toHaveLength(5); // A, B, C, D and P
+      expect(rowsOf(forUser)[0]).toMatchObject({ rank: 1, name: NAME(P), xp: 999 });
+      expect(rowsOf(forUser)[1]).toMatchObject({ rank: 2, name: 'You', xp: 10 });
       expect(JSON.stringify(forUser)).not.toContain(NAME(ARCH));
+      const forOtherPmUser = await get(asUser(P));
+      expect(rowsOf(forOtherPmUser)[0]).toMatchObject({ rank: 1, name: 'You', xp: 999 });
+      expect(forOtherPmUser.rows).toHaveLength(5);
+      const forPm = rowsOf(await get({ role: 'PM' }));
+      expect(forPm.map((r) => r.userId)).toEqual(expect.arrayContaining([A, P]));
+      await prisma.xpEvent.deleteMany({ where: { workspaceId, userId: P } });
+      await prisma.user.delete({ where: { userId: P } });
+    });
+
+    it('another workspace never appears: a viewer of this workspace is NOT_FOUND there', async () => {
+      await expect(board.get({ workspaceId: randomUUID(), viewer: asUser(A), window: 'all' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      expect((await board.get({ workspaceId: randomUUID(), viewer: { role: 'PM' }, window: 'all' })).rows).toHaveLength(0);
     });
 
     it('refuses an unknown or archived viewer (NOT_FOUND)', async () => {
@@ -184,7 +194,7 @@ describe('LeaderboardService (database)', () => {
 
       expect(rowsOf(await get(asUser(B)))[1]).toEqual({ rank: 2, name: 'You', xp: 40, level: 'Rookie', isYou: true });
 
-      const pm = rowsOf(await get({ role: 'PM', pmId: 'PM001' }));
+      const pm = rowsOf(await get({ role: 'PM' }));
       expect(pm.find((r) => r.userId === B)).toMatchObject({ name: NAME(B), hiddenFromPeers: true, rank: 2 });
     });
 
@@ -230,10 +240,10 @@ describe('LeaderboardService (database)', () => {
       await xp(B, 30, '2026-11-17');
       await xp(C, 20, '2026-11-17');
       await xp(D, 10, '2026-11-17');
-      const first = await get({ role: 'PM', pmId: 'PM001' }, 'all', { limit: 3 });
+      const first = await get({ role: 'PM' }, 'all', { limit: 3 });
       expect(first.rows).toHaveLength(3);
       expect(first.nextCursor).toBe('3');
-      const second = await get({ role: 'PM', pmId: 'PM001' }, 'all', { limit: 3, cursor: first.nextCursor });
+      const second = await get({ role: 'PM' }, 'all', { limit: 3, cursor: first.nextCursor });
       expect(second.rows).toHaveLength(1);
       expect(second.nextCursor).toBeNull();
       expect(rowsOf(second)[0]).toMatchObject({ userId: D, rank: 4 }); // rank is the whole-board rank, not the page's

@@ -6,8 +6,8 @@ import type { Position, UserListResponse, UserProgressSummary, UserResource } fr
 import { Download, Plus, Search } from "lucide-react";
 import { TeamsTab } from "../components/teams-tab";
 import { PROGRESS_HEAD, UserProgressCells, type ProgressCellState } from "../components/user-progress-cells";
-import { createTeam, exportUsers, listMyTeams, listSkills, listUserSummaries, listUsers, type ApiTeam } from "../api";
-import { Avatar, Badge, Button, EmptyState, Field, Input, PageHeader, Pagination, Select, Table, Tabs, Td } from "@/components/ui/ui";
+import { createTeam, exportUsers, listWorkspaceTeams, listSkills, listUserSummaries, listUsers, type ApiTeam } from "../api";
+import { Avatar, Button, EmptyState, Field, Input, PageHeader, Pagination, Select, Table, Tabs, Td } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { formatDate, POSITION_LABEL, RESOURCE_LABEL, tenureLabel, todayISO } from "@/lib/utils";
@@ -99,7 +99,7 @@ export default function AllUsersPage() {
   };
 
   const loadTeams = useCallback(() => {
-    void listMyTeams().then((r) => {
+    void listWorkspaceTeams().then((r) => {
       setTeamsError(r.ok ? "" : r.error);
       if (r.ok) setTeams(r.data!);
     });
@@ -202,9 +202,6 @@ export default function AllUsersPage() {
                         <span className="block text-xs font-normal text-muted">{u.userId}</span>
                       </span>
                     </Link>
-                    {!u.managedByYou && (
-                      <Badge tone="gray">Managed by another PM</Badge>
-                    )}
                   </Td>
                   <Td>{u.customPosition ?? POSITION_LABEL[u.position]}</Td>
                   <Td className="max-w-48">

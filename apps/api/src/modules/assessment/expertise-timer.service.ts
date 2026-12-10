@@ -22,9 +22,9 @@ export function ownedAssessment(actor: AuthUserPayload, id: string) {
 }
 
 export function assessmentReviewScope(actor: AuthUserPayload, id: string) {
-  const { sub, workspaceId } = actor;
+  const { workspaceId } = actor;
   return actor.role === 'PM'
-    ? { id, workspaceId, user: { pmId: sub, workspaceId } }
+    ? { id, workspaceId, user: { workspaceId } }
     : ownedAssessment(actor, id);
 }
 

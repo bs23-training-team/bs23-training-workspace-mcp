@@ -59,7 +59,7 @@ describe('ArchiveService.listArchived', () => {
     ]);
   });
 
-  it('says managedByYou: false for an archived user of another PM', async () => {
+  it('says managedByYou: true also for an archived user created by another PM', async () => {
     const base = {
       name: 'X',
       email: 'x@bs23.test',
@@ -77,7 +77,7 @@ describe('ArchiveService.listArchived', () => {
     const { items } = await service.listArchived(PM);
     expect(items.map((i) => [i.userId, i.managedByYou])).toEqual([
       ['BS23006', true],
-      ['BS23007', false],
+      ['BS23007', true],
     ]);
   });
 

@@ -158,14 +158,15 @@ describe('leave: request, list, decide', () => {
     expect(one.body.items).toHaveLength(1);
   });
 
-  it('a PM sees own trainees only and can filter by status', async () => {
-    await post('BS3', '/leave', LEAVE).expect(201); // belongs to PM002
+  it('every PM of the workspace sees every user of it, a PM of another workspace sees none, and the status filter works', async () => {
+    await post('BS3', '/leave', LEAVE).expect(201); // created by PM002; PM001 sees it too
     const res = await get('PM001', '/leave').expect(200);
-    expect(res.body.items.map((i: { traineeUserId: string }) => i.traineeUserId).sort()).toEqual(['BS1', 'BS2', 'BS2']);
+    expect(res.body.items.map((i: { traineeUserId: string }) => i.traineeUserId).sort()).toEqual(['BS1', 'BS2', 'BS2', 'BS3']);
     const other = await get('PM002', '/leave').expect(200);
-    expect(other.body.items.map((i: { traineeUserId: string }) => i.traineeUserId)).toEqual(['BS3']);
+    expect(other.body.items.map((i: { traineeUserId: string }) => i.traineeUserId).sort()).toEqual(['BS1', 'BS2', 'BS2', 'BS3']);
+    expect((await get('PMX', '/leave').expect(200)).body.items).toEqual([]);
     expect((await get('PM001', '/leave?status=APPROVED').expect(200)).body.items).toEqual([]);
-    expect((await get('PM001', '/leave?status=PENDING').expect(200)).body.items).toHaveLength(3);
+    expect((await get('PM001', '/leave?status=PENDING').expect(200)).body.items).toHaveLength(4);
     await get('PM001', '/leave?status=WHATEVER').expect(400);
   });
 
@@ -177,14 +178,13 @@ describe('leave: request, list, decide', () => {
     await patch('PM001', `/leave/${leaveId}/decision`, { outcome: 'APPROVED', note: 'x' }).expect(400); // old field name
   });
 
-  it('decision: another PM and another workspace get 404, unknown id gets 404', async () => {
-    await patch('PM002', `/leave/${leaveId}/decision`, { approve: true, note: 'ok' }).expect(404);
+  it('decision: a PM of another workspace gets 404, unknown id gets 404, and nothing changes', async () => {
     await patch('PMX', `/leave/${leaveId}/decision`, { approve: true, note: 'ok' }).expect(404);
     await patch('PM001', '/leave/does-not-exist/decision', { approve: true, note: 'ok' }).expect(404);
     expect(fake.db.leaveDecisions).toHaveLength(0);
   });
 
-  it('decision: the own PM approves, once', async () => {
+  it('decision: a PM approves, once', async () => {
     const res = await patch('PM001', `/leave/${leaveId}/decision`, { approve: true, note: ' Enjoy ' }).expect(200);
     expect(res.body).toMatchObject({ status: 'APPROVED', review: 'Enjoy', reviewerId: 'PM001', reviewerName: 'Manager One' });
     expect(typeof res.body.reviewedAt).toBe('string');
@@ -257,24 +257,24 @@ describe('reconciliation', () => {
     await post('BS3', '/reconciliation', { dates: ['2026-11-20'], reason: 'mine' }).expect(201);
   });
 
-  it('the trainee sees own requests only; a PM sees own trainees only', async () => {
+  it('the trainee sees own requests only; every PM of the workspace sees every user; another workspace sees none', async () => {
     const mine = await get('BS1', '/reconciliation/mine').expect(200);
     expect(mine.body.items).toHaveLength(1);
     const pm1 = await get('PM001', '/reconciliation').expect(200);
-    expect(pm1.body.items.map((i: { traineeUserId: string }) => i.traineeUserId).sort()).toEqual(['BS1', 'BS2']);
+    expect(pm1.body.items.map((i: { traineeUserId: string }) => i.traineeUserId).sort()).toEqual(['BS1', 'BS2', 'BS3']);
     const pm2 = await get('PM002', '/reconciliation').expect(200);
-    expect(pm2.body.items.map((i: { traineeUserId: string }) => i.traineeUserId)).toEqual(['BS3']);
+    expect(pm2.body.items.map((i: { traineeUserId: string }) => i.traineeUserId).sort()).toEqual(['BS1', 'BS2', 'BS3']);
+    expect((await get('PMX', '/reconciliation').expect(200)).body.items).toEqual([]);
     expect((await get('PM001', '/reconciliation?status=RESOLVED').expect(200)).body.items).toEqual([]);
     await get('PM001', '/reconciliation?status=NOPE').expect(400);
   });
 
-  it('resolve: another PM, another workspace and an unknown id get 404', async () => {
-    await patch('PM002', `/reconciliation/${reconId}/resolve`).expect(404);
+  it('resolve: a PM of another workspace and an unknown id get 404, and nothing changes', async () => {
     await patch('PMX', `/reconciliation/${reconId}/resolve`).expect(404);
     await patch('PM001', '/reconciliation/nope/resolve').expect(404);
   });
 
-  it('resolve: the own PM resolves once, attendance rows are not touched', async () => {
+  it('resolve: a PM resolves once, attendance rows are not touched', async () => {
     const before = JSON.stringify(fake.db.attendance);
     const res = await patch('PM001', `/reconciliation/${reconId}/resolve`).expect(200);
     expect(res.body).toMatchObject({ status: 'RESOLVED', resolvedById: 'PM001', resolvedByName: 'Manager One' });
@@ -285,6 +285,12 @@ describe('reconciliation', () => {
 
   it('a resolved request frees its dates', async () => {
     await post('BS1', '/reconciliation', { dates: ['2026-11-20'], reason: 'second try' }).expect(201);
+  });
+
+  it('resolve: another PM of the workspace resolves a request of a user PM001 created, and is recorded as the resolver', async () => {
+    const created = await post('BS2', '/reconciliation', { dates: ['2026-11-10'], reason: 'peer resolves' }).expect(201);
+    const res = await patch('PM002', `/reconciliation/${created.body.id}/resolve`).expect(200);
+    expect(res.body).toMatchObject({ status: 'RESOLVED', resolvedById: 'PM002', resolvedByName: 'Manager Two' });
   });
 });
 
@@ -305,6 +311,12 @@ describe('leave decision: the streak refresh (growth-core)', () => {
     expect(statusSeen).toBe('APPROVED');
   });
 
+  it('another PM of the workspace approves leave of a user PM001 created, and is recorded as the reviewer', async () => {
+    const id = await create('BS2', '2026-12-28', '2026-12-28');
+    const res = await patch('PM002', `/leave/${id}/decision`, { approve: true, note: 'from the second PM' }).expect(200);
+    expect(res.body).toMatchObject({ status: 'APPROVED', reviewerId: 'PM002', reviewerName: 'Manager Two' });
+  });
+
   it('a decline does not refresh the streak', async () => {
     const id = await create('BS2', '2026-12-17', '2026-12-17');
     growth.afterStreakChange.mockClear();
@@ -312,12 +324,12 @@ describe('leave decision: the streak refresh (growth-core)', () => {
     expect(growth.afterStreakChange).not.toHaveBeenCalled();
   });
 
-  it('a refused decision (second decision, another PM, bad input) does not refresh the streak', async () => {
+  it('a refused decision (second decision, another workspace, bad input) does not refresh the streak', async () => {
     const id = await create('BS2', '2026-12-21', '2026-12-21');
     await patch('PM001', `/leave/${id}/decision`, { approve: true, note: 'ok' }).expect(200);
     growth.afterStreakChange.mockClear();
     await patch('PM001', `/leave/${id}/decision`, { approve: true, note: 'again' }).expect(409);
-    await patch('PM002', `/leave/${id}/decision`, { approve: true, note: 'x' }).expect(404);
+    await patch('PMX', `/leave/${id}/decision`, { approve: true, note: 'x' }).expect(404);
     await patch('PM001', `/leave/${id}/decision`, { approve: true }).expect(400);
     expect(growth.afterStreakChange).not.toHaveBeenCalled();
   });

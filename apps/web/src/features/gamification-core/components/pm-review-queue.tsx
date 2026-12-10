@@ -2,13 +2,13 @@
 
 // The PM's review queue: pending and held XP, and the newest awards, read and decided through the API. Nothing here
 // decides a rule: the API checks who may decide, which move is allowed and that there is a reason, and the screen
-// shows its message. A PM reads every user's XP and gets buttons only for their own users (`managedByYou`).
+// shows its message. A PM reads every user's XP and gets the buttons for every user.
 
 import { useEffect, useState } from "react";
 import type { XpDecision, XpEventView } from "@bs23/contracts";
 import { decideXp } from "../api";
 import { useAwardedXp, type Loaded } from "../hooks";
-import { Answer, otherPm, SOURCE_LABEL } from "./shared";
+import { Answer, SOURCE_LABEL } from "./shared";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { Badge, Button, Card, EmptyState, Field, StatusBadge, Table, Td, Textarea } from "@/components/ui/ui";
@@ -88,23 +88,19 @@ export function PmReviewQueue({ waiting, onXpChanged }: PmReviewQueueProps) {
                         <StatusBadge status={e.status === "HELD" ? "Held" : "Pending"} />
                       </Td>
                       <Td>
-                        {e.managedByYou ? (
-                          <div className="flex gap-1">
-                            <Button size="sm" variant="success" onClick={() => start(e, "AWARDED")}>
-                              Award
+                        <div className="flex gap-1">
+                          <Button size="sm" variant="success" onClick={() => start(e, "AWARDED")}>
+                            Award
+                          </Button>
+                          {e.status !== "HELD" && (
+                            <Button size="sm" variant="secondary" onClick={() => start(e, "HELD")}>
+                              Hold
                             </Button>
-                            {e.status !== "HELD" && (
-                              <Button size="sm" variant="secondary" onClick={() => start(e, "HELD")}>
-                                Hold
-                              </Button>
-                            )}
-                            <Button size="sm" variant="ghost" onClick={() => start(e, "REJECTED")}>
-                              Reject
-                            </Button>
-                          </div>
-                        ) : (
-                          otherPm
-                        )}
+                          )}
+                          <Button size="sm" variant="ghost" onClick={() => start(e, "REJECTED")}>
+                            Reject
+                          </Button>
+                        </div>
                       </Td>
                     </tr>
                   ))}
@@ -128,13 +124,9 @@ export function PmReviewQueue({ waiting, onXpChanged }: PmReviewQueueProps) {
                     <Td>{e.amount}</Td>
                     <Td>{formatDate(e.occurredOn)}</Td>
                     <Td>
-                      {e.managedByYou ? (
-                        <Button size="sm" variant="ghost" onClick={() => start(e, "REVERSED")}>
-                          Reverse
-                        </Button>
-                      ) : (
-                        otherPm
-                      )}
+                      <Button size="sm" variant="ghost" onClick={() => start(e, "REVERSED")}>
+                        Reverse
+                      </Button>
                     </Td>
                   </tr>
                 ))}

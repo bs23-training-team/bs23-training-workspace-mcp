@@ -4,6 +4,8 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 
 /** A Prisma client or transaction client: the notice is written with the same transaction as the change it reports. */
 type Db = Pick<PrismaService, 'notification'>;
+/** Same, and it can also read the PMs of the workspace (for `notifyAllPms`). */
+type DbWithPms = Pick<PrismaService, 'notification' | 'pm'>;
 
 interface NoticeText {
   workspaceId: string;
@@ -46,6 +48,28 @@ export class NotificationsService {
         link: notice.link ?? null,
       },
     });
+  }
+
+  /**
+   * The same notice for every PM of the workspace, one `Notification` row per PM. Each row is written by `notifyPm`, so it is that
+   * PM's own row: read and unread state are per PM, and each PM's Settings > Notifications still decides whether the bell shows it.
+   * Another workspace is never touched: the PMs are read with `workspaceId`.
+   *
+   * A PM has no "inactive" or "archived" marker in the schema (`Pm` has no such column, and no code removes or disables a PM), so
+   * every PM of the workspace is a recipient. When such a marker exists, this query is the one place to filter on it.
+   *
+   * Returns how many PMs were notified. A workspace with no PM sends nothing.
+   */
+  async notifyAllPms(db: DbWithPms, notice: NoticeText): Promise<number> {
+    const pms = await db.pm.findMany({
+      where: { workspaceId: notice.workspaceId },
+      select: { pmId: true },
+      orderBy: { pmId: 'asc' },
+    });
+    for (const { pmId } of pms) {
+      await this.notifyPm(db, { ...notice, pmId });
+    }
+    return pms.length;
   }
 
   /** A notice for a user. */

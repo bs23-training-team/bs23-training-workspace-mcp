@@ -8,8 +8,8 @@ import type { ClockPort } from './time/clock.port.js';
  * The rules of the PM's team sheet.
  *
  * The rules under test:
- * - a PM works only on **their own teams**; somebody else's team is 403 `FORBIDDEN_SCOPE`
- *   (PRD BR-08, SRS DS-06.5),
+ * - a PM works on **any team of the workspace**; a team of another workspace is not found and
+ *   answers 403 `FORBIDDEN_SCOPE`,
  * - a sprint week starts on **Monday**; any other day is 422 `WEEK_START_NOT_MONDAY`, and a
  *   second week for the same team and Monday is 409 `WEEK_EXISTS` (PRD BR-01),
  * - a cell is written **only while its version is the one the editor saw**; a cell somebody
@@ -143,13 +143,15 @@ describe('PmSheetService.listWeeks (P1)', () => {
     });
   });
 
-  it('answers 403 for a team of another PM', async () => {
+  it('lists the weeks of a team another PM created, in the same workspace', async () => {
     const { service, repository } = makeService();
     repository.findTeam.mockResolvedValue(team({ pmId: 'PM002' }));
+    repository.findSprintWeeks.mockResolvedValue([week()]);
 
-    await expect(service.listWeeks(PM, 'team-1')).rejects.toMatchObject({
-      code: 'FORBIDDEN_SCOPE',
-    });
+    const weeks = await service.listWeeks(PM, 'team-1');
+
+    expect(repository.findTeam).toHaveBeenCalledWith('w1', 'team-1');
+    expect(weeks).toHaveLength(1);
   });
 
   it('answers 403 for a team that does not exist, so the caller cannot probe for teams', async () => {
@@ -250,14 +252,25 @@ describe('PmSheetService.addSprintWeek (P2)', () => {
     );
   });
 
-  it('refuses a team of another PM', async () => {
+  it('refuses a team that is not in the workspace, and writes nothing', async () => {
     const { service, repository } = makeService();
-    repository.findTeam.mockResolvedValue(team({ pmId: 'PM002' }));
+    repository.findTeam.mockResolvedValue(null);
 
     await expect(service.addSprintWeek(PM, 'team-1', '2026-11-23')).rejects.toMatchObject({
       code: 'FORBIDDEN_SCOPE',
     });
     expect(repository.createSprintWeek).not.toHaveBeenCalled();
+  });
+
+  it('adds a week to a team another PM created, in the same workspace', async () => {
+    const { service, repository } = makeService();
+    repository.findTeam.mockResolvedValue(team({ pmId: 'PM002' }));
+    repository.findSprintWeekByStart.mockResolvedValue(null);
+    repository.createSprintWeek.mockResolvedValue(week());
+
+    await service.addSprintWeek(PM, 'team-1', '2026-11-23');
+
+    expect(repository.createSprintWeek).toHaveBeenCalledTimes(1);
   });
 
   it('writes the workspace of the caller, never one from the request', async () => {
@@ -446,24 +459,25 @@ describe('PmSheetService.getSheet (P3)', () => {
     expect(today?.pending).toBe(true);
   });
 
-  it('refuses a week of another PM', async () => {
-    const { service, repository } = makeService();
-    repository.findSprintWeek.mockResolvedValue(week({ team: { name: 'Team A', pmId: 'PM002' } }));
-
-    await expect(service.getSheet(PM, 'week-1')).rejects.toMatchObject({
-      code: 'FORBIDDEN_SCOPE',
-    });
-    expect(repository.findTeamMembers).not.toHaveBeenCalled();
-  });
-
-  it('refuses another PM the week of a team they do not manage', async () => {
-    // The same week, asked for by the PM who does not own the team.
+  it('reads the sheet of a week of a team another PM created, in the same workspace', async () => {
     const { service, repository } = makeService();
     repository.findSprintWeek.mockResolvedValue(week({ team: { name: 'Team A', pmId: 'PM001' } }));
+    repository.findTeamMembers.mockResolvedValue([membership()]);
+    repository.findTasksForSheet.mockResolvedValue([]);
+    repository.findSheetCells.mockResolvedValue([]);
 
-    await expect(service.getSheet(OTHER_PM, 'week-1')).rejects.toMatchObject({
-      code: 'FORBIDDEN_SCOPE',
-    });
+    const sheet = await service.getSheet(OTHER_PM, 'week-1');
+
+    expect(repository.findSprintWeek).toHaveBeenCalledWith('w1', 'week-1');
+    expect(sheet.rows).toHaveLength(1);
+  });
+
+  it('answers 404 for a week of another workspace (the lookup is in the caller\'s workspace)', async () => {
+    const { service, repository } = makeService();
+    repository.findSprintWeek.mockResolvedValue(null);
+
+    await expect(service.getSheet(PM, 'week-9')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(repository.findTeamMembers).not.toHaveBeenCalled();
   });
 
   it('answers 404 for a week that does not exist', async () => {
@@ -703,14 +717,15 @@ describe('PmSheetService.saveCell (P4) — the optimistic lock', () => {
     expect(repository.saveSheetCellIfVersion).not.toHaveBeenCalled();
   });
 
-  it('refuses a week of another PM', async () => {
+  it('refuses a week of another workspace, and writes nothing', async () => {
     const { service, repository } = makeService();
-    repository.findSprintWeek.mockResolvedValue(week({ team: { name: 'Team A', pmId: 'PM002' } }));
+    repository.findSprintWeek.mockResolvedValue(null);
 
     await expect(service.saveCell(PM, cellInput())).rejects.toMatchObject({
-      code: 'FORBIDDEN_SCOPE',
+      code: 'NOT_FOUND',
     });
     expect(repository.findTeamMembers).not.toHaveBeenCalled();
+    expect(repository.saveSheetCellIfVersion).not.toHaveBeenCalled();
   });
 
   it('records the PM who signed in, never one from the request', async () => {
@@ -743,7 +758,7 @@ describe('PmSheetService.saveCell (P4) — the optimistic lock', () => {
 
   it('throws a SprintError, so the filter can turn it into the shared envelope', async () => {
     const { service, repository } = makeService();
-    repository.findSprintWeek.mockResolvedValue(week({ team: { name: 'Team A', pmId: 'PM002' } }));
+    repository.findSprintWeek.mockResolvedValue(null);
 
     await expect(service.getSheet(PM, 'week-1')).rejects.toThrow(SprintError);
   });

@@ -56,7 +56,7 @@ export function TeamsTab({ teams, error, onRemoved, onRenamed }: {
     <div className="grid gap-4 md:grid-cols-2">
       {teams.map((team) => (
         <Card key={team.id} title={team.name} description={`PM: ${team.pmName} · ${team.memberCount} user(s)`}
-          action={team.managedByYou && (
+          action={(
             <div className="flex gap-2">
               <Button type="button" size="sm" variant="secondary" aria-label={`Rename ${team.name}`}
                 onClick={() => openAction(team, "rename")}><Pencil className="h-4 w-4" aria-hidden /></Button>

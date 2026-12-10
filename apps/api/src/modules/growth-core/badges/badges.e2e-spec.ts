@@ -167,10 +167,12 @@ describe('BadgesService (database)', () => {
       expect(await prisma.badgeAward.count({ where: { badgeId: s.badgeId, userId: U2 } })).toBe(1);
     });
 
-    it('needs evidence, a user in scope, a Special badge', async () => {
+    it('needs evidence, a user of the workspace, a Special badge', async () => {
       const s = await special();
       await expect(award(s.badgeId, U1, '   ')).rejects.toMatchObject({ code: 'EVIDENCE_REQUIRED' });
-      await expect(award(s.badgeId, U3, 'x', 'PM001')).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+      await expect(
+        badges.awardSpecial({ workspaceId: randomUUID(), badgeId: s.badgeId, userId: U3, pmId: 'PM001', evidence: 'x' }),
+      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
       await expect(award(s.badgeId, 'BS99999')).rejects.toMatchObject({ code: 'NOT_FOUND' });
       await expect(award(randomUUID())).rejects.toMatchObject({ code: 'NOT_FOUND' });
       const b = await behavioral('SPRINT_STREAK', 3);
@@ -211,11 +213,11 @@ describe('BadgesService (database)', () => {
       await expect(award(s.badgeId, U2)).resolves.toHaveProperty('awardId'); // other users are not affected
     });
 
-    it('needs a reason, scope, and an award that is not already revoked', async () => {
+    it('needs a reason, a workspace, and an award that is not already revoked', async () => {
       const s = await special();
       const { awardId } = await award(s.badgeId, U1);
       await expect(badges.revoke({ workspaceId, awardId, pmId: 'PM001', reason: '  ' })).rejects.toMatchObject({ code: 'REASON_REQUIRED' });
-      await expect(badges.revoke({ workspaceId, awardId, pmId: 'PM002', reason: 'x' })).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+      await expect(badges.revoke({ workspaceId: randomUUID(), awardId, pmId: 'PM001', reason: 'x' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
       await expect(badges.revoke({ workspaceId, awardId: randomUUID(), pmId: 'PM001', reason: 'x' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
       await badges.revoke({ workspaceId, awardId, pmId: 'PM001', reason: 'x' });
       await expect(badges.revoke({ workspaceId, awardId, pmId: 'PM001', reason: 'x' })).rejects.toMatchObject({ code: 'ALREADY_REVOKED' });

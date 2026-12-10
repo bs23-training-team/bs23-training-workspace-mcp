@@ -21,6 +21,8 @@ export interface EngagementNotice {
 export interface EngagementNotificationPort {
   notifyUser(tx: Tx, notice: EngagementNotice & { userId: string }): Promise<void>;
   notifyPm(tx: Tx, notice: EngagementNotice & { pmId: string }): Promise<void>;
+  /** The same notice for every PM of the workspace, one row each. */
+  notifyAllPms(tx: Tx, notice: EngagementNotice): Promise<number>;
 }
 
 export const ENGAGEMENT_NOTIFICATIONS = Symbol('ENGAGEMENT_NOTIFICATIONS');

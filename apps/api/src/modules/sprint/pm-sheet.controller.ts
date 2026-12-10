@@ -50,7 +50,7 @@ export class PmSheetController {
   /**
    * P1 — the sprint weeks of a team.
    *
-   * A team of another PM answers 403 `FORBIDDEN_SCOPE`.
+   * A team of another workspace answers 403 `FORBIDDEN_SCOPE`.
    */
   @Get('weeks')
   listWeeks(

@@ -12,7 +12,6 @@ import { getUserProfile, saveFeedback } from "../api";
 import { ArchiveUserDialog } from "../components/archive-user-dialog";
 import { EditUserDialog } from "../components/edit-user-dialog";
 import { UserLearning } from "../components/user-learning";
-import { UserSkills } from "../components/user-skills";
 import { UserSprint } from "../components/user-sprint";
 import { Avatar, Badge, Button, Card, EmptyState, KeyValue, Tabs, Textarea } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
@@ -22,8 +21,8 @@ import { Archive, Pencil } from "lucide-react";
 type Part = "personal" | "skills" | "learning" | "sprint" | "attendance" | "feedback";
 
 // Personal information and the LND feedback come from the directory API. The Skills, Learning, Sprint and Attendance parts are read-only
-// views of what the owning modules (assessment, learning, sprint, attendance) answer for this user. Every PM sees every user; only the
-// managing PM edits or writes (the API checks it).
+// views of what the owning modules (assessment, learning, sprint, attendance) answer for this user. Every PM of the workspace sees and
+// manages every user of it.
 export default function TraineeProfilePM() {
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
@@ -121,7 +120,7 @@ export default function TraineeProfilePM() {
       />
 
       {part === "personal" && (
-        <Card title="Personal information" action={p.managedByYou ? <span className="flex flex-col items-end gap-2"><Button size="sm" variant="secondary" onClick={() => setEditOpen(editOpen + 1)}><Pencil className="h-4 w-4" /> Edit</Button>{!p.archivedAt && <Button size="sm" variant="secondary" onClick={() => setArchiveOpen(true)}><Archive className="h-4 w-4" /> Archive</Button>}</span> : undefined}>
+        <Card title="Personal information" action={<span className="flex flex-col items-end gap-2"><Button size="sm" variant="secondary" onClick={() => setEditOpen(editOpen + 1)}><Pencil className="h-4 w-4" /> Edit</Button>{!p.archivedAt && <Button size="sm" variant="secondary" onClick={() => setArchiveOpen(true)}><Archive className="h-4 w-4" /> Archive</Button>}</span>}>
           <KeyValue
             items={[
               ["Full name", p.name],
@@ -141,9 +140,7 @@ export default function TraineeProfilePM() {
           />
         </Card>
       )}
-      {part === "skills" && (p.managedByYou
-        ? <UserAssessmentResults key={p.userId} userId={p.userId} />
-        : <UserSkills userId={p.userId} />)}
+      {part === "skills" && <UserAssessmentResults key={p.userId} userId={p.userId} />}
       {part === "learning" && <UserLearning userId={id} />}
       {part === "sprint" && <UserSprint userId={id} />}
       {part === "attendance" && <UserAttendance userId={id} />}
@@ -151,18 +148,12 @@ export default function TraineeProfilePM() {
 
       {part === "feedback" && (
         <Card title="LND feedback" description="Kept separate from AI findings and report comments. Every save creates a new version.">
-          {p.managedByYou ? (
-            <>
-              <Textarea aria-label="LND feedback" rows={5} value={fbValue} onChange={(e) => setFbText(e.target.value)} />
-              <div className="mt-3 flex justify-end">
-                <Button disabled={saving || fbText == null || fbText === latest || !fbText.trim()} onClick={onSave}>
-                  Save feedback
-                </Button>
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-muted">Only the PM who manages this user can write feedback. Every PM can read it.</p>
-          )}
+          <Textarea aria-label="LND feedback" rows={5} value={fbValue} onChange={(e) => setFbText(e.target.value)} />
+          <div className="mt-3 flex justify-end">
+            <Button disabled={saving || fbText == null || fbText === latest || !fbText.trim()} onClick={onSave}>
+              Save feedback
+            </Button>
+          </div>
           {p.feedback.length > 0 && (
             <div className="mt-5">
               <p className="mb-2 text-sm font-medium">Version history</p>

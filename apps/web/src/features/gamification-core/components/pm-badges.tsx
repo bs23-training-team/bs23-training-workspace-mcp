@@ -2,7 +2,7 @@
 
 // The PM's badges card: every badge with who holds it; create, retire and revoke through the API. Nothing here
 // decides a rule: the API checks every change and the screen shows its message. A PM sees every holder and can
-// revoke only from their own users (`managedByYou`).
+// revoke from any user of the workspace.
 
 import { useEffect, useState } from "react";
 import type { BadgeRuleType, PmBadgeAward, PmBadgeView } from "@bs23/contracts";
@@ -116,13 +116,11 @@ function Holders({ awards, onRevoke }: { awards: PmBadgeAward[]; onRevoke: (awar
               revoked
             </span>
           ) : (
-            a.managedByYou && (
-              <button type="button" aria-label={`Revoke from ${a.userName}`} className="text-xs font-medium text-red-700 hover:underline" onClick={() => onRevoke(a)}>
-                Revoke
-              </button>
-            )
+            <button type="button" aria-label={`Revoke from ${a.userName}`} className="text-xs font-medium text-red-700 hover:underline" onClick={() => onRevoke(a)}>
+              Revoke
+            </button>
           )}
-          {/* The API sends the evidence only for this PM's own users. */}
+          {/* Any PM sees the evidence of every award in the workspace. */}
           {a.evidence !== null && <span className="block max-w-xs break-words text-xs text-muted">{a.evidence}</span>}
         </li>
       ))}

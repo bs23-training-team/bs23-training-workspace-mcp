@@ -175,7 +175,7 @@ model User {
   photoPath              String? // storage path only; storage provider not decided yet
   bio                    String?        @db.Text
   resource               UserResource // TRAINEE / CENTRAL_RND / INDUSTRIAL_ATTACHMENT / SBU
-  pmId                   String // the PM who manages this user
+  pmId                   String // the PM who created this user (every PM of the workspace manages every user of it)
   position               Position
   customPosition         String?        @db.VarChar(100)
   attendanceMode         AttendanceMode

@@ -331,23 +331,40 @@ suite('identity against real PostgreSQL', () => {
         expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { status: 409 } });
     }, 30_000);
 
-    it('PM scope: a PM cannot use another PM\'s team in the SAME workspace', async () => {
+    it('a PM may use a team created by another PM of the SAME workspace, but never a team of another workspace', async () => {
         const second = `PM9${number()}`;
         await prisma.pm.create({ data: { pmId: second, workspaceId, name: 'Second PM', email: `second-${run}@example.test`, emailVerified: true } });
         const theirs = await prisma.team.create({ data: { workspaceId, name: `Theirs ${run}`, pmId: second } });
-        const before = await prisma.user.count({ where: { workspaceId } });
+        const base = {
+            name: 'x', temporaryPassword: PASSWORD,
+            position: 'QA', attendanceMode: 'ONLINE', onboardDate: '2026-02-01', departureDate: '2099-01-01',
+            skillAssessmentMinutes: 30, skillAssessmentMarks: 50,
+        };
 
-        await expect(
-            provisioning.createTrainee(
-                { sub: pmId, role: 'PM', workspaceId },
-                {
-                    userId: accountId(), name: 'x', email: `scope-${run}@example.test`, temporaryPassword: PASSWORD,
-                    position: 'QA', attendanceMode: 'ONLINE', onboardDate: '2026-02-01', departureDate: '2099-01-01',
-                    skillAssessmentMinutes: 30, skillAssessmentMarks: 50, teamIds: [theirs.id],
-                },
-            ),
-        ).rejects.toThrow('One or more teams were not found.');
-        expect(await prisma.user.count({ where: { workspaceId } })).toBe(before);
+        const created = await provisioning.createTrainee(
+            { sub: pmId, role: 'PM', workspaceId },
+            { ...base, userId: accountId(), email: `scope-${run}@example.test`, teamIds: [theirs.id] },
+        );
+        expect(created.teamIds).toEqual([theirs.id]);
+        // pmId stays "the PM who created the user".
+        expect(await prisma.user.findUniqueOrThrow({ where: { userId: created.userId }, select: { pmId: true } })).toEqual({ pmId });
+
+        // A team of ANOTHER workspace is refused, even when its pmId is the actor's own id.
+        const otherWorkspace = await prisma.workspace.create({ data: { name: `Other ${run}`, slug: `other-${run}` } });
+        const foreign = await prisma.team.create({ data: { workspaceId: otherWorkspace.id, name: `Foreign ${run}`, pmId } });
+        try {
+            const before = await prisma.user.count({ where: { workspaceId } });
+            await expect(
+                provisioning.createTrainee(
+                    { sub: pmId, role: 'PM', workspaceId },
+                    { ...base, userId: accountId(), email: `foreign-${run}@example.test`, teamIds: [foreign.id] },
+                ),
+            ).rejects.toThrow('One or more teams were not found.');
+            expect(await prisma.user.count({ where: { workspaceId } })).toBe(before);
+        } finally {
+            await prisma.team.delete({ where: { id: foreign.id } });
+            await prisma.workspace.delete({ where: { id: otherWorkspace.id } });
+        }
     }, 30_000);
 
     it('a Trainee and a PM of another workspace cannot create accounts', async () => {

@@ -71,10 +71,10 @@ describe('ProgressService', () => {
             new FixedProvider() as never,
             new GenerationPromptService(),
         );
-        // PM001 manages BS23001, so PM may grade that trainee's submissions.
+        // Both trainees are in ws1, so a PM of ws1 may grade their submissions.
         const users = new InMemoryUserDirectory();
-        users.registerUser({ userId: 'BS23001', pmId: 'PM001', workspaceId: 'ws1' });
-        users.registerUser({ userId: 'BS23002', pmId: 'PM003', workspaceId: 'ws1' });
+        users.registerUser({ userId: 'BS23001', workspaceId: 'ws1' });
+        users.registerUser({ userId: 'BS23002', workspaceId: 'ws1' });
 
         assignments = new AssignmentService(
             store,

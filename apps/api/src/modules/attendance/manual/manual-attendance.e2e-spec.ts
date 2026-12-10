@@ -11,6 +11,7 @@ import { ManualAttendanceService } from './manual-attendance.service.js';
 const ACTORS: Record<string, { sub: string; workspaceId: string; role: 'PM' | 'USER' }> = {
   PM001: { sub: 'PM001', workspaceId: 'w1', role: 'PM' },
   PM002: { sub: 'PM002', workspaceId: 'w1', role: 'PM' },
+  PMX: { sub: 'PMX', workspaceId: 'w2', role: 'PM' },
   BS1: { sub: 'BS1', workspaceId: 'w1', role: 'USER' },
 };
 const testGuard: CanActivate = {
@@ -85,8 +86,17 @@ describe('POST /attendance/manual', () => {
     }
   });
 
-  it('403 for a trainee of another PM', async () => {
-    await post('PM001', { ...ok, traineeUserId: 'BS3', date: '2026-11-18' }).expect(403);
+  it('a PM records attendance for a user another PM created, in the same workspace', async () => {
+    const res = await post('PM001', { ...ok, traineeUserId: 'BS3', date: '2026-11-18' }).expect(201);
+    expect(res.body).toMatchObject({ traineeUserId: 'BS3', source: 'PM_ENTERED' });
+    expect(fake.db.attendance.find((a) => a['userId'] === 'BS3')).toMatchObject({ enteredById: 'PM001' });
+  });
+
+  it('403 for a PM of another workspace, and no row is written', async () => {
+    const before = fake.db.attendance.length;
+    await post('PMX', { ...ok, traineeUserId: 'BS3', date: '2026-11-19' }).expect(403);
+    await post('PMX', { ...ok, date: '2026-11-19' }).expect(403);
+    expect(fake.db.attendance).toHaveLength(before);
   });
 
   it('an entry without exit stores null hours', async () => {

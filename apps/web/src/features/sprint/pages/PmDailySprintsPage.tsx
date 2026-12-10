@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Save } from "lucide-react";
 import type { SprintReportType, SprintSheetColumn, SprintSheetView } from "@bs23/contracts";
 import { useUnsavedWarning } from "@/features/shell";
-import { listMyTeams } from "@/features/directory/api";
+import { listWorkspaceTeams } from "@/features/directory/api";
 import { ApiError } from "@/lib/api-client";
 import { addSprintWeek as addSprintWeekApi, exportSheetXlsx, fetchReport, fetchSheet, fetchSprintWeeks, saveCell as saveCellApi } from "../api";
 import { sprintErrorMessage, useSprintData } from "../hooks";
@@ -23,7 +23,7 @@ import { addDays, formatDate, isWeekend, todayISO, weekStartOf } from "@/lib/uti
  *
  * The rules live in the API: a sprint week starts on a Monday (422 otherwise), a cell that
  * somebody else changed is refused with 409 `CELL_CONFLICT` (the dialog below shows it), and a
- * team of another PM answers 403. The screen only asks and shows.
+ * team of another workspace answers 403. The screen only asks and shows.
  */
 
 type Key = string; // `${userId}|${date}|${column}`
@@ -83,12 +83,12 @@ export default function DailySprintsPage() {
   const [actionError, setActionError] = useState("");
   useUnsavedWarning(Object.keys(dirty).length > 0);
 
-  // The teams of the workspace (E02's route). A team of another PM is read-only for the sheet.
+  // Every team of the workspace (E02's route). Any PM may work on any team's sheet.
   const teams = useSprintData(async () => {
-    const result = await listMyTeams();
+    const result = await listWorkspaceTeams();
     if (!result.ok) throw new Error(result.error);
     return result.data;
-  }, "Could not load your teams.");
+  }, "Could not load the teams.");
 
   // The team the PM is looking at. Null means "the first team", so the choice is derived from
   // the list instead of being copied into state by an effect.

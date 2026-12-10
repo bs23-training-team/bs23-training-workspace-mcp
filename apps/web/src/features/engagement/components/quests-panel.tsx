@@ -4,8 +4,8 @@
 // target, who may record or verify, and pays the XP once. A panel shows the API's own message when it refuses.
 //
 //   variant "user": the user's own quests and progress.
-//   variant "pm":   the "Create weekly quest" form and the progress of every active user. A PM can record and verify
-//                   only for their own users (`managedByYou`); the others are shown read-only.
+//   variant "pm":   the "Create weekly quest" form and the progress of every active user. Any PM can record and verify
+//                   for any user of the workspace.
 //
 // `refreshKey`: change it to make the panel read again. `onXpChanged`: called after a verify that paid XP, so the page
 // can reload the XP data it shows.
@@ -113,7 +113,7 @@ function PmQuests({ refreshKey, onXpChanged }: { refreshKey?: number; onXpChange
   return (
     <>
       <CreateQuestCard onCreated={quests.reload} />
-      <Card className="lg:col-span-2" title="Quest progress" description="Progress counts only after you verify it. You can verify your own users only.">
+      <Card className="lg:col-span-2" title="Quest progress" description="Progress counts only after you verify it.">
         {quests.data === undefined || progress.data === undefined || users.data === undefined ? (
           error ? <ErrorState message={error} onRetry={retry} /> : <Loading />
         ) : (
@@ -141,19 +141,18 @@ function PmQuests({ refreshKey, onXpChanged }: { refreshKey?: number; onXpChange
   );
 }
 
-type Row = { userId: string; name: string; managedByYou: boolean; progress?: PmQuestProgressView };
+type Row = { userId: string; name: string; progress?: PmQuestProgressView };
 
 /**
- * A PM's own users always get a row (to record a count), and so does anyone, from any PM, who has progress. A user who
- * is archived is not in the user list: their row shows the User ID.
+ * Every active user gets a row (to record a count), and so does anyone who has progress. A user who is archived is not in
+ * the user list: their row shows the User ID.
  */
-function rowsFor(quest: QuestView, users: { userId: string; name: string; managedByYou: boolean }[], progress: PmQuestProgressView[]): Row[] {
+function rowsFor(quest: QuestView, users: { userId: string; name: string }[], progress: PmQuestProgressView[]): Row[] {
   const byUser = new Map(progress.filter((p) => p.questId === quest.id).map((p) => [p.userId, p]));
   const rows: Row[] = users
-    .filter((u) => u.managedByYou || byUser.has(u.userId))
-    .map((u) => ({ userId: u.userId, name: u.name, managedByYou: u.managedByYou, progress: byUser.get(u.userId) }));
+    .map((u) => ({ userId: u.userId, name: u.name, progress: byUser.get(u.userId) }));
   const listed = new Set(rows.map((r) => r.userId));
-  for (const p of byUser.values()) if (!listed.has(p.userId)) rows.push({ userId: p.userId, name: p.userId, managedByYou: p.managedByYou, progress: p });
+  for (const p of byUser.values()) if (!listed.has(p.userId)) rows.push({ userId: p.userId, name: p.userId, progress: p });
   return rows;
 }
 
@@ -255,18 +254,10 @@ function ProgressRow({ quest, row, onChanged }: { quest: QuestView; row: Row; on
   return (
     <li className="flex flex-wrap items-center gap-3 text-sm">
       <span className="w-40">{row.name}</span>
-      {row.managedByYou ? (
-        <>
-          <Input aria-label={`Count for ${row.name}`} type="number" min={0} className="w-20" value={count} onChange={(e) => setCount(e.target.value)} />
-          <Button size="sm" variant="secondary" loading={busy} onClick={save}>
-            Record and verify
-          </Button>
-        </>
-      ) : (
-        <span className="text-muted">
-          {row.progress?.count ?? 0}/{quest.target} · managed by another PM
-        </span>
-      )}
+      <Input aria-label={`Count for ${row.name}`} type="number" min={0} className="w-20" value={count} onChange={(e) => setCount(e.target.value)} />
+      <Button size="sm" variant="secondary" loading={busy} onClick={save}>
+        Record and verify
+      </Button>
       <span className="text-xs text-muted">{row.progress?.verifiedAt ? `verified ${formatDate(row.progress.verifiedAt)}` : "not verified"}</span>
       {error && (
         <span role="alert" className="text-xs text-red-700">

@@ -440,33 +440,32 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
         expect(h.db.rows('user')[1]).toMatchObject({ workspaceId: workspace.id, pmId: 'PM001' });
     });
 
-    describe('PM scope (pmId) and workspace isolation', () => {
-        it('a team of ANOTHER PM in the same workspace is refused, and the same error as an unknown team', async () => {
+    describe('teams of the workspace and workspace isolation', () => {
+        it('a team created by ANOTHER PM of the same workspace is accepted; an unknown team is refused', async () => {
             const { h, actor, workspace, input } = await withTeam();
             h.db.addPm('hash', { pmId: 'PM002', workspaceId: workspace.id, email: 'pm002@bs23.test' });
             const theirs = h.db.addTeam({ workspaceId: workspace.id, pmId: 'PM002', name: 'PM002 team' });
 
-            const foreign = await h.provisioning.createTrainee(actor, input({ teamIds: [theirs.id] })).catch((e) => e);
             const unknown = await h.provisioning.createTrainee(actor, input({ teamIds: ['no-such-team'] })).catch((e) => e);
-
-            expect(foreign).toBeInstanceOf(BadRequestException);
-            expect(foreign.message).toBe(unknown.message);
+            expect(unknown).toBeInstanceOf(BadRequestException);
             expect(h.db.rows('user')).toHaveLength(1);
-            expect(h.db.rows('membership')).toHaveLength(0);
+
+            const created = await h.provisioning.createTrainee(actor, input({ teamIds: [theirs.id] }));
+            expect(created.teamIds).toEqual([theirs.id]);
+            expect(h.db.rows('membership')).toHaveLength(1);
         });
 
-        it('mixing one own team with one foreign team refuses the whole request', async () => {
+        it('one team of the actor and one team of another PM of the workspace are both accepted', async () => {
             const { h, actor, workspace, team, input } = await withTeam();
             h.db.addPm('hash', { pmId: 'PM002', workspaceId: workspace.id, email: 'pm002@bs23.test' });
             const theirs = h.db.addTeam({ workspaceId: workspace.id, pmId: 'PM002', name: 'PM002 team' });
 
-            await expect(
-                h.provisioning.createTrainee(actor, input({ teamIds: [team.id, theirs.id] })),
-            ).rejects.toThrow('One or more teams were not found.');
-            expect(h.db.rows('user')).toHaveLength(1);
+            const created = await h.provisioning.createTrainee(actor, input({ teamIds: [team.id, theirs.id] }));
+            expect(new Set(created.teamIds)).toEqual(new Set([team.id, theirs.id]));
+            expect(h.db.rows('membership')).toHaveLength(2);
         });
 
-        it('each PM manages only the trainees they create, with their own teams', async () => {
+        it('each PM becomes the pmId of the trainees they create', async () => {
             const { h, actor, workspace, input } = await withTeam();
             const second = h.db.addPm(h.passwordHash, { pmId: 'PM002', workspaceId: workspace.id, email: 'pm002@bs23.test' });
             const theirs = h.db.addTeam({ workspaceId: workspace.id, pmId: 'PM002', name: 'PM002 team' });
@@ -490,10 +489,12 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
             const crossed = h.db.addTeam({ workspaceId: other.id, pmId: 'PM001', name: 'Crossed' });
             const archived = h.db.addTeam({ workspaceId: workspace.id, pmId: 'PM001', name: 'Old', archivedAt: new Date() });
 
+            // Another workspace stays closed, also when the team's pmId is the actor's own.
             for (const teamIds of [[foreign.id], [crossed.id], [archived.id], ['nope']]) {
                 await expect(h.provisioning.createTrainee(actor, input({ teamIds }))).rejects.toThrow(BadRequestException);
             }
             expect(h.db.rows('user')).toHaveLength(1);
+            expect(h.db.rows('membership')).toHaveLength(0);
         });
     });
 

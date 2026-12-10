@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Position, AttendanceMode, Resource } from "@/lib/mock/types";
 import type { TraineeInput } from "../mock-api";
-import { createTrainee, listMyTeams, type AccountCredentials, type ApiTeam } from "../api";
+import { createTrainee, listWorkspaceTeams, type AccountCredentials, type ApiTeam } from "../api";
 import { CredentialsDialog } from "./credentials-dialog";
 import { Button, Checkbox, Field, Input, Select } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
@@ -56,7 +56,7 @@ export function TraineeFormDialog({ open, onClose, onSaved }: { open: boolean; o
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void listMyTeams().then((result) => {
+    void listWorkspaceTeams().then((result) => {
       if (!active) return;
       if (result.ok) setApiTeams(result.data!);
       else setTeamError(result.error);

@@ -99,7 +99,7 @@ export class AssessmentService {
       where: {
         workspaceId,
         status: 'PENDING',
-        user: { workspaceId, pmId, archivedAt: null },
+        user: { workspaceId, archivedAt: null },
       },
       orderBy: { createdAt: 'desc' },
       select: { id: true, createdAt: true, user: { select: { name: true } } },
@@ -224,7 +224,7 @@ export class AssessmentService {
     id: string,
   ): Prisma.ExpertiseVersionWhereInput {
     if (actor.role !== 'PM') throw new ForbiddenException();
-    const { sub: pmId, workspaceId } = actor;
+    const { workspaceId } = actor;
     return {
       id,
       workspaceId,
@@ -232,7 +232,7 @@ export class AssessmentService {
         { intake: { not: Prisma.AnyNull } },
         { retakeRequestId: { not: null } },
       ],
-      user: { workspaceId, pmId },
+      user: { workspaceId },
     };
   }
 
@@ -255,7 +255,7 @@ export class AssessmentService {
     const { sub: userId, workspaceId } = actor;
     const user = await db.user.findFirst({
       where: { userId, workspaceId, archivedAt: null },
-      select: { resource: true, name: true, pmId: true },
+      select: { resource: true, name: true },
     });
     if (
       actor.role !== 'USER' ||
@@ -312,18 +312,8 @@ export class AssessmentService {
         }
         const { id, version, status, startedAt } = record;
         if (count === 1) {
-          const pm = await tx.pm.findFirst({
-            where: { pmId: user.pmId, workspaceId },
-            select: { pmId: true },
-          });
-          if (!pm) {
-            throw new ConflictException(
-              'The assigned PM is not in this workspace.',
-            );
-          }
-          await this.notifications.notifyPm(tx, {
+          await this.notifications.notifyAllPms(tx, {
             workspaceId,
-            pmId: pm.pmId,
             category: 'Assessment',
             title: 'About you submitted',
             message: `${user.name} (${userId}) submitted the About you form.`,
@@ -338,8 +328,8 @@ export class AssessmentService {
 
   async submittedAttempts(actor: AuthUserPayload, userId: string) {
     if (actor.role !== 'PM') throw new ForbiddenException();
-    const { workspaceId, sub: pmId } = actor;
-    const userScope = { userId, workspaceId, pmId };
+    const { workspaceId } = actor;
+    const userScope = { userId, workspaceId };
     const user = await this.prisma.user.findFirst({
       where: userScope,
       select: { userId: true },
@@ -379,7 +369,7 @@ export class AssessmentService {
         workspaceId,
         user: {
           workspaceId,
-          ...(actor.role === 'PM' ? { pmId: sub } : { userId: sub }),
+          ...(actor.role === 'PM' ? {} : { userId: sub }),
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -443,7 +433,7 @@ export class AssessmentService {
       const scope = {
         id,
         workspaceId,
-        user: { workspaceId, pmId, archivedAt: null },
+        user: { workspaceId, archivedAt: null },
       };
       const pending = await tx.retakeRequest.findFirst({
         where: { ...scope, status: 'PENDING' },
@@ -625,14 +615,8 @@ export class AssessmentService {
         select: intakeConfiguration,
       });
       if (saved) {
-        const pm = await tx.pm.findFirst({
-          where: { pmId: user.pmId, workspaceId: actor.workspaceId },
-          select: { pmId: true },
-        });
-        if (!pm) throw new ConflictException('The assigned PM is not in this workspace.');
-        await this.notifications.notifyPm(tx, {
+        await this.notifications.notifyAllPms(tx, {
           workspaceId: actor.workspaceId,
-          pmId: pm.pmId,
           category: 'Assessment',
           title: 'Retake About you submitted',
           message: `${user.name} (${actor.sub}) submitted the retake About you form. Set the time and total marks.`,

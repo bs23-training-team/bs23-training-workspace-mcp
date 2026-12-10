@@ -199,7 +199,7 @@ describe('engagement HTTP routes (database, req.user set by the test)', () => {
           .map((k): FlagRow => [k.fromUserId, k.managedByYou])
           .sort(byUserId);
       expect(await flagsOf('PM001')).toEqual(flagRows([U1, true], [X1, true]));
-      expect(await flagsOf('PM002')).toEqual(flagRows([U1, false], [X1, true])); // reads PM001's kudos, does not manage them
+      expect(await flagsOf('PM002')).toEqual(flagRows([U1, true], [X1, true]));
       expect((await as(user(U1)).get('/kudos?cursor=abc')).status).toBe(400);
     });
   });
@@ -311,18 +311,18 @@ describe('engagement HTTP routes (database, req.user set by the test)', () => {
       expect(await prisma.xpEvent.count({ where: { workspaceId, userId: U1, source: 'QUEST' } })).toBe(1);
     });
 
-    it('refuses: no progress 422, another PM\'s user 403, unknown quest 404, a bad count 422/400', async () => {
+    it('refuses: no progress 422, unknown user 404, unknown quest 404, a bad count 422/400', async () => {
       const questId = ((await quest()).body as { questId: string }).questId;
       const noProgress = await as(pm()).post(`/pm/quests/${questId}/verify`).send({ userId: U1 });
       expect([noProgress.status, errorCode(noProgress)]).toEqual([422, 'NO_PROGRESS']);
-      expect((await as(pm()).post(`/pm/quests/${questId}/progress`).send({ userId: X1, count: 1 })).status).toBe(403);
+      expect((await as(pm()).post(`/pm/quests/${questId}/progress`).send({ userId: 'NOBODY', count: 1 })).status).toBe(404);
       expect((await as(pm()).post(`/pm/quests/${randomUUID()}/verify`).send({ userId: U1 })).status).toBe(404);
       expect((await as(pm()).post(`/pm/quests/${questId}/progress`).send({ userId: U1, count: '2' })).status).toBe(400);
       const negative = await as(pm()).post(`/pm/quests/${questId}/progress`).send({ userId: U1, count: -1 });
       expect([negative.status, errorCode(negative)]).toEqual([422, 'COUNT']); // SRS: COUNT, 422
     });
 
-    it('everyone lists quests; a user sees only their own progress; a PM reads every user\'s and managedByYou marks their own', async () => {
+    it('everyone lists quests; a user sees only their own progress; a PM reads every user\'s and managedByYou is always true', async () => {
       const questId = ((await quest()).body as { questId: string }).questId;
       await as(pm()).post(`/pm/quests/${questId}/progress`).send({ userId: U1, count: 1 });
       await as(pm('PM002')).post(`/pm/quests/${questId}/progress`).send({ userId: X1, count: 4 });
@@ -335,11 +335,11 @@ describe('engagement HTTP routes (database, req.user set by the test)', () => {
         ((await as(pm(pmId)).get('/pm/quest-progress')).body as { userId: string; managedByYou: boolean }[])
           .map((p): FlagRow => [p.userId, p.managedByYou])
           .sort(byUserId);
-      expect(await flagsOf()).toEqual(flagRows([U1, true], [X1, false]));
-      expect(await flagsOf('PM002')).toEqual(flagRows([U1, false], [X1, true]));
-      // Reading is wide, verifying is not: PM001 can see X1's progress but cannot verify it.
-      const refused = await as(pm()).post(`/pm/quests/${questId}/verify`).send({ userId: X1 });
-      expect([refused.status, errorCode(refused)]).toEqual([403, 'FORBIDDEN_SCOPE']);
+      expect(await flagsOf()).toEqual(flagRows([U1, true], [X1, true]));
+      expect(await flagsOf('PM002')).toEqual(flagRows([U1, true], [X1, true]));
+      // Reading and verifying are both open to every PM of the workspace: PM001 verifies X1's progress.
+      const verified = await as(pm()).post(`/pm/quests/${questId}/verify`).send({ userId: X1 });
+      expect(verified.status).toBe(201);
     });
   });
 

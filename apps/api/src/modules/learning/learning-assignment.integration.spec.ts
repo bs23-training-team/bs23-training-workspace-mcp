@@ -92,10 +92,9 @@ describe('LearningModule — the assignment workflow', () => {
         moduleRef = built;
         assignments = moduleRef.get(AssignmentService);
 
-        // PM001 manages BS23001, so PM001 may grade that trainee's submissions.
+        // BS23001 is in ws1, so a PM of ws1 may grade that trainee's submissions.
         moduleRef.get<InMemoryUserDirectory>(USER_DIRECTORY_PORT).registerUser({
             userId: TRAINEE.accountId,
-            pmId: PM.accountId,
             workspaceId: 'ws1',
         });
     });

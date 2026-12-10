@@ -96,10 +96,10 @@ describe('UserProfileService.getProfile', () => {
     // No filter on the feedback rows: every PM reads the same history.
     expect(prisma.user.findFirst.mock.calls[0][0].select.feedbackVersions).not.toHaveProperty('where');
 
-    // Another PM's user: managedByYou is false, but the feedback is still returned.
+    // A user created by another PM of the workspace: managedByYou is true too, and the feedback is returned.
     prisma.user.findFirst.mockResolvedValue(row({ pmId: 'PM002' }));
     const other = await service.getProfile(PM, 'BS23002');
-    expect(other.managedByYou).toBe(false);
+    expect(other.managedByYou).toBe(true);
     expect(other.feedback).toHaveLength(2);
   });
 

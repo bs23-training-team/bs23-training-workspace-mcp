@@ -134,10 +134,10 @@ describe('growth-core HTTP routes with the real login (database, E01 guard)', ()
     expect(event.evidence).not.toContain(PM_OTHER);
   });
 
-  it('keeps the PM scope with a real token: another PM cannot adjust this trainee', async () => {
+  it('lets another PM of the same workspace adjust this trainee with a real token', async () => {
     const token = await login(`${PM_OTHER.toLowerCase()}@real-login.invalid`);
-    const res = await http().post('/pm/xp-adjustments').set(bearer(token)).send({ userId: U1, amount: 5, reason: 'Not my user' });
-    expect([res.status, errorCode(res)]).toEqual([403, 'FORBIDDEN_SCOPE']);
+    const res = await http().post('/pm/xp-adjustments').set(bearer(token)).send({ userId: U1, amount: 5, reason: 'Any PM may adjust' });
+    expect(res.status).toBe(201);
   });
 
   it('does not let a forged header change who is calling: a trainee token with a PM header stays a trainee', async () => {

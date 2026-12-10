@@ -134,10 +134,13 @@ describe('XpAdjustmentService (database)', () => {
     expect(await total()).toBe(2);
   });
 
-  it('refuses another PM\'s user (FORBIDDEN_SCOPE), but the owner can', async () => {
-    await expect(doAdjust(5, 'Checked', 'PM002')).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+  it('lets any PM of the workspace adjust any user, and a PM of another workspace finds nobody (NOT_FOUND, nothing written)', async () => {
+    await expect(
+      adjust.adjust({ workspaceId: randomUUID(), userId: USER, pmId: 'PM002', amount: 5, reason: 'x' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(await prisma.xpEvent.count({ where: { userId: USER } })).toBe(0);
-    await expect(doAdjust(5, 'Checked', 'PM001')).resolves.toMatchObject({ newTotal: 5 });
+    await expect(doAdjust(5, 'Checked', 'PM002')).resolves.toMatchObject({ newTotal: 5 });
+    await expect(doAdjust(2, 'Checked', 'PM001')).resolves.toMatchObject({ newTotal: 7 });
   });
 
   it('returns NOT_FOUND for an unknown user or a user in another workspace', async () => {

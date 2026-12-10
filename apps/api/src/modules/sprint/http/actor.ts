@@ -88,6 +88,14 @@ export function pmIdOf(actor: SprintActor): string {
   return actor.pmId;
 }
 
+/**
+ * Throws FORBIDDEN unless the caller is a PM. For the PM routes that need no PM id (every PM works on the whole
+ * workspace): the same second line of defence as {@link pmIdOf}.
+ */
+export function requirePm(actor: SprintActor): void {
+  if (actor.role !== 'PM') throw new SprintError('FORBIDDEN', 'Your role cannot do this');
+}
+
 /** The user id of a user caller. Throws FORBIDDEN for anyone else. */
 export function userIdOf(actor: SprintActor): string {
   if (actor.role !== 'USER') throw new SprintError('FORBIDDEN', 'Your role cannot do this');

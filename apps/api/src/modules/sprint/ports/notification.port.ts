@@ -22,6 +22,8 @@ export interface NoticeInput {
 export interface NotificationPort {
   /** Notifies a PM. Always called inside the transaction of the change it reports. */
   notifyPm(tx: Tx, notice: NoticeInput & { pmId: string }): Promise<void>;
+  /** Notifies every PM of the workspace, one notice each. Always called inside the transaction of the change it reports. */
+  notifyAllPms(tx: Tx, notice: NoticeInput): Promise<void>;
   /** Notifies a user. Always called inside the transaction of the change it reports. */
   notifyUser(tx: Tx, notice: NoticeInput & { userId: string }): Promise<void>;
 }

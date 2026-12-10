@@ -87,16 +87,14 @@ export class LeaveService {
     return { items: await this.toItems(actor.workspaceId, rows) };
   }
 
-  /** GET /leave. A PM sees the requests of the own trainees only. */
+  /** GET /leave. A PM sees the requests of every user of the workspace. */
   async listForPm(actor: AttendanceActor, status?: string): Promise<{ items: LeaveItem[] }> {
     if (status !== undefined && !LEAVE_STATUSES.includes(status as LeaveStatus)) {
       throw new BadRequestException('status must be PENDING, APPROVED or DECLINED.');
     }
     const { workspaceId } = actor;
-    const trainees = await this.prisma.user.findMany({ where: { workspaceId, pmId: actor.sub }, select: { userId: true } });
-    if (trainees.length === 0) return { items: [] };
     const rows = (await this.prisma.leaveRequest.findMany({
-      where: { workspaceId, userId: { in: trainees.map((t: { userId: string }) => t.userId) }, ...(status ? { status: status as LeaveStatus } : {}) },
+      where: { workspaceId, ...(status ? { status: status as LeaveStatus } : {}) },
       orderBy: { createdAt: 'desc' },
       select: LEAVE_SELECT,
     })) as LeaveRow[];
@@ -114,9 +112,7 @@ export class LeaveService {
     const { workspaceId } = actor;
     const request = (await this.prisma.leaveRequest.findFirst({ where: { id, workspaceId }, select: LEAVE_SELECT })) as LeaveRow | null;
     if (!request) throw new NotFoundException('Leave request not found.');
-    // Scope: only the PM of the trainee. Out-of-scope looks the same as "not found".
-    const owner = await this.prisma.user.findFirst({ where: { userId: request.userId, workspaceId, pmId: actor.sub }, select: { userId: true } });
-    if (!owner) throw new NotFoundException('Leave request not found.');
+    // Scope: the workspace (the lookup above). Any PM of the workspace may decide; another workspace's request is "not found".
     if (request.status !== 'PENDING') throw new ConflictException('This leave request has already been decided.');
 
     await this.prisma.$transaction(async (tx) => {

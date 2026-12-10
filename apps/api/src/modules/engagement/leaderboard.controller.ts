@@ -19,7 +19,7 @@ export class LeaderboardController {
   get(@CurrentActor() actor: Actor, @Query('window') window?: unknown, @Query('cursor') cursor?: unknown) {
     return this.board.get({
       workspaceId: actor.workspaceId,
-      viewer: actor.role === 'PM' ? { role: 'PM', pmId: actor.pmId } : { role: 'USER', userId: actor.userId },
+      viewer: actor.role === 'PM' ? { role: 'PM' } : { role: 'USER', userId: actor.userId },
       window: oneOf(query(window) ?? 'all', WINDOWS, 'window') as LeaderboardWindow,
       cursor: query(cursor) ?? null,
     });

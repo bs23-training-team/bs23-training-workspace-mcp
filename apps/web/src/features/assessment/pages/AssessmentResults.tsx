@@ -75,7 +75,7 @@ export function UserAssessmentResults({ userId }: { userId: string }) {
       .then(items => { if (active) setAttempts(items); })
       .catch(cause => {
         if (active) setError(cause instanceof ApiError && cause.status === 404
-          ? "Assessment results are available to the assigned PM."
+          ? "This user was not found in your workspace."
           : assessmentError(cause));
       });
     return () => { active = false; };

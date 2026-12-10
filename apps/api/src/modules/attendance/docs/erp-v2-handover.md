@@ -145,7 +145,7 @@ A gap in the real ERP data would show as Absent. Be careful:
 4. Check `GET /attendance/erp` with `sourceMode: "LIVE"`:
    - The web badge is green `connected` only when the last sync succeeded.
    - `days[].lateMinutes` is the stored value (`null` on a day without a record).
-   - A trainee cannot read another trainee. A PM cannot read a user of another PM.
+   - A trainee cannot read another trainee. A PM cannot read a user of another workspace.
 5. Run the checklist of the guide (Phase 6) again with live data.
 
 Existing tests to keep green: `pnpm test` (unit) and, for the attendance specs that use the fake database, `pnpm --filter api exec vitest run --config vitest.config.e2e.ts src/modules/attendance`.
