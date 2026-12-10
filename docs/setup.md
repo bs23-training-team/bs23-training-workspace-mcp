@@ -115,9 +115,12 @@ notifications) before cloning.
 
 ```bash
 mkdir -p ~/projects && cd ~/projects
-gh repo clone bs23-training-team/bs23-training-workspace
-cd bs23-training-workspace
+gh repo clone bs23-training-team/bs23-training-workspace-mcp
+cd bs23-training-workspace-mcp
 ```
+
+> **Note:** in this pilot repository the remote `upstream` points to the old repository
+> (`bs23-training-team/bs23-training-workspace`). Use it only to fetch fixes. Never push to it.
 
 Install the Node version the project uses (from `.nvmrc`) and check it:
 
@@ -216,7 +219,7 @@ Start every new task like this:
 `pnpm setup:local` picks up new dependencies and other people's migrations.
 
 ```bash
-cd ~/projects/bs23-training-workspace
+cd ~/projects/bs23-training-workspace-mcp
 git checkout develop
 git pull
 pnpm setup:local
