@@ -1,3 +1,12 @@
+## MCP edition (pilot)
+
+This is a pilot copy of [bs23-training-workspace](https://github.com/bs23-training-team/bs23-training-workspace), taken at v1.2.0.
+
+- **Goal:** replace OpenRouter calls with an AI task list that a Claude agent completes through an MCP server.
+- Deployed environments use demo data only, never real personal data.
+- Deployed environments must not set `OPENROUTER_API_KEY`, `BREVO_API_KEY` or any value copied from the old project. `MAIL_PROVIDER` must be `disabled`.
+- This repository is public: never commit `.env` files, keys or passwords.
+
 # BS23 Training Workspace
 
 One workspace for PM-managed training and the trainee learning journey: skill assessment,
@@ -39,7 +48,6 @@ docs/         setup guide, architecture decisions, folder guide
 - [Repository structure](docs/repo-structure.md): what every folder is for and where your code goes
 - [Architecture and decisions](docs/architecture.md): how the system is built and why
 - [Connecting the web UI to your API module](docs/web-api-integration.md): how each owner replaces the mock with the real API
-- [Shared Neon development database](docs/neon-dev-database.md): how migrations reach the shared database
 - [Contributing rules](CONTRIBUTING.md): branches, PRs, migrations, secrets
 
 The PRD and SRS are kept outside this repository; ask E11 for the current version.
