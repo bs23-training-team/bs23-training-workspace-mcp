@@ -1,0 +1,45 @@
+import type { AiTask } from '../../generated/prisma/client.js';
+import type { AiTaskKind } from '../../generated/prisma/enums.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+
+export type AiTaskTx = Prisma.TransactionClient;
+export type AiTaskRecord = AiTask;
+
+/** Who is acting. `pmId` and `tokenId` are set when a Claude agent acts through the MCP server. */
+export type AiTaskActor = { workspaceId: string; pmId?: string; tokenId?: string };
+
+/** A task that did not succeed, with a short machine code. `message` is safe to show to the agent. */
+export type AiTaskFailure = { ok: false; code: string; message: string; taskFailed?: boolean };
+export type AiTaskSuccess<T> = { ok: true; value: T };
+export type AiTaskOutcome<T> = AiTaskSuccess<T> | AiTaskFailure;
+
+/**
+ * Thrown by a handler's `save` when the agent's result is not acceptable (wrong shape, wrong numbers, target not ready).
+ * The service rolls the save back, counts an attempt and keeps the task CLAIMED so the agent can fix it.
+ * `fatal` fails the task straight away (for example the target no longer exists).
+ * The message goes back to the agent and into `AiTask.lastError`: never put question text or personal data in it.
+ */
+export class AiTaskRejection extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly fatal = false,
+  ) {
+    super(message);
+    this.name = 'AiTaskRejection';
+  }
+}
+
+/**
+ * One handler per `AiTaskKind` (the next PR adds QUESTION_SET). The service is generic and holds no feature logic.
+ * `getContext` and `save` run inside the caller's transaction.
+ */
+export interface AiTaskHandler {
+  readonly kind: AiTaskKind;
+  /** One line for the task list. Must not contain personal data. */
+  summary(task: AiTaskRecord): string | Promise<string>;
+  /** What the agent needs to do the work. */
+  getContext(task: AiTaskRecord, tx: AiTaskTx): Promise<unknown>;
+  /** Validates and stores the agent's result. Throws AiTaskRejection when the result is not acceptable. */
+  save(task: AiTaskRecord, result: unknown, tx: AiTaskTx): Promise<unknown>;
+}
