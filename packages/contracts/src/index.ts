@@ -13,6 +13,7 @@ export * from './engagement/index.js';
 export * from './growth-core/index.js';
 export * from './identity/index.js';
 export * from './learning/index.js';
+export * from './mcp/index.js';
 export * from './notifications/index.js';
 export * from './outbox/index.js';
 export * from './policy/index.js';

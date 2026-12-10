@@ -91,6 +91,9 @@ model Workspace {
   lessonQuizResponses        LessonQuizResponse[]
   finalAssessments           FinalAssessment[]
   finalAssessmentEvents      FinalAssessmentEvent[]
+  mcpTokens                  McpToken[]
+  aiTasks                    AiTask[]
+  aiTaskEvents               AiTaskEvent[]
 }
 
 
@@ -156,6 +159,8 @@ model Pm {
   policyVersionsAsUploadedBy         PolicyVersion[]         @relation("PolicyVersionUploader")
   policyVersionsAsPublishedBy        PolicyVersion[]         @relation("PolicyVersionPublisher")
   finalAssessmentsAsCreatedBy        FinalAssessment[]       @relation("FinalAssessmentCreator")
+  mcpTokens                          McpToken[]
+  aiTasksAsClaimedBy                 AiTask[]                @relation("AiTaskClaimer")
 
   @@unique([workspaceId, email])
 }
@@ -2438,4 +2443,104 @@ model FinalAssessmentEvent {
 
   @@unique([assessmentId, eventId])
   @@index([assessmentId, occurredAt])
+}
+
+// ============================================================================
+// ===== MCP · mcp · AI agent tokens and the AI task list (MCP pilot) =========
+// ============================================================================
+
+/// What kind of work an AI task asks a Claude agent to do. One value per feature; the first is the skill assessment question set.
+enum AiTaskKind {
+  QUESTION_SET
+}
+
+enum AiTaskStatus {
+  QUEUED
+  CLAIMED
+  DONE
+  FAILED
+  CANCELLED
+}
+
+enum AiTaskEventAction {
+  CREATED
+  CLAIMED
+  CONTEXT_READ
+  SAVED
+  REJECTED
+  FAILED
+  RECLAIMED
+  CANCELLED
+  REQUEUED
+}
+
+/// A PM's personal token for the MCP server (`Authorization: Bearer bs23mcp_...`). Only the sha256 hash is stored; the
+/// plaintext is shown once when the PM creates the token.
+model McpToken {
+  id          String    @id @default(uuid())
+  workspaceId String
+  pmId        String
+  name        String
+  /// The first 12 characters of the token, so the PM can recognise it in the list. Not enough to use it.
+  tokenPrefix String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  pm        Pm        @relation(fields: [pmId], references: [pmId], onDelete: Restrict)
+
+  @@index([pmId, revokedAt])
+}
+
+/// A piece of work saved for a Claude agent instead of calling a model directly. The agent lists, claims, reads and
+/// completes it through the MCP server.
+model AiTask {
+  id            String       @id @default(uuid())
+  workspaceId   String
+  kind          AiTaskKind
+  /// The row the task is about (for QUESTION_SET: ExpertiseVersion.id). No foreign key: the target depends on `kind`.
+  targetId      String
+  status        AiTaskStatus @default(QUEUED)
+  claimedByPmId String?
+  claimedAt     DateTime?
+  completedAt   DateTime?
+  attempts      Int          @default(0)
+  /// The last rejection or failure message, at most 500 characters (limited in code). Never question text.
+  lastError     String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  claimedBy Pm?       @relation("AiTaskClaimer", fields: [claimedByPmId], references: [pmId], onDelete: Restrict)
+
+  events AiTaskEvent[]
+  // DB: partial UNIQUE index "AiTask_one_active_per_target_key" on (workspaceId, kind, targetId) WHERE status IN ('QUEUED', 'CLAIMED'):
+  // a target has at most one open task. Prisma cannot express it, so it is hand-written in the migration.
+
+  @@index([workspaceId, status, kind, createdAt])
+  @@index([workspaceId, targetId])
+}
+
+/// Append-only history of an AI task. Rows are never updated or deleted.
+model AiTaskEvent {
+  id          String            @id @default(uuid())
+  workspaceId String
+  taskId      String
+  /// The PM whose token acted, when an agent did. No foreign key, so the history stays as written.
+  pmId        String?
+  /// The McpToken used, when an agent did. No foreign key, for the same reason.
+  tokenId     String?
+  action      AiTaskEventAction
+  /// Error codes and counts only. Never question text, answers or personal data.
+  detail      Json?
+  createdAt   DateTime          @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  task      AiTask    @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@index([taskId, createdAt])
 }

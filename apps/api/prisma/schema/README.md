@@ -28,6 +28,7 @@ Do not create new `.prisma` files. Ask E11 if you think one is needed.
 | E08 · reports | E08 | Report, ReportVersion, ReportFile, MailDelivery |
 | E09 · growth-core | E09 | XpRule, Level, XpEvent, Streak, Badge, BadgeAward |
 | E10 · engagement | E10 | Quest, QuestProgress, LeaderboardPreference, Kudos |
+| MCP · mcp (pilot) | E11 | McpToken, AiTask, AiTaskEvent |
 
 ## Rules
 
