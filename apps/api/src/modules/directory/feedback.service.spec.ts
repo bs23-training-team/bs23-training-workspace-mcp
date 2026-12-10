@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { FeedbackService, MAX_FEEDBACK_LENGTH } from './feedback.service.js';
@@ -13,7 +13,7 @@ describe('FeedbackService.saveFeedback', () => {
   let service: FeedbackService;
 
   beforeEach(async () => {
-    prisma.user.findFirst.mockReset().mockResolvedValue({ userId: 'BS23001', pmId: 'PM001' });
+    prisma.user.findFirst.mockReset().mockResolvedValue({ userId: 'BS23001' });
     prisma.feedbackVersion.findFirst.mockReset().mockResolvedValue({ version: 2 });
     prisma.feedbackVersion.create.mockReset().mockResolvedValue({
       version: 3,
@@ -50,11 +50,16 @@ describe('FeedbackService.saveFeedback', () => {
     expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ userId: 'BS99999', workspaceId: 'ws1' });
   });
 
-  it('answers FORBIDDEN_SCOPE for a user managed by another PM and writes nothing', async () => {
-    prisma.user.findFirst.mockResolvedValue({ userId: 'BS23002', pmId: 'PM002' });
-    const error = await service.saveFeedback(PM, 'BS23002', 'Hello').catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(ForbiddenException);
-    expect((error as ForbiddenException).getResponse()).toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+  it('saves feedback for a user created by another PM of the same workspace', async () => {
+    prisma.user.findFirst.mockResolvedValue({ userId: 'BS23002' });
+    await service.saveFeedback(PM, 'BS23002', 'Hello');
+    expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ userId: 'BS23002', workspaceId: 'ws1' });
+    expect(prisma.feedbackVersion.create.mock.calls[0][0].data).toMatchObject({ userId: 'BS23002', authorId: 'PM001' });
+  });
+
+  it('writes nothing for a user of ANOTHER workspace', async () => {
+    prisma.user.findFirst.mockResolvedValue(null);
+    await expect(service.saveFeedback(PM, 'BS23777', 'Hello')).rejects.toThrow('User not found.');
     expect(prisma.feedbackVersion.findFirst).not.toHaveBeenCalled();
     expect(prisma.feedbackVersion.create).not.toHaveBeenCalled();
   });

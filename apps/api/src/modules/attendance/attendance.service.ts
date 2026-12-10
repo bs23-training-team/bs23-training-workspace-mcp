@@ -31,7 +31,7 @@ export class AttendanceService {
     const { workspaceId } = actor;
 
     // Scope: a trainee reads only the own data (traineeId is ignored); a PM reads any user of the workspace (every PM sees every
-    // user, docs/architecture.md section 4.3). Only reading is open: PM-entered attendance, leave and reconciliation stay with the managing PM.
+    // user, docs/architecture.md section 4.3). Leave, reconciliation and PM-entered attendance are open to every PM of the workspace too.
     let userId: string;
     if (actor.role === 'USER') {
       userId = actor.sub;

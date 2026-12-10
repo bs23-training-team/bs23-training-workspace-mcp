@@ -13,14 +13,13 @@ export class UserProfileService {
    * One user of the PM's workspace. An archived user can be opened too
    * (the Archive page uses the same profile). Another workspace's user is "not found".
    * Every PM can open any user and read the whole feedback history (every PM sees the same things).
-   * Only the managing PM writes feedback (see FeedbackService).
+   * Any PM of the workspace writes feedback (see FeedbackService).
    */
   async getProfile(actor: PmActor, userId: string): Promise<UserProfileResponse> {
     const user = await this.prisma.user.findFirst({
       where: { userId, workspaceId: actor.workspaceId },
       select: {
         userId: true,
-        pmId: true,
         name: true,
         email: true,
         photoPath: true,
@@ -76,7 +75,7 @@ export class UserProfileService {
       teams: user.memberships.map((m) => m.team).sort((a, b) => a.name.localeCompare(b.name)),
       mustChangePassword: user.mustChangePassword,
       archivedAt: user.archivedAt ? user.archivedAt.toISOString() : null,
-      managedByYou: user.pmId === actor.pmId,
+      managedByYou: true,
       feedback: user.feedbackVersions.map((f) => ({
         version: f.version,
         text: f.text,

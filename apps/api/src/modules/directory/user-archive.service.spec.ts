@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { UserArchiveService } from './user-archive.service.js';
 
 const PM = { pmId: 'PM001', workspaceId: 'ws1' };
@@ -15,7 +15,7 @@ describe('UserArchiveService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    prisma.user.findFirst.mockResolvedValue({ pmId: 'PM001', archivedAt: null });
+    prisma.user.findFirst.mockResolvedValue({ archivedAt: null });
     tx.user.updateMany.mockResolvedValue({ count: 1 });
     tx.feedbackVersion.findFirst.mockResolvedValue({ version: 2 });
     profiles.getProfile.mockResolvedValue({ userId: 'BS23001' });
@@ -42,21 +42,23 @@ describe('UserArchiveService', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('is "not found" for a user of another workspace', async () => {
+  it('is "not found" for a user of ANOTHER workspace and writes nothing', async () => {
     prisma.user.findFirst.mockResolvedValue(null);
     await expect(service.archiveUser(PM, 'NOPE', input)).rejects.toBeInstanceOf(NotFoundException);
-  });
-
-  it('is refused for a user of another PM', async () => {
-    prisma.user.findFirst.mockResolvedValue({ pmId: 'PM002', archivedAt: null });
-    await expect(service.archiveUser(PM, 'BS23001', input)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ userId: 'NOPE', workspaceId: 'ws1' });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('archives a user created by another PM of the same workspace', async () => {
+    prisma.user.findFirst.mockResolvedValue({ pmId: 'PM002', archivedAt: null });
+    await expect(service.archiveUser(PM, 'BS23002', input)).resolves.toEqual({ userId: 'BS23001' });
+    expect(tx.user.updateMany.mock.calls[0][0].where).toEqual({ userId: 'BS23002', workspaceId: 'ws1', archivedAt: null });
+  });
+
   it('answers 409 for a user who is already archived, also when another PM was faster', async () => {
-    prisma.user.findFirst.mockResolvedValue({ pmId: 'PM001', archivedAt: new Date() });
+    prisma.user.findFirst.mockResolvedValue({ archivedAt: new Date() });
     await expect(service.archiveUser(PM, 'BS23001', input)).rejects.toBeInstanceOf(ConflictException);
-    prisma.user.findFirst.mockResolvedValue({ pmId: 'PM001', archivedAt: null });
+    prisma.user.findFirst.mockResolvedValue({ archivedAt: null });
     tx.user.updateMany.mockResolvedValue({ count: 0 });
     await expect(service.archiveUser(PM, 'BS23001', input)).rejects.toBeInstanceOf(ConflictException);
   });

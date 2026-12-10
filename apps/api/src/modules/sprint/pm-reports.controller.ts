@@ -31,7 +31,7 @@ export class PmReportsController {
    * report is about. Every figure says where it came from, and a missing value is shown as
    * missing (PRD NFR-09).
    *
-   * A team of another PM answers 403 `FORBIDDEN_SCOPE`.
+   * A team of another workspace answers 403 `FORBIDDEN_SCOPE`.
    */
   @Get('reports')
   getReports(

@@ -52,7 +52,7 @@ describe('BadgesQueryService (database)', () => {
     badges.awardSpecial({ workspaceId, badgeId, userId, pmId, evidence: 'Led the demo' });
   const userBadge = async (userId: string, badgeId: string) =>
     (await reader.forUser(workspaceId, userId)).badges.find((b) => b.badgeId === badgeId);
-  const pmBadge = async (badgeId: string) => (await reader.forPm(workspaceId, 'PM001')).badges.find((b) => b.badgeId === badgeId);
+  const pmBadge = async (badgeId: string) => (await reader.forPm(workspaceId)).badges.find((b) => b.badgeId === badgeId);
 
   beforeAll(async () => {
     prisma = createTestPrisma();
@@ -148,24 +148,24 @@ describe('BadgesQueryService (database)', () => {
       await award(s.badgeId, U1);
       await badges.retire({ workspaceId, badgeId: gone.badgeId, pmId: 'PM001' });
 
-      const page = await reader.forPm(workspaceId, 'PM001');
+      const page = await reader.forPm(workspaceId);
       expect(page.viewer).toBe('PM');
       expect(page.badges.map((b) => b.badgeId)).toEqual([s.badgeId, gone.badgeId]);
       expect(page.badges[0]?.awards).toMatchObject([{ userId: U1, userName: `Name ${U1}`, managedByYou: true, source: 'MANUAL', awardedBy: 'PM001', revokedAt: null }]);
       expect(page.badges[1]?.retiredAt).not.toBeNull();
     });
 
-    it('sees the evidence for their own users only (FR-GRW-50)', async () => {
+    it('every PM of the workspace sees the evidence of every award (FR-GRW-50)', async () => {
       const s = await special();
       await award(s.badgeId, U1);
-      await award(s.badgeId, U3, 'PM002'); // another PM's user
-      const seenBy = async (pmId: string) =>
-        (await reader.forPm(workspaceId, pmId)).badges
-          .find((b) => b.badgeId === s.badgeId)
-          ?.awards.map((a) => [a.userId, a.evidence])
-          .sort();
-      expect(await seenBy('PM001')).toEqual([[U1, 'Led the demo'], [U3, null]]);
-      expect(await seenBy('PM002')).toEqual([[U1, null], [U3, 'Led the demo']]);
+      await award(s.badgeId, U3, 'PM002');
+      const seen = (await reader.forPm(workspaceId)).badges
+        .find((b) => b.badgeId === s.badgeId)
+        ?.awards.map((a) => [a.userId, a.evidence])
+        .toSorted((a, b) => String(a[0]).localeCompare(String(b[0])));
+      expect(seen).toEqual([[U1, 'Led the demo'], [U3, 'Led the demo']]);
+      // a workspace with no badges shows nothing
+      expect((await reader.forPm(randomUUID())).badges).toEqual([]);
     });
 
     it('shows an automatic award as "System": no awarding PM', async () => {
@@ -184,17 +184,15 @@ describe('BadgesQueryService (database)', () => {
       expect((await pmBadge(s.badgeId))?.awards[0]).toMatchObject({ revokedAt: expect.any(String) as string, revokeReason: 'Not earned after all' });
     });
 
-    it('sees awards of the users the directory shows (every active user), not archived users', async () => {
+    it('sees awards of every active user of the workspace, managedByYou always true', async () => {
       const s = await special();
-      await award(s.badgeId, U3, 'PM002'); // another PM's user
+      await award(s.badgeId, U3, 'PM002');
       await prisma.badgeAward.create({
         data: { workspaceId, badgeId: s.badgeId, userId: U4, source: 'MANUAL', evidence: 'x', awardedById: 'PM001' },
       });
       const holders = (await pmBadge(s.badgeId))?.awards.map((a) => [a.userId, a.managedByYou]);
-      expect(holders).toEqual([[U3, false]]);
-      // the same award, read by the user's own PM
-      const own = (await reader.forPm(workspaceId, 'PM002')).badges.find((b) => b.badgeId === s.badgeId);
-      expect(own?.awards.map((a) => [a.userId, a.managedByYou])).toEqual([[U3, true]]);
+      // the archived user's award stays out of the catalogue, as before
+      expect(holders).toEqual([[U3, true]]);
     });
   });
 
@@ -207,14 +205,14 @@ describe('BadgesQueryService (database)', () => {
       const second = await reader.forUser(workspaceId, U1, { limit: 2, cursor: first.nextCursor });
       expect(second.badges.map((x) => x.badgeId)).toEqual([c.badgeId]);
       expect(second.nextCursor).toBeNull();
-      expect((await reader.forPm(workspaceId, 'PM001', { limit: 2 })).nextCursor).toBe('2');
+      expect((await reader.forPm(workspaceId, { limit: 2 })).nextCursor).toBe('2');
     });
 
     it('gives 20 badges when no limit is sent (FR-GRW-53)', async () => {
       for (let i = 0; i < 21; i += 1) await special();
       const page = await reader.forUser(workspaceId, U1);
       expect([page.badges.length, page.nextCursor]).toEqual([20, '20']);
-      expect((await reader.forPm(workspaceId, 'PM001')).badges).toHaveLength(20);
+      expect((await reader.forPm(workspaceId)).badges).toHaveLength(20);
     });
 
     it('gives the first 20 holders of a badge in the catalogue, and the rest from the holders page', async () => {
@@ -229,19 +227,19 @@ describe('BadgesQueryService (database)', () => {
       const first = await pmBadge(s.badgeId);
       expect(first?.awards.map((a) => a.userId)).toEqual(ids.slice(0, 20));
       expect(first?.awardsNextCursor).toBe('20');
-      const rest = await reader.holders(workspaceId, 'PM001', s.badgeId, { cursor: first?.awardsNextCursor });
+      const rest = await reader.holders(workspaceId, s.badgeId, { cursor: first?.awardsNextCursor });
       expect(rest.awards.map((a) => [a.userId, a.evidence])).toEqual([[ids[20], 'Proof 20']]);
       expect(rest.nextCursor).toBeNull();
-      // the same page for a PM who does not manage the user: no evidence
-      const other = await reader.holders(workspaceId, 'PM002', s.badgeId, { cursor: '20' });
-      expect(other.awards.map((a) => [a.managedByYou, a.evidence])).toEqual([[false, null]]);
+      // any other PM of the workspace gets the same page
+      const other = await reader.holders(workspaceId, s.badgeId, { cursor: '20' });
+      expect(other.awards.map((a) => [a.managedByYou, a.evidence])).toEqual([[true, 'Proof 20']]);
     });
 
     it('says there are no more holders when they fit the first page, and refuses an unknown badge', async () => {
       const s = await special();
       await award(s.badgeId, U1);
       expect((await pmBadge(s.badgeId))?.awardsNextCursor).toBeNull();
-      await expect(reader.holders(workspaceId, 'PM001', randomUUID())).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(reader.holders(workspaceId, randomUUID())).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
   });
 });

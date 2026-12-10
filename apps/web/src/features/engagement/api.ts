@@ -83,7 +83,7 @@ export const getQuests = (): Promise<QuestView[]> => allPages(getQuestPage, (pag
 /** A user's own progress. */
 export const getMyQuestProgress = () => request<QuestProgressView[]>("/me/quest-progress");
 
-/** A PM reads the progress of every active user; `managedByYou` says whose it is to verify. */
+/** A PM reads the progress of every active user; any PM may verify (`managedByYou` is always true). */
 export const getPmQuestProgress = () => request<PmQuestProgressView[]>("/pm/quest-progress");
 
 /**

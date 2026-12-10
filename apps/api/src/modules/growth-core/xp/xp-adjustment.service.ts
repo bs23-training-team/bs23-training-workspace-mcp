@@ -49,13 +49,10 @@ export class XpAdjustmentService {
     return this.prisma.$transaction(async (tx) => {
       const user = await tx.user.findFirst({
         where: { userId: input.userId, workspaceId: input.workspaceId },
-        select: { userId: true, pmId: true },
+        select: { userId: true },
       });
       if (!user) {
         throw new GrowthError('NOT_FOUND', 'User not found');
-      }
-      if (user.pmId !== input.pmId) {
-        throw new GrowthError('FORBIDDEN_SCOPE', 'This user is not managed by you');
       }
 
       await lockUser(tx, user.userId);

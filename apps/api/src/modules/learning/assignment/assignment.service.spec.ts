@@ -69,16 +69,15 @@ class ScriptedProvider implements GenerationProvider {
 /**
  * The whole workflow, wired the way the module wires it.
  *
- * The user directory is seeded the way the `User` table is: `BS23001` is managed by `PM001`, and
- * `BS23002` by `PM003`. So `PM` is the managing PM of `TRAINEE`, and `OTHER_PM` manages the
- * other trainee but not this one.
+ * The user directory holds two trainees of `ws1`. Any PM of `ws1` (`PM`, `OTHER_PM`) may grade either
+ * of them; a PM of `ws2` finds neither.
  */
 function build(provider: GenerationProvider = new ScriptedProvider()) {
     const store = new InMemoryAssignmentStore();
     const generation = new GenerationService(provider, new GenerationPromptService());
     const users = new InMemoryUserDirectory();
-    users.registerUser({ userId: 'BS23001', pmId: 'PM001', workspaceId: 'ws1' });
-    users.registerUser({ userId: 'BS23002', pmId: 'PM003', workspaceId: 'ws1' });
+    users.registerUser({ userId: 'BS23001', workspaceId: 'ws1' });
+    users.registerUser({ userId: 'BS23002', workspaceId: 'ws1' });
 
     const service = new AssignmentService(
         store,
@@ -584,17 +583,16 @@ describe('AssignmentService', () => {
     });
 
     // ------------------------------------------------------------------
-    // Only the managing PM may grade
+    // Any PM of the workspace may grade
     // ------------------------------------------------------------------
 
-    it('lets the managing PM evaluate and grade their own trainee', async () => {
+    it('lets a PM evaluate and grade a trainee of the workspace', async () => {
         const { service } = build();
         const published = await publishedAssignment(service);
         const submission = await service.submitAssignment(TRAINEE, published.id, {
             body: 'Explains the retry well.',
         });
 
-        // PM001 manages BS23001, so both steps are allowed.
         const evaluation = await service.evaluateSubmission(PM, submission.id);
         expect(evaluation.isFinal).toBe(false);
 
@@ -604,104 +602,40 @@ describe('AssignmentService', () => {
         expect(graded.evaluatedById).toBe('PM001');
     });
 
-    it('refuses another PM of the same workspace the evaluation', async () => {
+    it('lets another PM of the same workspace evaluate, grade and change the grade', async () => {
         const { service, store } = build();
         const published = await publishedAssignment(service);
         const submission = await service.submitAssignment(TRAINEE, published.id, {
             body: 'Explains the retry well.',
         });
 
-        // PM003 is a PM of ws1, but BS23001 is managed by PM001.
-        await expect(
-            service.evaluateSubmission(OTHER_PM, submission.id),
-        ).rejects.toThrow(ForbiddenException);
+        const evaluation = await service.evaluateSubmission(OTHER_PM, submission.id);
+        expect(evaluation.isFinal).toBe(false);
 
-        // No evaluation row was written.
-        expect(await store.listEvaluations('ws1', submission.id)).toHaveLength(0);
+        const graded = await service.gradeSubmission(OTHER_PM, submission.id, { pmScore: 6 });
+        expect(graded.pmScore).toBe(6);
+        expect(graded.evaluatedById).toBe('PM003');
+
+        const changed = await service.gradeSubmission(PM, submission.id, { pmScore: 9 });
+        expect(changed.pmScore).toBe(9);
+        expect(changed.evaluatedById).toBe('PM001');
+        expect((await store.findSubmission('ws1', submission.id))?.status).toBe('GRADED');
     });
 
-    it('refuses another PM of the same workspace the final grade', async () => {
-        const { service, store } = build();
-        const published = await publishedAssignment(service);
-        const submission = await service.submitAssignment(TRAINEE, published.id, {
-            body: 'Explains the retry well.',
-        });
-        await service.evaluateSubmission(PM, submission.id);
-
-        await expect(
-            service.gradeSubmission(OTHER_PM, submission.id, { pmScore: 1 }),
-        ).rejects.toThrow(ForbiddenException);
-
-        // The grade the managing PM set is untouched, and no second grading was written.
-        const evaluations = await store.listEvaluations('ws1', submission.id);
-        expect(evaluations).toHaveLength(1);
-        expect(evaluations[0].pmScore).toBeNull();
-        expect(evaluations[0].isFinal).toBe(false);
-    });
-
-    it('refuses another PM the change of a grade that already exists', async () => {
-        const { service, store } = build();
-        const published = await publishedAssignment(service);
-        const submission = await service.submitAssignment(TRAINEE, published.id, {
-            body: 'Explains the retry well.',
-        });
-        await service.gradeSubmission(PM, submission.id, { pmScore: 8 });
-
-        await expect(
-            service.gradeSubmission(OTHER_PM, submission.id, { pmScore: 1 }),
-        ).rejects.toThrow(ForbiddenException);
-
-        // The final grade is still the managing PM's, and there is no second grading.
-        const evaluations = await store.listEvaluations('ws1', submission.id);
-        expect(evaluations).toHaveLength(1);
-        expect(evaluations[0].pmScore).toBe(8);
-        expect(evaluations[0].isFinal).toBe(true);
-    });
-
-    it('leaves the submission and its grade untouched when another PM is refused', async () => {
-        const { service, store } = build();
-        const published = await publishedAssignment(service);
-        const submission = await service.submitAssignment(TRAINEE, published.id, {
-            body: 'Explains the retry well.',
-        });
-        await service.gradeSubmission(PM, submission.id, {
-            pmScore: 8,
-            feedback: 'Well done.',
-        });
-
-        await expect(
-            service.gradeSubmission(OTHER_PM, submission.id, { pmScore: 1 }),
-        ).rejects.toThrow(ForbiddenException);
-        await expect(
-            service.evaluateSubmission(OTHER_PM, submission.id),
-        ).rejects.toThrow(ForbiddenException);
-
-        // The submission is still the graded one the managing PM left it as.
-        const stored = await store.findSubmission('ws1', submission.id);
-        expect(stored?.status).toBe('GRADED');
-
-        const evaluations = await store.listEvaluations('ws1', submission.id);
-        expect(evaluations).toHaveLength(1);
-        expect(evaluations[0].pmScore).toBe(8);
-        expect(evaluations[0].feedback).toBe('Well done.');
-        expect(evaluations[0].evaluatedById).toBe('PM001');
-    });
-
-    it('lets the PM who manages the other trainee grade that trainee', async () => {
+    it('lets any PM of the workspace grade the other trainee too', async () => {
         const { service } = build();
         const published = await publishedAssignment(service);
         const submission = await service.submitAssignment(OTHER_TRAINEE, published.id, {
             body: 'Explains the retry well.',
         });
 
-        // PM003 manages BS23002, so the other PM may grade this one.
-        const graded = await service.gradeSubmission(OTHER_PM, submission.id, { pmScore: 6 });
+        const graded = await service.gradeSubmission(PM, submission.id, { pmScore: 6 });
         expect(graded.pmScore).toBe(6);
-        expect(graded.evaluatedById).toBe('PM003');
+        expect(graded.evaluatedById).toBe('PM001');
     });
 
     it('does not find a trainee of another workspace', async () => {
-        const { service } = build();
+        const { service, store } = build();
         const published = await publishedAssignment(service);
         const submission = await service.submitAssignment(TRAINEE, published.id, {
             body: 'Explains the retry well.',
@@ -714,5 +648,9 @@ describe('AssignmentService', () => {
         await expect(
             service.gradeSubmission(OTHER_WORKSPACE_PM, submission.id, { pmScore: 1 }),
         ).rejects.toThrow(NotFoundException);
+
+        // Nothing was written, and the submission is as the trainee left it.
+        expect(await store.listEvaluations('ws1', submission.id)).toHaveLength(0);
+        expect((await store.findSubmission('ws1', submission.id))?.status).not.toBe('GRADED');
     });
 });

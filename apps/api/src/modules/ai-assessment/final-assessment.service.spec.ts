@@ -36,7 +36,7 @@ describe('FinalAssessmentService', () => {
     $queryRaw: vi.fn(),
     notification: {},
   };
-  const notifications = { notifyUser: vi.fn(), notifyPm: vi.fn() };
+  const notifications = { notifyUser: vi.fn(), notifyAllPms: vi.fn() };
   const ai = { createReport: vi.fn() };
   const service = new FinalAssessmentService(prisma as never, notifications as never, ai as never);
 
@@ -61,10 +61,10 @@ describe('FinalAssessmentService', () => {
   describe('assign', () => {
     const input: AssignFinalAssessmentRequest = { userId: 'BS23001', period: 'WEEKLY', periodStart: '2026-11-28', periodEnd: '2026-12-04', assessmentDate: '2026-12-04', setup, questions };
 
-    it("is not found for another PM's user: the lookup is limited to the PM's own users", async () => {
+    it("is not found for a user outside the PM's workspace: the lookup is limited to the workspace", async () => {
       prisma.user.findFirst.mockResolvedValue(null);
       await expect(service.assign({ pmId: 'PM002', workspaceId: 'ws-1' }, input)).rejects.toBeInstanceOf(NotFoundException);
-      expect(prisma.user.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: 'ws-1', userId: 'BS23001', pmId: 'PM002' } }));
+      expect(prisma.user.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: 'ws-1', userId: 'BS23001' } }));
       expect(prisma.finalAssessment.create).not.toHaveBeenCalled();
     });
 
@@ -144,7 +144,7 @@ describe('FinalAssessmentService', () => {
       ai.createReport.mockResolvedValue({ score: 50, verdict: 'NEED_IMPROVEMENT', aiUse: { likelihood: 'LOW' } });
       await expect(service.saveAnswers(user, 'fa-1', { answers: [] })).rejects.toBeInstanceOf(ConflictException);
       expect(prisma.finalAssessment.updateMany).toHaveBeenCalledWith({ where: { id: 'fa-1', status: 'IN_PROGRESS' }, data: expect.objectContaining({ status: 'SUBMITTED', submitReason: 'TIME_UP' }) });
-      expect(notifications.notifyPm).toHaveBeenCalledWith(prisma, expect.objectContaining({ pmId: 'PM001', category: 'Progress Check submitted' }));
+      expect(notifications.notifyAllPms).toHaveBeenCalledWith(prisma, expect.objectContaining({ workspaceId: 'ws-1', category: 'Progress Check submitted' }));
     });
 
     it('records an event once and ignores one for an unknown question', async () => {
@@ -178,7 +178,7 @@ describe('FinalAssessmentService', () => {
       expect(request.answers.find((a) => a.questionId === 2)).toMatchObject({ pasteCount: 1, questionCopyCount: 1, tabLeaveCount: 1 });
       expect(awayOutside).toBe(1);
       expect(prisma.finalAssessment.update).toHaveBeenCalledWith(expect.objectContaining({ data: { report: expect.objectContaining({ score: 80 }) } }));
-      expect(notifications.notifyPm).toHaveBeenCalledTimes(1);
+      expect(notifications.notifyAllPms).toHaveBeenCalledTimes(1);
     });
 
     it('keeps the answers handed in when the AI cannot grade, so the PM can ask again', async () => {
@@ -188,7 +188,7 @@ describe('FinalAssessmentService', () => {
       ai.createReport.mockRejectedValue(new Error('AI down'));
       await service.submit(user, 'fa-1');
       expect(prisma.finalAssessment.update).not.toHaveBeenCalled();
-      expect(notifications.notifyPm).toHaveBeenCalledTimes(1);
+      expect(notifications.notifyAllPms).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -197,7 +197,7 @@ describe('FinalAssessmentService', () => {
       prisma.finalAssessment.findMany.mockResolvedValue([row({ id: 'fa-1', status: 'SUBMITTED', report: { score: 47, verdict: 'NEED_IMPROVEMENT', aiUse: { likelihood: 'MEDIUM' } } })]);
       prisma.finalAssessmentEvent.groupBy.mockResolvedValue([{ assessmentId: 'fa-1', rule: 'ANSWER_PASTE', _count: { _all: 2 } }, { assessmentId: 'fa-1', rule: 'AWAY', _count: { _all: 3 } }]);
       const [item] = await service.list(pm);
-      expect(prisma.finalAssessment.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: 'ws-1', user: { pmId: 'PM001' } } }));
+      expect(prisma.finalAssessment.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: 'ws-1' } }));
       expect(item).toMatchObject({ score: 47, verdict: 'NEED_IMPROVEMENT', aiUseLikelihood: 'MEDIUM', eventSummary: { away: 3, questionCopy: 0, answerPaste: 2 } });
     });
 
@@ -205,20 +205,20 @@ describe('FinalAssessmentService', () => {
       prisma.finalAssessment.findFirst.mockResolvedValue(row({ status: 'SUBMITTED', submitReason: 'MANUAL', report: { score: 47, verdict: 'NEED_IMPROVEMENT', aiUse: { likelihood: 'LOW' } } }));
       prisma.finalAssessmentEvent.findMany.mockResolvedValue([{ rule: 'QUESTION_COPY', questionId: 1, occurredAt: new Date('2026-12-04T09:00:00Z') }]);
       const detail = await service.detail(pm, 'fa-1');
-      expect(prisma.finalAssessment.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'fa-1', workspaceId: 'ws-1', user: { pmId: 'PM001' } } }));
+      expect(prisma.finalAssessment.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'fa-1', workspaceId: 'ws-1' } }));
       expect(detail.events).toEqual([{ rule: 'QUESTION_COPY', questionId: 1, occurredAt: '2026-12-04T09:00:00.000Z' }]);
       expect(detail.eventSummary.questionCopy).toBe(1);
       expect(detail.report?.score).toBe(47);
     });
 
-    it("cannot read, regrade, close or take back another PM's assessment", async () => {
+    it("cannot read, regrade, close or take back an assessment of another workspace", async () => {
       prisma.finalAssessment.findFirst.mockResolvedValue(null);
-      const other = { pmId: 'PM002', workspaceId: 'ws-1' };
+      const other = { pmId: 'PM900', workspaceId: 'ws-9' };
       await expect(service.detail(other, 'fa-1')).rejects.toBeInstanceOf(NotFoundException);
       await expect(service.regrade(other, 'fa-1')).rejects.toBeInstanceOf(NotFoundException);
       await expect(service.close(other, 'fa-1')).rejects.toBeInstanceOf(NotFoundException);
       await expect(service.cancel(other, 'fa-1')).rejects.toBeInstanceOf(NotFoundException);
-      expect(prisma.finalAssessment.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'fa-1', workspaceId: 'ws-1', user: { pmId: 'PM002' } } }));
+      expect(prisma.finalAssessment.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'fa-1', workspaceId: 'ws-9' } }));
       expect(prisma.finalAssessment.deleteMany).not.toHaveBeenCalled();
       expect(ai.createReport).not.toHaveBeenCalled();
     });
@@ -235,7 +235,7 @@ describe('FinalAssessmentService', () => {
       expect(mine).toMatchObject({ remainingMs: 0, questions: [], answers: [] });
       expect(prisma.finalAssessment.updateMany).not.toHaveBeenCalled();
       expect(ai.createReport).not.toHaveBeenCalled();
-      expect(notifications.notifyPm).not.toHaveBeenCalled();
+      expect(notifications.notifyAllPms).not.toHaveBeenCalled();
     });
 
     it('lets the PM close an overdue assessment (a POST), and refuses one whose time is not over', async () => {
@@ -248,7 +248,7 @@ describe('FinalAssessmentService', () => {
       ai.createReport.mockResolvedValue({ score: 50, verdict: 'NEED_IMPROVEMENT', aiUse: { likelihood: 'LOW' } });
       await service.close(pm, 'fa-1');
       expect(prisma.finalAssessment.updateMany).toHaveBeenCalledWith({ where: { id: 'fa-1', status: 'IN_PROGRESS' }, data: expect.objectContaining({ status: 'SUBMITTED', submitReason: 'TIME_UP' }) });
-      expect(notifications.notifyPm).toHaveBeenCalled();
+      expect(notifications.notifyAllPms).toHaveBeenCalled();
     });
 
     it('takes back only an assessment that was not started', async () => {

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { UpdateUserRequest } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -72,11 +72,21 @@ describe('UserEditService.updateUser', () => {
       expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ userId: 'BS23001', workspaceId: 'ws1' });
     });
 
-    it('answers FORBIDDEN_SCOPE for a user managed by another PM and changes nothing', async () => {
-      prisma.user.findFirst.mockResolvedValue({ pmId: 'PM002', archivedAt: null, departureDate: null });
-      const error = await run().catch((e: unknown) => e);
-      expect(error).toBeInstanceOf(ForbiddenException);
-      expect((error as ForbiddenException).getResponse()).toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+    it('edits a user created by another PM of the same workspace', async () => {
+      prisma.user.findFirst.mockImplementation(({ where }: { where: Record<string, unknown> }) =>
+        where.userId === 'BS23001'
+          ? Promise.resolve({ pmId: 'PM002', archivedAt: null, departureDate: new Date('2027-01-31T00:00:00Z') })
+          : Promise.resolve(null),
+      );
+      await expect(run()).resolves.toEqual({ userId: 'BS23001' });
+      expect(prisma.user.update).toHaveBeenCalledTimes(1);
+      // The lookup stays inside the PM's workspace; the user's pmId is not part of it.
+      expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ userId: 'BS23001', workspaceId: 'ws1' });
+    });
+
+    it('changes nothing for a user of ANOTHER workspace (not found, no write)', async () => {
+      prisma.user.findFirst.mockResolvedValue(null);
+      await expect(run()).rejects.toThrow('User not found.');
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(prisma.user.update).not.toHaveBeenCalled();
       expect(prisma.membership.updateMany).not.toHaveBeenCalled();

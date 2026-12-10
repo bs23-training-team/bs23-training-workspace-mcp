@@ -54,7 +54,7 @@ export async function getMyLeave(): Promise<LeaveItem[]> {
   return (await request<{ items: LeaveItem[] }>("/leave/mine")).items;
 }
 
-/** PM: the leave requests of the PM's own users. */
+/** PM: the leave requests of every user of the workspace. */
 export async function listLeave(status?: LeaveStatus): Promise<LeaveItem[]> {
   return (await request<{ items: LeaveItem[] }>(`/leave${qs({ status })}`)).items;
 }
@@ -73,7 +73,7 @@ export async function getMyReconciliations(): Promise<ReconItem[]> {
   return (await request<{ items: ReconItem[] }>("/reconciliation/mine")).items;
 }
 
-/** PM: the reconciliation requests of the PM's own users. */
+/** PM: the reconciliation requests of every user of the workspace. */
 export async function listReconciliations(status?: ReconciliationStatus): Promise<ReconItem[]> {
   return (await request<{ items: ReconItem[] }>(`/reconciliation${qs({ status })}`)).items;
 }
@@ -85,17 +85,16 @@ export function resolveReconciliationRequest(id: string): Promise<ReconItem> {
 // ----- The PM's trainees -----
 
 /**
- * The users this PM manages, for the user pickers. `GET /directory/users` lists every active user and marks
- * the ones the calling PM manages (`managedByYou`): only those may be read in attendance, the API refuses the rest.
+ * Every active user of the workspace, for the user pickers. Any PM may read and manage the attendance of any of them.
  */
-export async function getManagedTrainees(): Promise<ManagedTrainee[]> {
-  type Row = { userId: string; name: string; resource: ManagedTrainee["resource"]; managedByYou: boolean };
+export async function getWorkspaceTrainees(): Promise<ManagedTrainee[]> {
+  type Row = { userId: string; name: string; resource: ManagedTrainee["resource"] };
   type Page = { items: Row[]; totalPages: number };
   const out: ManagedTrainee[] = [];
   let page = 1;
   for (;;) {
     const r = await request<Page>(`/directory/users?page=${page}&pageSize=50`);
-    for (const u of r.items) if (u.managedByYou) out.push({ userId: u.userId, name: u.name, resource: u.resource });
+    for (const u of r.items) out.push({ userId: u.userId, name: u.name, resource: u.resource });
     if (page >= r.totalPages) break;
     page += 1;
   }

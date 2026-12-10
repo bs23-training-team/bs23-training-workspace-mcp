@@ -33,7 +33,8 @@ const suite = url ? describe : describe.skip;
 suite('reports against real PostgreSQL', () => {
   const run = randomBytes(3).toString('hex');
   const pmId = `PM9${Math.floor(100000 + Math.random() * 899999)}`;
-  const otherPmId = `PM9${Math.floor(100000 + Math.random() * 899999)}`;
+  const otherPmId = `PM9${Math.floor(100000 + Math.random() * 899999)}`; // a PM of ANOTHER workspace
+  const peerPmId = `PM9${Math.floor(100000 + Math.random() * 899999)}`; // a second PM of the SAME workspace
   const userId = `BS239${Math.floor(100000 + Math.random() * 899999)}`;
 
   let prisma: PrismaService;
@@ -41,6 +42,8 @@ suite('reports against real PostgreSQL', () => {
   let workspaceId: string;
   let pmActor: PmActor;
   let otherPmActor: PmActor;
+  let peerPmActor: PmActor;
+  let otherWorkspaceId: string;
   let userActor: UserActor;
 
   beforeAll(async () => {
@@ -56,12 +59,19 @@ suite('reports against real PostgreSQL', () => {
       })
     ).id;
 
+    otherWorkspaceId = (
+      await prisma.workspace.create({
+        data: { name: `reports e2e other ${run}`, slug: `reports-e2e-other-${run}` },
+      })
+    ).id;
+
     await prisma.pm.createMany({
       data: [
         { pmId, workspaceId, name: 'Reports PM', email: `${pmId.toLowerCase()}@reports-e2e.test` },
+        { pmId: peerPmId, workspaceId, name: 'Peer PM', email: `${peerPmId.toLowerCase()}@reports-e2e.test` },
         {
           pmId: otherPmId,
-          workspaceId,
+          workspaceId: otherWorkspaceId,
           name: 'Other PM',
           email: `${otherPmId.toLowerCase()}@reports-e2e.test`,
         },
@@ -84,7 +94,8 @@ suite('reports against real PostgreSQL', () => {
     });
 
     pmActor = { role: 'PM', pmId, workspaceId };
-    otherPmActor = { role: 'PM', pmId: otherPmId, workspaceId };
+    peerPmActor = { role: 'PM', pmId: peerPmId, workspaceId };
+    otherPmActor = { role: 'PM', pmId: otherPmId, workspaceId: otherWorkspaceId };
     userActor = { role: 'USER', userId, workspaceId };
   });
 
@@ -95,8 +106,8 @@ suite('reports against real PostgreSQL', () => {
     await prisma.reportVersion.deleteMany({ where: { workspaceId } });
     await prisma.report.deleteMany({ where: { workspaceId } });
     await prisma.user.deleteMany({ where: { workspaceId } });
-    await prisma.pm.deleteMany({ where: { workspaceId } });
-    await prisma.workspace.deleteMany({ where: { id: workspaceId } });
+    await prisma.pm.deleteMany({ where: { workspaceId: { in: [workspaceId, otherWorkspaceId] } } });
+    await prisma.workspace.deleteMany({ where: { id: { in: [workspaceId, otherWorkspaceId] } } });
     await prisma.$disconnect();
   });
 
@@ -116,6 +127,15 @@ suite('reports against real PostgreSQL', () => {
       periodStart: '2026-11-01',
       periodEnd: '2026-11-07',
     });
+
+    // A second PM of the same workspace reads the report of a user they did not create; a PM of another workspace cannot.
+    const asPeer = await service.getPmReport(peerPmActor, {
+      userId,
+      periodType: 'WEEKLY',
+      periodStart: '2026-11-01',
+      periodEnd: '2026-11-07',
+    });
+    expect(asPeer).toBeDefined();
 
     const draftSections = prepared.sections.map((s, idx) =>
       idx === 0 ? { ...s, pmNote: 'Draft note 1' } : s,

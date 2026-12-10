@@ -31,7 +31,6 @@ export function Answer<T>({ read, children }: { read: Loaded<T>; children: (data
 }
 
 /** In place of the buttons on a row the signed-in PM may read but not change. */
-export const otherPm = <span className="text-xs text-muted">Managed by another PM</span>;
 
 export type ChangeDialogProps<T> = {
   title: string;

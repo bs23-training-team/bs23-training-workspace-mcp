@@ -7,6 +7,7 @@ import {
   XpLedgerService,
   lockUser,
   orgToday,
+  pmReadableUsers,
   parseDay,
   questKey,
   type ClockPort,
@@ -16,7 +17,6 @@ import {
   type XpLedger,
 } from '../../growth-core/index.js';
 import { MAX_PAGE, parseCursor } from '../paging.js';
-import { pmReadableUsers } from '../visibility/pm-readable-users.js';
 import { validateCount, validateNewQuest, type NewQuestInput } from './quest-input.js';
 
 export interface CreateQuestInput extends NewQuestInput {
@@ -55,7 +55,7 @@ export interface ProgressView {
   verifiedAt: string | null;
 }
 
-/** Progress as a PM sees it: `managedByYou` is true when this PM manages the user, the only PM who may verify. */
+/** Progress as a PM sees it: `managedByYou` is always true, because any PM of the workspace may verify. */
 export interface PmProgressView extends ProgressView {
   managedByYou: boolean;
 }
@@ -196,16 +196,15 @@ export class QuestsService {
   }
 
   /**
-   * A PM reads the progress of every active user (and of their own archived users), each row marked
-   * `managedByYou`. Only the managing PM may verify (FR-ENG-53, FR-ENG-27).
+   * A PM reads the progress of every user of the workspace. Any PM may verify it, so `managedByYou` is always true
+   * (FR-ENG-53, FR-ENG-27).
    */
-  async progressForPm(workspaceId: string, pmId: string, questId?: string): Promise<PmProgressView[]> {
+  async progressForPm(workspaceId: string, questId?: string): Promise<PmProgressView[]> {
     const rows = await this.prisma.questProgress.findMany({
-      where: { workspaceId, user: pmReadableUsers(workspaceId, pmId), ...(questId ? { questId } : {}) },
-      include: { user: { select: { pmId: true } } },
+      where: { workspaceId, user: pmReadableUsers(workspaceId), ...(questId ? { questId } : {}) },
       orderBy: { createdAt: 'asc' },
     });
-    return rows.map((p) => ({ ...toProgressView(p), managedByYou: p.user.pmId === pmId }));
+    return rows.map((p) => ({ ...toProgressView(p), managedByYou: true }));
   }
 
   private async requireQuestAndUser(tx: Tx, ref: QuestRef) {
@@ -218,13 +217,10 @@ export class QuestsService {
     }
     const user = await tx.user.findFirst({
       where: { userId: ref.userId, workspaceId: ref.workspaceId },
-      select: { userId: true, pmId: true, archivedAt: true },
+      select: { userId: true, archivedAt: true },
     });
     if (!user) {
       throw new GrowthError('NOT_FOUND', 'User not found');
-    }
-    if (user.pmId !== ref.pmId) {
-      throw new GrowthError('FORBIDDEN_SCOPE', 'This user is not managed by you');
     }
     if (user.archivedAt) {
       throw new GrowthError('USER_ARCHIVED', 'This user is archived');

@@ -26,15 +26,15 @@ export class DashboardService {
   ) {}
 
   /**
-   * Scope is the users this PM manages. Everything below is limited to them, except the sector growth
-   * chart: its snapshots average every user of the workspace, so its user counts do too.
+   * Scope is every user of the PM's workspace. The sector growth chart reads the monthly snapshots, which average every user of
+   * the workspace, so its user counts are the same set.
    */
   async pmDashboard(actor: PmActor): Promise<PmDashboardResponse> {
-    const { pmId, workspaceId } = actor;
+    const { workspaceId } = actor;
     const today = todayDhaka(this.now());
 
     const people = await this.prisma.user.findMany({
-      where: { workspaceId, pmId },
+      where: { workspaceId },
       select: {
         userId: true,
         name: true,

@@ -307,7 +307,7 @@ describe('auth routes through the real controller and guards', () => {
         await bad({ teamIds: [foreignTeam.id] }, 400);
     });
 
-    it('PM scope over HTTP: a PM cannot put a trainee into another PM\'s team, and a body pmId/workspaceId is ignored', async () => {
+    it('over HTTP: a PM may use a team of another PM of the same workspace, never a team of another workspace, and a body pmId/workspaceId is ignored', async () => {
         const { send, login, h, team, workspace } = ctx;
         h.db.addPm(h.passwordHash, { pmId: 'PM002', workspaceId: workspace.id, email: 'pm002@bs23.test' });
         const second = await login('pm002@bs23.test');
@@ -317,11 +317,20 @@ describe('auth routes through the real controller and guards', () => {
             skillAssessmentMinutes: 30, skillAssessmentMarks: 50,
         };
 
-        // team.pmId is PM001: PM002 gets the same answer as for an unknown team.
-        const foreign = await send('post', '/auth/accounts/trainees', { token: second.accessToken, body: { ...body, teamIds: [team.id] } });
+        // A team of ANOTHER workspace gets the same answer as an unknown team, whoever owns it.
+        const otherWorkspace = h.db.addWorkspace({ slug: 'routes-other-ws' });
+        const foreignTeam = h.db.addTeam({ workspaceId: otherWorkspace.id, pmId: 'PM002', name: 'Foreign workspace team' });
+        const foreign = await send('post', '/auth/accounts/trainees', { token: second.accessToken, body: { ...body, teamIds: [foreignTeam.id] } });
         const unknown = await send('post', '/auth/accounts/trainees', { token: second.accessToken, body: { ...body, teamIds: ['no-such-team'] } });
         expect(foreign.status).toBe(400);
         expect(foreign.body.message).toBe(unknown.body.message);
+
+        // team.pmId is PM001, the caller is PM002, same workspace: accepted.
+        const sameWorkspace = await send('post', '/auth/accounts/trainees', {
+            token: second.accessToken,
+            body: { ...body, userId: 'BS8031', email: 'scoped2@example.test', teamIds: [team.id] },
+        });
+        expect(sameWorkspace.status).toBe(201);
 
         const own = h.db.addTeam({ workspaceId: workspace.id, pmId: 'PM002', name: 'PM002 team' });
         const ok = await send('post', '/auth/accounts/trainees', {

@@ -228,8 +228,18 @@ describe('GET /pm/sprint/reports (P6) — who is allowed in', () => {
     expect(repository.findReportTasks).not.toHaveBeenCalled();
   });
 
-  it('answers 403 FORBIDDEN_SCOPE for a team of another PM', async () => {
+  it('answers 200 for a team another PM created, in the same workspace', async () => {
     repository.findTeam.mockResolvedValue(team({ pmId: 'PM002' }));
+    const token = await tokenFor('pm', PM_ID);
+
+    await request(app.getHttpServer())
+      .get('/pm/sprint/reports?type=daily&date=2026-11-23&teamId=team-1')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+  });
+
+  it('answers 403 FORBIDDEN_SCOPE for a team that is not in the PM\'s workspace', async () => {
+    repository.findTeam.mockResolvedValue(null);
     const token = await tokenFor('pm', PM_ID);
 
     const response = await request(app.getHttpServer())
@@ -240,8 +250,8 @@ describe('GET /pm/sprint/reports (P6) — who is allowed in', () => {
     expect(response.body.error.code).toBe('FORBIDDEN_SCOPE');
   });
 
-  it('reads nothing for a team of another PM', async () => {
-    repository.findTeam.mockResolvedValue(team({ pmId: 'PM002' }));
+  it('reads nothing for a team that is not in the PM\'s workspace', async () => {
+    repository.findTeam.mockResolvedValue(null);
     const token = await tokenFor('pm', PM_ID);
 
     await request(app.getHttpServer())
@@ -469,7 +479,7 @@ describe('GET /pm/sprint/reports (P6) — the caller can never be spoofed', () =
       .expect(200);
 
     // The scope is the workspace and the PM of the token.
-    expect(repository.findReportUsers).toHaveBeenCalledWith(WORKSPACE, PM_ID);
+    expect(repository.findReportUsers).toHaveBeenCalledWith(WORKSPACE);
   });
 
   it('ignores a pmId in the query', async () => {
@@ -480,7 +490,7 @@ describe('GET /pm/sprint/reports (P6) — the caller can never be spoofed', () =
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    expect(repository.findReportUsers).toHaveBeenCalledWith(WORKSPACE, PM_ID);
+    expect(repository.findReportUsers).toHaveBeenCalledWith(WORKSPACE);
   });
 
   it('ignores a userId in the query', async () => {
@@ -503,6 +513,6 @@ describe('GET /pm/sprint/reports (P6) — the caller can never be spoofed', () =
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    expect(repository.findReportUsers).toHaveBeenCalledWith(WORKSPACE, PM_ID);
+    expect(repository.findReportUsers).toHaveBeenCalledWith(WORKSPACE);
   });
 });

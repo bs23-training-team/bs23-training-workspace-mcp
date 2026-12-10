@@ -33,7 +33,7 @@ export class StreakBadgesController {
   badgeCatalogue(@CurrentActor() actor: Actor, @Query('cursor') cursor?: unknown, @Query('limit') limit?: unknown) {
     const page = { cursor: query(cursor) ?? null, limit: parseLimit(query(limit)) };
     return actor.role === 'PM'
-      ? this.badgeReader.forPm(actor.workspaceId, pmIdOf(actor), page)
+      ? this.badgeReader.forPm(actor.workspaceId, page)
       : this.badgeReader.forUser(actor.workspaceId, userIdOf(actor), page);
   }
 
@@ -58,7 +58,7 @@ export class StreakBadgesController {
     return result;
   }
 
-  /** The freezes of one user, with their private reasons, marked `managedByYou`. */
+  /** The freezes of one user, with their private reasons (`managedByYou` is always true). */
   @Get('pm/streak-freezes')
   @Roles('PM')
   freezesForPm(@CurrentActor() actor: Actor, @Query('userId') userId?: unknown) {
@@ -66,7 +66,7 @@ export class StreakBadgesController {
     if (!id) {
       throw new GrowthError('VALIDATION', 'userId is required');
     }
-    return this.streaks.listFreezesForPm(actor.workspaceId, pmIdOf(actor), id);
+    return this.streaks.listFreezesForPm(actor.workspaceId, id);
   }
 
   /** A user's own freezes: the date and source only, never the reason. */
@@ -119,10 +119,10 @@ export class StreakBadgesController {
     @Query('limit') limit?: unknown,
   ) {
     const page = { cursor: query(cursor) ?? null, limit: parseLimit(query(limit)) };
-    return this.badgeReader.holders(actor.workspaceId, pmIdOf(actor), id, page);
+    return this.badgeReader.holders(actor.workspaceId, id, page);
   }
 
-  /** A PM awards a Special badge to one of their users, with evidence. */
+  /** Any PM awards a Special badge to a user of the workspace, with evidence. */
   @Post('pm/badges/:id/awards')
   @Roles('PM')
   awardBadge(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() raw: unknown) {

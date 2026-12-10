@@ -218,23 +218,22 @@ describe('read routes: badge catalogue and PM growth summary (database)', () => 
         .map((e) => [e.userId, e.managedByYou])
         .sort((x, y) => String(x[0]).localeCompare(String(y[0])));
 
-    it("lists another PM's active user as not managed by you", async () => {
+    it("lists another PM's active user too, always managedByYou", async () => {
       await xp(A, 10, 'PENDING');
       await xp(C, 20, 'PENDING');
-      expect(await rows('/pm/xp-events')).toEqual([[A, true], [C, false]]);
-      expect(await rows(`/pm/xp-events?userId=${C}`)).toEqual([[C, false]]);
+      expect(await rows('/pm/xp-events')).toEqual([[A, true], [C, true]]);
+      expect(await rows(`/pm/xp-events?userId=${C}`)).toEqual([[C, true]]);
     });
 
-    it("keeps an archived user for their own PM only", async () => {
+    it("keeps an archived user visible to every PM of the workspace", async () => {
       await xp(A, 10, 'PENDING');
       await xp(B, 15, 'PENDING'); // PM001's user, archived below
       await xp(C, 20, 'PENDING'); // PM002's user, archived below
       await prisma.user.updateMany({ where: { workspaceId, userId: { in: [B, C] } }, data: { archivedAt: new Date('2026-11-18T00:00:00Z') } });
       try {
-        expect(await rows('/pm/xp-events')).toEqual([[A, true], [B, true]]);
-        const other = await as(pm()).get(`/pm/xp-events?userId=${C}`);
-        expect([other.status, errorCode(other)]).toEqual([403, 'FORBIDDEN_SCOPE']);
-        expect((await as(pm()).get(`/pm/streak-freezes?userId=${C}`)).status).toBe(403);
+        expect(await rows('/pm/xp-events')).toEqual([[A, true], [B, true], [C, true]]);
+        expect((await as(pm()).get(`/pm/xp-events?userId=${C}`)).status).toBe(200);
+        expect((await as(pm()).get(`/pm/streak-freezes?userId=${C}`)).status).toBe(200);
         expect((await as(pm()).get(`/pm/streak-freezes?userId=${B}`)).status).toBe(200);
       } finally {
         await prisma.user.updateMany({ where: { workspaceId, userId: { in: [B, C] } }, data: { archivedAt: null } });
@@ -294,13 +293,12 @@ describe('read routes: badge catalogue and PM growth summary (database)', () => 
       }
     });
 
-    it('refuses a user, an unknown user, and an archived user of another PM', async () => {
+    it('refuses a user and an unknown user, and shows an archived user to every PM', async () => {
       expect((await as(trainee(A)).get(`/pm/users/${A}/growth`)).status).toBe(403);
       const unknown = await as(pm()).get('/pm/users/NOBODY/growth');
       expect([unknown.status, errorCode(unknown)]).toEqual([404, 'NOT_FOUND']);
       await prisma.user.update({ where: { userId: C }, data: { archivedAt: new Date('2026-11-10T00:00:00Z') } });
-      const other = await as(pm('PM001')).get(`/pm/users/${C}/growth`);
-      expect([other.status, errorCode(other)]).toEqual([403, 'FORBIDDEN_SCOPE']);
+      expect((await as(pm('PM001')).get(`/pm/users/${C}/growth`)).status).toBe(200);
       expect((await as(pm('PM002')).get(`/pm/users/${C}/growth`)).status).toBe(200);
       await prisma.user.update({ where: { userId: C }, data: { archivedAt: null } });
     });
@@ -327,8 +325,8 @@ describe('read routes: badge catalogue and PM growth summary (database)', () => 
         users: [
           { userId: A, name: `Name ${A}`, managedByYou: true, awardedXp: 120, pendingXp: 50, level: 'Builder', streak: { current: 3, longest: 7 } },
           { userId: B, name: `Name ${B}`, managedByYou: true, awardedXp: 40, pendingXp: 0, level: 'Rookie', streak: { current: 0, longest: 0 } },
-          // C belongs to PM002 and is still listed: every PM sees every active user (the directory's rule)
-          { userId: C, name: `Name ${C}`, managedByYou: false, awardedXp: 0, pendingXp: 0, level: 'Rookie', streak: { current: 0, longest: 0 } },
+          // C was created by PM002 and is still listed: every PM manages every user of the workspace
+          { userId: C, name: `Name ${C}`, managedByYou: true, awardedXp: 0, pendingXp: 0, level: 'Rookie', streak: { current: 0, longest: 0 } },
         ],
       });
     });

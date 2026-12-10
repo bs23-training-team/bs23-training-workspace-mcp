@@ -124,11 +124,11 @@ suite('directory All Users list against real PostgreSQL', () => {
     expect(res.total).toBe(4);
   });
 
-  it('shows feedback only for the PM\'s own users and marks who is managed by the caller', async () => {
+  it('shows the feedback of every user of the workspace to every PM; managedByYou is always true', async () => {
     const { items } = await service.listUsers(actor, {});
     const byId = Object.fromEntries(items.map((u) => [u.userId, u]));
     expect(byId[id(1)]).toMatchObject({ latestFeedback: 'Own feedback.', managedByYou: true });
-    expect(byId[id(6)]).toMatchObject({ latestFeedback: 'Other PM feedback.', managedByYou: false });
+    expect(byId[id(6)]).toMatchObject({ latestFeedback: 'Other PM feedback.', managedByYou: true });
   });
 
   it('searches name and user ID case-insensitively, and never by email', async () => {

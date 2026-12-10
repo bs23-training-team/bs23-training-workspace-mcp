@@ -20,6 +20,7 @@ import type {
 } from './types';
 import { request } from '@/lib/api-client';
 
+/** Every active user of the PM's workspace (any PM may work on any user's report). */
 export async function listManagedUsers(): Promise<UserListItem[]> {
   const firstPage = await request<UserListResponse>('/directory/users?page=1&pageSize=50');
   const items = [...firstPage.items];
@@ -27,7 +28,7 @@ export async function listManagedUsers(): Promise<UserListItem[]> {
     const next = await request<UserListResponse>(`/directory/users?page=${page}&pageSize=50`);
     items.push(...next.items);
   }
-  return items.filter((u) => u.managedByYou);
+  return items;
 }
 
 export async function getPmReport(params: {

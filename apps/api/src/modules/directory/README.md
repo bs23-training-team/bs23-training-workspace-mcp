@@ -8,25 +8,25 @@ peer list. Shared types: `packages/contracts/src/directory/`.
 ## Routes
 
 Every route needs a signed-in account (`JwtAuthGuard`) and a role (`RolesGuard`). Identity comes only from `req.user`
-(`{ sub, sid, workspaceId, role }`), never from the query or the body. A PM reads every user of the workspace; only the PM who
-manages a user (`User.pmId`) changes it. Another PM gets `403` with the body code `FORBIDDEN_SCOPE`.
+(`{ sub, sid, workspaceId, role }`), never from the query or the body. Every PM reads AND changes every user and every team of their own workspace. `User.pmId` only records the PM who created the user,
+and `managedByYou` is always `true`. A user or team of another workspace is "not found" (`404`).
 
 | Route | Role | What it does |
 |---|---|---|
 | `GET /directory/users` | PM | All Users: active users, filters `q` (name or User ID), `position`, `resource`, `skill`, paging. `managedByYou` per row |
-| `GET /directory/users/:userId` | PM | Profile and feedback history. Every PM reads the same history; only the managing PM writes feedback |
-| `PUT /directory/users/:userId` | PM (own users) | Edit user. A new departure date after today brings an archived user back to All Users |
-| `POST /directory/users/:userId/feedback` | PM (own users) | Saves RND feedback as a new version (old versions are never changed) |
+| `GET /directory/users/:userId` | PM | Profile and feedback history. Every PM reads the same history and writes feedback |
+| `PUT /directory/users/:userId` | PM | Edit user. A new departure date after today brings an archived user back to All Users |
+| `POST /directory/users/:userId/feedback` | PM | Saves RND feedback as a new version (old versions are never changed) |
 | `GET /directory/archive` | PM | Archived users (`archivedAt` set). `managedByYou` per row |
 | `GET /directory/export/users` | PM | Rows for "Export all user info" (the web builds the XLSX) |
 | `GET /directory/search?q=` | PM | Header search: name or User ID (never email), active and archived, a few results |
 | `GET /directory/skills` | PM | Skill names for the "All skills" filter (reads E03's `Skill` table) |
 | `GET /directory/teams` | PM | Every active team of the workspace. `managedByYou` per team |
 | `POST /directory/teams` | PM | Creates a team. The caller becomes its PM |
-| `PATCH /directory/teams/:id` | PM (own team) | Renames a team |
-| `DELETE /directory/teams/:id` | PM (own team) | Deletes a team |
-| `POST /directory/users/:userId/archive` | PM (managing PM) | Archives a user by hand. Body: `reason` and `note` |
-| `POST /directory/users/:userId/activate` | PM (managing PM) | Brings an archived user back. Body: `departureDate` when the old one has passed |
+| `PATCH /directory/teams/:id` | PM | Renames a team |
+| `DELETE /directory/teams/:id` | PM | Deletes a team |
+| `POST /directory/users/:userId/archive` | PM | Archives a user by hand. Body: `reason` and `note` |
+| `POST /directory/users/:userId/activate` | PM | Brings an archived user back. Body: `departureDate` when the old one has passed |
 | `GET /directory/me` | USER | Own profile |
 | `PUT /directory/me` | USER | Changes only the own `name` and `bio` |
 | `GET /directory/peers?cursor=&limit=` | USER | Kudos picker: active users of the same workspace with the same `resource` as the caller, without the caller. Only `userId` and `name` |

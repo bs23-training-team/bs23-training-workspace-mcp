@@ -29,8 +29,8 @@ return `403` to a PM.
 
 ## Rules
 
-- Identity comes only from `req.user`. A user reads only their own assessments. A PM works only with the users
-  they manage (`User.pmId`). Every query filters on the workspace.
+- Identity comes only from `req.user`. A user reads only their own assessments. Every PM works with every user of
+  their own workspace (`User.pmId` only records who created the user). Every query filters on the workspace.
 - The time starts at **Start**, not at assignment. After the deadline nothing more is accepted. The first write
   after the deadline (save, event or submit) hands the answers in. A `GET` never changes anything.
 - If the AI cannot grade, the answers stay saved and the PM asks again (`/report`).

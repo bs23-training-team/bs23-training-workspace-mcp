@@ -100,6 +100,16 @@ export class OutboxNotification implements NotificationPort {
     });
   }
 
+  async notifyAllPms(tx: Tx, notice: NoticeInput): Promise<void> {
+    // The Pm table has no active/inactive marker, so every PM of the workspace gets the notice.
+    const pms = await tx.pm.findMany({
+      where: { workspaceId: notice.workspaceId },
+      select: { pmId: true },
+      orderBy: { pmId: 'asc' },
+    });
+    for (const { pmId } of pms) await this.notifyPm(tx, { ...notice, pmId });
+  }
+
   async notifyUser(tx: Tx, notice: NoticeInput & { userId: string }): Promise<void> {
     await writeOutbox(tx, notice.workspaceId, OUTBOX_TYPES.notification, {
       recipient: { kind: 'USER', userId: notice.userId },

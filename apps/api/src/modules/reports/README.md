@@ -27,7 +27,7 @@ PostgreSQL end-to-end coverage lives in `apps/api/test/reports.e2e-spec.ts`.
 ## Rules
 
 - Business rules live here, not in `apps/web` (SRS: NestJS owns authority).
-- Check role (`PM` / `USER`), workspace, and managing-PM scope (`user.pmId === actor.pmId`) on every route.
+- Check role (`PM` / `USER`), workspace, and workspace scope (every PM works on every user and report of their own workspace) on every route.
 - Read other modules' tables read-only in `ReportsAggregator`; never write to another module's tables.
 - Imports between our own files end in `.js` (ESM): `import { ReportsService } from './reports.service.js';`
 - Database models for this module (`Report`, `ReportVersion`, `ReportFile`, `MailDelivery`, `MailAttempt`): E08 section in `apps/api/prisma/schema/schema.prisma`.

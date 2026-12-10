@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { UserResource } from '../../../generated/prisma/enums.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { XpLedgerService, XpRulesService } from '../../growth-core/index.js';
+import { pmReadableUsers, XpLedgerService, XpRulesService } from '../../growth-core/index.js';
 import { createTestPrisma } from '../../growth-core/testing/test-db.js';
 import { parseDay } from '../../growth-core/time/org-time.js';
 import { FakeEngagementNotifications } from '../testing/fake-engagement-notifications.js';
-import { pmReadableUsers } from '../visibility/pm-readable-users.js';
 import { KudosQueryService } from './kudos-query.service.js';
 import { KudosService, type SendKudosInput } from './kudos.service.js';
 
@@ -247,7 +246,7 @@ describe('KudosService (database)', () => {
   });
 
   describe('mutual (suspicious) kudos', () => {
-    it('flags both, holds the new XP, moves the earlier pending XP to HELD with no review row, tells the PM once (same PM)', async () => {
+    it('flags both, holds the new XP, moves the earlier pending XP to HELD with no review row, tells every PM of the workspace once, as one all-PM notice', async () => {
       at('2026-11-16');
       const first = await send(U[0]!, U[1]!);
       at('2026-11-18');
@@ -261,14 +260,15 @@ describe('KudosService (database)', () => {
       expect((await prisma.kudos.findUniqueOrThrow({ where: { id: second.kudosId } })).suspicious).toBe(true);
       expect(await prisma.xpReview.count({ where: { workspaceId } })).toBe(0);
 
-      expect(notices.pmNotices).toHaveLength(1); // both people belong to PM001
-      expect(notices.pmNotices[0]).toMatchObject({ pmId: 'PM001', category: 'Suspicious kudos' });
+      expect(notices.allPmNotices).toHaveLength(1);
+      expect(notices.allPmNotices[0]).toMatchObject({ workspaceId, category: 'Suspicious kudos' });
+      expect(notices.pmNotices).toHaveLength(0);
     });
 
-    it('tells the PM of EACH person when they have different PMs', async () => {
+    it('one all-PM notice even when the two people were created by different PMs', async () => {
       await send(U[0]!, X1);
       await send(X1, U[0]!);
-      expect(notices.pmNotices.map((n) => n.pmId).sort()).toEqual(['PM001', 'PM002']);
+      expect(notices.allPmNotices).toHaveLength(1);
     });
 
     it('an earlier event that is already AWARDED stays awarded, but is flagged', async () => {
@@ -404,9 +404,9 @@ describe('KudosService (database)', () => {
   });
 
   describe('who sees what', () => {
-    // The read rule of a PM (FR-ENG-53): every active user of the workspace, plus the PM's own archived users.
-    const readableFor = (pmId: string) => pmReadableUsers(workspaceId, pmId);
-    const listFor = (pmId: string) => query.listForPm(workspaceId, pmId, readableFor(pmId));
+    // The read rule of a PM: every user of the workspace, archived ones too.
+    const readable = () => pmReadableUsers(workspaceId);
+    const list = () => query.listForPm(workspaceId, readable());
 
     it('a user sees only the kudos they sent or received', async () => {
       const own = await send(U[0]!, U[1]!);
@@ -417,21 +417,17 @@ describe('KudosService (database)', () => {
       expect(await query.listForUser(workspaceId, U[5]!)).toEqual([]);
     });
 
-    it('a PM reads the kudos of every active user, and managedByYou says which involve their own users', async () => {
-      const own = await send(U[0]!, U[1]!); // PM001 people only
-      const other = await send(X1, X2); // PM002 people only
-      const mixed = await send(X1, U[2]!); // one of each
+    it('a PM reads the kudos of every user of the workspace, and managedByYou is always true', async () => {
+      const own = await send(U[0]!, U[1]!);
+      const other = await send(X1, X2);
+      const mixed = await send(X1, U[2]!);
 
-      const pm1 = await listFor('PM001');
-      expect(pm1.map((k) => k.id).sort()).toEqual([own.kudosId, other.kudosId, mixed.kudosId].sort());
-      const flags1 = Object.fromEntries(pm1.map((k) => [k.id, k.managedByYou]));
-      expect(flags1).toEqual({ [own.kudosId]: true, [other.kudosId]: false, [mixed.kudosId]: true });
-
-      const flags2 = Object.fromEntries((await listFor('PM002')).map((k) => [k.id, k.managedByYou]));
-      expect(flags2).toEqual({ [own.kudosId]: false, [other.kudosId]: true, [mixed.kudosId]: true });
+      const all = await list();
+      expect(all.map((k) => k.id).sort()).toEqual([own.kudosId, other.kudosId, mixed.kudosId].sort());
+      expect(all.every((k) => k.managedByYou)).toBe(true);
     });
 
-    it('archived users: only their own PM still reads their kudos, another PM does not', async () => {
+    it('archived users: every PM of the workspace reads their kudos; another workspace reads none', async () => {
       // Written directly: a kudos with an archived user cannot be sent any more, but one from before the archive can exist.
       const old = await prisma.kudos.create({
         data: {
@@ -444,18 +440,15 @@ describe('KudosService (database)', () => {
         },
       });
 
-      const pm1 = await listFor('PM001'); // manages ARCH
-      expect(pm1.find((k) => k.id === old.id)).toMatchObject({ managedByYou: true });
-      const pm2 = await listFor('PM002'); // manages ARCH2
-      expect(pm2.find((k) => k.id === old.id)).toMatchObject({ managedByYou: true });
-      expect(await listFor('PM003')).toEqual([]); // manages neither, and both are archived
+      expect((await list()).find((k) => k.id === old.id)).toMatchObject({ managedByYou: true });
+      expect(await query.listForPm(randomUUID(), pmReadableUsers(randomUUID()))).toEqual([]);
     });
 
     it('the paged list gives a PM the same rows, and a user never gets managedByYou or a PM id', async () => {
       const mixed = await send(X1, U[2]!);
       await send(X1, X2);
 
-      const forPm = await query.page({ workspaceId, viewer: { role: 'PM', pmId: 'PM001', readable: readableFor('PM001') } });
+      const forPm = await query.page({ workspaceId, viewer: { role: 'PM', readable: readable() } });
       expect(forPm.kudos).toHaveLength(2);
       expect(forPm.kudos.find((k) => k.id === mixed.kudosId)).toMatchObject({ managedByYou: true });
 

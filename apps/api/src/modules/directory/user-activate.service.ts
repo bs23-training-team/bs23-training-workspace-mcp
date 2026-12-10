@@ -2,14 +2,14 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { SYSTEM_FEEDBACK_PREFIX, type ActivateUserRequest, type UserProfileResponse } from '@bs23/contracts';
 import { orgToday } from '../identity/account.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { forbiddenScope, type PmActor } from './directory.actor.js';
+import type { PmActor } from './directory.actor.js';
 import { checkDepartureDate } from './departure-rules.js';
 import { UserProfileService } from './user-profile.service.js';
 
 /**
  * Bring an archived user back to All Users (the "Active" button on the Archive page).
  *
- *  - only the PM who manages the user may do it; a user of another workspace is "not found"
+ *  - any PM of the workspace may do it; a user of another workspace is "not found"
  *  - a user archived by hand before the departure date keeps that date
  *  - a user whose departure date has passed (or is not set) needs a new departure date after today, and after the
  *    onboarding date; otherwise the departure-date job would archive the user again
@@ -25,10 +25,9 @@ export class UserActivateService {
   async activateUser(actor: PmActor, userId: string, input: ActivateUserRequest): Promise<UserProfileResponse> {
     const user = await this.prisma.user.findFirst({
       where: { userId, workspaceId: actor.workspaceId },
-      select: { pmId: true, archivedAt: true, onboardDate: true, departureDate: true },
+      select: { archivedAt: true, onboardDate: true, departureDate: true },
     });
     if (!user) throw new NotFoundException('User not found.');
-    if (user.pmId !== actor.pmId) throw forbiddenScope('user');
     if (!user.archivedAt) throw new ConflictException('This user is not archived.');
 
     const today = orgToday().toISOString().slice(0, 10);

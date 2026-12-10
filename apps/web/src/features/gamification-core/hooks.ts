@@ -64,7 +64,7 @@ export const useXpRules = () => useRead(getXpRules);
 
 const readWaitingXp = () => getAllXpEvents({ status: "PENDING,HELD" });
 
-/** The review queue: every pending and held event, for every user. Show the buttons only when `managedByYou`. */
+/** The review queue: every pending and held event, for every user. Any PM may act on any of them. */
 export const useWaitingXp = () => useRead(readWaitingXp);
 
 const readAwardedXp = () => getXpEvents({ status: "AWARDED" });

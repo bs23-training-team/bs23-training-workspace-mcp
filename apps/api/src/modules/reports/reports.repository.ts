@@ -15,9 +15,10 @@ export class ReportsRepository {
     });
   }
 
-  findScopedUser(workspaceId: string, pmId: string, userId: string) {
+  /** A user of the workspace (every PM reads every user of their own workspace). */
+  findScopedUser(workspaceId: string, userId: string) {
     return this.prisma.user.findFirst({
-      where: { workspaceId, pmId, userId },
+      where: { workspaceId, userId },
       select: {
         userId: true,
         name: true,
@@ -61,12 +62,12 @@ export class ReportsRepository {
     });
   }
 
-  findScopedReportById(workspaceId: string, pmId: string, reportId: string) {
+  /** A report of the workspace (every PM works on every report of their own workspace). */
+  findScopedReportById(workspaceId: string, reportId: string) {
     return this.prisma.report.findFirst({
       where: {
         id: reportId,
         workspaceId,
-        user: { pmId },
       },
       include: {
         user: {

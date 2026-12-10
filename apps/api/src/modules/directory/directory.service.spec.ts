@@ -60,10 +60,10 @@ describe('DirectoryService.listUsers', () => {
     ]);
   });
 
-  it('shows the feedback of every user to every PM, and says managedByYou: false for another PM\'s user', async () => {
+  it('shows the feedback of every user to every PM, and says managedByYou: true also for another PM\'s user', async () => {
     prisma.user.findMany.mockResolvedValue([row({ pmId: 'PM002' }), row({ userId: 'BS23002' })]);
     const { items } = await service.listUsers(PM, {});
-    expect(items[0]).toMatchObject({ userId: 'BS23001', latestFeedback: 'Good progress.', managedByYou: false });
+    expect(items[0]).toMatchObject({ userId: 'BS23001', latestFeedback: 'Good progress.', managedByYou: true });
     expect(items[1]).toMatchObject({ userId: 'BS23002', latestFeedback: 'Good progress.', managedByYou: true });
   });
 

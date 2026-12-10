@@ -10,7 +10,7 @@ import { KudosService } from './kudos.service.js';
 // Kudos with E01's REAL NotificationsService (the other kudos specs use a fake that records notices in memory).
 // Checks that the notices are really saved in the Notification table, with the right owner, and that a refused kudos saves none.
 // Needs the local database (pnpm infra:up, db:deploy). Run: pnpm --filter api test:e2e
-// Own temporary workspace, users and notices, removed afterwards. A1 and A2 belong to PM001, B1 to PM002, S1 (SBU) to PM001.
+// Own temporary workspace, users and notices, removed afterwards. A1, A2 and S1 (SBU) are created by the first PM, B1 by the second; a third PM sits in another workspace.
 
 describe('KudosService notices with the real NotificationsService (database)', () => {
   const tag = randomUUID().slice(0, 6);
@@ -20,6 +20,8 @@ describe('KudosService notices with the real NotificationsService (database)', (
   let prisma: PrismaService;
   let kudos: KudosService;
   let workspaceId: string;
+  let otherWorkspaceId: string;
+  const [PM_A, PM_B, PM_OTHER] = [id('PMA'), id('PMB'), id('PMO')];
 
   const makeUser = (userId: string, pmId: string, resource: UserResource = 'TRAINEE') =>
     prisma.user.create({
@@ -42,11 +44,15 @@ describe('KudosService notices with the real NotificationsService (database)', (
   beforeAll(async () => {
     prisma = createTestPrisma();
     workspaceId = (await prisma.workspace.create({ data: { name: 'Notice test', slug: `t-notice-${tag}` } })).id;
+    otherWorkspaceId = (await prisma.workspace.create({ data: { name: 'Notice other', slug: `t-notice-o-${tag}` } })).id;
     await prisma.xpRule.create({ data: { workspaceId } });
-    await makeUser(A1, 'PM001');
-    await makeUser(A2, 'PM001');
-    await makeUser(B1, 'PM002');
-    await makeUser(S1, 'PM001', 'SBU');
+    for (const [pmId, ws] of [[PM_A, workspaceId], [PM_B, workspaceId], [PM_OTHER, otherWorkspaceId]] as const) {
+      await prisma.pm.create({ data: { pmId, workspaceId: ws, email: `${pmId.toLowerCase()}@notice-test.invalid`, name: `Name ${pmId}` } });
+    }
+    await makeUser(A1, PM_A);
+    await makeUser(A2, PM_A);
+    await makeUser(B1, PM_B);
+    await makeUser(S1, PM_A, 'SBU');
   });
 
   beforeEach(() => {
@@ -63,13 +69,14 @@ describe('KudosService notices with the real NotificationsService (database)', (
   });
 
   afterAll(async () => {
-    await prisma.notification.deleteMany({ where: { workspaceId } });
+    await prisma.notification.deleteMany({ where: { workspaceId: { in: [workspaceId, otherWorkspaceId] } } });
     await prisma.xpReview.deleteMany({ where: { workspaceId } });
     await prisma.xpEvent.deleteMany({ where: { workspaceId } });
     await prisma.kudos.deleteMany({ where: { workspaceId } });
     await prisma.user.deleteMany({ where: { workspaceId } });
+    await prisma.pm.deleteMany({ where: { pmId: { in: [PM_A, PM_B, PM_OTHER] } } });
     await prisma.xpRule.deleteMany({ where: { workspaceId } });
-    await prisma.workspace.deleteMany({ where: { id: workspaceId } });
+    await prisma.workspace.deleteMany({ where: { id: { in: [workspaceId, otherWorkspaceId] } } });
     await prisma.$disconnect();
   });
 
@@ -83,23 +90,23 @@ describe('KudosService notices with the real NotificationsService (database)', (
     expect(rows[0]?.message).toContain('Thanks for the help');
   });
 
-  it('a mutual exchange between people of two PMs saves one "Suspicious kudos" notice for each PM (and none for a user)', async () => {
+  it('a mutual exchange saves one "Suspicious kudos" notice for every PM of the workspace (none for a user, none for a PM of another workspace)', async () => {
     await send(A1, B1);
     await send(B1, A1);
 
     const pmRows = (await notices()).filter((n) => n.pmId !== null);
-    expect(pmRows.map((n) => n.pmId ?? '').sort((a, b) => a.localeCompare(b))).toEqual(['PM001', 'PM002']);
+    expect(pmRows.map((n) => n.pmId ?? '').sort((a, b) => a.localeCompare(b))).toEqual([PM_A, PM_B].sort((a, b) => a.localeCompare(b)));
     for (const row of pmRows) expect(row).toMatchObject({ userId: null, category: 'Suspicious kudos', readAt: null });
     expect((await notices()).filter((n) => n.userId !== null)).toHaveLength(2); // one "Kudos received" for each kudos
   });
 
-  it('a mutual exchange between two people of the same PM saves only one "Suspicious kudos" notice', async () => {
+  it('a mutual exchange between two people created by the same PM still reaches every PM of the workspace, once each', async () => {
     await send(A1, A2);
     await send(A2, A1);
 
     const pmRows = (await notices()).filter((n) => n.pmId !== null);
-    expect(pmRows).toHaveLength(1);
-    expect(pmRows[0]).toMatchObject({ pmId: 'PM001', category: 'Suspicious kudos' });
+    expect(pmRows.map((n) => n.pmId ?? '').sort((a, b) => a.localeCompare(b))).toEqual([PM_A, PM_B].sort((a, b) => a.localeCompare(b)));
+    for (const row of pmRows) expect(row).toMatchObject({ category: 'Suspicious kudos' });
   });
 
   it('a refused kudos saves no notice (another type, and the same person again inside the cooldown)', async () => {

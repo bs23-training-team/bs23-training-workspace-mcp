@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { UserActivateService } from './user-activate.service.js';
 
 const PM = { pmId: 'PM001', workspaceId: 'ws1' };
@@ -10,7 +10,7 @@ describe('UserActivateService', () => {
   const prisma = { user: { findFirst: vi.fn() }, $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)) };
   const profiles = { getProfile: vi.fn() };
   const service = new UserActivateService(prisma as never, profiles as never);
-  const row = (over: Record<string, unknown> = {}) => ({ pmId: 'PM001', archivedAt: new Date(), onboardDate: day('2026-01-01'), departureDate: day(iso(-3)), ...over });
+  const row = (over: Record<string, unknown> = {}) => ({ archivedAt: new Date(), onboardDate: day('2026-01-01'), departureDate: day(iso(-3)), ...over });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -44,11 +44,19 @@ describe('UserActivateService', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('is "not found", refused for another PM, and 409 when not archived or already activated', async () => {
+  it('activates a user created by another PM of the same workspace', async () => {
+    prisma.user.findFirst.mockResolvedValue(row({ pmId: 'PM002' }));
+    await expect(service.activateUser(PM, 'BS23002', { departureDate: iso(9) })).resolves.toEqual({ userId: 'BS23001' });
+    expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ userId: 'BS23002', workspaceId: 'ws1' });
+  });
+
+  it('is "not found" for a user of ANOTHER workspace and writes nothing', async () => {
     prisma.user.findFirst.mockResolvedValue(null);
     await expect(service.activateUser(PM, 'X', { departureDate: iso(9) })).rejects.toBeInstanceOf(NotFoundException);
-    prisma.user.findFirst.mockResolvedValue(row({ pmId: 'PM002' }));
-    await expect(service.activateUser(PM, 'BS23001', { departureDate: iso(9) })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 when not archived or already activated', async () => {
     prisma.user.findFirst.mockResolvedValue(row({ archivedAt: null }));
     await expect(service.activateUser(PM, 'BS23001', { departureDate: iso(9) })).rejects.toBeInstanceOf(ConflictException);
     prisma.user.findFirst.mockResolvedValue(row());

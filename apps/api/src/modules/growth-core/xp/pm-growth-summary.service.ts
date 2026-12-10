@@ -10,7 +10,7 @@ import type { XpLedger } from './xp-ledger.types.js';
 export interface PmGrowthSummaryRow {
   userId: string;
   name: string;
-  /** true when this PM manages the user. Only then may the PM change anything about them (FR-GRW-59). */
+  /** Always true: any PM of the workspace may change anything about the user (FR-GRW-59). */
   managedByYou: boolean;
   /** XP that counts: AWARDED only. */
   awardedXp: number;
@@ -35,14 +35,13 @@ export class PmGrowthSummaryService {
 
   async page(
     workspaceId: string,
-    pmId: string,
     input: { cursor?: string | null; limit?: number } = {},
   ): Promise<{ users: PmGrowthSummaryRow[]; nextCursor: string | null }> {
     const skip = parseCursor(input.cursor);
     const take = Math.min(input.limit ?? MAX_PAGE, MAX_PAGE);
     const people = await this.prisma.user.findMany({
       where: pmVisibleUsers(workspaceId),
-      select: { userId: true, name: true, pmId: true },
+      select: { userId: true, name: true },
       orderBy: [{ name: 'asc' }, { userId: 'asc' }],
       skip,
       take: take + 1,
@@ -69,7 +68,7 @@ export class PmGrowthSummaryService {
         return {
           userId: p.userId,
           name: p.name,
-          managedByYou: p.pmId === pmId,
+          managedByYou: true,
           awardedXp,
           pendingXp: pending.get(p.userId) ?? 0,
           level: levelFor(levels, awardedXp)?.name ?? null,

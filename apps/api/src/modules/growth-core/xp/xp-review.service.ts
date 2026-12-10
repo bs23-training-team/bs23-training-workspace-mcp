@@ -71,11 +71,8 @@ export class XpReviewService {
       // Re-read under the lock: the status may have changed while we waited.
       const event = await tx.xpEvent.findUniqueOrThrow({
         where: { id: input.eventId },
-        select: { id: true, userId: true, status: true, amount: true, user: { select: { pmId: true } } },
+        select: { id: true, userId: true, status: true, amount: true },
       });
-      if (event.user.pmId !== input.pmId) {
-        throw new GrowthError('FORBIDDEN_SCOPE', 'This user is not managed by you');
-      }
 
       const from = event.status;
       if (!isAllowedMove(from, input.toStatus)) {

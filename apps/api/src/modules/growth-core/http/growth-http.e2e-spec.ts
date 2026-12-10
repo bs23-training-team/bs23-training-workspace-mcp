@@ -176,9 +176,11 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
       });
     });
 
-    it('takes the PM from the sign-in, never from the body: a PM field in the body is ignored, another PM is refused', async () => {
+    it('takes the PM from the sign-in, never from the body: a PM field in the body is ignored; any PM of the workspace may adjust', async () => {
       const res = await as(pm('PM002')).post('/pm/xp-adjustments').send({ userId: U1, amount: 5, reason: 'x', pmId: 'PM001' });
-      expect([res.status, errorCode(res)]).toEqual([403, 'FORBIDDEN_SCOPE']);
+      expect(res.status).toBe(201);
+      const event = await prisma.xpEvent.findFirstOrThrow({ where: { userId: U1, reason: 'x' }, orderBy: { createdAt: 'desc' } });
+      expect(event.evidence).toContain('PM002');
     });
 
     it('maps the rules to statuses: wrong type 400, amount 422, reason 422, below zero 422, body not an object 400', async () => {
@@ -214,14 +216,14 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
       expect((await as(user(U1)).get('/me/growth')).body).toMatchObject({ awardedXp: 20 });
     });
 
-    it('refuses a bad status 400, an unknown event 404, another PM\'s event 403', async () => {
+    it('refuses a bad status 400, an unknown event 404, and lets another PM of the workspace decide', async () => {
       const id = await pendingEvent(U1);
       const bad = await as(pm()).post(`/pm/xp-events/${id}/decision`).send({ status: 'PENDING', reason: 'x' });
       expect([bad.status, errorCode(bad)]).toEqual([400, 'VALIDATION']);
       const missing = await as(pm()).post(`/pm/xp-events/${randomUUID()}/decision`).send({ status: 'AWARDED', reason: 'x' });
       expect([missing.status, errorCode(missing)]).toEqual([404, 'NOT_FOUND']);
       const other = await as(pm('PM002')).post(`/pm/xp-events/${id}/decision`).send({ status: 'AWARDED', reason: 'x' });
-      expect([other.status, errorCode(other)]).toEqual([403, 'FORBIDDEN_SCOPE']);
+      expect(other.status).toBe(201);
     });
 
     it('the queue lists every user\'s events marked managedByYou, can be filtered, and is paged', async () => {
@@ -233,14 +235,14 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
       expect(all.status).toBe(200);
       const listed = (all.body as { events: { id: string; managedByYou: boolean }[] }).events;
       expect(listed.map((e) => e.id).sort()).toEqual([a, b, x].sort());
-      expect(listed.filter((e) => !e.managedByYou).map((e) => e.id)).toEqual([x]);
+      expect(listed.every((e) => e.managedByYou)).toBe(true);
 
       const mine = await as(pm()).get(`/pm/xp-events?userId=${U1}&status=PENDING`);
       expect((mine.body as { events: unknown[] }).events).toHaveLength(1);
 
       const other = await as(pm()).get(`/pm/xp-events?userId=${X1}`);
       expect(other.status).toBe(200);
-      expect(other.body).toMatchObject({ events: [{ id: x, managedByYou: false }] });
+      expect(other.body).toMatchObject({ events: [{ id: x, managedByYou: true }] });
       expect((await as(pm()).get('/pm/xp-events?status=NOPE')).status).toBe(400);
       expect((await as(pm()).get('/pm/xp-events?cursor=abc')).status).toBe(400);
       expect((await as(pm()).get('/pm/xp-events?status=PENDING&status=HELD')).status).toBe(400); // an array is refused
@@ -304,15 +306,16 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
       const forPm = await as(pm()).get(`/pm/streak-freezes?userId=${U1}`);
       expect(forPm.body).toMatchObject([{ date: '2026-11-17', reason: 'Sick leave, certificate seen', managedByYou: true }]);
       const otherPm = await as(pm('PM002')).get(`/pm/streak-freezes?userId=${U1}`);
-      expect(otherPm.body).toMatchObject([{ date: '2026-11-17', managedByYou: false }]);
+      expect(otherPm.body).toMatchObject([{ date: '2026-11-17', reason: 'Sick leave, certificate seen', managedByYou: true }]);
     });
 
-    it('refuses another PM\'s user 403, a bad source 400, a bad date 400', async () => {
+    it('lets any PM of the workspace freeze a user; a bad source is 400, a bad date 400, an unknown user 404', async () => {
       const send = (body: object, actor = pm()) => as(actor).post('/pm/streak-freezes').send(body);
-      expect((await send({ userId: X1, date: '2026-11-17', source: 'LEAVE', reason: 'x' })).status).toBe(403);
+      expect((await send({ userId: 'NOBODY', date: '2026-11-17', source: 'LEAVE', reason: 'x' })).status).toBe(404);
+      expect((await send({ userId: X1, date: '2026-11-17', source: 'LEAVE', reason: 'x' })).status).toBe(201);
       expect((await send({ userId: U1, date: '2026-11-17', source: 'PARTY', reason: 'x' })).status).toBe(400);
       expect((await send({ userId: U1, date: '2026-02-30', source: 'LEAVE', reason: 'x' })).status).toBe(400);
-      expect((await send({ userId: U1, date: '2026-11-17', source: 'LEAVE', reason: 'x' }, pm('PM002'))).status).toBe(403);
+      expect((await send({ userId: U1, date: '2026-11-17', source: 'LEAVE', reason: 'x' }, pm('PM002'))).status).toBe(201);
     });
 
     it('listing a user\'s freezes needs a userId (400), and an unknown user is 404', async () => {
@@ -354,7 +357,7 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
       expect([textThreshold.status, errorCode(textThreshold)]).toEqual([400, 'VALIDATION']);
     });
 
-    it('refuses bad input and wrong roles: Special with a threshold 422, blank name 422, evidence 422, scope 403, user 403, retire twice 409', async () => {
+    it('refuses bad input and wrong roles: Special with a threshold 422, blank name 422, evidence 422, unknown user 404, user 403, retire twice 409', async () => {
       const bad = await as(pm()).post('/pm/badges').send({ name: 'X', icon: '🏅', kind: 'SPECIAL', criteria: 'x', threshold: 3 });
       expect([bad.status, errorCode(bad)]).toEqual([422, 'BADGE_RULE']);
       const noName = await as(pm()).post('/pm/badges').send({ name: ' ', icon: '🏅', kind: 'SPECIAL', criteria: 'x' });
@@ -365,7 +368,7 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
       const { body } = await as(pm()).post('/pm/badges').send({ name: 'Real', icon: '🏅', kind: 'SPECIAL', criteria: 'x' });
       const badgeId = (body as { badgeId: string }).badgeId;
       expect((await as(pm()).post(`/pm/badges/${badgeId}/awards`).send({ userId: U1, evidence: '  ' })).status).toBe(422);
-      expect((await as(pm()).post(`/pm/badges/${badgeId}/awards`).send({ userId: X1, evidence: 'x' })).status).toBe(403);
+      expect((await as(pm()).post(`/pm/badges/${badgeId}/awards`).send({ userId: 'NOBODY', evidence: 'x' })).status).toBe(404);
       expect((await as(user(U1)).post(`/pm/badges/${badgeId}/awards`).send({ userId: U1, evidence: 'x' })).status).toBe(403);
 
       expect((await as(pm()).post(`/pm/badges/${badgeId}/retire`)).status).toBe(201);

@@ -53,7 +53,7 @@ const pendingTask = (overrides: Record<string, unknown> = {}) => ({
   createdAt: new Date('2026-11-22T04:00:00Z'),
   updatedAt: new Date('2026-11-22T04:00:00Z'),
   owner: { name: 'L&D team', email: 'lnd@example.test' },
-  user: { pmId: PM_ID, name: 'A User' },
+  user: { name: 'A User' },
   ...overrides,
 });
 
@@ -157,7 +157,11 @@ beforeAll(async () => {
       { provide: CLOCK, useValue: { now: () => NOW } },
       {
         provide: NOTIFICATIONS,
-        useValue: { notifyPm: vi.fn(async () => undefined), notifyUser: vi.fn(async () => undefined) },
+        useValue: {
+          notifyPm: vi.fn(async () => undefined),
+          notifyAllPms: vi.fn(async () => undefined),
+          notifyUser: vi.fn(async () => undefined),
+        },
       },
       SprintActorGuard,
       JwtAuthGuard,
@@ -298,19 +302,15 @@ describe('POST /pm/sprint/tasks/:id/owner-reply (P7) — the HTTP contract', () 
     });
   });
 
-  it('answers 403 in the shared envelope for a task of another PM\'s user', async () => {
-    repository.findTaskForOwnerReply.mockResolvedValue(
-      pendingTask({ user: { pmId: 'PM002', name: 'A User' } }),
-    );
-    const token = await tokenFor('pm', PM_ID);
+  it('answers 200 for a task of a user another PM created, in the same workspace', async () => {
+    repository.findTaskForOwnerReply.mockResolvedValue(pendingTask());
+    const token = await tokenFor('pm', 'PM002');
 
-    const response = await request(app.getHttpServer())
+    await request(app.getHttpServer())
       .post('/pm/sprint/tasks/task-1/owner-reply')
       .set('Authorization', `Bearer ${token}`)
       .send({ decision: 'VERIFIED' })
-      .expect(403);
-
-    expect(response.body.error.code).toBe('FORBIDDEN_SCOPE');
+      .expect(200);
   });
 
   it('answers 409 in the shared envelope when the task was already decided', async () => {

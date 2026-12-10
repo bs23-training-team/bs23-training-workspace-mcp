@@ -265,21 +265,27 @@ stop ID reuse (rule 2); only code review can.
     column, both optional, and a `// DB:` CHECK that exactly one of them is set.
   - `generator` and `datasource` live only in `base.prisma`.
 
-### 4.3 Who sees and who changes users (decision of 2026-11-24, confirmed by the team lead)
+### 4.3 Who sees and who changes users (decision of 2026-11-24; the writing rule changed on 2026-12-10)
 
 - **`Pm` and `User` stay two tables in v1.** There is no shared `Account` table. A person who is both
   does not exist in v1; the email rule in 4.1 (one email in only one of the two tables) stays.
-- **Reading: every PM sees every user of the workspace** (lists, search, export, profile, XP,
-  streaks, badges, kudos, review queue). Archived users are included where the page is about
-  history (Archive, search). A user sees only their own data (and what the product shows to peers).
-- **Writing: only the managing PM** (`User.pmId`) changes a user: Edit user, feedback, XP decisions
-  and adjustments, streak freezes, badge awards and revokes, moving a user back from the Archive. Feedback is private to the managing PM (read and write).
-  Another PM gets `403` with code `FORBIDDEN_SCOPE`. Lists tell the UI which rows the caller manages
-  (for example `managedByYou`), so the UI can hide the buttons.
-- **Where the read rule lives:** directory (E02) in its own services; growth-core (E10) in
-  `visibility/pm-visible-users.ts` (`pmVisibleUsers`). If the rule changes, change those places only,
-  never a controller.
-- **Always:** every query still filters on `req.user.workspaceId` (rule 7 in 3.3).
+- **Every PM of a workspace views AND manages every user and every team of that workspace.** There is no
+  "managing PM". Reading (lists, search, export, profile, XP, streaks, badges, kudos, review queue,
+  reports, assessments, sprint, attendance, learning) and writing (Edit user, feedback, XP decisions and
+  adjustments, streak freezes, badge awards and revokes, quest verification, Skill Assessment, Progress
+  Checks, leave, manual attendance, grading, moving a user back from the Archive) are the same for every PM
+  of the workspace. Archived users are visible to every PM. Feedback is private to PMs: a user never reads it.
+- **`User.pmId` only records the PM who created the user.** It is not an access rule. A column or response
+  field that used to say "managed by you" stays for the contract: `managedByYou` is always `true`.
+- **A user sees only their own data** (and what the product shows to peers). The leaderboard is one board
+  per workspace.
+- **Notices for PMs go to every PM of the workspace**, one row each (`NotificationsService.notifyAllPms`),
+  so each PM's notification preferences still apply. The `Pm` table has no active/inactive marker, so every
+  PM of the workspace is told.
+- **Where the rule lives:** each service filters on the workspace only; growth-core keeps the user filters in
+  `visibility/pm-visible-users.ts` (`pmVisibleUsers`: active users, `pmReadableUsers`: all users of the workspace).
+- **Always:** every query still filters on `req.user.workspaceId` (rule 3.3 #7). A PM of another workspace gets
+  `404` (or `403` with code `FORBIDDEN_SCOPE` for a team) and nothing changes.
 
 ---
 
@@ -521,3 +527,4 @@ Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQub
 | 2026-11-26 | Web tokens: for local development the shared client keeps them in `localStorage`; `httpOnly` cookies are still required before staging (6.1). |
 | 2026-11-30 | New module `policy` (E11): a PM uploads a policy PDF, reviews the extracted sections and publishes; every user reads the ACTIVE version. One ACTIVE version per workspace is a partial unique index. The original PDF is kept in the `PolicyFile` table behind a storage interface (S3 / R2 later), which is a first answer to open question 4 for this one case. |
 | 2026-12-05 | Section 3.1 lists the modules added after the first skeletons: `course` and `course-roadmap` (E04, owner Hridrita), `ai-assessment` (E11, owner Isfak) and `policy` (already listed). |
+| 2026-12-10 | 4.3 rewritten: every PM of a workspace views and manages every user and team of that workspace; `User.pmId` only records who created the user (`managedByYou` is always `true`); PM notices go to every PM of the workspace. |

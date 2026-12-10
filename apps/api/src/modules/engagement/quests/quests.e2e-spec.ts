@@ -128,15 +128,16 @@ describe('QuestsService (database)', () => {
       expect((await prisma.questProgress.findFirstOrThrow({ where: { questId, userId: U1 } })).count).toBe(4);
     });
 
-    it('refuses a bad count, another PM\'s user, an archived user, and an unknown quest or user', async () => {
+    it('refuses a bad count, an archived user, and an unknown quest, user or workspace; any PM of the workspace may record', async () => {
       const { questId } = await newQuest();
       await expect(progress(questId, U1, -1)).rejects.toMatchObject({ code: 'COUNT' });
       await expect(progress(questId, U1, 1.5)).rejects.toMatchObject({ code: 'COUNT' });
-      await expect(progress(questId, X1, 1)).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+      await expect(quests.setProgress({ workspaceId: randomUUID(), questId, userId: U1, pmId: 'PM001', count: 1 })).rejects.toMatchObject({ code: 'NOT_FOUND' });
       await expect(progress(questId, ARCH, 1)).rejects.toMatchObject({ code: 'USER_ARCHIVED' });
       await expect(progress(questId, 'BS99999', 1)).rejects.toMatchObject({ code: 'NOT_FOUND' });
       await expect(progress(randomUUID(), U1, 1)).rejects.toMatchObject({ code: 'NOT_FOUND' });
       expect(await prisma.questProgress.count({ where: { workspaceId } })).toBe(0);
+      await expect(progress(questId, X1, 1)).resolves.toBeDefined(); // a user another PM created
     });
   });
 
@@ -205,13 +206,15 @@ describe('QuestsService (database)', () => {
       expect(await ledger.awardedTotal(U1)).toBe(20);
     });
 
-    it('refuses a user with no recorded progress (NO_PROGRESS), another PM\'s user (FORBIDDEN_SCOPE), unknown ids', async () => {
+    it('refuses a user with no recorded progress (NO_PROGRESS) and unknown ids; another PM of the workspace may verify', async () => {
       const { questId } = await newQuest();
       await expect(verify(questId, U1)).rejects.toMatchObject({ code: 'NO_PROGRESS' });
       await progress(questId, U1, 5);
-      await expect(verify(questId, U1, 'PM002')).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
       await expect(verify(randomUUID(), U1)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(quests.verify({ workspaceId: randomUUID(), questId, userId: U1, pmId: 'PM001' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
       expect(await eventsOf(U1)).toHaveLength(0);
+      await expect(verify(questId, U1, 'PM002')).resolves.toBeDefined();
+      expect(await eventsOf(U1)).toHaveLength(1);
     });
 
     it('a reward of 0 still records the verification, with a 0 XP event', async () => {
@@ -308,26 +311,24 @@ describe('QuestsService (database)', () => {
       expect(Object.keys(mine[0]!).sort()).toEqual(['count', 'questId', 'userId', 'verifiedAt']); // no managedByYou
     });
 
-    it('a PM reads the progress of every active user, and managedByYou says whose it is to verify', async () => {
+    it('a PM reads the progress of every active user, and managedByYou is always true', async () => {
       const { questId } = await newQuest();
       await progress(questId, U1, 1);
       await progress(questId, U2, 2);
       await quests.setProgress({ workspaceId, questId, userId: X1, pmId: 'PM002', count: 3 }); // PM002's user
 
-      const flags = async (pmId: string) =>
-        (await quests.progressForPm(workspaceId, pmId)).map((p): FlagRow => [p.userId, p.managedByYou]).sort(byUserId);
-      expect(await flags('PM001')).toEqual(flagRows([U1, true], [U2, true], [X1, false]));
-      expect(await flags('PM002')).toEqual(flagRows([U1, false], [U2, false], [X1, true]));
+      const flags = (await quests.progressForPm(workspaceId)).map((p): FlagRow => [p.userId, p.managedByYou]).sort(byUserId);
+      expect(flags).toEqual(flagRows([U1, true], [U2, true], [X1, true]));
+      expect(await quests.progressForPm(randomUUID())).toEqual([]);
     });
 
-    it('an archived user is read only by their own PM', async () => {
+    it('an archived user is read by every PM of the workspace', async () => {
       const { questId } = await newQuest();
       await progress(questId, U1, 1);
       // Written directly: recording progress for an archived user is refused, but it can exist from before the archive.
       await prisma.questProgress.create({ data: { workspaceId, questId, userId: ARCH, count: 2 } });
 
-      expect((await quests.progressForPm(workspaceId, 'PM001')).map((p) => p.userId)).toContain(ARCH); // ARCH is PM001's
-      expect((await quests.progressForPm(workspaceId, 'PM002')).map((p) => p.userId)).not.toContain(ARCH);
+      expect((await quests.progressForPm(workspaceId)).map((p) => p.userId)).toContain(ARCH);
     });
 
     it('a PM can narrow progress to one quest, and a verified row shows when it was verified', async () => {
@@ -337,11 +338,11 @@ describe('QuestsService (database)', () => {
       await progress(second, U1, 1);
       await verify(first, U1);
 
-      const onlyFirst = await quests.progressForPm(workspaceId, 'PM001', first);
+      const onlyFirst = await quests.progressForPm(workspaceId, first);
       expect(onlyFirst).toHaveLength(1);
       expect(onlyFirst[0]).toMatchObject({ questId: first, userId: U1 });
       expect(onlyFirst[0]?.verifiedAt).toEqual(expect.any(String)); // verified
-      const unverified = (await quests.progressForPm(workspaceId, 'PM001', second))[0];
+      const unverified = (await quests.progressForPm(workspaceId, second))[0];
       expect(unverified?.verifiedAt).toBeNull();
     });
   });

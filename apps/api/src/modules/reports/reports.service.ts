@@ -59,7 +59,7 @@ export class ReportsService {
     const userId = validateNonEmptyString(query.userId, 'userId');
     const periodType = validatePeriodType(query.periodType);
 
-    const user = await this.repo.findScopedUser(actor.workspaceId, actor.pmId, userId);
+    const user = await this.repo.findScopedUser(actor.workspaceId, userId);
     if (!user) {
       throw new ForbiddenException('This user is not in your scope');
     }
@@ -134,7 +134,7 @@ export class ReportsService {
     const userId = validateNonEmptyString(input.userId, 'userId');
     const periodType = validatePeriodType(input.periodType);
 
-    const user = await this.repo.findScopedUser(actor.workspaceId, actor.pmId, userId);
+    const user = await this.repo.findScopedUser(actor.workspaceId, userId);
     if (!user) {
       throw new ForbiddenException('This user is not in your scope');
     }
@@ -212,7 +212,7 @@ export class ReportsService {
     reportId: string,
     input: SaveReportVersionInput,
   ): Promise<ReportVersionDetail> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
+    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
     if (!report) {
       throw new NotFoundException('Report not found in your scope.');
     }
@@ -239,7 +239,7 @@ export class ReportsService {
     reportId: string,
     versionId: string,
   ): Promise<ReportVersionDetail> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
+    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
     if (!report) {
       throw new NotFoundException('Report not found in your scope.');
     }
@@ -263,7 +263,7 @@ export class ReportsService {
     reportId: string,
     input: PublishReportInput = {},
   ): Promise<ReportVersionDetail> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
+    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
     if (!report) {
       throw new NotFoundException('Report not found in your scope.');
     }
@@ -306,7 +306,7 @@ export class ReportsService {
     reportId: string,
     versionId: string,
   ): Promise<ReportFileDto> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
+    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
     if (!report) {
       throw new NotFoundException('Report not found in your scope.');
     }
@@ -344,7 +344,7 @@ export class ReportsService {
     reportId: string,
     input: SendReportEmailInput,
   ): Promise<MailDeliveryDto> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
+    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
     if (!report) {
       throw new NotFoundException('Report not found in your scope.');
     }
@@ -380,7 +380,7 @@ export class ReportsService {
   }
 
   async listReportEmails(actor: PmActor, reportId: string): Promise<MailDeliveryDto[]> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
+    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
     if (!report) {
       throw new NotFoundException('Report not found in your scope.');
     }
@@ -394,7 +394,7 @@ export class ReportsService {
     reportId: string,
     deliveryId: string,
   ): Promise<MailDeliveryDto> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
+    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
     if (!report) {
       throw new NotFoundException('Report not found in your scope.');
     }

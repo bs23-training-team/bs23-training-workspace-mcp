@@ -32,14 +32,14 @@ const makeRepository = () => {
 };
 
 describe('SprintRepository.findReportUsers', () => {
-  it('asks for the users the PM manages, and nobody else', async () => {
+  it('asks for every active user of the workspace, and nobody else', async () => {
     const { repository, db } = makeRepository();
     db.user.findMany.mockResolvedValue([]);
 
-    await repository.findReportUsers('w1', 'PM001');
+    await repository.findReportUsers('w1');
 
     expect(db.user.findMany).toHaveBeenCalledWith({
-      where: { workspaceId: 'w1', pmId: 'PM001', archivedAt: null },
+      where: { workspaceId: 'w1', archivedAt: null },
       orderBy: { userId: 'asc' },
       select: { userId: true, name: true },
     });
@@ -49,7 +49,7 @@ describe('SprintRepository.findReportUsers', () => {
     const { repository, db } = makeRepository();
     db.user.findMany.mockResolvedValue([]);
 
-    await repository.findReportUsers('w1', 'PM001');
+    await repository.findReportUsers('w1');
 
     const call = db.user.findMany.mock.calls[0][0];
     expect(call.where.archivedAt).toBeNull();
@@ -69,7 +69,7 @@ describe('SprintRepository.findReportTeamUsers', () => {
       select: {
         userId: true,
         leftAt: true,
-        user: { select: { userId: true, name: true, pmId: true, archivedAt: true } },
+        user: { select: { userId: true, name: true, archivedAt: true } },
       },
     });
   });
@@ -84,14 +84,14 @@ describe('SprintRepository.findReportTeamUsers', () => {
     expect(call.where).not.toHaveProperty('leftAt');
   });
 
-  it('asks for the member\'s own PM and archive state, so the scope can be decided', async () => {
+  it('asks for the member\'s archive state, and no longer for the member\'s PM', async () => {
     const { repository, db } = makeRepository();
     db.membership.findMany.mockResolvedValue([]);
 
     await repository.findReportTeamUsers('w1', 'team-1');
 
     const call = db.membership.findMany.mock.calls[0][0];
-    expect(call.select.user.select.pmId).toBe(true);
+    expect(call.select.user.select).not.toHaveProperty('pmId');
     expect(call.select.user.select.archivedAt).toBe(true);
   });
 });
@@ -172,7 +172,7 @@ describe('The report queries — the caller\'s workspace and read-only', () => {
   const calls = (db: ReturnType<typeof makeRepository>['db']) => [
     {
       name: 'findReportUsers',
-      run: (repository: SprintRepository) => repository.findReportUsers('w1', 'PM001'),
+      run: (repository: SprintRepository) => repository.findReportUsers('w1'),
       mock: db.user.findMany,
     },
     {
@@ -226,7 +226,7 @@ describe('The report queries — the caller\'s workspace and read-only', () => {
     db.sprintTask.findMany.mockResolvedValue([]);
     db.sprintSubmission.findMany.mockResolvedValue([]);
 
-    await repository.findReportUsers('w1', 'PM001');
+    await repository.findReportUsers('w1');
     await repository.findReportTeamUsers('w1', 'team-1');
     await repository.findReportTasks(
       'w1',

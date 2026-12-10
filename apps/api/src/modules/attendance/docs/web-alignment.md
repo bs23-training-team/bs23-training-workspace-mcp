@@ -11,7 +11,7 @@ The attendance screens in `apps/web/src/features/attendance/` run on this API th
 | Trainee `/trainee/erp`, Leave request | `POST /leave`, `GET /leave/mine` |
 | Trainee, ERP attendance | `GET /attendance/erp` (no `traineeId`) |
 | Trainee, Reconciliation request | `POST /reconciliation`, `GET /reconciliation/mine` |
-| PM `/pm/attendance`, user pickers | `GET /directory/users` (the users with `managedByYou`) |
+| PM `/pm/attendance`, user pickers | `GET /directory/users` (every user of the workspace; `managedByYou` is always true) |
 | PM, ERP attendance | `GET /attendance/erp?traineeId=` |
 | PM, "Add PM-entered record" | `POST /attendance/manual` |
 | PM, Teams meetings | `GET /attendance/meetings?from=&to=` (`traineeId` optional: without it, all of the PM's users; default range: the previous 30 days up to today) |
@@ -155,7 +155,7 @@ Legend for "API today": **real** = stored data (dummy rows today), **derived** =
 | Resolved by / at | `resolvedById`, `resolvedByName`, `resolvedAt` | real; `null` while open | same | the web mock stores no resolver |
 | PM note on resolve | none | **blank** | needs a column (schema change) | the web mock has none either |
 | Effect on attendance | none | none | PM-entered dialog (`POST /attendance/manual`, only for a day without a row) | **resolving changes no attendance row.** The ERP stays the source of truth. The web text "The ERP records stay unchanged" is correct |
-| Trainee | `traineeUserId`, `traineeName` | real | same | a PM sees only own trainees; another PM's request gets 404 |
+| Trainee | `traineeUserId`, `traineeName` | real | same | a PM sees every user of the workspace; a PM of another workspace gets 404 |
 | Notifications | none | **blank** | needs a notification service | same as leave |
 
 ### 6.5 Traps in one list

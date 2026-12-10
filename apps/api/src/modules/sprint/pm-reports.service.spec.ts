@@ -8,9 +8,9 @@ import type { SprintActor } from './http/actor.js';
  *
  * The rules under test:
  * - **the caller is the PM who signed in**: a user is 403 `FORBIDDEN`,
- * - **the scope**: a PM sees the users they manage (`User.pmId === pmId`), and a team report
- *   covers the members of that team **that the PM manages** (ASSUMPTIONS D8),
- * - a team of another PM is 403 `FORBIDDEN_SCOPE` and **nothing is read** (PRD BR-08),
+ * - **the scope**: a PM sees every active user of the workspace, and a team report covers every
+ *   member of any team of the workspace,
+ * - a team of another workspace is 403 `FORBIDDEN_SCOPE` and **nothing is read**,
  * - **the window**: daily, the Monday-to-Sunday sprint week, the two weeks ending with it,
  *   and the calendar month (ASSUMPTIONS OQ-13, L1),
  * - **a missing value is never a zero** (PRD NFR-09, ASSUMPTIONS E8): no rows means
@@ -44,7 +44,7 @@ const membership = (overrides: Record<string, unknown> = {}) => ({
   userId: 'BS23001',
   leftAt: null,
   createdAt: new Date('2026-11-01T00:00:00Z'),
-  user: { userId: 'BS23001', name: 'A User', pmId: 'PM001', archivedAt: null },
+  user: { userId: 'BS23001', name: 'A User', archivedAt: null },
   ...overrides,
 });
 
@@ -129,13 +129,14 @@ describe('PmReportsService — who is allowed in', () => {
 });
 
 describe('PmReportsService — the scope', () => {
-  it('refuses a team of another PM', async () => {
+  it('reads a team another PM created, in the same workspace', async () => {
     const { service, repository } = makeService();
     repository.findTeam.mockResolvedValue(team({ pmId: 'PM002' }));
 
-    await expect(
-      service.getReports(PM, query({ teamId: 'team-1' })),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+    const report = await service.getReports(PM, query({ teamId: 'team-1' }));
+
+    expect(repository.findTeam).toHaveBeenCalledWith('w1', 'team-1');
+    expect(report.rows.length).toBeGreaterThan(0);
   });
 
   it('refuses a team that does not exist, the same way', async () => {
@@ -147,9 +148,9 @@ describe('PmReportsService — the scope', () => {
     ).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
   });
 
-  it('reads nothing when the scope check fails', async () => {
+  it('reads nothing when the scope check fails (a team of another workspace is not found)', async () => {
     const { service, repository } = makeService();
-    repository.findTeam.mockResolvedValue(team({ pmId: 'PM002' }));
+    repository.findTeam.mockResolvedValue(null);
 
     await expect(service.getReports(PM, query({ teamId: 'team-1' }))).rejects.toBeInstanceOf(
       SprintError,
@@ -165,26 +166,26 @@ describe('PmReportsService — the scope', () => {
 
     await service.getReports(PM, query());
 
-    expect(repository.findReportUsers).toHaveBeenCalledWith('w1', 'PM001');
+    expect(repository.findReportUsers).toHaveBeenCalledWith('w1');
     const taskCall = repository.findReportTasks.mock.calls[0];
     expect(taskCall?.[0]).toBe('w1');
     const submissionCall = repository.findReportSubmissions.mock.calls[0];
     expect(submissionCall?.[0]).toBe('w1');
   });
 
-  it('leaves out a member another PM manages', async () => {
+  it('keeps a member another PM created', async () => {
     const { service, repository } = makeService();
     repository.findReportTeamUsers.mockResolvedValue([
       membership(),
       membership({
         userId: 'BS23004',
-        user: { userId: 'BS23004', name: 'B User', pmId: 'PM002', archivedAt: null },
+        user: { userId: 'BS23004', name: 'B User', archivedAt: null },
       }),
     ]);
 
     const report = await service.getReports(PM, query({ teamId: 'team-1' }));
 
-    expect(report.rows.map((row) => row.userId)).toEqual(['BS23001']);
+    expect(report.rows.map((row) => row.userId)).toEqual(['BS23001', 'BS23004']);
   });
 
   it('leaves out an archived member', async () => {
@@ -194,7 +195,6 @@ describe('PmReportsService — the scope', () => {
         user: {
           userId: 'BS23002',
           name: 'C User',
-          pmId: 'PM001',
           archivedAt: new Date('2026-11-01T00:00:00Z'),
         },
       }),

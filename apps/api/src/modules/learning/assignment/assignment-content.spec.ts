@@ -49,10 +49,9 @@ function build() {
         new GenerationPromptService(),
     );
     const users = new InMemoryUserDirectory();
-    // PM001 manages the trainee, so PM001 may grade that trainee's submissions.
+    // The trainee is in ws1, so a PM of ws1 may grade that trainee's submissions.
     users.registerUser({
         userId: TRAINEE.accountId,
-        pmId: PM.accountId,
         workspaceId: 'ws1',
     });
     const service = new AssignmentService(

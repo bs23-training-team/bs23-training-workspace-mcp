@@ -401,11 +401,10 @@ export class SprintRepository {
   // ---------------------------------------------------------------------------
 
   /**
-   * One task, with the PM who manages its owner, so the service can check the scope.
+   * One task of the workspace, with the name of the user it belongs to.
    *
-   * The task is read together with the `pmId` of the user who owns it. The PM may record the
-   * answer **only for their own users** (PRD BR-08, SRS DS-02.5), and that is decided from
-   * this row: `user.pmId === pmId` means the task is the PM's to decide.
+   * Any PM of the workspace may record the answer for any user of it; the workspace filter is
+   * the whole scope, so a task of another workspace is not found.
    *
    * A deleted task is not found: a task the user took back is not there to be decided.
    */
@@ -414,7 +413,7 @@ export class SprintRepository {
       where: { id: taskId, workspaceId, deletedAt: null },
       select: {
         ...SprintRepository.taskSelect,
-        user: { select: { pmId: true, name: true } },
+        user: { select: { name: true } },
         owner: { select: { name: true, email: true } },
       },
     });
@@ -507,7 +506,7 @@ export class SprintRepository {
       title: string;
       ownerId: string | null;
       ownerRequestedAt: Date | null;
-      user: { pmId: string; name: string } | null;
+      user: { name: string } | null;
       owner: { name: string; email: string } | null;
     }>
   > {
@@ -518,7 +517,7 @@ export class SprintRepository {
         title: string;
         ownerId: string | null;
         ownerRequestedAt: Date | null;
-        user: { pmId: string; name: string } | null;
+        user: { name: string } | null;
         owner: { name: string; email: string } | null;
       }>
     >`
@@ -527,7 +526,7 @@ export class SprintRepository {
              t."title",
              t."ownerId",
              t."ownerRequestedAt",
-             json_build_object('pmId', u."pmId", 'name', u."name") AS "user",
+             json_build_object('name', u."name") AS "user",
              json_build_object('name', o."name", 'email', o."email") AS "owner"
       FROM "SprintTask" t
       JOIN "User" u ON u."userId" = t."userId"
@@ -562,11 +561,10 @@ export class SprintRepository {
   // ---------------------------------------------------------------------------
 
   /**
-   * A team, together with the PM who manages it.
+   * A team of the workspace, together with the PM who created it.
    *
-   * The PM who owns the team is the scope of every sheet: a PM may only work on the weeks of
-   * their own teams (PRD BR-08, SRS DS-06.5). The scope is decided from the row, never from
-   * anything the client sent.
+   * The workspace is the scope of every sheet: any PM may work on the weeks of any team of it.
+   * The scope is decided from the row, never from anything the client sent.
    */
   findTeam(workspaceId: string, teamId: string) {
     return this.db.team.findFirst({
@@ -885,15 +883,14 @@ export class SprintRepository {
   // ---------------------------------------------------------------------------
 
   /**
-   * The users a PM manages, for a report that covers every team of that PM.
+   * Every active user of the workspace, for a report that covers all teams.
    *
-   * The scope is `User.pmId === pmId` (ASSUMPTIONS D8): a PM sees their own people, and
-   * nobody else's. Archived users are left out — an account that is closed is not part of a
-   * report.
+   * The scope is the workspace: any PM sees every user of it, and nobody else's. Archived
+   * users are left out — an account that is closed is not part of a report.
    */
-  findReportUsers(workspaceId: string, pmId: string) {
+  findReportUsers(workspaceId: string) {
     return this.db.user.findMany({
-      where: { workspaceId, pmId, archivedAt: null },
+      where: { workspaceId, archivedAt: null },
       orderBy: { userId: 'asc' },
       select: { userId: true, name: true },
     });
@@ -904,8 +901,7 @@ export class SprintRepository {
    *
    * The membership is **not** filtered by `leftAt` here: only the service knows the period of
    * the report, and a member who left **inside** the window still belongs to it. The member's
-   * own `pmId` and `archivedAt` are selected so the service can apply the scope rule — a
-   * member another PM manages is not in this PM's report (ASSUMPTIONS D8).
+   * own `archivedAt` is selected so the service can leave out a closed account.
    */
   findReportTeamUsers(workspaceId: string, teamId: string) {
     return this.db.membership.findMany({
@@ -914,7 +910,7 @@ export class SprintRepository {
       select: {
         userId: true,
         leftAt: true,
-        user: { select: { userId: true, name: true, pmId: true, archivedAt: true } },
+        user: { select: { userId: true, name: true, archivedAt: true } },
       },
     });
   }

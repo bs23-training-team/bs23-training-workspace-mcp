@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AttendanceMode, Position, UpdateUserRequest, UserProfileResponse, UserResource } from "@bs23/contracts";
-import { listMyTeams, updateUser, type ApiTeam } from "../api";
+import { listWorkspaceTeams, updateUser, type ApiTeam } from "../api";
 import { Button, Checkbox, Field, Input, Select } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { POSITION_LABEL, MODE_LABEL, RESOURCE_LABEL, addDays } from "@/lib/utils";
@@ -34,7 +34,7 @@ export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserPro
   const [departureDate, setDepartureDate] = useState(profile.departureDate ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  // The teams of the signed-in PM. Teams of another PM the user already belongs to are kept as they are.
+  // Every team of the workspace.
   const [myTeams, setMyTeams] = useState<ApiTeam[] | null>(null);
   const [teamIds, setTeamIds] = useState<string[]>(profile.teams.map((t) => t.id));
 
@@ -47,7 +47,7 @@ export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserPro
   };
 
   useEffect(() => {
-    void listMyTeams().then((r) => {
+    void listWorkspaceTeams().then((r) => {
       if (r.ok) setMyTeams(r.data!);
       else setError(r.error);
     });
@@ -78,8 +78,6 @@ export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserPro
     onSaved(archived ? "User reactivated and moved back to All Users." : "User updated.");
     onClose();
   };
-
-  const myIds = new Set((myTeams ?? []).map((t) => t.id));
 
   return (
     <Dialog
@@ -158,7 +156,6 @@ export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserPro
             )}
             <p className="mt-1 text-xs text-muted">
               A user can belong to more than one team.
-              {profile.teams.some((t) => !myIds.has(t.id)) && myTeams ? " Teams of another PM stay as they are." : ""}
             </p>
           </fieldset>
           <Field label="Attendance mode" htmlFor="emode" required>

@@ -24,6 +24,15 @@ export class FakeEngagementNotifications implements EngagementNotificationPort {
     this.pmNotices.push(notice);
   }
 
+  /** Records the notice once, as an all-PM notice. */
+  readonly allPmNotices: EngagementNotice[] = [];
+
+  async notifyAllPms(_tx: Tx, notice: EngagementNotice): Promise<number> {
+    this.throwIfFailing();
+    this.allPmNotices.push(notice);
+    return 1;
+  }
+
   private throwIfFailing(): void {
     if (this.nextError) {
       const error = this.nextError;

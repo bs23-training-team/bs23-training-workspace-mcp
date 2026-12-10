@@ -126,7 +126,7 @@ export type CreatedTrainee = {
  *
  * Authorization is checked here against the database, not trusted from the
  * caller: only a PM of the same workspace may create accounts. The
- * workspace, the managing PM (`pmId`) and the role of a new account come from
+ * workspace, the creating PM (`pmId`) and the role of a new account come from
  * the verified actor, never from the request body. The controller adds the JWT
  * + role guards on top; this check is the second, independent line of defence.
  *
@@ -317,10 +317,9 @@ export class AccountProvisioningService {
      * sign-in link) are mailed best effort; nothing depends on delivery and
      * `emailSent` says whether it went out.
      *
-     * Scope: the trainee is managed by the ACTING PM (`User.pmId`), and every
-     * team must be one of that PM's own teams in the same workspace and not
-     * archived. A team of another PM, of another workspace or an unknown team
-     * all give the same "not found" answer. The user, memberships, credential,
+     * Scope: `User.pmId` records the ACTING PM as the creator of the trainee,
+     * and every team must be an active team of the same workspace. A team of
+     * another workspace or an unknown team gives the same "not found" answer. The user, memberships, credential,
      * notification and outbox event are ONE transaction: a failure leaves
      * nothing behind.
      */
@@ -392,10 +391,10 @@ export class AccountProvisioningService {
             throw new BadRequestException('Choose at most 50 teams.');
         }
 
-        // PM scope (PRD FR-ROLE-02 / FR-DIR): only the acting PM's own teams.
+        // Any active team of the acting PM's workspace (every PM manages every team in the workspace).
         const teams = teamIds.length
             ? await this.prisma.team.findMany({
-                where: { id: { in: teamIds }, workspaceId, pmId: actorPm.pmId, archivedAt: null },
+                where: { id: { in: teamIds }, workspaceId, archivedAt: null },
                 select: { id: true, name: true },
             })
             : [];

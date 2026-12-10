@@ -46,10 +46,10 @@ const EVENT_WINDOW_MS = 60_000;
  * - While it is in progress the page saves answers and sends what it saw (left the page, copied a question, pasted into an
  *   answer: the same three rules as the Skill Assessment). After the deadline nothing more is accepted.
  * - Submit, or the first write request (save, event, submit) after the deadline, hands the answers in, writes the report with
- *   the AI and tells the PM who assigned it. Reading (GET) never changes anything: it only shows that the time is over, and the
+ *   the AI and tells every PM of the workspace. Reading (GET) never changes anything: it only shows that the time is over, and the
  *   PM can close an overdue assessment with a POST. If the AI cannot grade, the answers stay saved and the PM asks again.
- * - Identity only from the token: the user reads only their own, the workspace is always the caller's. A PM works only with the
- *   users the PM manages (`User.pmId`) and the assessments of those users.
+ * - Identity only from the token: the user reads only their own, the workspace is always the caller's. A PM works with the
+ *   users of their workspace and the assessments of those users.
  */
 @Injectable()
 export class FinalAssessmentService {
@@ -71,7 +71,7 @@ export class FinalAssessmentService {
 
   async assign(pm: { pmId: string; workspaceId: string }, input: AssignFinalAssessmentRequest): Promise<PmFinalAssessmentItem> {
     const user = await this.prisma.user.findFirst({
-      where: { workspaceId: pm.workspaceId, userId: input.userId, pmId: pm.pmId },
+      where: { workspaceId: pm.workspaceId, userId: input.userId },
       select: { userId: true, name: true, archivedAt: true },
     });
     if (!user || user.archivedAt !== null) throw new NotFoundException('User not found.');
@@ -112,7 +112,7 @@ export class FinalAssessmentService {
 
   async list(pm: { pmId: string; workspaceId: string }): Promise<PmFinalAssessmentItem[]> {
     const rows = await this.prisma.finalAssessment.findMany({
-      where: { workspaceId: pm.workspaceId, user: { pmId: pm.pmId } },
+      where: { workspaceId: pm.workspaceId },
       include: { user: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
       take: 100,
@@ -246,7 +246,7 @@ export class FinalAssessmentService {
     return this.reload(row.id);
   }
 
-  /** Locks the answers (only the first caller wins), grades, and tells the PM. */
+  /** Locks the answers (only the first caller wins), grades, and tells every PM of the workspace. */
   private async handIn(row: Row, reason: FinalAssessmentSubmitReason): Promise<void> {
     const locked = await this.prisma.finalAssessment.updateMany({
       where: { id: row.id, status: 'IN_PROGRESS' },
@@ -255,9 +255,9 @@ export class FinalAssessmentService {
     if (locked.count === 0) return;
     await this.grade(await this.reload(row.id));
     const graded = await this.reload(row.id);
-    await this.notifications.notifyPm(this.prisma, {
+    // Every PM of the workspace gets it (one row each), not only the PM who assigned it.
+    await this.notifications.notifyAllPms(this.prisma, {
       workspaceId: row.workspaceId,
-      pmId: row.createdById,
       category: 'Progress Check submitted',
       title: 'Progress Check handed in',
       message: `${row.user.name} handed in the ${row.period.toLowerCase()} assessment${reason === 'TIME_UP' ? ' (the time was over)' : ''}. ${graded.report === null ? 'The report is pending: open it to write the report again.' : 'The report is ready.'}`,
@@ -304,10 +304,10 @@ export class FinalAssessmentService {
     return this.prisma.finalAssessment.findUniqueOrThrow({ where: { id }, include: { user: { select: { name: true } } } });
   }
 
-  /** An assessment of a user this PM manages; another PM's is "not found". */
+  /** An assessment of a user of the PM's workspace; another workspace's is "not found". */
   private async pmRow(pm: { pmId: string; workspaceId: string }, id: string): Promise<Row> {
     const row = await this.prisma.finalAssessment.findFirst({
-      where: { id, workspaceId: pm.workspaceId, user: { pmId: pm.pmId } },
+      where: { id, workspaceId: pm.workspaceId },
       include: { user: { select: { name: true } } },
     });
     if (!row) throw new NotFoundException('Assessment not found.');

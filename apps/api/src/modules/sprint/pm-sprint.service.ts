@@ -15,8 +15,8 @@ import type { OwnerDecisionValue } from './dto/pm-sprint.dto.js';
  * owner of this task answered yet, and who may say so".
  *
  * The rules:
- * - a PM records the owner's answer **only for their own users** (PRD BR-08, SRS DS-02.5);
- *   somebody else's task is 403 `FORBIDDEN_SCOPE`,
+ * - any PM of the workspace may record the owner's answer for any user of it; a task of another
+ *   workspace is 404,
  * - the answer is recorded **once** (PRD BR-07): the second attempt is 409 `ALREADY_DECIDED`,
  * - the answer and the notice that reports it are written **in one transaction**, so a rolled
  *   back answer leaves no notice behind (DS-02.6),
@@ -45,8 +45,8 @@ type OwnerReplyTaskRow = {
   createdAt: Date;
   updatedAt: Date;
   owner: { name: string } | null;
-  /** The PM who manages the user the task belongs to. */
-  user?: { pmId: string; name: string } | null;
+  /** The user the task belongs to. */
+  user?: { name: string } | null;
 };
 
 /** Prisma returns a Decimal for a Decimal column; the API answers with a plain number. */
@@ -70,9 +70,8 @@ export class PmSprintService {
    * In v1 the task owner does not sign in: the PM records the answer (PRD v1, SRS DS-02.4).
    * A real email reply is a later phase of the release plan.
    *
-   * **Only for the PM's own users.** The task's user is looked up together with the PM who
-   * manages them, and a task of somebody else's user is refused with 403 `FORBIDDEN_SCOPE`.
-   * The check is made against the row, not against anything the client sent.
+   * **Any PM of the workspace.** The task is read inside the PM's workspace; a task of another
+   * workspace is 404. The check is made against the row, not against anything the client sent.
    *
    * **Decided once** (PRD BR-07). The write is a single conditional update — the row is
    * changed only while it is still `PENDING` — so two presses of the button, or two PMs at
@@ -95,14 +94,6 @@ export class PmSprintService {
       // A task that does not exist and a task of another workspace look the same: the caller
       // must not learn that the row exists somewhere else.
       throw new SprintError('NOT_FOUND', 'No such task');
-    }
-
-    // The scope check: the task's user must be managed by the PM who is asking.
-    if (!task.user || task.user.pmId !== pmId) {
-      throw new SprintError(
-        'FORBIDDEN_SCOPE',
-        'You can only record an answer for your own users',
-      );
     }
 
     // A task done for oneself has no owner to answer. There is nothing to decide.
@@ -189,9 +180,8 @@ export class PmSprintService {
     for (const workspace of workspaces) {
       const candidates = await this.repository.findStalePendingTasks(workspace.id, askedBefore);
       for (const task of candidates) {
-        // A task whose user has no PM cannot be escalated to anybody.
-        const owner = task.user;
-        if (!owner) continue;
+        // A task whose user row is gone cannot be escalated.
+        if (!task.user) continue;
 
         const sent = await this.repository.transaction(async (tx) => {
           const changed = await this.repository.markPendingAlertSent(tx, task.id, at);
@@ -200,9 +190,9 @@ export class PmSprintService {
             return false;
           }
 
-          await this.notifications.notifyPm(tx, {
+          // Every PM of the workspace is told, not only the PM who created the user.
+          await this.notifications.notifyAllPms(tx, {
             workspaceId: workspace.id,
-            pmId: owner.pmId,
             category: 'Sprint awaiting review',
             title: 'A task is waiting for its owner',
             message: this.noReplyMessage(task.title),

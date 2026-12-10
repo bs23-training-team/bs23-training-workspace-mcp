@@ -44,7 +44,7 @@ export interface UserListItem {
   skills: string[];
   onboardDate: string;
   departureDate: string | null;
-  /** Text of the newest RND feedback version, shown to every PM. null when there is none. Only the managing PM writes it. */
+  /** Text of the newest RND feedback version, shown to every PM. null when there is none. Any PM of the workspace may write it. */
   latestFeedback: string | null;
   /** true when the calling PM manages this user: only then may the UI offer edit and archive. */
   managedByYou: boolean;

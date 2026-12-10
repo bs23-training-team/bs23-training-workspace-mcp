@@ -2,13 +2,13 @@
 
 // The PM's users list: XP, level and streak, with a manual XP change, a streak freeze and a Special badge award.
 // Nothing here decides a rule: the API checks every change and the dialog shows its message. A PM reads every active
-// user and gets buttons only for their own users (`managedByYou`).
+// user and gets the buttons for every user.
 
 import { useEffect, useState } from "react";
 import type { FreezeSource, PmBadgeView, PmGrowthSummaryRow } from "@bs23/contracts";
 import { adjustXp, awardBadge, grantStreakFreeze } from "../api";
 import { usePmBadges, usePmGrowthSummary } from "../hooks";
-import { Answer, ChangeDialog, otherPm } from "./shared";
+import { Answer, ChangeDialog } from "./shared";
 import { Button, Card, EmptyState, ErrorState, Field, Input, Select, Table, Td, Textarea } from "@/components/ui/ui";
 import { todayISO } from "@/lib/utils";
 
@@ -143,23 +143,19 @@ export function PmUsers({ onXpChanged }: PmUsersProps) {
                     <Td>{u.level ?? "—"}</Td>
                     <Td>{u.streak.current} d</Td>
                     <Td>
-                      {u.managedByYou ? (
-                        <div className="flex flex-wrap gap-1">
-                          <Button size="sm" variant="secondary" onClick={() => setOpen({ change: "adjust", user: u })}>
-                            Adjust
+                      <div className="flex flex-wrap gap-1">
+                        <Button size="sm" variant="secondary" onClick={() => setOpen({ change: "adjust", user: u })}>
+                          Adjust
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setOpen({ change: "freeze", user: u })}>
+                          Streak freeze
+                        </Button>
+                        {manualBadges.length > 0 && (
+                          <Button size="sm" variant="ghost" onClick={() => setOpen({ change: "badge", user: u })}>
+                            Badge
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setOpen({ change: "freeze", user: u })}>
-                            Streak freeze
-                          </Button>
-                          {manualBadges.length > 0 && (
-                            <Button size="sm" variant="ghost" onClick={() => setOpen({ change: "badge", user: u })}>
-                              Badge
-                            </Button>
-                          )}
-                        </div>
-                      ) : (
-                        otherPm
-                      )}
+                        )}
+                      </div>
                     </Td>
                   </tr>
                 ))}

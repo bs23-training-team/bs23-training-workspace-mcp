@@ -276,8 +276,8 @@ describe('GET /pm/sprint/weeks (P1) — the HTTP contract', () => {
     ]);
   });
 
-  it('answers 403 for a team of another PM', async () => {
-    repository.findTeam.mockResolvedValue(team({ pmId: 'PM002' }));
+  it('answers 403 for a team that is not in the PM\'s workspace', async () => {
+    repository.findTeam.mockResolvedValue(null);
     const token = await tokenFor('pm', PM_ID);
 
     const response = await request(app.getHttpServer())
@@ -342,8 +342,8 @@ describe('POST /pm/sprint/weeks (P2) — the HTTP contract', () => {
     expect(response.body.error.code).toBe('WEEK_EXISTS');
   });
 
-  it('answers 403 for a team of another PM', async () => {
-    repository.findTeam.mockResolvedValue(team({ pmId: 'PM002' }));
+  it('answers 403 for a team that is not in the PM\'s workspace', async () => {
+    repository.findTeam.mockResolvedValue(null);
     const token = await tokenFor('pm', PM_ID);
 
     const response = await request(app.getHttpServer())
@@ -383,18 +383,16 @@ describe('GET /pm/sprint/weeks/:id/sheet (P3) — the HTTP contract', () => {
     expect(response.body.rows).toHaveLength(1);
   });
 
-  it('answers 403 for a week of another PM', async () => {
-    repository.findSprintWeek.mockResolvedValue(
-      week({ team: { name: 'Team A', pmId: 'PM002' } }),
-    );
+  it('answers 404 for a week that is not in the PM\'s workspace', async () => {
+    repository.findSprintWeek.mockResolvedValue(null);
     const token = await tokenFor('pm', PM_ID);
 
     const response = await request(app.getHttpServer())
       .get('/pm/sprint/weeks/week-1/sheet')
       .set('Authorization', `Bearer ${token}`)
-      .expect(403);
+      .expect(404);
 
-    expect(response.body.error.code).toBe('FORBIDDEN_SCOPE');
+    expect(response.body.error.code).toBe('NOT_FOUND');
   });
 
   it('answers 404 for a week that does not exist', async () => {
@@ -679,16 +677,14 @@ describe('GET /pm/sprint/weeks/:id/export (P5) — the XLSX', () => {
     );
   });
 
-  it('answers 403 for a week of another PM', async () => {
-    repository.findSprintWeek.mockResolvedValue(
-      week({ team: { name: 'Team A', pmId: 'PM002' } }),
-    );
+  it('answers 404 for a week that is not in the PM\'s workspace', async () => {
+    repository.findSprintWeek.mockResolvedValue(null);
     const token = await tokenFor('pm', PM_ID);
 
     await request(app.getHttpServer())
       .get('/pm/sprint/weeks/week-1/export')
       .set('Authorization', `Bearer ${token}`)
-      .expect(403);
+      .expect(404);
   });
 
   it('answers 401 without a token', async () => {

@@ -18,7 +18,7 @@ export class ManualAttendanceService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   /**
-   * POST /attendance/manual. A PM writes one attendance row for a trainee they manage, marked PM_ENTERED.
+   * POST /attendance/manual. A PM writes one attendance row for any user of the workspace, marked PM_ENTERED.
    * The ERP sync never changes such a row. A date that already has a row is refused (use a reconciliation).
    */
   async create(actor: AttendanceActor, body: unknown, now: Date = new Date()): Promise<ManualAttendanceResult> {
@@ -38,7 +38,7 @@ export class ManualAttendanceService {
 
     const { workspaceId } = actor;
     const user = await this.prisma.user.findFirst({
-      where: { userId: traineeUserId, workspaceId, pmId: actor.sub },
+      where: { userId: traineeUserId, workspaceId },
       select: { userId: true, onboardDate: true, departureDate: true },
     });
     if (!user) throw new ForbiddenException('You do not have access to this trainee.');
