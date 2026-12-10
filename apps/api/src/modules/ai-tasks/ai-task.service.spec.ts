@@ -1,0 +1,323 @@
+import { Prisma } from '../../generated/prisma/client.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import { AiTaskHandlerRegistry } from './ai-task-handler.registry.js';
+import {
+  AI_TASK_LAST_ERROR_MAX,
+  AI_TASK_LEASE_MS,
+  AI_TASK_MAX_ATTEMPTS,
+  AiTaskService,
+  leaseExpiresAt,
+} from './ai-task.service.js';
+import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord } from './ai-task.types.js';
+
+const actor = { workspaceId: 'W1', pmId: 'PM1', tokenId: 'T1' };
+
+const task = (changes: Partial<AiTaskRecord> = {}): AiTaskRecord => ({
+  id: 'A1',
+  workspaceId: 'W1',
+  kind: 'QUESTION_SET',
+  targetId: 'target',
+  status: 'QUEUED',
+  claimedByPmId: null,
+  claimedAt: null,
+  completedAt: null,
+  attempts: 0,
+  lastError: null,
+  createdAt: new Date('2026-01-01T00:00:00Z'),
+  updatedAt: new Date('2026-01-01T00:00:00Z'),
+  ...changes,
+});
+
+function setup() {
+  const aiTask = {
+    findFirst: vi.fn(),
+    findFirstOrThrow: vi.fn(),
+    findMany: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    updateMany: vi.fn(),
+    updateManyAndReturn: vi.fn(),
+  };
+  const aiTaskEvent = { create: vi.fn().mockResolvedValue({}) };
+  const tx = { aiTask, aiTaskEvent, $executeRaw: vi.fn().mockResolvedValue(1) };
+  const prisma = { aiTask, $transaction: vi.fn(async (work: (client: typeof tx) => unknown) => work(tx)) };
+  const registry = new AiTaskHandlerRegistry();
+  const service = new AiTaskService(prisma as unknown as PrismaService, registry);
+  const events = () => aiTaskEvent.create.mock.calls.map(([call]) => call.data);
+  return { aiTask, tx, registry, service, events, prisma };
+}
+
+const handler = (changes: Partial<AiTaskHandler> = {}): AiTaskHandler => ({
+  kind: 'QUESTION_SET',
+  summary: () => 'fake',
+  getContext: async () => ({ hello: 'world' }),
+  save: async () => ({ saved: true }),
+  ...changes,
+});
+
+describe('AiTaskService.claim', () => {
+  it('claims with one conditional update: QUEUED, or CLAIMED with a lease older than 30 minutes', async () => {
+    const { aiTask, service, events } = setup();
+    aiTask.findFirst.mockResolvedValueOnce(task());
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'CLAIMED', claimedByPmId: 'PM1', attempts: 1, claimedAt: new Date() }));
+
+    const before = Date.now();
+    const result = await service.claim(actor, 'A1');
+
+    expect(result.ok).toBe(true);
+    const { where, data } = aiTask.updateMany.mock.calls[0][0];
+    expect(where).toMatchObject({ id: 'A1', workspaceId: 'W1' });
+    expect(where.OR[0]).toEqual({ status: 'QUEUED' });
+    expect(where.OR[1].status).toBe('CLAIMED');
+    const cutoff: Date = where.OR[1].claimedAt.lt;
+    expect(before - cutoff.getTime()).toBeGreaterThanOrEqual(AI_TASK_LEASE_MS - 5);
+    expect(before - cutoff.getTime()).toBeLessThan(AI_TASK_LEASE_MS + 1000);
+    expect(data).toMatchObject({ status: 'CLAIMED', claimedByPmId: 'PM1' });
+    expect(data).not.toHaveProperty('attempts');
+    expect(events()).toEqual([expect.objectContaining({ action: 'CLAIMED', pmId: 'PM1', tokenId: 'T1', taskId: 'A1' })]);
+  });
+
+  it('does not count a reclaim as an attempt', async () => {
+    const { aiTask, service } = setup();
+    aiTask.findFirst.mockResolvedValueOnce(task({ status: 'CLAIMED', claimedByPmId: 'PM2', claimedAt: new Date(0), attempts: 2 }));
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'CLAIMED', claimedByPmId: 'PM1', attempts: 2 }));
+    await service.claim(actor, 'A1');
+    expect(aiTask.updateMany.mock.calls[0][0].data).not.toHaveProperty('attempts');
+  });
+
+  it('writes RECLAIMED when it takes over an expired claim', async () => {
+    const { aiTask, service, events } = setup();
+    aiTask.findFirst.mockResolvedValueOnce(task({ status: 'CLAIMED', claimedByPmId: 'PM2', claimedAt: new Date(0) }));
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'CLAIMED', claimedByPmId: 'PM1', attempts: 2 }));
+    await service.claim(actor, 'A1');
+    expect(events()[0]).toMatchObject({ action: 'RECLAIMED', detail: { attempts: 2 } });
+  });
+
+  it('answers not_found, already_claimed and not_claimable', async () => {
+    const a = setup();
+    a.aiTask.findFirst.mockResolvedValueOnce(null);
+    expect(await a.service.claim(actor, 'X')).toMatchObject({ ok: false, code: 'not_found' });
+    expect(a.aiTask.updateMany).not.toHaveBeenCalled();
+
+    const b = setup();
+    b.aiTask.findFirst.mockResolvedValueOnce(task({ status: 'CLAIMED', claimedAt: new Date() })).mockResolvedValueOnce(task({ status: 'CLAIMED', claimedAt: new Date() }));
+    b.aiTask.updateMany.mockResolvedValue({ count: 0 });
+    expect(await b.service.claim(actor, 'A1')).toMatchObject({ ok: false, code: 'already_claimed' });
+
+    for (const status of ['DONE', 'FAILED', 'CANCELLED'] as const) {
+      const c = setup();
+      c.aiTask.findFirst.mockResolvedValue(task({ status }));
+      c.aiTask.updateMany.mockResolvedValue({ count: 0 });
+      expect(await c.service.claim(actor, 'A1')).toMatchObject({ ok: false, code: 'not_claimable' });
+      expect(c.events()).toEqual([]);
+    }
+  });
+
+  it('computes when the lease ends', () => {
+    const claimedAt = new Date('2026-01-01T10:00:00Z');
+    expect(leaseExpiresAt({ claimedAt })?.toISOString()).toBe('2026-01-01T10:30:00.000Z');
+    expect(leaseExpiresAt({ claimedAt: null })).toBeNull();
+  });
+});
+
+describe('AiTaskService.reject', () => {
+  it('counts an attempt, stores the message and keeps the task CLAIMED below the limit', async () => {
+    const { aiTask, service, events } = setup();
+    aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: 2 })]);
+    const result = await service.reject(actor, 'A1', 'validation_failed', 'The question set is incomplete.');
+    expect(result).toMatchObject({ ok: true, value: { failed: false } });
+    const call = aiTask.updateManyAndReturn.mock.calls[0][0];
+    expect(call.where).toMatchObject({ id: 'A1', workspaceId: 'W1', status: 'CLAIMED', claimedByPmId: 'PM1' });
+    expect(call.data).toMatchObject({ attempts: { increment: 1 }, lastError: 'validation_failed: The question set is incomplete.' });
+    expect(aiTask.update).not.toHaveBeenCalled();
+    expect(events()).toEqual([expect.objectContaining({ action: 'REJECTED', detail: { code: 'validation_failed', attempts: 2 } })]);
+  });
+
+  it(`fails the task when attempts reach ${AI_TASK_MAX_ATTEMPTS}`, async () => {
+    const { aiTask, service, events } = setup();
+    aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: AI_TASK_MAX_ATTEMPTS })]);
+    aiTask.update.mockResolvedValue(task({ status: 'FAILED', attempts: AI_TASK_MAX_ATTEMPTS }));
+    const result = await service.reject(actor, 'A1', 'validation_failed', 'bad');
+    expect(result).toMatchObject({ ok: true, value: { failed: true } });
+    expect(aiTask.update.mock.calls[0][0].data).toEqual({ status: 'FAILED' });
+    expect(events()[0]).toMatchObject({ action: 'FAILED' });
+  });
+
+  it('fails at once when the rejection is fatal', async () => {
+    const { aiTask, service } = setup();
+    aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: 1 })]);
+    aiTask.update.mockResolvedValue(task({ status: 'FAILED' }));
+    expect(await service.reject(actor, 'A1', 'assessment_not_ready', 'gone', true)).toMatchObject({ ok: true, value: { failed: true } });
+  });
+
+  it(`stores at most ${AI_TASK_LAST_ERROR_MAX} characters of the error`, async () => {
+    const { aiTask, service } = setup();
+    aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: 1 })]);
+    await service.reject(actor, 'A1', 'validation_failed', 'x'.repeat(2000));
+    expect(aiTask.updateManyAndReturn.mock.calls[0][0].data.lastError).toHaveLength(AI_TASK_LAST_ERROR_MAX);
+  });
+
+  it('refuses when the caller does not hold the claim', async () => {
+    const { aiTask, service, events } = setup();
+    aiTask.updateManyAndReturn.mockResolvedValue([]);
+    expect(await service.reject(actor, 'A1', 'c', 'm')).toMatchObject({ ok: false, code: 'not_claimed_by_you' });
+    expect(events()).toEqual([]);
+  });
+});
+
+describe('AiTaskService.saveResult', () => {
+  const claimed = () => task({ status: 'CLAIMED', claimedByPmId: 'PM1', claimedAt: new Date(), attempts: 1 });
+
+  it('completes and saves in one transaction and writes SAVED', async () => {
+    const { aiTask, registry, service, events, tx } = setup();
+    const save = vi.fn().mockResolvedValue({ questionCount: 3 });
+    registry.register(handler({ save }));
+    aiTask.findFirst.mockResolvedValue(claimed());
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'DONE', claimedByPmId: 'PM1' }));
+    const result = await service.saveResult(actor, 'A1', { questions: [] });
+    expect(result).toMatchObject({ ok: true, value: { output: { questionCount: 3 } } });
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ status: 'DONE' }), { questions: [] }, tx);
+    expect(aiTask.updateMany.mock.calls[0][0].where).toMatchObject({ status: 'CLAIMED', claimedByPmId: 'PM1', workspaceId: 'W1' });
+    expect(events().map((event) => event.action)).toEqual(['SAVED']);
+  });
+
+  it('turns a handler rejection into a counted attempt after the save is rolled back', async () => {
+    const { aiTask, registry, service, prisma, events } = setup();
+    registry.register(handler({ save: async () => { throw new AiTaskRejection('validation_failed', 'Repeated question.'); } }));
+    aiTask.findFirst.mockResolvedValue(claimed());
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'DONE', claimedByPmId: 'PM1' }));
+    aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: 2 })]);
+    const result = await service.saveResult(actor, 'A1', {});
+    expect(result).toEqual({ ok: false, code: 'validation_failed', message: 'Repeated question.', taskFailed: false });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(events().map((event) => event.action)).toEqual(['SAVED', 'REJECTED']);
+  });
+
+  it('answers not_found, already_completed, unsupported_kind and not_claimed_by_you', async () => {
+    const a = setup();
+    a.aiTask.findFirst.mockResolvedValue(null);
+    expect(await a.service.saveResult(actor, 'X', {})).toMatchObject({ code: 'not_found' });
+
+    const b = setup();
+    b.aiTask.findFirst.mockResolvedValue(task({ status: 'DONE' }));
+    expect(await b.service.saveResult(actor, 'A1', {})).toMatchObject({ code: 'already_completed' });
+
+    const c = setup();
+    c.aiTask.findFirst.mockResolvedValue(claimed());
+    expect(await c.service.saveResult(actor, 'A1', {})).toMatchObject({ code: 'unsupported_kind' });
+
+    const d = setup();
+    d.registry.register(handler());
+    d.aiTask.findFirst.mockResolvedValue(task({ status: 'CLAIMED', claimedByPmId: 'PM2', claimedAt: new Date() }));
+    d.aiTask.updateMany.mockResolvedValue({ count: 0 });
+    expect(await d.service.saveResult(actor, 'A1', {})).toMatchObject({ code: 'not_claimed_by_you' });
+  });
+});
+
+describe('AiTaskService.readContext', () => {
+  it('needs a live claim by this PM and writes CONTEXT_READ', async () => {
+    const { aiTask, registry, service, events } = setup();
+    registry.register(handler());
+    aiTask.findFirst.mockResolvedValue(task({ status: 'CLAIMED', claimedByPmId: 'PM1', claimedAt: new Date() }));
+    const result = await service.readContext(actor, 'A1');
+    expect(result).toMatchObject({ ok: true, value: { context: { hello: 'world' } } });
+    expect(events().map((event) => event.action)).toEqual(['CONTEXT_READ']);
+  });
+
+  it('refuses another PM, an expired lease and a queued task', async () => {
+    for (const row of [
+      task({ status: 'CLAIMED', claimedByPmId: 'PM2', claimedAt: new Date() }),
+      task({ status: 'CLAIMED', claimedByPmId: 'PM1', claimedAt: new Date(Date.now() - AI_TASK_LEASE_MS - 1000) }),
+      task({ status: 'QUEUED' }),
+    ]) {
+      const { aiTask, registry, service, events } = setup();
+      registry.register(handler());
+      aiTask.findFirst.mockResolvedValue(row);
+      expect(await service.readContext(actor, 'A1')).toMatchObject({ ok: false, code: 'not_claimed_by_you' });
+      expect(events()).toEqual([]);
+    }
+  });
+});
+
+describe('AiTaskService.list, enqueue, cancel and requeue', () => {
+  it('lists only this workspace, and QUEUED includes expired claims', async () => {
+    const { aiTask, registry, service } = setup();
+    registry.register(handler({ summary: () => 'Question set' }));
+    aiTask.findMany.mockResolvedValue([task({ claimedByPmId: 'PM1' }), task({ id: 'A2' })]);
+    const items = await service.list(actor, { limit: 500 });
+    const call = aiTask.findMany.mock.calls[0][0];
+    expect(call.where.workspaceId).toBe('W1');
+    expect(call.where.OR).toHaveLength(2);
+    expect(call.take).toBe(50);
+    expect(items.map((item) => [item.claimedByMe, item.summary])).toEqual([[true, 'Question set'], [false, 'Question set']]);
+    await service.list(actor, { status: 'DONE', kind: 'QUESTION_SET' });
+    expect(aiTask.findMany.mock.calls[1][0].where).toEqual({ workspaceId: 'W1', kind: 'QUESTION_SET', status: 'DONE' });
+  });
+
+  it('enqueue returns the open task instead of creating a second one', async () => {
+    const { aiTask, service, events } = setup();
+    aiTask.findFirst.mockResolvedValue(task());
+    expect(await service.enqueue('W1', 'QUESTION_SET', 'target')).toMatchObject({ created: false });
+    expect(aiTask.create).not.toHaveBeenCalled();
+    expect(events()).toEqual([]);
+  });
+
+  it('enqueue creates the task and CREATED in the transaction it is given', async () => {
+    const { aiTask, service, events, tx, prisma } = setup();
+    aiTask.findFirst.mockResolvedValue(null);
+    aiTask.create.mockResolvedValue(task());
+    expect(await service.enqueue('W1', 'QUESTION_SET', 'target', tx as never)).toMatchObject({ created: true });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(events()).toEqual([expect.objectContaining({ action: 'CREATED', pmId: null })]);
+  });
+
+  it('enqueue returns the winner when the unique index refuses a racing insert', async () => {
+    const { aiTask, service } = setup();
+    aiTask.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(task({ id: 'WINNER' }));
+    aiTask.create.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'x' }));
+    expect(await service.enqueue('W1', 'QUESTION_SET', 'target')).toMatchObject({ created: false, task: { id: 'WINNER' } });
+  });
+
+  it('cancel moves QUEUED or CLAIMED to CANCELLED and refuses the rest', async () => {
+    const a = setup();
+    a.aiTask.updateMany.mockResolvedValue({ count: 1 });
+    a.aiTask.findFirst.mockResolvedValue(task({ status: 'CANCELLED' }));
+    expect(await a.service.cancel(actor, 'A1')).toMatchObject({ ok: true });
+    expect(a.aiTask.updateMany.mock.calls[0][0].where.status).toEqual({ in: ['QUEUED', 'CLAIMED'] });
+    expect(a.events().map((event) => event.action)).toEqual(['CANCELLED']);
+
+    const b = setup();
+    b.aiTask.updateMany.mockResolvedValue({ count: 0 });
+    b.aiTask.findFirst.mockResolvedValue(task({ status: 'DONE' }));
+    expect(await b.service.cancel(actor, 'A1')).toMatchObject({ ok: false, code: 'not_cancellable' });
+  });
+
+  it('requeue puts FAILED or CANCELLED back to QUEUED with attempts 0', async () => {
+    const { aiTask, service, events } = setup();
+    aiTask.findFirst.mockResolvedValue(task({ status: 'FAILED', attempts: 3 }));
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task());
+    expect(await service.requeue(actor, 'A1')).toMatchObject({ ok: true });
+    const { where, data } = aiTask.updateMany.mock.calls[0][0];
+    expect(where.status).toEqual({ in: ['FAILED', 'CANCELLED'] });
+    expect(data).toMatchObject({ status: 'QUEUED', attempts: 0, lastError: null, claimedByPmId: null, claimedAt: null });
+    expect(events().map((event) => event.action)).toEqual(['REQUEUED']);
+  });
+
+  it('requeue refuses a task that is not FAILED or CANCELLED, and one whose target has another open task', async () => {
+    const a = setup();
+    a.aiTask.findFirst.mockResolvedValue(task({ status: 'DONE' }));
+    a.aiTask.updateMany.mockResolvedValue({ count: 0 });
+    expect(await a.service.requeue(actor, 'A1')).toMatchObject({ ok: false, code: 'not_requeueable' });
+
+    const b = setup();
+    b.aiTask.findFirst.mockResolvedValue(task({ status: 'FAILED' }));
+    b.aiTask.updateMany.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'x' }));
+    expect(await b.service.requeue(actor, 'A1')).toMatchObject({ ok: false, code: 'active_task_exists' });
+  });
+});

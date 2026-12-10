@@ -13,6 +13,8 @@ import { DirectoryModule } from './modules/directory/directory.module.js';
 import { EngagementModule } from './modules/engagement/engagement.module.js';
 import { GrowthCoreModule } from './modules/growth-core/growth-core.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
+import { AiTasksModule } from './modules/ai-tasks/ai-tasks.module.js';
+import { McpModule } from './modules/mcp/mcp.module.js';
 import { McpTokensModule } from './modules/mcp-tokens/mcp-tokens.module.js';
 import { LearningModule } from './modules/learning/learning.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
@@ -40,6 +42,8 @@ import { SprintModule } from './modules/sprint/sprint.module.js';
     IdentityModule,
     LearningModule,
     McpTokensModule,
+    AiTasksModule,
+    McpModule,
     NotificationsModule,
     OutboxModule,
     PolicyModule,
