@@ -24,6 +24,15 @@ export class QuestionSetTaskHandler implements AiTaskHandler, OnModuleInit {
     return 'Skill Assessment question set';
   }
 
+  /** For the PM page and the failure notice only. The trainee's name never goes to summary(), getContext() or an MCP tool. */
+  async pmLabel(task: AiTaskRecord, tx: AiTaskTx): Promise<string> {
+    const version = await tx.expertiseVersion.findFirst({
+      where: { id: task.targetId, workspaceId: task.workspaceId },
+      select: { user: { select: { name: true } } },
+    });
+    return version ? `${this.summary()} for ${version.user.name}` : this.summary();
+  }
+
   /** The rules, the plan and the answer format. The plan holds topics, categories, levels, marks and minutes only. */
   async getContext(task: AiTaskRecord, tx: AiTaskTx) {
     const assessment = await loadReadyAssessment(tx, task.workspaceId, task.targetId);

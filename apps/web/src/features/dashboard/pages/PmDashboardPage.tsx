@@ -8,6 +8,7 @@ import type { PmDashboardResponse } from "@bs23/contracts";
 import { fetchPmDashboard } from "../api";
 import { SECTOR_COLOR, SECTOR_LABEL } from "../sectors";
 import { useSprintData } from "@/features/sprint";
+import { AiTasksCard } from "@/features/ai-tasks";
 import { TraineeFormDialog, AddPMDialog } from "@/features/directory";
 import { SectorGrowth } from "../components/sector-growth";
 import { Avatar, Button, Card, ErrorState, ProgressBar, StatCard } from "@/components/ui/ui";
@@ -93,6 +94,7 @@ export default function PMDashboard() {
 
       {dashboard.error && <ErrorState message={dashboard.error} onRetry={() => void dashboard.reload()} />}
       {dashboard.loading && <p className="text-sm text-muted">Loading the dashboard…</p>}
+      <div className="mb-6"><AiTasksCard /></div>
       {dashboard.data && <Figures d={dashboard.data} />}
 
       {userOpen > 0 && <TraineeFormDialog key={userOpen} open onClose={() => setUserOpen(0)} onSaved={(m) => { toast(m); void dashboard.reload(); }} />}

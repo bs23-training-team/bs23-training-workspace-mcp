@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { agentHelpSteps, canCancel, canRetry, stateLabel } from "./task-state";
+
+describe("AI task state", () => {
+  it("shows a claim with an expired lease as Waiting", () => {
+    expect(stateLabel({ status: "CLAIMED", leaseExpired: true }).text).toBe("Waiting");
+    expect(stateLabel({ status: "CLAIMED", leaseExpired: false }).text).toBe("In progress");
+    expect(stateLabel({ status: "QUEUED", leaseExpired: false }).text).toBe("Waiting");
+    expect(stateLabel({ status: "FAILED", leaseExpired: false }).tone).toBe("red");
+  });
+
+  it("offers Retry for FAILED and CANCELLED, Cancel for QUEUED and CLAIMED", () => {
+    expect(["QUEUED", "CLAIMED", "FAILED", "CANCELLED", "DONE"].map((status) => [canRetry({ status } as never), canCancel({ status } as never)])).toEqual([
+      [false, true], [false, true], [true, false], [true, false], [false, false],
+    ]);
+  });
+
+  it("shows a placeholder in the help text, never a token", () => {
+    const text = agentHelpSteps("https://api.example.test/").join("\n");
+    expect(text).toContain('claude mcp add --transport http bs23-pilot https://api.example.test/mcp --header "Authorization: Bearer <your token>"');
+    expect(text).not.toMatch(/bs23mcp_|[A-Za-z0-9]{32,}/);
+  });
+});

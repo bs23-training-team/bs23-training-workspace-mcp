@@ -8,6 +8,7 @@ import {
   AiTaskService,
   leaseExpiresAt,
 } from './ai-task.service.js';
+import type { NotificationsService } from '../notifications/notifications.service.js';
 import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord } from './ai-task.types.js';
 
 const actor = { workspaceId: 'W1', pmId: 'PM1', tokenId: 'T1' };
@@ -42,9 +43,10 @@ function setup() {
   const tx = { aiTask, aiTaskEvent, $executeRaw: vi.fn().mockResolvedValue(1) };
   const prisma = { aiTask, $transaction: vi.fn(async (work: (client: typeof tx) => unknown) => work(tx)) };
   const registry = new AiTaskHandlerRegistry();
-  const service = new AiTaskService(prisma as unknown as PrismaService, registry);
+  const notifications = { notifyAllPms: vi.fn().mockResolvedValue(1) };
+  const service = new AiTaskService(prisma as unknown as PrismaService, registry, notifications as unknown as NotificationsService);
   const events = () => aiTaskEvent.create.mock.calls.map(([call]) => call.data);
-  return { aiTask, tx, registry, service, events, prisma };
+  return { aiTask, tx, registry, service, events, prisma, notifications };
 }
 
 const handler = (changes: Partial<AiTaskHandler> = {}): AiTaskHandler => ({
@@ -254,6 +256,31 @@ describe('AiTaskService.readContext', () => {
       expect(await service.readContext(actor, 'A1')).toMatchObject({ ok: false, code: 'not_claimed_by_you' });
       expect(events()).toEqual([]);
     }
+  });
+});
+
+describe('AiTaskService failure notice', () => {
+  it('tells every PM of the workspace when a task becomes FAILED, using the handler pmLabel', async () => {
+    const { aiTask, registry, service, notifications, tx } = setup();
+    registry.register(handler({ pmLabel: async () => 'Skill Assessment question set for Rina' }));
+    const claimed = task({ status: 'CLAIMED', claimedByPmId: 'PM1', claimedAt: new Date() });
+    aiTask.updateManyAndReturn.mockResolvedValue([{ ...claimed, attempts: 1 }]);
+    aiTask.update.mockResolvedValue({ ...claimed, attempts: 1, status: 'FAILED' });
+    await service.reject(actor, 'A1', 'target_not_ready', 'Gone.', true);
+    expect(notifications.notifyAllPms).toHaveBeenCalledWith(tx, expect.objectContaining({
+      workspaceId: 'W1',
+      category: 'Assessment',
+      message: 'An AI task failed: Skill Assessment question set for Rina. Open AI tasks to retry it.',
+    }));
+  });
+
+  it('sends nothing for a rejection that leaves the task CLAIMED', async () => {
+    const { aiTask, registry, service, notifications } = setup();
+    registry.register(handler());
+    const claimed = task({ status: 'CLAIMED', claimedByPmId: 'PM1', claimedAt: new Date() });
+    aiTask.updateManyAndReturn.mockResolvedValue([{ ...claimed, attempts: 1 }]);
+    await service.reject(actor, 'A1', 'validation_failed', 'Bad.');
+    expect(notifications.notifyAllPms).not.toHaveBeenCalled();
   });
 });
 

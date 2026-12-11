@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { QuestionSetStatusResponse } from "@bs23/contracts";
 import { Alert, Button, Card, Loading } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -11,6 +12,7 @@ import { IntakeForm } from "../components/intake-form";
 import { SkillQuiz } from "../components/skill-quiz";
 import { SubmittedAssessmentResults } from "./AssessmentResults";
 import { emptyIntake, toIntake } from "../intake-adapter";
+import { questionSetNotice } from "../question-set-notice";
 
 const QUESTION_SET_CHECK_MS = 30_000;
 const steps = ["About you", "Skills assessment", "Skill analysis"];
@@ -31,6 +33,7 @@ export default function OnboardingPage() {
   const [error, setError] = useState("");
   const [signInNeeded, setSignInNeeded] = useState(false);
   const [preparationError, setPreparationError] = useState("");
+  const [waitingForPm, setWaitingForPm] = useState(false);
 
   const showError = useCallback((cause: unknown) => {
     setError(assessmentError(cause));
@@ -89,8 +92,13 @@ export default function OnboardingPage() {
     let active = true;
     const check = () => {
       if (document.hidden) return;
-      void api(intakePath(preparingId) + "/question-set", "POST")
-        .then(() => { if (active) { setPreparationError(""); return refresh(); } })
+      void api<QuestionSetStatusResponse>(intakePath(preparingId) + "/question-set", "POST")
+        .then((answer) => {
+          if (!active) return;
+          setPreparationError("");
+          setWaitingForPm(answer.status === "WAITING_FOR_PM");
+          return refresh();
+        })
         .catch((cause: unknown) => {
           if (active) setPreparationError(assessmentError(cause));
         });
@@ -160,7 +168,7 @@ export default function OnboardingPage() {
     {assessment?.status === "READY_TO_START" && !needsIntake && <Card title="Step 2 — Skills assessment" description={assessment.durationMin + " minutes · " + assessment.totalMarks + " marks"}>
       <p className="mb-4 text-sm text-muted">The server timer starts when you start the assessment. Written answers save automatically.</p>
       {preparingId && <div className="mb-4 space-y-2">
-        <p role="status" className="text-sm text-muted">Your questions are being prepared. This page checks again every 30 seconds.</p>
+        <p role="status" className="text-sm text-muted">{questionSetNotice(waitingForPm)}</p>
         {preparationError && <Alert tone="red">{preparationError}</Alert>}
       </div>}
       <Button disabled={!assessment.questionsGeneratedAt} loading={busy} onClick={() => setConfirmStart(true)}>

@@ -116,6 +116,7 @@ describe.skipIf(!url)('MCP endpoint and AI tasks against PostgreSQL', () => {
       await prisma.aiTask.deleteMany({ where: { workspaceId: { in: workspaces } } });
       await prisma.mcpToken.deleteMany({ where: { workspaceId: { in: workspaces } } });
       await prisma.session.deleteMany({ where: { workspaceId: { in: workspaces } } });
+      await prisma.notification.deleteMany({ where: { workspaceId: { in: workspaces } } });
       await prisma.pm.deleteMany({ where: { workspaceId: { in: workspaces } } });
       await prisma.workspace.deleteMany({ where: { id: { in: workspaces } } });
     } finally {

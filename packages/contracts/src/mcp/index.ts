@@ -34,3 +34,22 @@ export const MCP_TOKEN_LIMITS = {
   defaultExpiresInDays: 30,
   maxActivePerPm: 5,
 } as const;
+
+/** GET /pm/ai-tasks/summary. waiting = queued, or claimed with a lease that ran out; inProgress = claimed with a live lease. */
+export type AiTaskPmSummary = { waiting: number; inProgress: number; failed: number };
+
+export type AiTaskPmStatus = 'QUEUED' | 'CLAIMED' | 'DONE' | 'FAILED' | 'CANCELLED';
+
+/** One row of GET /pm/ai-tasks. `label` is for PM pages only and may name a trainee. */
+export type AiTaskPmItem = {
+  id: string;
+  kind: string;
+  status: AiTaskPmStatus;
+  attempts: number;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+  claimedBy: string | null;
+  leaseExpired: boolean;
+  label: string;
+};
