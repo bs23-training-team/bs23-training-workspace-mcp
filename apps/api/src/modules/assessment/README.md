@@ -11,8 +11,11 @@ Skill analysis should read it. The scalar fields `experience`, `joiningRole`,
 `confidence`, `goals`, and `improvements` are retained for compatibility and
 may contain derived values or empty defaults.
 
-Intake question generation allows five requests per minute per authenticated
-user and workspace on each API instance.
+The Skill Assessment question set is written by a Claude agent through the MCP
+task queue (kind `QUESTION_SET`), not by OpenRouter. Saving the PM configuration
+queues one task; the trainee's `POST intakes/:id/question-set` answers `PREPARING`
+or `READY`. It allows five requests per minute per authenticated user and
+workspace on each API instance.
 
 **Owner:** E03 · **Requirements:** SRS INIT-01–06, AI-01–05, EXAM-01–04 · PRD US07–US12, US18
 

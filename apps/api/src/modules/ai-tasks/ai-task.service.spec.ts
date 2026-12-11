@@ -229,6 +229,19 @@ describe('AiTaskService.readContext', () => {
     expect(events().map((event) => event.action)).toEqual(['CONTEXT_READ']);
   });
 
+  it('fails the task at once when the handler reports a fatal rejection', async () => {
+    const { aiTask, registry, service, events } = setup();
+    registry.register(handler({ getContext: async () => { throw new AiTaskRejection('target_not_ready', 'Gone.', true); } }));
+    const claimed = task({ status: 'CLAIMED', claimedByPmId: 'PM1', claimedAt: new Date() });
+    aiTask.findFirst.mockResolvedValue(claimed);
+    aiTask.updateManyAndReturn.mockResolvedValue([{ ...claimed, attempts: 1 }]);
+    aiTask.update.mockResolvedValue({ ...claimed, attempts: 1, status: 'FAILED' });
+    const result = await service.readContext(actor, 'A1');
+    expect(result).toMatchObject({ ok: false, code: 'target_not_ready' });
+    expect(aiTask.update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'FAILED' } }));
+    expect(events().map((event) => event.action)).toEqual(['FAILED']);
+  });
+
   it('refuses another PM, an expired lease and a queued task', async () => {
     for (const row of [
       task({ status: 'CLAIMED', claimedByPmId: 'PM2', claimedAt: new Date() }),

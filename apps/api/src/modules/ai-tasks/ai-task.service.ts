@@ -201,12 +201,16 @@ export class AiTaskService {
     return live ? ok(task) : fail('not_claimed_by_you');
   }
 
-  /** What the agent needs to do the work. Needs a live claim by this PM; writes CONTEXT_READ. */
+  /**
+   * What the agent needs to do the work. Needs a live claim by this PM; writes CONTEXT_READ.
+   * A handler that finds the target gone throws a fatal AiTaskRejection: the task is FAILED at once and the agent is told why.
+   */
   async readContext(
     actor: AiTaskActor,
     taskId: string,
   ): Promise<AiTaskOutcome<{ task: AiTaskRecord; context: unknown }>> {
-    return this.run(undefined, async (tx) => {
+    const refused: { rejection?: AiTaskRejection } = {};
+    const outcome = await this.run(undefined, async (tx) => {
       const claimed = await this.ownClaim(tx, actor, taskId);
       if (!claimed.ok) return claimed;
       const handler = this.handlers.get(claimed.value.kind);
@@ -216,10 +220,19 @@ export class AiTaskService {
         await this.event(tx, claimed.value, actor, 'CONTEXT_READ');
         return ok({ task: claimed.value, context });
       } catch (error) {
-        if (error instanceof AiTaskRejection) return fail(error.code, error.message);
+        if (error instanceof AiTaskRejection) {
+          refused.rejection = error;
+          return fail(error.code, error.message);
+        }
         throw error;
       }
     });
+    const { rejection } = refused;
+    if (rejection?.fatal && !outcome.ok) {
+      const rejected = await this.reject(actor, taskId, rejection.code, rejection.message, true);
+      return fail(rejection.code, rejection.message, rejected.ok ? rejected.value.failed : undefined);
+    }
+    return outcome;
   }
 
   /** CLAIMED by this PM with a live lease -> DONE. Run it inside the transaction that saves the result. */

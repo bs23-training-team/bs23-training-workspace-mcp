@@ -21,6 +21,8 @@ import { randomBytes } from 'node:crypto';
 import { NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { AiTaskHandlerRegistry } from '../src/modules/ai-tasks/ai-task-handler.registry.js';
+import { AiTaskService } from '../src/modules/ai-tasks/ai-task.service.js';
 import { AssessmentService } from '../src/modules/assessment/assessment.service.js';
 import { FinalAssessmentService } from '../src/modules/ai-assessment/final-assessment.service.js';
 import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
@@ -57,7 +59,6 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
   let reports: ReportsRepository;
   let workspaceId: string;
   let otherWorkspaceId: string;
-  const prepare = vi.fn();
   const createReport = vi.fn();
 
   const actor = (sub: string, ws: string, role: 'PM' | 'USER' = 'PM') => ({ sub, sid: `sid-${sub}`, workspaceId: ws, role });
@@ -116,7 +117,7 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
   beforeAll(async () => {
     prisma = new PrismaService(new ConfigService({ DATABASE_URL: url }));
     const notifications = new NotificationsService();
-    assessment = new AssessmentService(prisma, {} as never, notifications, { prepareConfiguredAttempt: prepare } as never);
+    assessment = new AssessmentService(prisma, {} as never, notifications, new AiTaskService(prisma, new AiTaskHandlerRegistry()));
     finalAssessment = new FinalAssessmentService(prisma, notifications, { createReport } as never);
     reports = new ReportsRepository(prisma);
     createReport.mockRejectedValue(new Error('AI is not used in this test'));
@@ -133,6 +134,8 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
 
   afterAll(async () => {
     for (const ws of [workspaceId, otherWorkspaceId].filter(Boolean)) {
+      await prisma.aiTaskEvent.deleteMany({ where: { workspaceId: ws } });
+      await prisma.aiTask.deleteMany({ where: { workspaceId: ws } });
       await prisma.notification.deleteMany({ where: { workspaceId: ws } });
       await prisma.report.deleteMany({ where: { workspaceId: ws } });
       await prisma.finalAssessment.deleteMany({ where: { workspaceId: ws } });
@@ -159,11 +162,12 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
 
     await expect(assessment.configureIntake(otherActor(), intake.id, { durationMin: 45, totalMarks: 50 })).rejects.toBeInstanceOf(NotFoundException);
     expect(await prisma.expertiseVersion.findUniqueOrThrow({ where: { id: intake.id }, select: { status: true, durationMin: true } })).toEqual({ status: 'PENDING_CONFIGURATION', durationMin: null });
-    expect(prepare).not.toHaveBeenCalled();
+    expect(await prisma.aiTask.count({ where: { workspaceId: { in: [workspaceId, otherWorkspaceId] } } })).toBe(0);
 
     await assessment.configureIntake(pmBActor(), intake.id, { durationMin: 45, totalMarks: 50 });
     expect(await prisma.expertiseVersion.findUniqueOrThrow({ where: { id: intake.id }, select: { status: true, durationMin: true, totalMarks: true } })).toEqual({ status: 'READY_TO_START', durationMin: 45, totalMarks: 50 });
-    expect(prepare).toHaveBeenCalledTimes(1);
+    const tasks = await prisma.aiTask.findMany({ where: { workspaceId: { in: [workspaceId, otherWorkspaceId] } }, select: { workspaceId: true, kind: true, targetId: true, status: true } });
+    expect(tasks).toEqual([{ workspaceId, kind: 'QUESTION_SET', targetId: intake.id, status: 'QUEUED' }]);
   });
 
   it('PM B approves a retake of a user created by PM A; a PM of another workspace gets 404 and nothing changes', async () => {
