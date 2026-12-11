@@ -20,7 +20,7 @@ function setup() {
     createCourse: vi.fn(),
     findBySlug: vi.fn(),
   };
-  const aiCourseService = { generateAndSaveCourse: vi.fn() };
+  const aiCourseService = { start: vi.fn() };
   const storageService = { downloadLessonMarkdown: vi.fn() };
   const controller = new CourseController(
     courseService as never,
@@ -42,7 +42,7 @@ describe('CourseController', () => {
 
   it('generateCourse throws a ConflictException on a duplicate (P2002)', async () => {
     const { controller, aiCourseService } = setup();
-    aiCourseService.generateAndSaveCourse.mockRejectedValue({
+    aiCourseService.start.mockRejectedValue({
       code: 'P2002',
       message: 'dup',
     });

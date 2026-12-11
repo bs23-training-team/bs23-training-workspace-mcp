@@ -5,6 +5,11 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
+
+/** Where lesson files go when Supabase is not configured outside production. Ignored by git. */
+export const LOCAL_STORAGE_DIR = '.local-storage';
 
 @Injectable()
 export class SupabaseStorageService {
@@ -36,11 +41,38 @@ export class SupabaseStorageService {
     return this.client;
   }
 
+  /**
+   * True when files go to the local disk: no SUPABASE_URL and not production. In production a
+   * missing Supabase configuration still fails as before.
+   */
+  usesLocalStorage(): boolean {
+    return (
+      !this.config.get<string>('SUPABASE_URL') &&
+      this.config.get<string>('NODE_ENV') !== 'production'
+    );
+  }
+
+  /** The disk path of a stored file. A path that leaves the storage folder is refused. */
+  private localPath(filePath: string): string {
+    const root = resolve(process.cwd(), LOCAL_STORAGE_DIR);
+    const full = resolve(join(root, filePath));
+    if (!full.startsWith(root + sep)) {
+      throw new InternalServerErrorException('Invalid file path.');
+    }
+    return full;
+  }
+
   /** Uploads the lesson markdown and returns the path it was stored under. */
   async uploadLessonMarkdown(
     filePath: string,
     markdownContent: string,
   ): Promise<string> {
+    if (this.usesLocalStorage()) {
+      const full = this.localPath(filePath);
+      await mkdir(dirname(full), { recursive: true });
+      await writeFile(full, markdownContent, 'utf-8');
+      return filePath;
+    }
     const fileBuffer = Buffer.from(markdownContent, 'utf-8');
 
     const { data, error } = await this.supabase.storage
@@ -66,6 +98,14 @@ export class SupabaseStorageService {
    * file path but no file yet.
    */
   async downloadLessonMarkdown(filePath: string): Promise<string | null> {
+    if (this.usesLocalStorage()) {
+      try {
+        return await readFile(this.localPath(filePath), 'utf-8');
+      } catch (e: unknown) {
+        if ((e as { code?: string }).code === 'ENOENT') return null;
+        throw e;
+      }
+    }
     const { data, error } = await this.supabase.storage
       .from(this.bucketName)
       .download(filePath);

@@ -82,11 +82,7 @@ export class CourseController {
     @Body() body: GenerateCourseDto,
   ) {
     try {
-      return await this.aiCourseService.generateAndSaveCourse(
-        req.user.workspaceId,
-        body.title,
-        req.user.sub,
-      );
+      return await this.aiCourseService.start(req.user.workspaceId, body.title, req.user.sub);
     } catch (e: unknown) {
       this.logger.error(messageOf(e), e instanceof Error ? e.stack : undefined);
       if (isPrismaUniqueError(e)) {
@@ -94,6 +90,13 @@ export class CourseController {
       }
       throw e;
     }
+  }
+
+  /** How far an AI course draft is: its status, the lessons ready out of the total, and the course id once DONE. */
+  @Roles('PM')
+  @Get('drafts/:id')
+  async getDraft(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return await this.aiCourseService.getDraft(req.user.workspaceId, id);
   }
 
   /** The content of a lesson: the markdown and the references, nothing else. */

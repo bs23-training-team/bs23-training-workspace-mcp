@@ -13,3 +13,13 @@ course/
 ```
 
 
+
+## AI course generation (F8)
+
+`POST /courses/generate` no longer calls OpenRouter. It creates an `AiCourseDraft` and a `COURSE_OUTLINE` task, then a Claude agent works through the MCP task queue:
+
+1. `COURSE_OUTLINE` (`course-outline.handler.ts`): the agent writes the outline. `save` validates it strictly, creates the `AiCourseLessonDraft` rows and one `COURSE_LESSON` task per lesson.
+2. `COURSE_LESSON` (`course-lesson.handler.ts`): the agent writes one lesson. `save` validates the headings, the word count (500-800), the code blocks and the references, drops the references that are not https or do not answer, uploads the markdown, and for the last lesson moves the draft to `ASSEMBLING`.
+3. `AiTaskHandler.afterCommit` then runs `AiCourseService.assemble` outside the transaction: YouTube lookups, `createCourse` (not approved), draft `DONE`, notice to the PM. `GET /courses/drafts/:id` runs the same assembly for a draft that is still `ASSEMBLING`, so a crash between the two steps heals.
+
+Without `SUPABASE_URL` and outside production, lesson files are stored under `apps/api/.local-storage/` (git-ignored). In production a missing Supabase configuration still fails.

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AiTaskEventAction, AiTaskKind, AiTaskStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -70,6 +70,8 @@ const truncate = (text: string) => text.slice(0, AI_TASK_LAST_ERROR_MAX);
  */
 @Injectable()
 export class AiTaskService {
+  private readonly logger = new Logger(AiTaskService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly handlers: AiTaskHandlerRegistry,
@@ -328,12 +330,20 @@ export class AiTaskService {
     const handler = this.handlers.get(task.kind);
     if (!handler) return fail('unsupported_kind');
     try {
-      return await this.run(undefined, async (tx) => {
+      const saved = await this.run(undefined, async (tx) => {
         const done = await this.complete(actor, taskId, tx);
         if (!done.ok) throw new Abort(done);
         const output = await handler.save(done.value, result, tx);
         return ok({ task: done.value, output });
       });
+      if (saved.ok && handler.afterCommit) {
+        try {
+          await handler.afterCommit(saved.value.task, saved.value.output);
+        } catch (error) {
+          this.logger.error(`afterCommit of ${task.kind} failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      return saved;
     } catch (error) {
       if (error instanceof Abort) return error.failure;
       if (error instanceof AiTaskRejection) {

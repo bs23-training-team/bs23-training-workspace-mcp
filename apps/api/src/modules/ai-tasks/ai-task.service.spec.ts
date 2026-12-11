@@ -187,6 +187,39 @@ describe('AiTaskService.saveResult', () => {
     expect(events().map((event) => event.action)).toEqual(['SAVED']);
   });
 
+  it('runs afterCommit after the save, with the saved task and output', async () => {
+    const { aiTask, registry, service } = setup();
+    const afterCommit = vi.fn().mockResolvedValue(undefined);
+    registry.register(handler({ save: async () => ({ saved: 1 }), afterCommit }));
+    aiTask.findFirst.mockResolvedValue(claimed());
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'DONE', claimedByPmId: 'PM1' }));
+    const result = await service.saveResult(actor, 'A1', {});
+    expect(result).toMatchObject({ ok: true });
+    expect(afterCommit).toHaveBeenCalledWith(expect.objectContaining({ status: 'DONE' }), { saved: 1 });
+  });
+
+  it('logs an afterCommit error and still answers success', async () => {
+    const { aiTask, registry, service } = setup();
+    registry.register(handler({ afterCommit: async () => { throw new Error('boom'); } }));
+    aiTask.findFirst.mockResolvedValue(claimed());
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'DONE', claimedByPmId: 'PM1' }));
+    expect(await service.saveResult(actor, 'A1', {})).toMatchObject({ ok: true });
+  });
+
+  it('does not run afterCommit when the save is rejected', async () => {
+    const { aiTask, registry, service } = setup();
+    const afterCommit = vi.fn();
+    registry.register(handler({ save: async () => { throw new AiTaskRejection('validation_failed', 'No.'); }, afterCommit }));
+    aiTask.findFirst.mockResolvedValue(claimed());
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'DONE', claimedByPmId: 'PM1' }));
+    aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: 2 })]);
+    await service.saveResult(actor, 'A1', {});
+    expect(afterCommit).not.toHaveBeenCalled();
+  });
+
   it('turns a handler rejection into a counted attempt after the save is rolled back', async () => {
     const { aiTask, registry, service, prisma, events } = setup();
     registry.register(handler({ save: async () => { throw new AiTaskRejection('validation_failed', 'Repeated question.'); } }));

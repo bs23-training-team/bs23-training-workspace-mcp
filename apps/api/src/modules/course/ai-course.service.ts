@@ -1,18 +1,14 @@
-import {
-  ConflictException,
-  HttpException,
-  Injectable,
-  InternalServerErrorException,
-  Logger,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import OpenAI from 'openai';
-import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import { SupabaseStorageService } from './supabase-storage.service.js';
-import { CourseService, lessonFilePath } from './course.service.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { AiTaskService } from '../ai-tasks/ai-task.service.js';
+import type { AiTaskRecord } from '../ai-tasks/ai-task.types.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { CourseService } from './course.service.js';
 import { YoutubeService } from './youtube.service.js';
+import { httpsReferences, type CodeExample, type LessonReference } from './course-lesson.js';
 import { isSafeUrl } from './url-address.js';
 
 /** How many generations one PM may start in an hour. Per API instance, in memory. */
@@ -24,130 +20,231 @@ const MAX_REDIRECTS = 3;
 /** How long a reference link may take to answer. */
 const REACHABLE_TIMEOUT_MS = 5000;
 
-/** The generations that are running right now, per workspace and title. */
-const runningGenerations = new Set<string>();
 /** The generations one PM started in the current window: PM id -> timestamps. */
 const generationTimestamps = new Map<string, number[]>();
 
+export type DraftState = {
+  draftId: string;
+  status: 'OUTLINING' | 'WRITING' | 'ASSEMBLING' | 'DONE';
+  lessonsReady: number;
+  lessonsTotal: number;
+  /** Set when the draft is DONE. */
+  courseId: string | null;
+  /** True when an AI task of the draft failed or was cancelled: a PM has to retry it on the AI tasks page. */
+  waitingForPm: boolean;
+};
+
+/**
+ * AI course generation (F8). The writing is done by a Claude agent through the MCP task queue (COURSE_OUTLINE, then one COURSE_LESSON per
+ * lesson). This service starts a draft, reports its state, and builds the course once every lesson is written: the YouTube lookups and
+ * the lesson storage stay on the server.
+ */
 @Injectable()
 export class AiCourseService {
-  private client?: OpenAI;
   private readonly logger = new Logger(AiCourseService.name);
-
-  private readonly model: string;
   private readonly dev: boolean;
 
   constructor(
-    private readonly config: ConfigService,
-    private readonly storageService: SupabaseStorageService,
+    config: ConfigService,
+    private readonly prisma: PrismaService,
+    private readonly aiTasks: AiTaskService,
     private readonly courseService: CourseService,
     private readonly youtube: YoutubeService,
+    private readonly notifications: NotificationsService,
   ) {
-    this.model = this.config.get<string>('AI_MODEL') ?? 'openai/gpt-4o-mini';
-    this.dev = this.config.get('AI_DEV_SMALL') === 'true';
+    this.dev = config.get('AI_DEV_SMALL') === 'true';
   }
 
-  /** The client is created on first use, so the API still starts without the key. */
-  private get openai(): OpenAI {
-    if (!this.client) {
-      const apiKey = this.config.get<string>('OPENROUTER_API_KEY');
-      if (!apiKey) {
-        throw new ServiceUnavailableException('AI provider is not configured.');
-      }
-      this.client = new OpenAI({
-        baseURL: 'https://openrouter.ai/api/v1',
-        apiKey,
-      });
-    }
-    return this.client;
-  }
+  /**
+   * Starts a course. An existing course with the title is returned at once; a draft of the same title that is still open is returned
+   * as it is. Otherwise a draft and its COURSE_OUTLINE task are created in one transaction.
+   */
+  async start(workspaceId: string, courseTitle: string, pmId: string) {
+    const title = courseTitle.trim();
 
-  /** Asks for a short JSON answer (the outline). */
-  private async askJson(prompt: string, maxTokens: number): Promise<unknown> {
-    const res = await this.openai.chat.completions.create({
-      model: this.model,
-      messages: [{ role: 'user', content: prompt }],
-      // response_format: { type: 'json_object' },
-      max_tokens: maxTokens,
-      reasoning: { effort: 'low', exclude: true },
-    } as never);
+    const existing = await this.courseService.findByTitle(workspaceId, title);
+    if (existing) return this.courseService.findOne(workspaceId, existing.id);
 
-    const choice = res.choices[0];
-    if (choice?.finish_reason === 'length') {
-      throw new InternalServerErrorException(
-        'AI output truncated (token limit)',
-      );
-    }
+    const open = await this.findOpenDraft(workspaceId, title);
+    if (open) return { draftId: open.id, status: open.status };
 
-    const raw = choice?.message?.content ?? '';
-    const cleaned = raw
-      .trim()
-      .replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
+    this.assertWithinRateLimit(pmId);
+
     try {
-      return JSON.parse(cleaned) as unknown;
-    } catch {
-      throw new InternalServerErrorException('AI returned invalid JSON');
-    }
-  }
-
-  /** Asks for a lesson: not JSON, plain markdown. */
-  private async askMarkdown(prompt: string): Promise<string> {
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    let lastInfo = '';
-
-    for (let attempt = 0; attempt < 4; attempt++) {
-      try {
-        const res = await this.openai.chat.completions.create({
-          model: this.model,
-          messages: [{ role: 'user', content: prompt }],
-          max_tokens: 3000,
-          reasoning: { effort: 'low', exclude: true },
-        } as never);
-
-        const choice = res.choices?.[0];
-        const raw = (choice?.message?.content ?? '').trim();
-        lastInfo = `finish_reason=${choice?.finish_reason}, len=${raw.length}`;
-
-        // Less than 200 characters is nearly empty, so try again.
-        if (raw.length >= 200) {
-          let md = raw.replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/i, '$1');
-          if ((md.match(/^```/gm) ?? []).length % 2 === 1) md += '\n```';
-          return md;
-        }
-        this.logger.warn(`Empty lesson (attempt ${attempt + 1}): ${lastInfo}`);
-      } catch (e: unknown) {
-        lastInfo = `error ${messageOf(e)}`;
-        this.logger.warn(
-          `askMarkdown failed (attempt ${attempt + 1}): ${lastInfo}`,
-        );
+      const draft = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.aiCourseDraft.create({
+          data: {
+            workspaceId,
+            requestedByPmId: pmId,
+            title,
+            moduleCount: this.dev ? 2 : 5,
+            lessonsPerModule: this.dev ? 2 : 4,
+          },
+        });
+        await this.aiTasks.enqueue(workspaceId, 'COURSE_OUTLINE', created.id, tx);
+        return created;
+      });
+      return { draftId: draft.id, status: draft.status };
+    } catch (error) {
+      // Two requests with the same title raced: the unique index let one through.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const raced = await this.findOpenDraft(workspaceId, title);
+        if (raced) return { draftId: raced.id, status: raced.status };
       }
-      await sleep(3000 * (attempt + 1)); // 3s, 6s, 9s
+      throw error;
     }
-
-    throw new InternalServerErrorException(
-      `AI returned empty lesson (${lastInfo})`,
-    );
   }
 
-  /** Turns the ```lang ... ``` blocks of a lesson into [{ lang, code }]. */
-  private extractCodeExamples(md: string): { lang: string; code: string }[] {
-    const out: { lang: string; code: string }[] = [];
-    const re = /```(\w+)?\n([\s\S]*?)```/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(md)) !== null) {
-      if (m[2].trim()) out.push({ lang: m[1] ?? 'text', code: m[2].trim() });
+  private findOpenDraft(workspaceId: string, title: string) {
+    return this.prisma.aiCourseDraft.findFirst({
+      where: { workspaceId, title: { equals: title, mode: 'insensitive' }, status: { not: 'DONE' } },
+    });
+  }
+
+  /** The state of a draft of the PM's workspace. A draft that is ASSEMBLING with no course yet is built first, so a crash heals. */
+  async getDraft(workspaceId: string, draftId: string): Promise<DraftState> {
+    let draft = await this.prisma.aiCourseDraft.findFirst({ where: { id: draftId, workspaceId } });
+    if (!draft) throw new NotFoundException('Draft not found.');
+
+    if (draft.status === 'ASSEMBLING') {
+      await this.assemble(workspaceId, draft.id);
+      draft = await this.prisma.aiCourseDraft.findFirstOrThrow({ where: { id: draftId, workspaceId } });
     }
-    return out;
+
+    const lessons = await this.prisma.aiCourseLessonDraft.findMany({
+      where: { draftId, workspaceId },
+      select: { id: true, status: true },
+    });
+    const targets = [draft.id, ...lessons.map((l) => l.id)];
+    const stuck = await this.prisma.aiTask.count({
+      where: {
+        workspaceId,
+        kind: { in: ['COURSE_OUTLINE', 'COURSE_LESSON'] },
+        targetId: { in: targets },
+        status: { in: ['FAILED', 'CANCELLED'] },
+      },
+    });
+
+    return {
+      draftId: draft.id,
+      status: draft.status,
+      lessonsReady: lessons.filter((l) => l.status === 'READY').length,
+      lessonsTotal: draft.moduleCount * draft.lessonsPerModule,
+      courseId: draft.status === 'DONE' ? draft.courseId : null,
+      waitingForPm: draft.status !== 'DONE' && stuck > 0,
+    };
+  }
+
+  /** Runs after the last lesson is saved (never throws: the agent's save already succeeded). */
+  async afterLessonSaved(task: AiTaskRecord): Promise<void> {
+    const lesson = await this.prisma.aiCourseLessonDraft.findFirst({
+      where: { id: task.targetId, workspaceId: task.workspaceId },
+      select: { draftId: true },
+    });
+    if (lesson) await this.assemble(task.workspaceId, lesson.draftId);
+  }
+
+  /**
+   * Builds the course of an ASSEMBLING draft: the YouTube lookups, the course with its saved lessons, then the draft is DONE and the PM
+   * is told. Safe to call twice: the course is looked up by its id, the DONE update is conditional and the notice goes out once.
+   * Errors are logged and leave the draft ASSEMBLING, so the next GET of the draft tries again.
+   */
+  async assemble(workspaceId: string, draftId: string): Promise<void> {
+    try {
+      const draft = await this.prisma.aiCourseDraft.findFirst({
+        where: { id: draftId, workspaceId, status: 'ASSEMBLING' },
+        include: { lessons: { orderBy: [{ moduleIndex: 'asc' }, { lessonIndex: 'asc' }] } },
+      });
+      if (!draft) return;
+
+      const built = await this.prisma.course.findFirst({ where: { id: draft.courseId, workspaceId }, select: { id: true } });
+      if (!built) {
+        const outline = draft.outline as unknown as { description: string; targetSkills: string[]; modules: { title: string; description: string }[] };
+        const modules = [];
+        for (const [m, mod] of outline.modules.entries()) {
+          const videos = await this.moduleVideos(mod.title, draft.title);
+          modules.push({
+            title: mod.title,
+            description: mod.description,
+            order: m + 1,
+            videos,
+            lessons: draft.lessons
+              .filter((l) => l.moduleIndex === m)
+              .map((l) => ({
+                id: l.id,
+                title: l.title,
+                order: l.lessonIndex + 1,
+                filePath: l.filePath ?? undefined,
+                codeExamples: (l.codeExamples ?? []) as unknown as CodeExample[],
+                references: (l.references ?? []) as unknown as LessonReference[],
+              })),
+          });
+        }
+        const base = draft.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/(^-|-$)/g, '');
+        try {
+          await this.courseService.createCourse(workspaceId, {
+            courseId: draft.courseId,
+            title: draft.title,
+            slug: `${base}-${Date.now().toString().slice(-4)}`,
+            description: outline.description,
+            targetSkills: outline.targetSkills,
+            modules,
+          });
+        } catch (error) {
+          // A second assembler may have built it first: that is fine, anything else is not.
+          const now = await this.prisma.course.findFirst({ where: { id: draft.courseId, workspaceId }, select: { id: true } });
+          if (!now) throw error;
+        }
+      }
+
+      await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.aiCourseDraft.updateMany({
+          where: { id: draft.id, workspaceId, status: 'ASSEMBLING' },
+          data: { status: 'DONE' },
+        });
+        if (count === 0) return;
+        await this.notifications.notifyPm(tx, {
+          workspaceId,
+          pmId: draft.requestedByPmId,
+          category: 'Course request',
+          title: 'Course ready',
+          message: `The course ${draft.title} is ready to review.`,
+          link: `/pm/courses/${draft.courseId}`,
+        });
+      });
+    } catch (error) {
+      this.logger.error(`Assembling the course draft failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** The best videos of a module, as before: the module search first, then the course search to fill up to four. */
+  private async moduleVideos(moduleTitle: string, courseTitle: string): Promise<string[]> {
+    let picks = await this.youtube.findBestVideos(`${moduleTitle} ${courseTitle} tutorial`, 4);
+    if (picks.length < 4) {
+      const more = await this.youtube.findBestVideos(`${courseTitle} tutorial`, 4);
+      const have = new Set(picks.map((p) => p.videoId));
+      picks = [...picks, ...more.filter((m) => !have.has(m.videoId))].slice(0, 4);
+    }
+    return picks.map((v) => v.videoUrl);
+  }
+
+  /** Keeps the https references that answer. The checks run in parallel; the ones that fail are dropped, not rejected. */
+  async keepReachable(references: LessonReference[]): Promise<LessonReference[]> {
+    const candidates = httpsReferences(references);
+    const checked = await Promise.all(candidates.map(async (ref) => ((await this.isReachable(ref.url)) ? ref : null)));
+    return checked.filter((ref): ref is LessonReference => ref !== null);
   }
 
   /**
    * Checks that a reference link really exists.
    *
-   * The link comes from the model, so it is untrusted: only https, no
-   * credentials, and a host that does not resolve to a private address. Every
-   * redirect target is checked again.
+   * The link comes from the agent, so it is untrusted: only https, no credentials, and a host that does not resolve to a private
+   * address. Every redirect target is checked again.
    */
-  private async isReachable(url: string): Promise<boolean> {
+  async isReachable(url: string): Promise<boolean> {
     let current = url;
 
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -157,11 +254,7 @@ export class AiCourseService {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), REACHABLE_TIMEOUT_MS);
       try {
-        const res = await fetch(current, {
-          method: 'HEAD',
-          signal: ctrl.signal,
-          redirect: 'manual',
-        });
+        const res = await fetch(current, { method: 'HEAD', signal: ctrl.signal, redirect: 'manual' });
 
         if (res.status >= 300 && res.status < 400) {
           const location = res.headers.get('location');
@@ -171,12 +264,7 @@ export class AiCourseService {
         }
 
         // 403 and 429 mean the site blocks the request, but the page exists.
-        return (
-          res.ok ||
-          res.status === 403 ||
-          res.status === 405 ||
-          res.status === 429
-        );
+        return res.ok || res.status === 403 || res.status === 405 || res.status === 429;
       } catch {
         return false;
       } finally {
@@ -187,255 +275,14 @@ export class AiCourseService {
     return false;
   }
 
-  /** Searches the web for real references: [{ source, url }]. */
-  private async findReferences(
-    courseTitle: string,
-    moduleTitle: string,
-    lessonTitle: string,
-  ): Promise<{ source: string; url: string }[]> {
-    if (this.config.get('AI_SKIP_REFERENCES') === 'true') return [];
-    try {
-      const res = await this.openai.chat.completions.create({
-        model: this.model,
-        messages: [
-          {
-            role: 'user',
-            content: `Find official documentation or reputable tutorials for the lesson "${lessonTitle}" (module: "${moduleTitle}", course: "${courseTitle}"). Briefly list the best sources.`,
-          },
-        ],
-        max_tokens: 500,
-        plugins: [{ id: 'web', max_results: 5 }],
-      } as never);
-
-      const annotations = res.choices?.[0]?.message?.annotations ?? [];
-
-      // Drop the duplicate URLs.
-      const seen = new Set<string>();
-      const candidates = annotations
-        .filter(
-          (
-            a: unknown,
-          ): a is {
-            type: string;
-            url_citation?: { url?: string; title?: string };
-          } =>
-            typeof a === 'object' &&
-            a !== null &&
-            (a as { type?: unknown }).type === 'url_citation' &&
-            !!(a as { url_citation?: { url?: string } }).url_citation?.url,
-        )
-        .map((a) => ({
-          source: String(
-            a.url_citation?.title ||
-              new URL(a.url_citation?.url as string).hostname,
-          ),
-          url: String(a.url_citation?.url),
-        }))
-        .filter((r) => (seen.has(r.url) ? false : (seen.add(r.url), true)));
-
-      // Check that the link is reachable, then keep at most 3.
-      const checked = await Promise.all(
-        candidates.map(async (r) =>
-          (await this.isReachable(r.url)) ? r : null,
-        ),
-      );
-      return checked
-        .filter((r): r is { source: string; url: string } => r !== null)
-        .slice(0, 3);
-    } catch (e: unknown) {
-      // Without references the course is still built.
-      this.logger.warn(
-        `References failed for "${lessonTitle}": ${messageOf(e)}`,
-      );
-      return [];
-    }
-  }
-
-  /**
-   * Writes a whole course with the AI and saves it.
-   *
-   * Only one generation of the same title runs at a time in a workspace, and a
-   * PM may start a few generations an hour. Both limits live in the memory of
-   * this instance, so they are per instance.
-   */
-  async generateAndSaveCourse(
-    workspaceId: string,
-    courseTitle: string,
-    pmId?: string,
-  ) {
-    const title = courseTitle.trim();
-    const key = `${workspaceId}::${title.toLowerCase()}`;
-
-    this.assertWithinRateLimit(pmId);
-
-    if (runningGenerations.has(key)) {
-      throw new ConflictException('This course is already being generated.');
-    }
-    runningGenerations.add(key);
-
-    try {
-      // Return the existing course if it is already there.
-      const existing = await this.courseService.findByTitle(workspaceId, title);
-      if (existing) return this.courseService.findOne(workspaceId, existing.id);
-
-      const nMod = this.dev ? 2 : 5;
-      const nLes = this.dev ? 2 : 4;
-
-      // STEP 1: outline (module + lesson titles)
-      const outline = (await this.askJson(
-        `Create a course outline for "${title}".
-Return ONLY JSON in this exact structure:
-{"description":"string","targetSkills":["string"],
- "modules":[{"title":"string","description":"string","lessons":["lesson title"]}]}
-Use ${nMod} modules, each with ${nLes} lessons. Order them from beginner to advanced like a learning roadmap.`,
-        2000,
-      )) as {
-        description?: string;
-        targetSkills?: string[];
-        modules?: OutlineModule[];
-      };
-
-      if (!Array.isArray(outline?.modules) || outline.modules.length === 0) {
-        throw new InternalServerErrorException(
-          `AI returned no modules. Keys: ${Object.keys(outline ?? {}).join(', ')}`,
-        );
-      }
-
-      const base = title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '');
-      const uniqueSlug = `${base}-${Date.now().toString().slice(-4)}`;
-
-      // The course id is generated on the server, before anything is saved,
-      // so the lesson files of two workspaces can never overwrite each other.
-      const courseId = randomUUID();
-
-      // STEP 2: the content and the references of each lesson
-      // The modules are built one by one, the lessons of a module in
-      // sequence (rate limit safe).
-      const modules: {
-        title: string;
-        description: string;
-        order: number;
-        videos: string[];
-        lessons: {
-          id: string;
-          title: string;
-          order: number;
-          filePath: string;
-          codeExamples: { lang: string; code: string }[];
-          references: { source: string; url: string }[];
-        }[];
-      }[] = [];
-
-      for (const [modIdx, mod] of outline.modules.entries()) {
-        const lessons: {
-          id: string;
-          title: string;
-          order: number;
-          filePath: string;
-          codeExamples: { lang: string; code: string }[];
-          references: { source: string; url: string }[];
-        }[] = [];
-
-        for (const [lessonIdx, lessonTitle] of (mod.lessons ?? []).entries()) {
-          if (this.dev) await new Promise((r) => setTimeout(r, 2000));
-          const markdown = await this.askMarkdown(
-            `Write a documentation-style lesson in Markdown.
-Course: "${title}" | Module: "${mod.title}" | Lesson: "${lessonTitle}"
-
-STRICT LENGTH RULE: the whole lesson must be 600-700 words total, code included. Never exceed 700 words.
-
-Use exactly these sections, in this order:
-# ${lessonTitle}
-## Overview (2-3 sentences)
-## Theory (short, clear explanation of the key concepts)
-## Why It Matters in Real Projects (3-4 sentences)
-## Step-by-Step Guide (4-5 short steps with ### headings)
-## Practical Example (ONE code example only, max 15 lines, in a fenced code block)
-## Summary (3 bullet points)
-
-Rules: at most 2 code blocks in the whole lesson, each under 15 lines. Do not add extra sections.
-Return only the Markdown.`,
-          );
-          const references = await this.findReferences(
-            title,
-            mod.title,
-            lessonTitle,
-          );
-
-          const lessonId = randomUUID();
-          const filePath = lessonFilePath(workspaceId, courseId, lessonId);
-
-          await this.storageService.uploadLessonMarkdown(filePath, markdown);
-
-          lessons.push({
-            id: lessonId,
-            title: lessonTitle,
-            order: lessonIdx + 1,
-            filePath,
-            codeExamples: this.extractCodeExamples(markdown),
-            references,
-          });
-        }
-
-        let picks = await this.youtube.findBestVideos(
-          `${mod.title} ${title} tutorial`,
-          4,
-        );
-
-        if (picks.length < 4) {
-          const more = await this.youtube.findBestVideos(
-            `${title} tutorial`,
-            4,
-          );
-          const have = new Set(picks.map((p) => p.videoId));
-          picks = [...picks, ...more.filter((m) => !have.has(m.videoId))].slice(
-            0,
-            4,
-          );
-        }
-
-        const videos = picks.map((v) => v.videoUrl);
-
-        modules.push({
-          title: mod.title,
-          description: mod.description ?? '',
-          order: modIdx + 1,
-          videos,
-          lessons,
-        });
-      }
-
-      return await this.courseService.createCourse(workspaceId, {
-        courseId,
-        title,
-        slug: uniqueSlug,
-        description: outline.description ?? '',
-        targetSkills: outline.targetSkills ?? [],
-        modules,
-      });
-    } finally {
-      runningGenerations.delete(key);
-    }
-  }
-
   /** Refuses a PM that started too many generations in the current window. */
-  private assertWithinRateLimit(pmId: string | undefined): void {
-    if (!pmId) return;
-
+  private assertWithinRateLimit(pmId: string): void {
     const now = Date.now();
     const windowStart = now - GENERATION_WINDOW_MS;
-    const stamps = (generationTimestamps.get(pmId) ?? []).filter(
-      (at) => at > windowStart,
-    );
+    const stamps = (generationTimestamps.get(pmId) ?? []).filter((at) => at > windowStart);
 
     if (stamps.length >= GENERATIONS_PER_PM_PER_HOUR) {
-      throw new HttpException(
-        'Too many courses generated in the last hour. Try again later.',
-        429,
-      );
+      throw new HttpException('Too many courses generated in the last hour. Try again later.', 429);
     }
 
     stamps.push(now);
@@ -443,21 +290,8 @@ Return only the Markdown.`,
   }
 }
 
-/** One module of the outline the AI returns. */
-type OutlineModule = {
-  title: string;
-  description?: string;
-  lessons?: string[];
-};
-
 /** Every address a hostname resolves to. */
 async function resolveAddresses(hostname: string): Promise<string[]> {
   const result = await lookup(hostname, { all: true });
   return result.map((entry) => entry.address);
-}
-
-/** The message of an unknown error, for the log line. */
-function messageOf(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
 }

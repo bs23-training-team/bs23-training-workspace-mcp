@@ -18,6 +18,7 @@ export { VideoCard } from "./components/VideoCard";
 export {
   assignCourseToUser,
   fetchCourse,
+  fetchCourseDraft,
   fetchCourseAssignees,
   fetchCourses,
   fetchLesson,
@@ -26,6 +27,7 @@ export {
   unassignCourseFromUser,
   type CourseAssignee,
 } from "./api";
+export { COURSE_POLL_MS, draftNotice, isDraftStart, type CourseDraftState, type DraftStart } from "./generate-progress";
 export { fetchAssignableUsers, type AssignableUser } from "./assignees";
 export { cachedUsers, lastUsersError, loadUsers, resetAssignableUsers } from "./assignableUsersLoader";
 export { errorMessage } from "./errors";
