@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "AiTaskKind" ADD VALUE 'PROGRESS_REPORT';

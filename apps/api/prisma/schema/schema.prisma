@@ -2452,6 +2452,7 @@ model FinalAssessmentEvent {
 /// What kind of work an AI task asks a Claude agent to do. One value per feature; the first is the skill assessment question set.
 enum AiTaskKind {
   QUESTION_SET
+  PROGRESS_REPORT
 }
 
 enum AiTaskStatus {

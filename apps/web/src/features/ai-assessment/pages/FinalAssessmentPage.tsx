@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import {
@@ -17,6 +18,7 @@ import { useToast } from "@/components/ui/toast";
 import { formatDateTime } from "@/lib/utils";
 import { assignAssessment, cancelAssessment, closeAssessment, getAssessment, listAssessments, regradeAssessment, suggestQuestions } from "../api";
 import { AssessmentReport, ProctoringCard, TYPE_LABEL } from "../components/assessment-report";
+import { reportStateNotice, reportStateShort } from "../report-state";
 
 const DEPTH: { value: AiAssessmentDepth; label: string }[] = [
   { value: "DEEP", label: "Deep" },
@@ -342,7 +344,7 @@ export function FinalAssessmentPage() {
                           {i.score}% <Badge tone={i.verdict === "READY_FOR_INDUSTRY" ? "green" : "amber"}>{i.verdict === "READY_FOR_INDUSTRY" ? "Ready for Industry" : "Need improvement"}</Badge>
                         </>
                       ) : i.status === "SUBMITTED" ? (
-                        <span className="text-xs text-muted">Report not ready</span>
+                        <span className="text-xs text-muted">{reportStateShort(i.reportState)}</span>
                       ) : (
                         "—"
                       )}
@@ -407,7 +409,10 @@ export function FinalAssessmentPage() {
                 )}
                 {detail.status === "SUBMITTED" && !detail.report && (
                   <div className="mt-3">
-                    <Alert tone="amber">The answers are saved, but the AI could not write the report yet.</Alert>
+                    <Alert tone={reportStateNotice(detail.reportState).tone}>
+                      {reportStateNotice(detail.reportState).text}{" "}
+                      {reportStateNotice(detail.reportState).link && <Link href="/pm/ai-tasks" className="font-medium underline">See AI tasks.</Link>}
+                    </Alert>
                     <div className="mt-2">
                       <Button loading={detailBusy} onClick={regrade}>Write the report again</Button>
                     </div>

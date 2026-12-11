@@ -231,6 +231,12 @@ export interface FinalAssessmentEventSummary {
 }
 
 /** A row of the PM's list. */
+/**
+ * Where the Progress Check report stands. READY: written. WRITING: an AI task is open (a Claude agent has not saved it yet).
+ * WAITING_FOR_PM: the latest AI task FAILED or was cancelled, so a PM must retry it. NONE: nothing to write (not handed in yet).
+ */
+export type ProgressCheckReportState = 'READY' | 'WRITING' | 'WAITING_FOR_PM' | 'NONE';
+
 export interface PmFinalAssessmentItem {
   id: string;
   userId: string;
@@ -248,6 +254,7 @@ export interface PmFinalAssessmentItem {
   score: number | null;
   verdict: AiAssessmentVerdict | null;
   aiUseLikelihood: AiUseLikelihood | null;
+  reportState: ProgressCheckReportState;
   eventSummary: FinalAssessmentEventSummary;
   /** Still in progress but the time is over: nobody handed it in yet. The PM can close it to get the report. */
   timeOver: boolean;
