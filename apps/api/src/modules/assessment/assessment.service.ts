@@ -16,7 +16,7 @@ import { RateLimitStore } from '../identity/rate-limit.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { needsRetakeIntake, parseIntake } from './intake-input.js';
 import { IntakeQuestionsService } from './intake-questions.service.js';
-import { ExpertiseQuestionsService } from './expertise-questions.service.js';
+import { AiTaskService } from '../ai-tasks/ai-task.service.js';
 import { skillResultScope } from './expertise-skill-results.service.js';
 
 const initialVersion = 1;
@@ -42,7 +42,7 @@ export class AssessmentService {
     private readonly prisma: PrismaService,
     private readonly questions: IntakeQuestionsService,
     private readonly notifications: NotificationsService,
-    private readonly expertiseQuestions: ExpertiseQuestionsService,
+    private readonly aiTasks: AiTaskService,
   ) {}
 
   async current(actor: AuthUserPayload) {
@@ -196,21 +196,22 @@ export class AssessmentService {
       );
     }
 
-    const [updated] = await this.prisma.expertiseVersion.updateManyAndReturn({
-      where: {
-        ...scope,
-        status: 'PENDING_CONFIGURATION',
-        startedAt: null,
-        intake: { not: Prisma.AnyNull },
-      },
-      data: { durationMin, totalMarks, status: 'READY_TO_START' },
-      select: { ...intakeConfiguration, userId: true },
+    // The status change and the AI task that asks an agent for the question set are saved together, or not at all.
+    const configuration = await this.prisma.$transaction(async (tx) => {
+      const [updated] = await tx.expertiseVersion.updateManyAndReturn({
+        where: {
+          ...scope,
+          status: 'PENDING_CONFIGURATION',
+          startedAt: null,
+          intake: { not: Prisma.AnyNull },
+        },
+        data: { durationMin, totalMarks, status: 'READY_TO_START' },
+        select: intakeConfiguration,
+      });
+      if (updated) await this.aiTasks.enqueue(actor.workspaceId, 'QUESTION_SET', id, tx);
+      return updated;
     });
-    if (updated) {
-      const { userId, ...configuration } = updated;
-      this.expertiseQuestions.prepareConfiguredAttempt(id, actor.workspaceId, userId);
-      return configuration;
-    }
+    if (configuration) return configuration;
     const visible = await this.prisma.expertiseVersion.findFirst({
       where: scope,
       select: { id: true },

@@ -11,6 +11,7 @@ import { AssessmentModule } from '../src/modules/assessment/assessment.module.js
 import { proposalEvidence, validateCourseProposals } from '../src/modules/assessment/expertise-course-proposals.js';
 import { ExpertiseSubmissionJob } from '../src/modules/assessment/expertise-submission.job.js';
 import { ExpertiseSubmissionService } from '../src/modules/assessment/expertise-submission.service.js';
+import { AiTaskService } from '../src/modules/ai-tasks/ai-task.service.js';
 import { openRouterJson } from '../src/modules/assessment/openrouter.js';
 import type { PlannedQuestion } from '../src/modules/assessment/expertise-question-plan.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
@@ -137,6 +138,8 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
   afterAll(async () => {
     try {
       for (const ws of [workspaceId, otherWorkspaceId].filter(Boolean) as string[]) {
+        await prisma.aiTaskEvent.deleteMany({ where: { workspaceId: ws } });
+        await prisma.aiTask.deleteMany({ where: { workspaceId: ws } });
         await prisma.session.deleteMany({ where: { workspaceId: ws } });
         await prisma.notification.deleteMany({ where: { workspaceId: ws } });
         await prisma.recommendation.deleteMany({ where: { workspaceId: ws } });
@@ -159,6 +162,28 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
       await prisma?.$disconnect();
     }
   });
+
+  /** Plays the Claude agent: claims the QUEUED QUESTION_SET task of a version, reads its context and saves a valid set. */
+  async function writeQuestionSet(versionId: string) {
+    const tasks = app.get(AiTaskService);
+    const agent = { workspaceId: workspaceId!, pmId };
+    const task = await prisma.aiTask.findFirstOrThrow({
+      where: { workspaceId, kind: 'QUESTION_SET', targetId: versionId, status: 'QUEUED' },
+    });
+    expect((await tasks.claim(agent, task.id)).ok).toBe(true);
+    const context = await tasks.readContext(agent, task.id);
+    if (!context.ok) throw new Error(context.code);
+    const { plan } = context.value.context as { plan: PlannedQuestion[] };
+    const saved = await tasks.saveResult(agent, task.id, {
+      questions: plan.map(({ position, marks, estimatedMinutes, formats }) => ({
+        position, marks, estimatedMinutes, text: `Assessment question ${position}`,
+        ...(formats.includes('SHORT')
+          ? { type: 'SHORT', rubric: [{ criterion: 'Explains the approach', marks }] }
+          : { type: 'MCQ', options: ['A', 'B', 'C', 'D'], correctIndex: 0 }),
+      })),
+    });
+    expect(saved.ok).toBe(true);
+  }
 
   const call = (method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string, token: string) =>
     request(app.getHttpServer())[method](`/assessment${path}`).set('Authorization', `Bearer ${token}`);
@@ -203,11 +228,14 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     expect((await call('get', path, peerPm).expect(200)).body.id).toBe(intake.body.id);
     const read = await call('get', path, pm).expect(200);
     expect(read.body.intake).toMatchObject(form);
-    vi.mocked(openRouterJson).mockReset().mockRejectedValue(new Error('Provider failure'));
     const configured = await call('patch', `${path}/configuration`, pm).send(configuration).expect(200);
     expect(configured.body).toMatchObject({ ...configuration, status: 'READY_TO_START' });
-    await call('post', `${path}/question-set`, trainee).expect(502);
+    expect(await prisma.aiTask.findMany({
+      where: { workspaceId }, select: { kind: true, targetId: true, status: true },
+    })).toEqual([{ kind: 'QUESTION_SET', targetId: intake.body.id, status: 'QUEUED' }]);
+    expect((await call('post', `${path}/question-set`, trainee).expect(200)).body).toEqual({ status: 'PREPARING' });
     await call('patch', `${path}/configuration`, pm).send(configuration).expect(409);
+    expect(await prisma.aiTask.count({ where: { workspaceId } })).toBe(1);
   });
 
   it('rejects an archived trainee before intake submission', async () => {
@@ -266,35 +294,30 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     await call('get', path + '/timer', trainee).expect(409);
 
     const model = vi.mocked(openRouterJson);
-    model.mockReset().mockRejectedValue(new Error('Provider failure'));
-    await call('post', path + '/question-set', trainee).expect(502);
+    model.mockReset();
+    await prisma.expertiseVersion.update({
+      where: { id: ready.body.id }, data: { ...configuration, status: 'READY_TO_START' },
+    });
+    expect((await call('post', path + '/question-set', trainee).expect(200)).body).toEqual({ status: 'PREPARING' });
     const saved = await prisma.expertiseVersion.findUniqueOrThrow({
       where: { id: ready.body.id },
       select: { questionsGeneratedAt: true, _count: { select: { allocatedQuestions: true } } },
     });
     expect(saved).toEqual({ questionsGeneratedAt: null, _count: { allocatedQuestions: 0 } });
     expect(await prisma.question.count({ where: { workspaceId } })).toBe(0);
-    model.mockImplementation(async (_key, messages) => {
-      const { plan } = JSON.parse(messages[1].content) as { plan: PlannedQuestion[] };
-      return {
-        questions: plan.map(({ position, marks, estimatedMinutes, formats }) => ({
-          position, marks, estimatedMinutes, text: `Assessment question ${position}`,
-          ...(formats.includes('SHORT')
-            ? { type: 'SHORT', rubric: [{ criterion: 'Explains the approach', marks }] }
-            : { type: 'MCQ', options: ['A', 'B', 'C', 'D'], correctIndex: 0 }),
-        })),
-      };
-    });
-    const [generated, concurrent] = await Promise.all([
+    const [firstPoll, secondPoll] = await Promise.all([
       call('post', path + '/question-set', trainee).expect(200),
       call('post', path + '/question-set', trainee).expect(200),
     ]);
-    expect(generated.body).toEqual({ questionCount: expect.any(Number) });
+    expect([firstPoll.body, secondPoll.body]).toEqual([{ status: 'PREPARING' }, { status: 'PREPARING' }]);
+    expect(await prisma.aiTask.count({ where: { workspaceId, targetId: ready.body.id } })).toBe(1);
+    await writeQuestionSet(ready.body.id);
+    const generated = await call('post', path + '/question-set', trainee).expect(200);
+    expect(generated.body).toEqual({ status: 'READY', questionCount: expect.any(Number) });
     expect(generated.body.questionCount).toBeGreaterThan(0);
-    expect(concurrent.body).toEqual(generated.body);
     const repeated = await call('post', path + '/question-set', trainee).expect(200);
     expect(repeated.body).toEqual(generated.body);
-    expect(model).toHaveBeenCalledTimes(3);
+    expect(model).not.toHaveBeenCalled();
     await call('get', path + '/question-set', trainee).expect(409);
 
     const started = await call('post', path + '/start', trainee).expect(200);
@@ -554,31 +577,18 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     expect(notices.body.filter((notice: { link: string }) => notice.link === `/pm/assessment/intakes/${retakeId}`))
       .toEqual([expect.objectContaining({ title: 'Retake About you submitted' })]);
     await call('post', `/intakes/${retakeId}/question-set`, trainee).expect(409);
-    const transaction = vi.spyOn(prisma, '$transaction').mockRejectedValueOnce(
-      new Prisma.PrismaClientKnownRequestError(
-        'Unable to start a transaction in the given time.',
-        { code: 'P2028', clientVersion: 'test' },
-      ),
-    );
-    model.mockReset().mockImplementation(async (_key, messages) => {
-      const { plan } = JSON.parse(messages[1].content) as { plan: PlannedQuestion[] };
-      return { questions: plan.map(({ position, marks, estimatedMinutes }) => ({
-        position, marks, estimatedMinutes, type: 'MCQ',
-        text: `Prepared retake question ${position}`,
-        options: ['A', 'B', 'C', 'D'], correctIndex: 0,
-      })) };
-    });
+    model.mockReset();
     const configured = await call('patch', `/intakes/${retakeId}/configuration`, pm).send(newConfiguration).expect(200);
     expect(configured.body).toMatchObject({ status: 'READY_TO_START', ...newConfiguration });
-    await vi.waitFor(async () => {
-      const attempt = await prisma.expertiseVersion.findUniqueOrThrow({ where: { id: retakeId } });
-      expect(attempt.questionsGeneratedAt).not.toBeNull();
-      expect(attempt.startedAt).toBeNull();
-    });
-    expect(transaction).toHaveBeenCalledTimes(2);
-    transaction.mockRestore();
+    expect(await prisma.aiTask.count({ where: { workspaceId, targetId: retakeId, status: 'QUEUED' } })).toBe(1);
+    expect((await call('post', `/intakes/${retakeId}/question-set`, trainee).expect(200)).body).toEqual({ status: 'PREPARING' });
+    await call('post', `/intakes/${retakeId}/start`, trainee).expect(409);
+    await writeQuestionSet(retakeId);
+    const retakeAttempt = await prisma.expertiseVersion.findUniqueOrThrow({ where: { id: retakeId } });
+    expect(retakeAttempt.questionsGeneratedAt).not.toBeNull();
+    expect(retakeAttempt.startedAt).toBeNull();
     await call('post', `/intakes/${retakeId}/start`, trainee).expect(200);
-    expect(model).toHaveBeenCalledTimes(1);
+    expect(model).not.toHaveBeenCalled();
     await call('post', `/intakes/${retakeId}/retake`, trainee).expect(409);
     for (const actor of [trainee, pm]) {
       expect((await call('get', `/intakes/${retakeId}/latest-result`, actor).expect(200)).body)
@@ -664,19 +674,17 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     })).toBe(0);
   }, 30_000);
 
-  it('limits failed exam question generation per trainee', async () => {
+  it('limits repeated question-set checks per trainee', async () => {
     const intake = await call('post', '/intake', otherTrainee).send(form).expect(200);
     const path = `/intakes/${intake.body.id}`;
     await prisma.expertiseVersion.update({
       where: { id: intake.body.id },
       data: { ...configuration, status: 'READY_TO_START' },
     });
-    const model = vi.mocked(openRouterJson);
-    model.mockReset().mockRejectedValue(new Error('Provider failure'));
     for (let index = 0; index < 5; index++) {
-      await call('post', path + '/question-set', otherTrainee).expect(502);
+      expect((await call('post', path + '/question-set', otherTrainee).expect(200)).body).toEqual({ status: 'PREPARING' });
     }
     await call('post', path + '/question-set', otherTrainee).expect(429);
-    expect(model).toHaveBeenCalledTimes(10);
+    expect(await prisma.aiTask.count({ where: { workspaceId, targetId: intake.body.id } })).toBe(1);
   });
 });

@@ -12,6 +12,7 @@ import { SkillQuiz } from "../components/skill-quiz";
 import { SubmittedAssessmentResults } from "./AssessmentResults";
 import { emptyIntake, toIntake } from "../intake-adapter";
 
+const QUESTION_SET_CHECK_MS = 30_000;
 const steps = ["About you", "Skills assessment", "Skill analysis"];
 
 function notifySubmission() {
@@ -30,7 +31,6 @@ export default function OnboardingPage() {
   const [error, setError] = useState("");
   const [signInNeeded, setSignInNeeded] = useState(false);
   const [preparationError, setPreparationError] = useState("");
-  const [preparationAttempt, retryPreparation] = useState(0);
 
   const showError = useCallback((cause: unknown) => {
     setError(assessmentError(cause));
@@ -86,22 +86,19 @@ export default function OnboardingPage() {
     assessment.intake && !assessment.questionsGeneratedAt ? assessment.id : undefined;
   useEffect(() => {
     if (!preparingId) return;
-    const interval = window.setInterval(() => {
-      if (!document.hidden) void refresh().catch(() => {});
-    }, 5_000);
-    return () => window.clearInterval(interval);
-  }, [preparingId, refresh]);
-
-  useEffect(() => {
-    if (!preparingId) return;
     let active = true;
-    void api(intakePath(preparingId) + "/question-set", "POST")
-      .then(() => { if (active) return refresh(); })
-      .catch((cause: unknown) => {
-        if (active) setPreparationError(assessmentError(cause));
-      });
-    return () => { active = false; };
-  }, [preparingId, preparationAttempt, refresh]);
+    const check = () => {
+      if (document.hidden) return;
+      void api(intakePath(preparingId) + "/question-set", "POST")
+        .then(() => { if (active) { setPreparationError(""); return refresh(); } })
+        .catch((cause: unknown) => {
+          if (active) setPreparationError(assessmentError(cause));
+        });
+    };
+    check();
+    const interval = window.setInterval(check, QUESTION_SET_CHECK_MS);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [preparingId, refresh]);
 
   async function action(work: () => Promise<void>) {
     setBusy(true); setError("");
@@ -162,13 +159,10 @@ export default function OnboardingPage() {
     </Card>}
     {assessment?.status === "READY_TO_START" && !needsIntake && <Card title="Step 2 — Skills assessment" description={assessment.durationMin + " minutes · " + assessment.totalMarks + " marks"}>
       <p className="mb-4 text-sm text-muted">The server timer starts when you start the assessment. Written answers save automatically.</p>
-      {preparingId && (preparationError ? <div className="mb-4 space-y-2">
-        <Alert tone="red">{preparationError}</Alert>
-        <Button variant="secondary" onClick={() => {
-          setPreparationError("");
-          retryPreparation(value => value + 1);
-        }}>Retry preparation</Button>
-      </div> : <p role="status" className="mb-4 text-sm text-muted">Preparing questions…</p>)}
+      {preparingId && <div className="mb-4 space-y-2">
+        <p role="status" className="text-sm text-muted">Your questions are being prepared. This page checks again every 30 seconds.</p>
+        {preparationError && <Alert tone="red">{preparationError}</Alert>}
+      </div>}
       <Button disabled={!assessment.questionsGeneratedAt} loading={busy} onClick={() => setConfirmStart(true)}>
         Start assessment
       </Button>
