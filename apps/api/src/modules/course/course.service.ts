@@ -6,10 +6,9 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { AiTaskService } from '../ai-tasks/ai-task.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { assertModuleUnlocked, learnerModuleLocks } from './module-unlock.js';
 import { SupabaseStorageService } from './supabase-storage.service.js';
 import { YoutubeService } from './youtube.service.js';
 
@@ -91,9 +90,6 @@ export class CourseService {
      */
     @Optional()
     private readonly storage?: SupabaseStorageService,
-    /** Queues the lesson quizzes of an assigned course (F11). Optional, like the storage, so the unit tests can leave it out. */
-    @Optional()
-    private readonly aiTasks?: AiTaskService,
   ) {}
 
   /**
@@ -131,6 +127,20 @@ export class CourseService {
     });
     if (!course) throw new NotFoundException('Course not found');
     return this.withVideos(course);
+  }
+
+  /** Refuses (403) a learner who asks for a module they have not unlocked yet. PM views never call this. */
+  async assertModuleUnlockedFor(workspaceId: string, userId: string, moduleId: string) {
+    await assertModuleUnlocked(this.prisma, workspaceId, userId, moduleId);
+  }
+
+  /** The course as a learner sees it: every module says whether it is still locked and whether all its lessons are complete. The modules stay in the answer; their content does not. */
+  async withLocks<T extends { id: string; modules: { id: string }[] }>(workspaceId: string, userId: string, course: T) {
+    const { unlocked, complete } = await learnerModuleLocks(this.prisma, workspaceId, userId, course.id);
+    return {
+      ...course,
+      modules: course.modules.map((module) => ({ ...module, locked: !unlocked.has(module.id), completed: complete.has(module.id) })),
+    };
   }
 
   async findLesson(workspaceId: string, id: string) {
@@ -350,9 +360,8 @@ export class CourseService {
           message: `You were assigned the course "${course.title}".${dueDate ? ` Due ${dueDate}.` : ''}`,
           link: `/trainee/roadmap/${courseId}`,
         });
-        await this.queueLessonQuizzes(tx, workspaceId, courseId);
         return created;
-      }, { maxWait: 10_000, timeout: 30_000 });
+      });
     } catch (e: unknown) {
       // Two PMs assigned the same pair at the same time: the unique index caught the second one.
       // The assignment exists, so the existing row is the right answer.
@@ -363,29 +372,6 @@ export class CourseService {
       });
       if (!raced) throw e;
       return raced;
-    }
-  }
-
-  /**
-   * Queues a LESSON_QUIZ task for every lesson of the course that has no quiz yet, in the assignment's transaction.
-   * `enqueue` is idempotent, so a course assigned to many users queues each lesson once. A lesson whose last task failed or was
-   * cancelled is left alone: a PM retries it on the AI tasks page.
-   */
-  private async queueLessonQuizzes(tx: Prisma.TransactionClient, workspaceId: string, courseId: string) {
-    if (!this.aiTasks) return;
-    const lessons = await tx.lessonContent.findMany({
-      where: { workspaceId, module: { courseId }, lessonQuizzes: { none: {} } },
-      select: { id: true },
-      orderBy: [{ module: { order: 'asc' } }, { order: 'asc' }],
-    });
-    if (lessons.length === 0) return;
-    const stuck = await tx.aiTask.findMany({
-      where: { workspaceId, kind: 'LESSON_QUIZ', targetId: { in: lessons.map((l) => l.id) }, status: { in: ['FAILED', 'CANCELLED'] } },
-      select: { targetId: true },
-    });
-    const skip = new Set(stuck.map((t) => t.targetId));
-    for (const lesson of lessons) {
-      if (!skip.has(lesson.id)) await this.aiTasks.enqueue(workspaceId, 'LESSON_QUIZ', lesson.id, tx);
     }
   }
 

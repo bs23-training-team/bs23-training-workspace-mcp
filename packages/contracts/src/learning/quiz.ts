@@ -136,24 +136,11 @@ export interface LessonQuizAttemptView {
 }
 
 /**
- * Where the quiz of a lesson stands. A Claude agent writes it through the MCP task queue, so a lesson may have no quiz yet:
- * `PREPARING` while a task is open, `WAITING_FOR_PM` when the task failed or was cancelled and a PM has to retry it.
- */
-export type LessonQuizState = 'READY' | 'PREPARING' | 'WAITING_FOR_PM';
-
-/** The answer of POST /learning/lesson-quizzes/:lessonId/attempts while the lesson has no quiz yet. No attempt is made. */
-export interface LessonQuizNotReady {
-  state: Exclude<LessonQuizState, 'READY'>;
-}
-
-/**
  * The quiz of a lesson, with the learner's attempts of it.
  *
  * This is the answer of GET /learning/lesson-quizzes/:lessonId.
  */
 export interface LessonQuizResult {
-    /** `READY` when the lesson has its quiz; otherwise `quiz` is null. */
-    state: LessonQuizState;
     /** The lesson the quiz belongs to. */
     lessonId: string;
     /** The lesson title. */

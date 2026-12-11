@@ -109,6 +109,14 @@ export class CourseController {
       req.user.workspaceId,
       lessonId,
     );
+    // A learner reads a lesson of a module they have unlocked. PM views are never locked.
+    if (req.user.role === 'USER') {
+      await this.courseService.assertModuleUnlockedFor(
+        req.user.workspaceId,
+        req.user.sub,
+        lesson.moduleId,
+      );
+    }
     if (!lesson.filePath)
       throw new NotFoundException('Lesson has no content file');
     const markdown = await this.storageService.downloadLessonMarkdown(
@@ -126,7 +134,10 @@ export class CourseController {
     @Req() req: AuthenticatedRequest,
     @Param('slug') slug: string,
   ) {
-    return await this.courseService.findBySlug(req.user.workspaceId, slug);
+    const course = await this.courseService.findBySlug(req.user.workspaceId, slug);
+    return req.user.role === 'USER'
+      ? await this.courseService.withLocks(req.user.workspaceId, req.user.sub, course)
+      : course;
   }
 
   /** The ids of the courses assigned to the signed-in trainee. */
@@ -181,7 +192,10 @@ export class CourseController {
   /** The roadmap of a course: the course, its modules and their lessons. */
   @Get(':id')
   async findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return await this.courseService.findOne(req.user.workspaceId, id);
+    const course = await this.courseService.findOne(req.user.workspaceId, id);
+    return req.user.role === 'USER'
+      ? await this.courseService.withLocks(req.user.workspaceId, req.user.sub, course)
+      : course;
   }
 }
 

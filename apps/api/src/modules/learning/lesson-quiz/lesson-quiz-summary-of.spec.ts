@@ -11,7 +11,7 @@ function setup() {
         courseModule: { findMany: vi.fn().mockResolvedValue([]) },
         courseAssignment: { findMany: vi.fn().mockResolvedValue([]) },
     };
-    const service = new LessonQuizService(prisma as never, {} as never, {} as never);
+    const service = new LessonQuizService(prisma as never);
     return { prisma, service };
 }
 

@@ -60,6 +60,11 @@ export interface RoadmapTopic {
     prerequisiteIds: string[];
     /** true when every lesson of this topic is completed. */
     completed: boolean;
+    /**
+     * true while the learner may not open this topic. The first topic is always open; topic N opens when every lesson of topic N-1
+     * is complete. The API refuses a locked topic with 403 ("Finish the previous module to unlock this one.").
+     */
+    locked: boolean;
 }
 
 /** The progress of one course for one learner. */
