@@ -4,6 +4,7 @@ import { Module } from '@nestjs/common';
 //
 // IdentityModule exports JwtAuthGuard and RolesGuard, which protect every route here.
 // CourseModule exports CourseService, which owns the courses and the lesson markdown.
+import { AiTasksModule } from '../ai-tasks/ai-tasks.module.js';
 import { CourseModule } from '../course/course.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { AssignmentController } from './assignment/assignment.controller.js';
@@ -20,6 +21,7 @@ import { GENERATION_PROVIDER } from './generation/generation-provider.port.js';
 import { GenerationPromptService } from './generation/generation-prompt.service.js';
 import { LessonQuizController } from './lesson-quiz/lesson-quiz.controller.js';
 import { LessonQuizService } from './lesson-quiz/lesson-quiz.service.js';
+import { LessonQuizTaskHandler } from './lesson-quiz/lesson-quiz.handler.js';
 import { GenerationService } from './generation/generation.service.js';
 import { MockGenerationProvider } from './generation/mock-generation.provider.js';
 import { OpenRouterGenerationProvider } from './generation/openrouter-generation.provider.js';
@@ -69,7 +71,7 @@ import {
  * models. The port is in `assignment/assignment-store.port.ts`.
  */
 @Module({
-    imports: [IdentityModule, CourseModule],
+    imports: [IdentityModule, CourseModule, AiTasksModule],
     controllers: [
         LearningController,
         AssignmentController,
@@ -91,6 +93,7 @@ import {
         ProgressService,
         PmLearnerService,
         LessonQuizService,
+        LessonQuizTaskHandler,
         { provide: 'E05_ASSIGNMENT_STORE', useClass: InMemoryAssignmentStore },
         {
             provide: GENERATION_PROVIDER,

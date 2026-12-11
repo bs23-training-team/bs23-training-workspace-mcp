@@ -26,6 +26,7 @@ import type {
   LessonQuizAttemptStarted,
   LessonQuizAttemptSubmitted,
   LessonQuizAttemptView,
+  LessonQuizNotReady,
   LessonQuizResult,
 } from "@bs23/contracts";
 
@@ -56,8 +57,8 @@ export function getLessonQuizAttempt(attemptId: string): Promise<LessonQuizAttem
  *
  * The API refuses a second attempt while one is still open, so the screen does not have to.
  */
-export function startLessonQuizAttempt(lessonId: string): Promise<Result<LessonQuizAttemptStarted>> {
-  return request<LessonQuizAttemptStarted>(
+export function startLessonQuizAttempt(lessonId: string): Promise<Result<LessonQuizAttemptStarted | LessonQuizNotReady>> {
+  return request<LessonQuizAttemptStarted | LessonQuizNotReady>(
     `/learning/lesson-quizzes/${encodeURIComponent(lessonId)}/attempts`,
     { method: "POST" },
   )

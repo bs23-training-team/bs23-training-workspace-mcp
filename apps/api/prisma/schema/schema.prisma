@@ -2464,6 +2464,7 @@ enum AiTaskKind {
   COURSE_SUGGESTIONS
   COURSE_OUTLINE
   COURSE_LESSON
+  LESSON_QUIZ
 }
 
 /// Where a Progress Check question draft stands: a Claude agent is writing it, the PM can review it, or it was given to the user.

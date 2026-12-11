@@ -13,6 +13,7 @@ import type {
     LessonQuizAttemptStarted,
     LessonQuizAttemptSubmitted,
     LessonQuizAttemptView,
+    LessonQuizNotReady,
     LessonQuizResult,
 } from '@bs23/contracts';
 
@@ -63,7 +64,7 @@ export class LessonQuizController {
     startAttempt(
         @Req() req: RequestWithActor,
         @Param('lessonId') lessonId: string,
-    ): Promise<LessonQuizAttemptStarted> {
+    ): Promise<LessonQuizAttemptStarted | LessonQuizNotReady> {
         return this.quiz.startAttempt(requireLearnerActor(req), lessonId);
     }
 
