@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
+import type { LessonQuizAttemptStarted } from '@bs23/contracts';
 import { LessonQuizService } from './lesson-quiz.service.js';
 
 const LEARNER = { role: 'USER', userId: 'BS23001', workspaceId: 'ws1' } as const;
@@ -32,6 +33,7 @@ describe('LessonQuizService', () => {
         courseModule: { findFirst: vi.fn() },
         courseAssignment: { findFirst: vi.fn() },
         lessonQuiz: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
+        aiTask: { findFirst: vi.fn() },
         lessonQuizQuestion: { findMany: vi.fn() },
         lessonQuizAttempt: {
             findFirst: vi.fn(),
@@ -46,12 +48,12 @@ describe('LessonQuizService', () => {
     };
 
     const lessonContent = { findLessonContent: vi.fn() };
-    const generation = { generate: vi.fn() };
+    const aiTasks = { enqueue: vi.fn() };
 
     const service = new LessonQuizService(
         prisma as never,
         lessonContent as never,
-        generation as never,
+        aiTasks as never,
     );
 
     /** A learner who is assigned to the course of the lesson. */
@@ -130,24 +132,8 @@ describe('LessonQuizService', () => {
             markdown: '# Lesson one',
             contentHash: 'hash',
         });
-        generation.generate.mockResolvedValue({
-            questions: [
-                {
-                    position: 1,
-                    category: 'THEORETICAL',
-                    text: 'Question 1',
-                    options: OPTIONS_A.map((o) => ({ label: o.label, text: o.text, isCorrect: o.isCorrect })),
-                    correctLabel: 'A',
-                    marks: 1,
-                    explanation: 'Because',
-                },
-            ],
-            totalCount: 1,
-            theoreticalCount: 1,
-            analyticalCount: 0,
-            totalMarks: 1,
-            contentHash: 'hash',
-        });
+        prisma.aiTask.findFirst.mockResolvedValue(null);
+        aiTasks.enqueue.mockResolvedValue({ created: true });
         // The transaction runs the callback against the same stub client.
         prisma.$transaction.mockImplementation((callback: (tx: unknown) => unknown) =>
             callback(prisma),
@@ -155,54 +141,47 @@ describe('LessonQuizService', () => {
     });
 
     describe('reading the quiz of a lesson', () => {
-        it('generates the quiz when the lesson has none yet', async () => {
-            prisma.lessonQuiz.create.mockResolvedValue(storedQuiz());
+        it('queues a task and answers PREPARING when the lesson has no quiz and no task', async () => {
+            const result = await service.getLessonQuiz(LEARNER, 'l1');
+
+            expect(aiTasks.enqueue).toHaveBeenCalledWith('ws1', 'LESSON_QUIZ', 'l1');
+            expect(prisma.lessonQuiz.create).not.toHaveBeenCalled();
+            expect(result).toMatchObject({ state: 'PREPARING', lessonId: 'l1', quiz: null, attempts: [] });
+        });
+
+        it('answers PREPARING without a new task when one is open', async () => {
+            prisma.aiTask.findFirst.mockResolvedValueOnce({ id: 't1' });
 
             const result = await service.getLessonQuiz(LEARNER, 'l1');
 
-            expect(generation.generate).toHaveBeenCalledTimes(1);
-            expect(prisma.lessonQuiz.create).toHaveBeenCalledTimes(1);
-            expect(result.quiz).not.toBeNull();
-            expect(result.lessonId).toBe('l1');
+            expect(result.state).toBe('PREPARING');
+            expect(aiTasks.enqueue).not.toHaveBeenCalled();
         });
 
-        it('does NOT generate a second quiz when the lesson already has one', async () => {
+        it('answers WAITING_FOR_PM without a new task when the last task failed or was cancelled', async () => {
+            for (const status of ['FAILED', 'CANCELLED']) {
+                prisma.aiTask.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ status });
+                const result = await service.getLessonQuiz(LEARNER, 'l1');
+                expect(result.state).toBe('WAITING_FOR_PM');
+            }
+            expect(aiTasks.enqueue).not.toHaveBeenCalled();
+        });
+
+        it('404s a lesson with no quiz and no content file, and queues nothing', async () => {
+            lessonContent.findLessonContent.mockResolvedValue(null);
+
+            await expect(service.getLessonQuiz(LEARNER, 'l1')).rejects.toBeInstanceOf(NotFoundException);
+            expect(aiTasks.enqueue).not.toHaveBeenCalled();
+        });
+
+        it('answers READY and never queues a task when the lesson already has a quiz', async () => {
             prisma.lessonQuiz.findFirst.mockResolvedValue(storedQuiz());
 
             const result = await service.getLessonQuiz(LEARNER, 'l1');
 
-            expect(generation.generate).not.toHaveBeenCalled();
-            expect(prisma.lessonQuiz.create).not.toHaveBeenCalled();
+            expect(aiTasks.enqueue).not.toHaveBeenCalled();
+            expect(result.state).toBe('READY');
             expect(result.quiz).not.toBeNull();
-        });
-
-        it('uses the winner when another request generated the quiz first', async () => {
-            // The first lookup finds nothing, so the quiz is generated. The insert then loses the
-            // race: the unique index on (workspaceId, lessonId) refuses the second one.
-            prisma.lessonQuiz.create.mockRejectedValue(
-                Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
-            );
-            // The re-read finds the quiz the other request made.
-            prisma.lessonQuiz.findFirst
-                .mockResolvedValueOnce(null)
-                .mockResolvedValue(storedQuiz());
-
-            const result = await service.getLessonQuiz(LEARNER, 'l1');
-
-            expect(result.quiz).not.toBeNull();
-            expect(result.quiz?.id).toBe('q1');
-        });
-
-        it('raises an insert failure that is NOT a race', async () => {
-            // A broken insert must not be mistaken for a race: only a unique violation is
-            // swallowed, every other failure is raised.
-            prisma.lessonQuiz.create.mockRejectedValue(
-                Object.assign(new Error('Foreign key failed'), { code: 'P2003' }),
-            );
-
-            await expect(service.getLessonQuiz(LEARNER, 'l1')).rejects.toThrow(
-                'Foreign key failed',
-            );
         });
 
         it('never shows the answer key to the learner', async () => {
@@ -247,6 +226,17 @@ describe('LessonQuizService', () => {
     });
 
     describe('starting an attempt', () => {
+        it('answers the state instead of an attempt while the lesson has no quiz', async () => {
+            expect(await service.startAttempt(LEARNER, 'l1')).toEqual({ state: 'PREPARING' });
+            expect(prisma.lessonQuizAttempt.create).not.toHaveBeenCalled();
+        });
+
+        it('still refuses a learner who is not assigned when starting an attempt', async () => {
+            prisma.courseAssignment.findFirst.mockResolvedValue(null);
+            await expect(service.startAttempt(LEARNER, 'l1')).rejects.toBeInstanceOf(ForbiddenException);
+            expect(aiTasks.enqueue).not.toHaveBeenCalled();
+        });
+
         it('starts an attempt of the existing quiz', async () => {
             prisma.lessonQuiz.findFirst.mockResolvedValue(storedQuiz());
             prisma.lessonQuizQuestion.findMany.mockResolvedValue([
@@ -254,7 +244,7 @@ describe('LessonQuizService', () => {
                 { id: 'qq2', position: 2, marks: 1 },
             ]);
 
-            const attempt = await service.startAttempt(LEARNER, 'l1');
+            const attempt = (await service.startAttempt(LEARNER, 'l1')) as LessonQuizAttemptStarted;
 
             expect(attempt.status).toBe('IN_PROGRESS');
             expect(attempt.totalMarks).toBe(2);
@@ -283,7 +273,7 @@ describe('LessonQuizService', () => {
             );
             prisma.lessonQuizQuestion.findMany.mockResolvedValue([]);
 
-            const attempt = await service.startAttempt(LEARNER, 'l1');
+            const attempt = (await service.startAttempt(LEARNER, 'l1')) as LessonQuizAttemptStarted;
 
             expect(attempt.attemptNo).toBe(4);
         });

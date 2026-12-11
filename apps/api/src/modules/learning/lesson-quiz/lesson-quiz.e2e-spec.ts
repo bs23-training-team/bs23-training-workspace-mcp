@@ -6,6 +6,9 @@ import { PrismaService } from '../../../prisma/prisma.service.js';
 import { createTestPrisma } from '../../growth-core/testing/test-db.js';
 import type { LessonContentPort } from '../content/lesson-content.port.js';
 import { hashLessonContent } from '../content/lesson-content.port.js';
+import type { LessonQuizAttemptStarted } from '@bs23/contracts';
+import { AiTaskHandlerRegistry } from '../../ai-tasks/ai-task-handler.registry.js';
+import { AiTaskService } from '../../ai-tasks/ai-task.service.js';
 import { LessonQuizService } from './lesson-quiz.service.js';
 import type { LearnerActor } from '../learning.actor.js';
 
@@ -61,48 +64,38 @@ describe('lesson quiz (database)', () => {
         }),
     };
 
-    /** A generation provider that always answers the same batch. */
-    const generation = {
-        generate: async () => ({
-            questions: [
-                {
-                    position: 1,
-                    category: 'THEORETICAL' as const,
-                    text: 'What is E05?',
-                    options: [
-                        { label: 'A', text: 'A learning module', isCorrect: true },
-                        { label: 'B', text: 'A database', isCorrect: false },
-                        { label: 'C', text: 'A report', isCorrect: false },
-                        { label: 'D', text: 'A payment', isCorrect: false },
-                    ],
-                    correctLabel: 'A',
-                    marks: 1,
-                    explanation: 'E05 owns the learning.',
+    /** Writes the stored quiz of a lesson, as the LESSON_QUIZ handler does: two questions, four options each. */
+    const seedQuiz = async (forLesson: string) => {
+        const questions = [
+            { position: 1, type: 'THEORETICAL' as const, text: 'What is E05?', explanation: 'E05 owns the learning.', correct: 'A' },
+            { position: 2, type: 'ANALYTICAL' as const, text: 'Where is the lesson quiz stored?', explanation: 'The lesson quiz is durable.', correct: 'B' },
+        ];
+        await prisma.lessonQuiz.create({
+            data: {
+                workspaceId: WS,
+                lessonId: forLesson,
+                contentHash: hashLessonContent('# E05 Lesson One\n\nThe lesson of the E05 quiz test.'),
+                totalQuestions: 2,
+                theoreticalCount: 1,
+                analyticalCount: 1,
+                questions: {
+                    create: questions.map((q) => ({
+                        workspaceId: WS,
+                        position: q.position,
+                        type: q.type,
+                        text: q.text,
+                        explanation: q.explanation,
+                        marks: 1,
+                        options: {
+                            create: ['A', 'B', 'C', 'D'].map((label) => ({ workspaceId: WS, label, text: `Option ${label}`, isCorrect: label === q.correct })),
+                        },
+                    })),
                 },
-                {
-                    position: 2,
-                    category: 'ANALYTICAL' as const,
-                    text: 'Where is the lesson quiz stored?',
-                    options: [
-                        { label: 'A', text: 'In memory', isCorrect: false },
-                        { label: 'B', text: 'In PostgreSQL', isCorrect: true },
-                        { label: 'C', text: 'On the client', isCorrect: false },
-                        { label: 'D', text: 'In a cookie', isCorrect: false },
-                    ],
-                    correctLabel: 'B',
-                    marks: 1,
-                    explanation: 'The lesson quiz is durable.',
-                },
-            ],
-            totalCount: 2,
-            theoreticalCount: 1,
-            analyticalCount: 1,
-            totalMarks: 2,
-            contentHash: hashLessonContent(
-                '# E05 Lesson One\n\nThe lesson of the E05 quiz test.',
-            ),
-        }),
+            },
+        });
     };
+
+    const start = async (a: LearnerActor = actor()) => (await service.startAttempt(a, lessonId)) as LessonQuizAttemptStarted;
 
     beforeAll(async () => {
         prisma = createTestPrisma();
@@ -110,7 +103,7 @@ describe('lesson quiz (database)', () => {
 
         // The service is built by hand: the point of this suite is the database, not the wiring.
         // The unit suite covers the wiring.
-        service = new LessonQuizService(prisma, contentPort, generation as never);
+        service = new LessonQuizService(prisma, contentPort, new AiTaskService(prisma, new AiTaskHandlerRegistry(), {} as never));
 
         await prisma.workspace.create({ data: { id: WS, name: 'E05 Quiz Test', slug: WS } });
 
@@ -198,10 +191,13 @@ describe('lesson quiz (database)', () => {
                 source: 'DIRECT',
             },
         });
+        await seedQuiz(lessonId);
     });
 
     afterAll(async () => {
         // Only what this test created. The order follows the RESTRICT foreign keys.
+        await prisma.aiTaskEvent.deleteMany({ where: { workspaceId: WS } });
+        await prisma.aiTask.deleteMany({ where: { workspaceId: WS } });
         await prisma.lessonQuizResponse.deleteMany({ where: { workspaceId: WS } });
         await prisma.lessonQuizAttempt.deleteMany({ where: { workspaceId: WS } });
         await prisma.lessonQuizOption.deleteMany({ where: { workspaceId: WS } });
@@ -221,9 +217,10 @@ describe('lesson quiz (database)', () => {
 
     // ------------------------------------------------------------------
 
-    it('generates the quiz of a lesson once and stores it', async () => {
+    it('reads the stored quiz of a lesson with its questions and options', async () => {
         const result = await service.getLessonQuiz(actor(), lessonId);
 
+        expect(result.state).toBe('READY');
         expect(result.quiz).not.toBeNull();
         expect(result.quiz?.questions).toHaveLength(2);
 
@@ -241,7 +238,7 @@ describe('lesson quiz (database)', () => {
         expect(options).toHaveLength(4);
     });
 
-    it('never regenerates a quiz that is already stored', async () => {
+    it('never queues a task for a quiz that is already stored', async () => {
         const before = await reader.lessonQuiz.count({ where: { lessonId, workspaceId: WS } });
 
         await service.getLessonQuiz(actor(), lessonId);
@@ -249,6 +246,7 @@ describe('lesson quiz (database)', () => {
 
         const after = await reader.lessonQuiz.count({ where: { lessonId, workspaceId: WS } });
         expect(after).toBe(before);
+        expect(await reader.aiTask.count({ where: { workspaceId: WS, targetId: lessonId } })).toBe(0);
     });
 
     it('gives every learner the same one quiz of the lesson', async () => {
@@ -263,7 +261,7 @@ describe('lesson quiz (database)', () => {
     });
 
     it('stores an attempt and grades it for real', async () => {
-        const started = await service.startAttempt(actor(), lessonId);
+        const started = await start();
         expect(started.status).toBe('IN_PROGRESS');
         expect(started.totalMarks).toBe(2);
 
@@ -298,7 +296,7 @@ describe('lesson quiz (database)', () => {
             where: { questionId: question.id, isCorrect: true },
         });
 
-        const started = await service.startAttempt(actor(), lessonId);
+        const started = await start();
         const result = await service.submitAttempt(actor(), started.id, [
             { questionId: question.id, selectedOptionId: correct!.id },
         ]);
@@ -310,7 +308,7 @@ describe('lesson quiz (database)', () => {
     });
 
     it('refuses a second attempt while one is open', async () => {
-        await service.startAttempt(actor(), lessonId);
+        await start();
         await expect(service.startAttempt(actor(), lessonId)).rejects.toThrow();
     });
 
@@ -326,95 +324,28 @@ describe('lesson quiz (database)', () => {
     // The concurrency and the isolation
     // ------------------------------------------------------------------
 
-    it('creates only one quiz when several requests generate at the same time', async () => {
-        // A lesson of its own, so the race is about a quiz that does not exist yet.
+    it('queues one task when several reads find no quiz at the same time', async () => {
         const raceLesson = await prisma.lessonContent.create({
-            data: {
-                workspaceId: WS,
-                moduleId,
-                title: 'E05 Lesson Race',
-                order: 9,
-                filePath: 'lessons/race.md',
-                references: [],
-            },
+            data: { workspaceId: WS, moduleId, title: 'E05 Lesson Race', order: 9, filePath: 'lessons/race.md', references: [] },
         });
 
-        // Five reads of a lesson with no quiz: every one of them finds nothing, generates and
-        // tries to insert. The unique index on (workspaceId, lessonId) is what makes exactly one
-        // of them win.
-        const results = await Promise.all(
-            Array.from({ length: 5 }, () => service.getLessonQuiz(actor(), raceLesson.id)),
-        );
+        const results = await Promise.all(Array.from({ length: 5 }, () => service.getLessonQuiz(actor(), raceLesson.id)));
 
-        const stored = await reader.lessonQuiz.findMany({
-            where: { lessonId: raceLesson.id, workspaceId: WS },
-        });
-        expect(stored).toHaveLength(1);
+        expect(results.every((r) => r.state === 'PREPARING' && r.quiz === null)).toBe(true);
+        const tasks = await reader.aiTask.findMany({ where: { workspaceId: WS, targetId: raceLesson.id } });
+        expect(tasks).toHaveLength(1);
+        expect(tasks[0]).toMatchObject({ kind: 'LESSON_QUIZ', status: 'QUEUED' });
+        expect(await reader.lessonQuiz.count({ where: { lessonId: raceLesson.id } })).toBe(0);
 
-        // Every caller gets that same one quiz.
-        const ids = new Set(results.map((result) => result.quiz?.id));
-        expect(ids.size).toBe(1);
-        expect([...ids][0]).toBe(stored[0].id);
+        // A failed task: a PM has to retry it, so no new task is made.
+        await prisma.aiTask.update({ where: { id: tasks[0].id }, data: { status: 'FAILED' } });
+        const waiting = await service.getLessonQuiz(actor(), raceLesson.id);
+        expect(waiting.state).toBe('WAITING_FOR_PM');
+        expect(await service.startAttempt(actor(), raceLesson.id)).toEqual({ state: 'WAITING_FOR_PM' });
+        expect(await reader.aiTask.count({ where: { workspaceId: WS, targetId: raceLesson.id } })).toBe(1);
 
-        // And the quiz is complete: it has its questions and its options, not half of them.
-        const questions = await reader.lessonQuizQuestion.findMany({
-            where: { quizId: stored[0].id },
-        });
-        expect(questions).toHaveLength(2);
-        const options = await reader.lessonQuizOption.findMany({
-            where: { questionId: { in: questions.map((question) => question.id) } },
-        });
-        expect(options).toHaveLength(8);
-
-        await prisma.lessonQuizOption.deleteMany({
-            where: { workspaceId: WS, questionId: { in: questions.map((q) => q.id) } },
-        });
-        await prisma.lessonQuizQuestion.deleteMany({ where: { quizId: stored[0].id } });
-        await prisma.lessonQuiz.deleteMany({ where: { id: stored[0].id } });
-        await prisma.lessonContent.deleteMany({ where: { id: raceLesson.id } });
-    });
-
-    it('keeps one quiz per lesson even when two learners read it at the same time', async () => {
-        // A second learner who IS assigned to the same course.
-        await prisma.courseAssignment.create({
-            data: {
-                workspaceId: WS,
-                courseId,
-                userId: OTHER_LEARNER,
-                assignedById: PM,
-                source: 'DIRECT',
-            },
-        });
-
-        const raceLesson = await prisma.lessonContent.create({
-            data: {
-                workspaceId: WS,
-                moduleId,
-                title: 'E05 Lesson Race Two',
-                order: 10,
-                filePath: 'lessons/race2.md',
-                references: [],
-            },
-        });
-
-        await Promise.all([
-            service.getLessonQuiz(actor(), raceLesson.id),
-            service.getLessonQuiz(actor(OTHER_LEARNER), raceLesson.id),
-            service.getLessonQuiz(actor(), raceLesson.id),
-            service.getLessonQuiz(actor(OTHER_LEARNER), raceLesson.id),
-        ]);
-
-        const stored = await reader.lessonQuiz.findMany({
-            where: { lessonId: raceLesson.id, workspaceId: WS },
-        });
-        expect(stored).toHaveLength(1);
-
-        // The cleanup follows the foreign keys: the responses point at the options, so they go
-        // first.
-        await prisma.lessonQuizResponse.deleteMany({ where: { workspaceId: WS } });
-        await prisma.lessonQuizOption.deleteMany({ where: { workspaceId: WS } });
-        await prisma.lessonQuizQuestion.deleteMany({ where: { workspaceId: WS } });
-        await prisma.lessonQuiz.deleteMany({ where: { workspaceId: WS, lessonId: raceLesson.id } });
+        await prisma.aiTaskEvent.deleteMany({ where: { workspaceId: WS } });
+        await prisma.aiTask.deleteMany({ where: { workspaceId: WS, targetId: raceLesson.id } });
         await prisma.lessonContent.deleteMany({ where: { id: raceLesson.id } });
     });
 

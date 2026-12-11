@@ -3,7 +3,6 @@ import {
     ForbiddenException,
     Inject,
     Injectable,
-    Logger,
     NotFoundException,
     ServiceUnavailableException,
 } from '@nestjs/common';
@@ -12,6 +11,7 @@ import type {
     LessonQuizAttemptStarted,
     LessonQuizAttemptSubmitted,
     LessonQuizAttemptView,
+    LessonQuizNotReady,
     LessonQuizOptionView,
     LessonQuizQuestionView,
     LessonQuizResponseResult,
@@ -25,7 +25,7 @@ import { PrismaService } from '../../../prisma/prisma.service.js';
 import type { LessonQuiz, LessonQuizAttempt, LessonQuizOption, LessonQuizQuestion, LessonQuizResponse } from '../../../generated/prisma/client.js';
 import { lockUser } from '../../growth-core/index.js';
 import { LESSON_CONTENT_PORT, type LessonContentPort } from '../content/lesson-content.port.js';
-import { QuizGenerationService } from '../quiz/quiz-generation.service.js';
+import { AiTaskService } from '../../ai-tasks/ai-task.service.js';
 import type { LearnerActor } from '../learning.actor.js';
 
 /**
@@ -40,9 +40,9 @@ import type { LearnerActor } from '../learning.actor.js';
  *
  * ## The three rules this service exists to keep
  *
- * 1. **A lesson has exactly one quiz.** The quiz is found first and generated only when there
- *    is none. The database holds the rule as a unique index on `(workspaceId, lessonId)`, so two
- *    requests that race cannot both win: the loser reads the winner's quiz.
+ * 1. **A lesson has exactly one quiz.** A Claude agent writes it through the MCP task queue
+ *    (the LESSON_QUIZ handler); this service only reads it and queues a task when a lesson has
+ *    none. The database holds the rule as a unique index on `(workspaceId, lessonId)`.
  *
  * 2. **The quiz is independent of the progress of the lesson.** Marking a lesson done, skipping
  *    it and taking its quiz are three separate things. This service never writes
@@ -59,13 +59,11 @@ import type { LearnerActor } from '../learning.actor.js';
  */
 @Injectable()
 export class LessonQuizService {
-    private readonly logger = new Logger(LessonQuizService.name);
-
     constructor(
         private readonly prisma: PrismaService,
         @Inject(LESSON_CONTENT_PORT)
         private readonly lessonContent: LessonContentPort,
-        private readonly generation: QuizGenerationService,
+        private readonly aiTasks: AiTaskService,
     ) {}
 
     // ------------------------------------------------------------------
@@ -129,16 +127,25 @@ export class LessonQuizService {
     /**
      * The quiz of a lesson, with the learner's attempts of it.
      *
-     * When the lesson has no quiz yet, one is generated. The generation may take a moment, and
-     * the caller sees the quiz that was made.
+     * A Claude agent writes the quiz through the MCP task queue. When the lesson has none yet, the answer says so
+     * (`PREPARING`, or `WAITING_FOR_PM` when the task failed or was cancelled) and no quiz is generated here.
      */
     async getLessonQuiz(actor: LearnerActor, lessonId: string): Promise<LessonQuizResult> {
         await this.requireAssignedLesson(actor, lessonId);
 
-        const quiz = await this.ensureQuiz(actor, lessonId);
+        const quiz = await this.findQuiz(actor.workspaceId, lessonId);
+        if (!quiz) {
+            const state = await this.waitingState(actor, lessonId);
+            const lesson = await this.prisma.lessonContent.findFirst({
+                where: { id: lessonId, workspaceId: actor.workspaceId },
+                select: { title: true },
+            });
+            return { state, lessonId, lessonTitle: lesson?.title ?? '', quiz: null, attempts: [] };
+        }
         const attempts = await this.attemptsOf(actor, quiz.id);
 
         return {
+            state: 'READY',
             lessonId,
             lessonTitle: quiz.lessonTitle,
             quiz: await this.toQuizView(quiz),
@@ -154,10 +161,11 @@ export class LessonQuizService {
      * A second attempt while one is still open is refused: the learner hands the first one in
      * before starting another, so there is never more than one open attempt.
      */
-    async startAttempt(actor: LearnerActor, lessonId: string): Promise<LessonQuizAttemptStarted> {
+    async startAttempt(actor: LearnerActor, lessonId: string): Promise<LessonQuizAttemptStarted | LessonQuizNotReady> {
         await this.requireAssignedLesson(actor, lessonId);
 
-        const quiz = await this.ensureQuiz(actor, lessonId);
+        const quiz = await this.findQuiz(actor.workspaceId, lessonId);
+        if (!quiz) return { state: await this.waitingState(actor, lessonId) };
 
         const open = await this.prisma.lessonQuizAttempt.findFirst({
             where: { quizId: quiz.id, userId: actor.userId, status: 'IN_PROGRESS' },
@@ -339,85 +347,22 @@ export class LessonQuizService {
     // ------------------------------------------------------------------
 
     /**
-     * The quiz of a lesson, generated when there is none.
-     *
-     * The quiz is looked up first and generated only when the lookup finds nothing, so a lesson
-     * is never given a second quiz. The unique index on `(workspaceId, lessonId)` is what makes
-     * that true under concurrency: when two requests generate at the same time, one insert wins
-     * and the other one reads the winner.
+     * What a lesson without a quiz is waiting for. A plain read first: an open task means the quiz is being prepared, a failed or
+     * cancelled one means a PM has to retry it (no new task is made). Only a lesson with no task at all gets one queued.
      */
-    private async ensureQuiz(
-        actor: LearnerActor,
-        lessonId: string,
-    ): Promise<QuizRow & { lessonTitle: string }> {
-        const existing = await this.findQuiz(actor.workspaceId, lessonId);
-        if (existing) {
-            return existing;
-        }
+    private async waitingState(actor: LearnerActor, lessonId: string): Promise<'PREPARING' | 'WAITING_FOR_PM'> {
+        const where = { workspaceId: actor.workspaceId, kind: 'LESSON_QUIZ' as const, targetId: lessonId };
+        const open = await this.prisma.aiTask.findFirst({ where: { ...where, status: { in: ['QUEUED', 'CLAIMED'] } }, select: { id: true } });
+        if (open) return 'PREPARING';
+        const latest = await this.prisma.aiTask.findFirst({ where, orderBy: { createdAt: 'desc' }, select: { status: true } });
+        if (latest && (latest.status === 'FAILED' || latest.status === 'CANCELLED')) return 'WAITING_FOR_PM';
 
         const lesson = await this.lessonContent.findLessonContent(actor.workspaceId, lessonId);
         if (!lesson) {
             throw new NotFoundException('This lesson has no content yet, so it has no quiz.');
         }
-
-        const generated = await this.generation.generate(
-            {
-                lessonId: lesson.lessonId,
-                lessonTitle: lesson.title,
-                lessonContent: lesson.markdown,
-            },
-            { workspaceId: actor.workspaceId, idempotencyKey: `lesson-quiz:${lessonId}` },
-        );
-
-        try {
-            const quiz = await this.prisma.lessonQuiz.create({
-                data: {
-                    workspaceId: actor.workspaceId,
-                    lessonId,
-                    contentHash: generated.contentHash,
-                    totalQuestions: generated.totalCount,
-                    theoreticalCount: generated.theoreticalCount,
-                    analyticalCount: generated.analyticalCount,
-                    questions: {
-                        create: generated.questions.map((question) => ({
-                            workspaceId: actor.workspaceId,
-                            position: question.position,
-                            type: question.category,
-                            text: question.text,
-                            explanation: question.explanation,
-                            marks: question.marks,
-                            options: {
-                                create: question.options.map((option) => ({
-                                    workspaceId: actor.workspaceId,
-                                    label: option.label,
-                                    text: option.text,
-                                    isCorrect: option.isCorrect,
-                                })),
-                            },
-                        })),
-                    },
-                },
-            });
-            return { ...quiz, lessonTitle: lesson.title };
-        } catch (error) {
-            // Another request generated the quiz between the lookup and the insert. The winner's
-            // quiz is the one that counts, so it is read and used.
-            //
-            // Only a unique violation is swallowed. Any other failure is a real failure and is
-            // raised, so a broken insert is never mistaken for a race.
-            if (!isPrismaUniqueError(error)) {
-                throw error;
-            }
-
-            const winner = await this.findQuiz(actor.workspaceId, lessonId);
-            if (winner) {
-                this.logger.log(
-                    `The quiz of lesson ${lessonId} was generated by another request; using it.`,
-                );
-                return winner;
-            }
-            throw error;
-        }
+        await this.aiTasks.enqueue(actor.workspaceId, 'LESSON_QUIZ', lessonId);
+        return 'PREPARING';
     }
 
     /** The stored quiz of a lesson, with its questions and options. */
@@ -619,12 +564,3 @@ type AttemptRow = LessonQuizAttempt;
 
 /** One stored response of an attempt. */
 type ResponseRow = LessonQuizResponse;
-
-/** True when Prisma reports a unique constraint violation. */
-function isPrismaUniqueError(error: unknown): boolean {
-    return (
-        typeof error === 'object' &&
-        error !== null &&
-        (error as { code?: unknown }).code === 'P2002'
-    );
-}
