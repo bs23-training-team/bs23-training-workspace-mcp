@@ -1,11 +1,12 @@
 "use client";
 
-// Progress Check. PM side: the AI suggests questions on a user's work (nothing is saved), the PM gives the kept ones to the user,
+// Progress Check. PM side: a Claude agent writes questions on a user's work (a draft the page polls), the PM gives the kept ones to the user,
 // and later reads the list and the report. User side: the assessment the PM gave, taken with a timer and proctoring.
 // The API decides what each side may see (the user never gets the right options). See docs/web-api-integration.md.
 
 import type {
-  AiAssessmentQuestionsResponse,
+  AiAssessmentDraftResponse,
+  AiAssessmentDraftStart,
   AiAssessmentStart,
   AssignFinalAssessmentRequest,
   FinalAssessmentSavedAnswer,
@@ -21,7 +22,8 @@ const id = (v: string) => encodeURIComponent(v);
 
 // ---- PM
 export const suggestQuestions = (input: AiAssessmentStart) =>
-  request<AiAssessmentQuestionsResponse>("/pm/ai-assessment/questions", { method: "POST", body: input });
+  request<AiAssessmentDraftStart>("/pm/ai-assessment/questions", { method: "POST", body: input });
+export const getDraft = (draftId: string) => request<AiAssessmentDraftResponse>(`/pm/ai-assessment/drafts/${id(draftId)}`);
 export const assignAssessment = (input: AssignFinalAssessmentRequest) =>
   request<PmFinalAssessmentItem>("/pm/ai-assessment/assessments", { method: "POST", body: input });
 export const listAssessments = () => request<PmFinalAssessmentItem[]>("/pm/ai-assessment/assessments");

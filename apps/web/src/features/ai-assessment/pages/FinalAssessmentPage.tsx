@@ -16,7 +16,8 @@ import { listUsers } from "@/features/directory/api";
 import { Alert, Badge, Button, Card, ErrorState, Field, Input, Loading, PageHeader, Select, Table, Td, Textarea } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
 import { formatDateTime } from "@/lib/utils";
-import { assignAssessment, cancelAssessment, closeAssessment, getAssessment, listAssessments, regradeAssessment, suggestQuestions } from "../api";
+import { assignAssessment, cancelAssessment, closeAssessment, getAssessment, getDraft, listAssessments, regradeAssessment, suggestQuestions } from "../api";
+import { DRAFT_POLL_MS, draftNotice, readDraftParam, withDraftParam } from "../draft-state";
 import { AssessmentReport, ProctoringCard, TYPE_LABEL } from "../components/assessment-report";
 import { reportStateNotice, reportStateShort } from "../report-state";
 
@@ -61,6 +62,9 @@ export function FinalAssessmentPage() {
   const [busy, setBusy] = useState<"suggest" | "assign" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [suggested, setSuggested] = useState<AiAssessmentQuestionsResponse | null>(null);
+  /** The draft a Claude agent is writing (kept in the address as ?draft= so a reload continues). */
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftTask, setDraftTask] = useState<"WRITING" | "WAITING_FOR_PM">("WRITING");
   /** The time the AI suggested; the PM can raise or lower it before giving the assessment. */
   const [minutes, setMinutes] = useState(30);
 
@@ -96,6 +100,54 @@ export function FinalAssessmentPage() {
     };
   }, []);
 
+  const keepDraft = useCallback((next: string | null) => {
+    setDraftId(next);
+    setDraftTask("WRITING");
+    window.history.replaceState(null, "", withDraftParam(window.location.pathname + window.location.search + window.location.hash, next));
+  }, []);
+
+  // A reload continues the draft in the address.
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      const fromUrl = readDraftParam(window.location.search);
+      if (fromUrl) setDraftId(fromUrl);
+    });
+  }, []);
+
+  // While the agent writes the questions, ask every 15 seconds. READY shows the review page, as before.
+  useEffect(() => {
+    if (!draftId) return;
+    let active = true;
+    const check = () => {
+      if (document.hidden) return;
+      getDraft(draftId).then(
+        (draft) => {
+          if (!active) return;
+          if (draft.status === "READY") {
+            setSuggested(draft);
+            setMinutes(draft.setup.durationMin);
+            setDraftTask("WRITING");
+          } else if (draft.status === "USED") {
+            keepDraft(null);
+          } else {
+            setDraftTask(draft.taskState);
+          }
+        },
+        (e) => {
+          if (!active) return;
+          setError(e instanceof Error ? e.message : "Could not read the draft.");
+          keepDraft(null);
+        },
+      );
+    };
+    check();
+    const timer = window.setInterval(check, DRAFT_POLL_MS);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [draftId, keepDraft]);
+
   const openDetail = useCallback(async (id: string) => {
     setOpenId(id);
     setDetail(null);
@@ -119,9 +171,8 @@ export function FinalAssessmentPage() {
     setBusy("suggest");
     setError(null);
     try {
-      const result = await suggestQuestions({ userId, period, depth, durationMin, types, ...(instruction.trim() ? { instruction: instruction.trim() } : {}) });
-      setSuggested(result);
-      setMinutes(result.setup.durationMin);
+      const started = await suggestQuestions({ userId, period, depth, durationMin, types, ...(instruction.trim() ? { instruction: instruction.trim() } : {}) });
+      keepDraft(started.draftId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not suggest questions.");
     } finally {
@@ -142,9 +193,11 @@ export function FinalAssessmentPage() {
         assessmentDate: suggested.assessmentDate,
         setup: { ...suggested.setup, durationMin: minutes },
         questions: suggested.questions,
+        ...(draftId ? { draftId } : {}),
       });
       toast(`Given to ${item.userName}. They have a notice and can start when ready.`);
       setSuggested(null);
+      keepDraft(null);
       setUserId("");
       await loadList();
     } catch (e) {
@@ -224,7 +277,15 @@ export function FinalAssessmentPage() {
       />
       {error && <Alert tone="red">{error}</Alert>}
 
-      {!openId && !suggested && (
+      {!openId && !suggested && draftId && (
+        <Alert tone={draftNotice({ taskState: draftTask }).tone}>
+          {draftNotice({ taskState: draftTask }).text}{" "}
+          {draftNotice({ taskState: draftTask }).link && <Link href="/pm/ai-tasks" className="font-medium underline">See AI tasks.</Link>}
+          <span className="ml-2"><Button variant="secondary" size="sm" onClick={() => keepDraft(null)}>Stop waiting</Button></span>
+        </Alert>
+      )}
+
+      {!openId && !suggested && !draftId && (
         <Card title="1. Who and what" description="The topics are taken from the user's sprint tasks and the courses they worked on in the period.">
           {usersError && <ErrorState message={usersError} />}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -272,7 +333,7 @@ export function FinalAssessmentPage() {
           </div>
           <div className="mt-5">
             <Button onClick={suggest} loading={busy === "suggest"} disabled={!userId}>
-              {busy === "suggest" ? "Suggesting questions…" : "Suggest questions"}
+              {busy === "suggest" ? "Asking the AI agent…" : "Suggest questions"}
             </Button>
           </div>
         </Card>
@@ -313,7 +374,7 @@ export function FinalAssessmentPage() {
             <Button onClick={assign} loading={busy === "assign"} disabled={suggested.questions.length === 0 || !Number.isInteger(minutes) || minutes < 5 || minutes > 240}>
               Give to {suggested.setup.candidate.fullName} ({suggested.questions.length} questions)
             </Button>
-            <Button variant="secondary" onClick={() => setSuggested(null)}>Back</Button>
+            <Button variant="secondary" onClick={() => { setSuggested(null); keepDraft(null); }}>Back</Button>
           </div>
         </Card>
       )}

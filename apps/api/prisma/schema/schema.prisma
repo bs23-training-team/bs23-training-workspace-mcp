@@ -90,6 +90,7 @@ model Workspace {
   lessonQuizOptions          LessonQuizOption[]
   lessonQuizResponses        LessonQuizResponse[]
   finalAssessments           FinalAssessment[]
+  aiQuestionDrafts           AiQuestionDraft[]
   finalAssessmentEvents      FinalAssessmentEvent[]
   mcpTokens                  McpToken[]
   aiTasks                    AiTask[]
@@ -159,6 +160,7 @@ model Pm {
   policyVersionsAsUploadedBy         PolicyVersion[]         @relation("PolicyVersionUploader")
   policyVersionsAsPublishedBy        PolicyVersion[]         @relation("PolicyVersionPublisher")
   finalAssessmentsAsCreatedBy        FinalAssessment[]       @relation("FinalAssessmentCreator")
+  aiQuestionDraftsAsRequester        AiQuestionDraft[]       @relation("AiQuestionDraftRequester")
   mcpTokens                          McpToken[]
   aiTasksAsClaimedBy                 AiTask[]                @relation("AiTaskClaimer")
 
@@ -236,6 +238,7 @@ model User {
   questProgresses        QuestProgress[]
   leaderboardPreference  LeaderboardPreference?
   finalAssessments       FinalAssessment[]
+  aiQuestionDrafts       AiQuestionDraft[]
   finalAssessmentEvents  FinalAssessmentEvent[]
 
   @@unique([workspaceId, email])
@@ -2453,6 +2456,52 @@ model FinalAssessmentEvent {
 enum AiTaskKind {
   QUESTION_SET
   PROGRESS_REPORT
+  PROGRESS_QUESTIONS
+}
+
+/// Where a Progress Check question draft stands: a Claude agent is writing it, the PM can review it, or it was given to the user.
+enum AiQuestionDraftStatus {
+  WRITING
+  READY
+  USED
+}
+
+/// The questions a Claude agent writes for a Progress Check, before the PM reviews and assigns them (F6). `setup` is the evidence
+/// snapshot read when the PM asked; it holds the trainee's name and is kept on the server only (never sent to the agent).
+model AiQuestionDraft {
+  id               String                @id @default(uuid())
+  workspaceId      String
+  requestedByPmId  String
+  userId           String
+  /// WEEKLY | MONTHLY
+  period           String
+  /// DEEP | INTERMEDIATE | SURFACE
+  depth            String
+  /// AiAssessmentType[] the PM allowed (AUTO means all)
+  types            Json
+  /// What the PM asked for (focus, style, difficulty). At most 1000 characters (limited in code).
+  instruction      String?
+  /// AiAssessmentSetup: candidate, topics, topicExperience, depth, types
+  setup            Json
+  periodStart      DateTime              @db.Date
+  periodEnd        DateTime              @db.Date
+  assessmentDate   DateTime              @db.Date
+  /// How many questions the agent must write
+  count            Int
+  taskCount        Int
+  courseCount      Int
+  status           AiQuestionDraftStatus @default(WRITING)
+  /// AiAssessmentQuestion[], null until the agent saves them
+  questions        Json?
+  durationMin      Int?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  requestedBy Pm        @relation("AiQuestionDraftRequester", fields: [requestedByPmId], references: [pmId], onDelete: Restrict)
+  user        User      @relation(fields: [userId], references: [userId], onDelete: Restrict)
+
+  @@index([workspaceId, createdAt])
 }
 
 enum AiTaskStatus {

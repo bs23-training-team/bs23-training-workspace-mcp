@@ -6,11 +6,12 @@ import { AiAssessmentEvidenceService } from './ai-assessment-evidence.service.js
 import { AiAssessmentController, MyFinalAssessmentsController } from './ai-assessment.controller.js';
 import { AiAssessmentService } from './ai-assessment.service.js';
 import { FinalAssessmentService } from './final-assessment.service.js';
+import { ProgressQuestionsTaskHandler } from './progress-questions.handler.js';
 import { ProgressReportTaskHandler } from './progress-report.handler.js';
 
 @Module({
   imports: [IdentityModule, NotificationsModule, AiTasksModule],
   controllers: [AiAssessmentController, MyFinalAssessmentsController],
-  providers: [AiAssessmentEvidenceService, AiAssessmentService, FinalAssessmentService, ProgressReportTaskHandler],
+  providers: [AiAssessmentEvidenceService, AiAssessmentService, FinalAssessmentService, ProgressReportTaskHandler, ProgressQuestionsTaskHandler],
 })
 export class AiAssessmentModule {}

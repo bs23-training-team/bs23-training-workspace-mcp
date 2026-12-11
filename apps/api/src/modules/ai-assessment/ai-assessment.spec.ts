@@ -1,14 +1,11 @@
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
-import type { AiAssessmentAnswer, AiAssessmentQuestion, AiAssessmentSetup } from '@bs23/contracts';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import type { AiAssessmentAnswer, AiAssessmentQuestion, AiAssessmentSetup, AiAssessmentStart } from '@bs23/contracts';
 import { vi } from 'vitest';
 import { AiAssessmentService, questionCount } from './ai-assessment.service.js';
 import { buildReport, writtenItems } from './ai-assessment-report.js';
 import { REPORT_FIXTURE } from './ai-assessment-report.fixture.js';
 import { combineLikelihood, measureAiUse } from './ai-use-signals.js';
 import { validateReportRequest, validateStart } from './ai-assessment.validation.js';
-
-const openRouterJson = vi.fn();
-vi.mock('../assessment/openrouter.js', () => ({ openRouterJson: (...args: unknown[]) => openRouterJson(...args) }));
 
 const setup: AiAssessmentSetup = {
   candidate: { fullName: 'Rafi', employeeId: 'BS23001', totalExperience: 'In training since 2026-10-01' },
@@ -83,56 +80,72 @@ describe('validation', () => {
 });
 
 describe('AiAssessmentService', () => {
-  const config = { get: vi.fn() };
+  const pm = { pmId: 'PM001', workspaceId: 'ws-1' };
+  const start: AiAssessmentStart = { userId: 'BS23001', period: 'WEEKLY', depth: 'DEEP', durationMin: 30, types: ['MCQ'], instruction: 'Focus on rebase.' };
+  const work = { periodStart: '2026-11-28', periodEnd: '2026-12-04', taskCount: 3, courseCount: 1, setup: { candidate: setup.candidate, topics: setup.topics, topicExperience: setup.topicExperience } };
   const evidence = { readWork: vi.fn() };
-  const service = new AiAssessmentService(config as never, evidence as never);
+  const aiTasks = { enqueue: vi.fn() };
+  const prisma = {
+    aiQuestionDraft: { create: vi.fn(), findFirst: vi.fn() },
+    aiTask: { findFirst: vi.fn() },
+    $transaction: vi.fn(),
+  };
+  const make = () => new AiAssessmentService(prisma as never, evidence as never, aiTasks as never);
 
   beforeEach(() => {
     vi.clearAllMocks();
-    config.get.mockImplementation((k: string) => (k === 'OPENROUTER_API_KEY' ? 'test-key' : undefined));
+    prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(prisma));
+    prisma.aiQuestionDraft.create.mockResolvedValue({ id: 'D1' });
+    evidence.readWork.mockResolvedValue(work);
   });
 
-  it('needs the AI key', async () => {
-    config.get.mockReturnValue(undefined);
-    await expect(service.createQuestionsForUser({ pmId: 'PM001', workspaceId: 'ws-1' }, { userId: 'u', period: 'WEEKLY', depth: 'DEEP', durationMin: 30, types: ['AUTO'] })).rejects.toBeInstanceOf(ServiceUnavailableException);
+  it('saves the request as a WRITING draft and queues the task in the same transaction, with no AI call', async () => {
+    const r = await make().createDraft(pm, start);
+    expect(r).toEqual({ draftId: 'D1', status: 'WRITING' });
+    expect(evidence.readWork).toHaveBeenCalledWith(pm, 'BS23001', 'WEEKLY', expect.any(Date));
+    const data = prisma.aiQuestionDraft.create.mock.calls[0]![0].data;
+    expect(data).toMatchObject({ workspaceId: 'ws-1', requestedByPmId: 'PM001', userId: 'BS23001', period: 'WEEKLY', depth: 'DEEP', count: 4, taskCount: 3, courseCount: 1, instruction: 'Focus on rebase.' });
+    expect(data.setup).toMatchObject({ depth: 'DEEP', types: ['MCQ'], topics: setup.topics });
+    expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_QUESTIONS', 'D1', prisma);
   });
 
-  it('refuses the sixth question-set request of one PM within a minute, and counts each PM on their own', async () => {
-    const limited = new AiAssessmentService(config as never, evidence as never);
-    evidence.readWork.mockRejectedValue(new Error('stop after the limit check'));
-    const ask = (pmId: string) => limited.createQuestionsForUser({ pmId, workspaceId: 'ws-1' }, { userId: 'u', period: 'WEEKLY', depth: 'DEEP', durationMin: 30, types: ['AUTO'] });
-    for (let i = 0; i < 5; i++) await expect(ask('PM001')).rejects.toThrow('stop after the limit check');
-    await expect(ask('PM001')).rejects.toMatchObject({ status: 429 });
-    await expect(ask('PM002')).rejects.toThrow('stop after the limit check');
+  it('refuses the sixth request of one PM within a minute, and counts each PM on their own', async () => {
+    const limited = make();
+    for (let i = 0; i < 5; i++) await limited.createDraft(pm, start);
+    await expect(limited.createDraft(pm, start)).rejects.toMatchObject({ status: 429 });
+    await expect(limited.createDraft({ pmId: 'PM002', workspaceId: 'ws-1' }, start)).resolves.toMatchObject({ status: 'WRITING' });
   });
 
-  it('reads the user work of the period, numbers the questions and drops a broken multiple choice', async () => {
-    evidence.readWork.mockResolvedValue({ periodStart: '2026-11-28', periodEnd: '2026-12-04', taskCount: 3, courseCount: 1, setup: { candidate: setup.candidate, topics: setup.topics, topicExperience: setup.topicExperience } });
-    openRouterJson.mockResolvedValueOnce({
-      questions: [
-        { type: 'MCQ', topic: 'git basics', text: 'What does rebase do?', options: ['a', 'b', 'c', 'd'], correctOption: 0, expectedPoints: [] },
-        { type: 'MCQ', topic: 'git basics', text: 'Only two options', options: ['a', 'b'], correctOption: 0 },
-        { type: 'MCQ', topic: 'git basics', text: 'Right option outside', options: ['a', 'b', 'c', 'd'], correctOption: 7 },
-        { type: 'PSEUDOCODE', topic: 'Sprint work', text: 'Write the retry steps.', expectedPoints: ['limit'] },
-        { type: 'NOT_A_TYPE', topic: 'x', text: 'dropped', expectedPoints: [] },
-      ],
+  it('reads a draft of the PM workspace only', async () => {
+    prisma.aiQuestionDraft.findFirst.mockResolvedValue(null);
+    await expect(make().getDraft({ pmId: 'PM9', workspaceId: 'ws-9' }, 'D1')).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.aiQuestionDraft.findFirst).toHaveBeenCalledWith({ where: { id: 'D1', workspaceId: 'ws-9' } });
+  });
+
+  it('returns the questions in the review shape when READY, with the duration the agent summed', async () => {
+    prisma.aiQuestionDraft.findFirst.mockResolvedValue({
+      id: 'D1', status: 'READY', questions, durationMin: 12, setup: { ...setup, durationMin: 20 },
+      assessmentDate: new Date('2026-12-04'), periodStart: new Date('2026-11-28'), periodEnd: new Date('2026-12-04'), taskCount: 3, courseCount: 1,
     });
-    openRouterJson.mockResolvedValue({ questions: [] }); // the asks for the missing questions find nothing more
-    const r = await service.createQuestionsForUser({ pmId: 'PM001', workspaceId: 'ws-1' }, { userId: 'BS23001', period: 'WEEKLY', depth: 'DEEP', durationMin: 30, types: ['AUTO'] });
-    expect(evidence.readWork).toHaveBeenCalledWith({ pmId: 'PM001', workspaceId: 'ws-1' }, 'BS23001', 'WEEKLY', expect.any(Date));
-    expect(r.questions.map((q) => [q.id, q.type, q.topic, q.correctOption])).toEqual([[1, 'MCQ', 'Git basics', 0], [2, 'PSEUDOCODE', 'Sprint work', null]]);
-    expect(r.taskCount).toBe(3);
-    expect(r.setup.depth).toBe('DEEP');
+    const r = await make().getDraft(pm, 'D1');
+    expect(r).toMatchObject({ draftId: 'D1', status: 'READY', taskState: 'DONE', assessmentDate: '2026-12-04', periodStart: '2026-11-28', taskCount: 3, courseCount: 1 });
+    expect(r).toMatchObject({ setup: { durationMin: 12 }, questions });
   });
 
-  it('asks again when the first reply is unreadable', async () => {
-    evidence.readWork.mockResolvedValue({ periodStart: '2026-11-28', periodEnd: '2026-12-04', taskCount: 0, courseCount: 0, setup: { candidate: setup.candidate, topics: setup.topics, topicExperience: setup.topicExperience } });
-    openRouterJson.mockRejectedValueOnce(new Error('bad json')).mockResolvedValue({
-      questions: [{ type: 'MCQ', topic: 'Git basics', text: 'Q?', options: ['a', 'b', 'c', 'd'], correctOption: 1 }],
-    });
-    const r = await service.createQuestionsForUser({ pmId: 'PM001', workspaceId: 'ws-1' }, { userId: 'BS23001', period: 'WEEKLY', depth: 'DEEP', durationMin: 5, types: ['MCQ'] });
-    expect(r.questions).toHaveLength(2); // three asks at most: the first failed, the next two gave one each
-    expect(r.questions.map((q) => q.id)).toEqual([1, 2]);
+  it.each([
+    ['an open task', { id: 't' }, null, 'WRITING'],
+    ['a FAILED latest task', null, { status: 'FAILED' }, 'WAITING_FOR_PM'],
+    ['a CANCELLED latest task', null, { status: 'CANCELLED' }, 'WAITING_FOR_PM'],
+    ['no task yet', null, null, 'WRITING'],
+  ])('shows a WRITING draft with %s as %s', async (_name, open, latest, state) => {
+    prisma.aiQuestionDraft.findFirst.mockResolvedValue({ id: 'D1', status: 'WRITING' });
+    prisma.aiTask.findFirst.mockImplementation(async ({ where }: { where: { status?: unknown } }) => (where.status ? open : latest));
+    expect(await make().getDraft(pm, 'D1')).toEqual({ draftId: 'D1', status: 'WRITING', taskState: state });
+  });
+
+  it('says USED without questions for a draft that was assigned', async () => {
+    prisma.aiQuestionDraft.findFirst.mockResolvedValue({ id: 'D1', status: 'USED' });
+    expect(await make().getDraft(pm, 'D1')).toEqual({ draftId: 'D1', status: 'USED', taskState: 'DONE' });
   });
 });
 
