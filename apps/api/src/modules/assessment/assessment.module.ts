@@ -12,6 +12,11 @@ import { ExpertiseSubmissionService } from './expertise-submission.service.js';
 import { ExpertiseProctoringService } from './expertise-proctoring.service.js';
 import { ExpertiseAnswersService } from './expertise-answers.service.js';
 import { ExpertiseQuestionsService } from './expertise-questions.service.js';
+import { AssessmentGradingTaskHandler } from './expertise-grading.handler.js';
+import { CourseSuggestionsTaskHandler } from './expertise-course-suggestions.handler.js';
+import { ExpertiseResultsPipeline } from './expertise-results-pipeline.js';
+import { AiTaskService } from '../ai-tasks/ai-task.service.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
 import { QuestionSetTaskHandler } from './expertise-question-set.handler.js';
 import { ExpertiseTimerService } from './expertise-timer.service.js';
 import { ExpertiseSkillProfileController } from './expertise-skill-profile.controller.js';
@@ -33,6 +38,14 @@ import { IntakeQuestionsService } from './intake-questions.service.js';
     ExpertiseAnswersService,
     ExpertiseQuestionsService,
     QuestionSetTaskHandler,
+    AssessmentGradingTaskHandler,
+    CourseSuggestionsTaskHandler,
+    {
+      provide: ExpertiseResultsPipeline,
+      inject: [PrismaService, ExpertiseSkillResultsService, AiTaskService],
+      useFactory: (prisma: PrismaService, skillResults: ExpertiseSkillResultsService, aiTasks: AiTaskService) =>
+        new ExpertiseResultsPipeline(prisma, skillResults, aiTasks),
+    },
     ExpertiseTimerService,
     ExpertiseSkillProfileService,
     IntakeQuestionsService,

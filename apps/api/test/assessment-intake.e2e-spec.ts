@@ -8,7 +8,8 @@ import { vi } from 'vitest';
 import type { UserResource } from '../src/generated/prisma/enums.js';
 import { Prisma } from '../src/generated/prisma/client.js';
 import { AssessmentModule } from '../src/modules/assessment/assessment.module.js';
-import { proposalEvidence, validateCourseProposals } from '../src/modules/assessment/expertise-course-proposals.js';
+import { proposalEvidence, validateCourseSuggestions } from '../src/modules/assessment/expertise-course-proposals.js';
+import { ExpertiseResultsPipeline } from '../src/modules/assessment/expertise-results-pipeline.js';
 import { ExpertiseSubmissionJob } from '../src/modules/assessment/expertise-submission.job.js';
 import { ExpertiseSubmissionService } from '../src/modules/assessment/expertise-submission.service.js';
 import { AiTaskService } from '../src/modules/ai-tasks/ai-task.service.js';
@@ -51,13 +52,15 @@ it('recommends topics below 80 percent in score order, including all-skipped top
   expect(evidence.map(({ skill, percentage }) => [skill, percentage])).toEqual([
     ['Docker', 0], ['SQL', 45], ['React', 70],
   ]);
-  const recommendations = validateCourseProposals({ recommendations: [
+  const recommendations = validateCourseSuggestions({ recommendations: [
+    { title: 'Docker Basics Practice', skillReference: 1, reason: 'Practise containers.' },
+    { title: 'SQL Joins Practice', skillReference: 2, reason: 'Practise database queries.' },
     { title: 'React Hooks Practice', skillReference: 3, reason: 'Practise React hooks.' },
-    { title: 'Full Stack Bootcamp', skillReference: 2, reason: 'Practise database queries.' },
   ] }, evidence);
   expect(recommendations.map(course => course.proposedTitle)).toEqual([
-    'Docker Practice', 'SQL Practice', 'React Hooks Practice',
+    'Docker Basics Practice', 'SQL Joins Practice', 'React Hooks Practice',
   ]);
+  expect(() => validateCourseSuggestions({ recommendations: [] }, evidence)).toThrow();
 });
 
 describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => {
@@ -183,6 +186,20 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
       })),
     });
     expect(saved.ok).toBe(true);
+  }
+
+  /** Plays the Claude agent for one task: claims it, reads the context, builds a result from it and saves it. Returns the save outcome. */
+  async function agentSaves(kind: 'ASSESSMENT_GRADING' | 'COURSE_SUGGESTIONS', versionId: string, build: (context: unknown) => unknown) {
+    const tasks = app.get(AiTaskService);
+    const agent = { workspaceId: workspaceId!, pmId };
+    const task = await prisma.aiTask.findFirstOrThrow({
+      where: { workspaceId, kind, targetId: versionId, status: { in: ['QUEUED', 'CLAIMED'] } },
+    });
+    if (task.status === 'QUEUED') expect((await tasks.claim(agent, task.id)).ok).toBe(true);
+    const context = await tasks.readContext(agent, task.id);
+    if (!context.ok) throw new Error(context.code);
+    const saved = await tasks.saveResult(agent, task.id, build(context.value.context));
+    return saved.ok ? { ok: true as const } : { ok: false as const, code: saved.code };
   }
 
   const call = (method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string, token: string) =>
@@ -413,47 +430,49 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
 
     await call('get', path + '/grade', trainee).expect(409);
     await call('get', path + '/skill-analysis', pm).expect(409);
-    await call('post', path + '/grade', pm).expect(403);
     await call('get', path + '/skill-results', otherPm).expect(404);
-    model.mockReset().mockResolvedValueOnce({ questions: [] });
-    await call('post', path + '/grade', trainee).expect(502);
+    await call('post', path + '/grade', otherPm).expect(404);
+    await call('post', path + '/grade', otherTrainee).expect(404);
+    // The written answer queued exactly one grading task when the version was handed in; asking again never adds another.
+    const gradingTasks = () => prisma.aiTask.count({ where: { workspaceId, kind: 'ASSESSMENT_GRADING', targetId: ready.body.id, status: 'QUEUED' } });
+    expect(await gradingTasks()).toBe(1);
+    for (const [token, route] of [[trainee, '/grade'], [pm, '/grade'], [pm, '/skill-analysis'], [pm, '/recommendations']] as const) {
+      expect((await call('post', path + route, token).expect(200)).body).toEqual({ status: 'PREPARING' });
+    }
+    expect(await gradingTasks()).toBe(1);
+    expect(await prisma.aiTask.count({ where: { workspaceId, kind: 'COURSE_SUGGESTIONS', targetId: ready.body.id } })).toBe(0);
+
+    // Invalid grades are refused and nothing is stored.
+    const refused = await agentSaves('ASSESSMENT_GRADING', ready.body.id, () => ({ questions: [] }));
+    expect(refused).toMatchObject({ ok: false, code: 'validation_failed' });
     const untouched = await prisma.expertiseVersion.findUniqueOrThrow({
       where: { id: ready.body.id },
-      select: { marksObtained: true, expertiseAnswers: { select: { marksAwarded: true } } },
+      select: { marksObtained: true, analysis: true, expertiseAnswers: { select: { marksAwarded: true } } },
     });
     expect(untouched.marksObtained).toBeNull();
+    expect(untouched.analysis).toBeNull();
     expect(untouched.expertiseAnswers.every(row => row.marksAwarded === null)).toBe(true);
-    model.mockClear().mockImplementation(async (_key, messages) => {
-      const input = JSON.parse(messages[1].content);
-      if (input.questions) return { questions: input.questions.map(
-        ({ position, rubric }: { position: number; rubric: { marks: number }[] }) => ({
-          position, grades: [{ criterionIndex: 0, marks: rubric[0].marks, reason: 'Meets criterion.' }],
-        }),
-      ) };
-      return { observations: input.skills.map(
-        ({ reference, allowedComments }: { reference: number; allowedComments: { id: string }[] }) => ({
-          reference, commentId: allowedComments[0].id,
-        }),
-      ) };
-    });
+
     const marks = questions.body.questions
       .filter((item: { question: { id: string } }) => [selected.id, written.id].includes(item.question.id))
       .reduce((sum: number, item: { marks: number }) => sum + item.marks, 0);
-    const [grade, concurrentGrade] = await Promise.all([
-      call('post', path + '/grade', trainee).expect(200),
-      call('post', path + '/grade', trainee).expect(200),
-    ]);
-    expect(concurrentGrade.body).toEqual(grade.body);
-    expect((await call('post', path + '/grade', trainee).expect(200)).body).toEqual(grade.body);
-    expect(model).toHaveBeenCalledTimes(1);
-    const byQuestion = new Map(grade.body.questions.map(
+    const graded = await agentSaves('ASSESSMENT_GRADING', ready.body.id, (context) => ({
+      questions: (context as { questions: { position: number; rubric: { marks: number }[] }[] }).questions.map(({ position, rubric }) => ({
+        position, grades: rubric.map(({ marks: max }, criterionIndex) => ({ criterionIndex, marks: max, reason: 'Meets criterion.' })),
+      })),
+    }));
+    expect(graded).toMatchObject({ ok: true });
+    const grade = await call('post', path + '/grade', trainee).expect(200);
+    expect(grade.body.status).toBe('READY');
+    expect((await call('post', path + '/grade', pm).expect(200)).body).toEqual(grade.body);
+    const byQuestion = new Map(grade.body.data.questions.map(
       (row: { questionId: string; marks: number; marksAwarded: number }) => [row.questionId, row] as const,
     ));
     expect(byQuestion.get(wrong.id)).toEqual(expect.objectContaining({ marksAwarded: 0 }));
     const full = byQuestion.get(selected.id) as { marks: number; marksAwarded: number };
     expect(full.marksAwarded).toBe(full.marks);
-    expect(grade.body).toMatchObject({ marksObtained: marks, totalMarks: configuration.totalMarks });
-    expect((await call('get', path + '/grade', trainee).expect(200)).body).toEqual(grade.body);
+    expect(grade.body.data).toMatchObject({ marksObtained: marks, totalMarks: configuration.totalMarks });
+    expect((await call('get', path + '/grade', trainee).expect(200)).body).toEqual(grade.body.data);
     await call('get', path + '/submitted-answers', otherPm).expect(404);
     await call('get', path + '/submitted-answers', otherTrainee).expect(404);
     const review = await call('get', path + '/submitted-answers', pm).expect(200);
@@ -468,64 +487,56 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     expect(review.text).not.toMatch(/"(?:isCorrect|correctIndex|rubric|questionOptions)"/);
     const skills = await call('get', path + '/skill-results', pm).expect(200);
     expect(skills.body.skills).toContainEqual(expect.objectContaining({ name: 'SQL', percentage: expect.any(Number) }));
-    const validResponse = model.getMockImplementation()!;
-    for (const foreignSkill of [true, false]) {
-      model.mockImplementationOnce(async (...args) => {
-        const response = await validResponse(...args) as { observations: { commentId: string }[] };
-        const [first, second] = response.observations;
-        first.commentId = foreignSkill ? second.commentId : 'skill-1-STRONG-maintain';
-        return response;
-      });
-      await call('post', path + '/skill-analysis', pm).expect(502);
-      expect(await prisma.expertiseVersion.findUniqueOrThrow({
-        where: { id: ready.body.id }, select: { analysis: true, analysedAt: true },
-      })).toEqual({ analysis: null, analysedAt: null });
-    }
+
+    // The analysis was written by the server rule when grading was saved.
     const analysis = await call('post', path + '/skill-analysis', pm).expect(200);
-    expect(analysis.body.analysis).toMatchObject({ marksObtained: marks, totalMarks: configuration.totalMarks });
-    expect((await call('get', path + '/skill-analysis', trainee).expect(200)).body).toEqual(analysis.body);
+    expect(analysis.body.status).toBe('READY');
+    expect(analysis.body.data.analysis).toMatchObject({ marksObtained: marks, totalMarks: configuration.totalMarks });
+    expect((await call('get', path + '/skill-analysis', trainee).expect(200)).body).toEqual(analysis.body.data);
     expect((await call('post', path + '/skill-analysis', pm).expect(200)).body).toEqual(analysis.body);
-    expect(model).toHaveBeenCalledTimes(4);
+    expect(model).not.toHaveBeenCalled();
+
     const recommendationsPath = path + '/recommendations';
     await call('get', recommendationsPath, trainee).expect(409);
     await call('get', recommendationsPath, otherPm).expect(404);
     await call('post', recommendationsPath, otherTrainee).expect(404);
-    model.mockReset().mockResolvedValueOnce({
-      invalid: true,
-    });
-    await call('post', recommendationsPath, pm).expect(502);
+    expect(await prisma.aiTask.count({ where: { workspaceId, kind: 'COURSE_SUGGESTIONS', targetId: ready.body.id, status: 'QUEUED' } })).toBe(1);
+    expect((await call('post', recommendationsPath, pm).expect(200)).body).toEqual({ status: 'PREPARING' });
+    const refusedSuggestions = await agentSaves('COURSE_SUGGESTIONS', ready.body.id, () => ({ invalid: true }));
+    expect(refusedSuggestions).toMatchObject({ ok: false, code: 'validation_failed' });
     expect(await prisma.recommendation.count({ where: { expertiseVersionId: ready.body.id } })).toBe(0);
     expect(await prisma.expertiseVersion.findUniqueOrThrow({
       where: { id: ready.body.id }, select: { recommendationsGeneratedAt: true },
     })).toEqual({ recommendationsGeneratedAt: null });
-    await prisma.expertiseVersion.update({
-      where: { id: ready.body.id },
-      data: { recommendationsGeneratedAt: new Date() },
-    });
-    await call('get', recommendationsPath, trainee).expect(409);
 
     const course = await prisma.course.create({ data: {
       workspaceId: workspaceId!, title: 'SQL Practice', slug: 'sql-practice',
       description: 'Practise SQL fundamentals.', targetSkills: ['SQL'], isApproved: true,
     } });
-    model.mockImplementation(async (_key, messages) => {
-      const input = JSON.parse(messages[1].content) as { skills: { reference: number; skill: string }[] };
-      const sql = input.skills.find(skill => skill.skill === 'SQL')!;
-      return { recommendations: ['SQL Practice', 'SQL Workshop'].map(title => ({
-        title, skillReference: sql.reference, reason: 'Practise SQL with examples.',
-      })) };
-    });
-    const [suggestions, concurrentSuggestions] = await Promise.all([
-      call('post', recommendationsPath, pm).expect(200),
-      call('post', recommendationsPath, pm).expect(200),
-    ]);
-    expect(concurrentSuggestions.body).toEqual(suggestions.body);
-    expect(suggestions.body.recommendations).toEqual(expect.arrayContaining([
+    const suggested = await agentSaves('COURSE_SUGGESTIONS', ready.body.id, (context) => ({
+      recommendations: (context as { skills: { reference: number; skill: string }[] }).skills.map(({ reference, skill }) => ({
+        skillReference: reference, title: `${skill} Practice`, reason: `Practise ${skill} with examples.`,
+      })),
+    }));
+    expect(suggested).toMatchObject({ ok: true });
+    const suggestions = await call('post', recommendationsPath, pm).expect(200);
+    expect(suggestions.body.status).toBe('READY');
+    expect(suggestions.body.data.recommendations).toEqual(expect.arrayContaining([
       expect.objectContaining({ title: 'SQL Practice', courseId: course.id, skill: 'SQL' }),
     ]));
-    expect((await call('get', recommendationsPath, trainee).expect(200)).body).toEqual(suggestions.body);
+    expect((await call('get', recommendationsPath, trainee).expect(200)).body).toEqual(suggestions.body.data);
     expect((await call('post', recommendationsPath, trainee).expect(200)).body).toEqual(suggestions.body);
-    expect(model).toHaveBeenCalledTimes(2);
+    expect(model).not.toHaveBeenCalled();
+    const readyNotices = await prisma.notification.findMany({
+      where: { workspaceId, message: `Skill Assessment results for ${userId} are ready.` },
+      select: { userId: true, pmId: true, link: true },
+    });
+    expect(readyNotices).toEqual(expect.arrayContaining([
+      { userId, pmId: null, link: '/trainee/skill-analysis' },
+      { userId: null, pmId, link: '/pm/assessment' },
+      { userId: null, pmId: peerPmId, link: '/pm/assessment' },
+    ]));
+    expect(readyNotices).toHaveLength(3);
 
     await call('post', path + '/retake', pm).expect(403);
     await call('post', path + '/retake', otherTrainee).expect(404);
@@ -639,7 +650,7 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
       where: { id: { in: untouchedIds } }, orderBy: { id: 'asc' },
     });
     const before = await untouched();
-    const worker = new ExpertiseSubmissionJob(prisma, new ExpertiseSubmissionService(prisma));
+    const worker = new ExpertiseSubmissionJob(prisma, new ExpertiseSubmissionService(prisma, app.get(ExpertiseResultsPipeline)));
     expect(await worker.sweep(now)).toBe(101);
     expect(await worker.sweep(now)).toBe(0);
     expect(await untouched()).toEqual(before);
@@ -650,6 +661,13 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     expect(await prisma.expertiseAnswer.count({
       where: { expertiseVersionId: { in: expiredIds }, skipped: true },
     })).toBe(101);
+    // Nothing written to mark: every time-up submit was graded in its own transaction, with no grading task.
+    expect(await prisma.expertiseVersion.count({
+      where: { id: { in: expiredIds }, marksObtained: { not: null } },
+    })).toBe(101);
+    expect(await prisma.aiTask.count({
+      where: { workspaceId, kind: 'ASSESSMENT_GRADING', targetId: { in: expiredIds } },
+    })).toBe(0);
     const sql = await prisma.skill.findFirstOrThrow({ where: { workspaceId, name: 'SQL' } });
     const bands = [
       { marks: 80, skipped: false, status: 'STRONG' },
@@ -669,9 +687,6 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
       const result = await call('get', `/intakes/${id}/skill-results`, pm).expect(200);
       expect(result.body.skills).toContainEqual(expect.objectContaining({ name: 'SQL', percentage: marks, status }));
     }
-    expect(await prisma.expertiseTechnologyResult.count({
-      where: { expertiseVersionId: { in: expiredIds } },
-    })).toBe(0);
   }, 30_000);
 
   it('limits repeated question-set checks per trainee', async () => {

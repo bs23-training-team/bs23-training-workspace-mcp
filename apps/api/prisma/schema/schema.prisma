@@ -2457,6 +2457,8 @@ enum AiTaskKind {
   QUESTION_SET
   PROGRESS_REPORT
   PROGRESS_QUESTIONS
+  ASSESSMENT_GRADING
+  COURSE_SUGGESTIONS
 }
 
 /// Where a Progress Check question draft stands: a Claude agent is writing it, the PM can review it, or it was given to the user.

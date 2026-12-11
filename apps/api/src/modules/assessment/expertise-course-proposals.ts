@@ -34,41 +34,44 @@ export function proposalEvidence(
     }));
 }
 
-export function validateCourseProposals(
+/** A course title is at most 64 characters (under 65) and names the skill exactly. */
+const MAX_TITLE = 64;
+const MAX_REASON = 400;
+
+/**
+ * Strict check of the suggestions an agent saved: one entry for every evidence reference, no more, no repeats.
+ * Messages name a reference number and a rule, never the submitted title or reason.
+ */
+export function validateCourseSuggestions(
   raw: unknown,
   evidence: ReturnType<typeof proposalEvidence>,
 ) {
   if (!record(raw) || !Array.isArray(raw.recommendations))
-    throw new Error('Invalid set of course proposals.');
-
+    throw new Error('Provide recommendations as an array.');
+  if (raw.recommendations.length !== evidence.length)
+    throw new Error(`Provide exactly ${evidence.length} recommendations, one for each skill reference.`);
   const choices = new Map<number, { title: string; reason: string }>();
   for (const entry of raw.recommendations) {
-    if (!record(entry)) continue;
+    if (!record(entry)) throw new Error('Each recommendation must be an object.');
     const { title, skillReference, reason } = entry;
     const skill =
       typeof skillReference === 'number' && Number.isInteger(skillReference)
         ? evidence[skillReference - 1]
         : undefined;
-    if (
-      typeof title !== 'string' ||
-      title.trim().length > 64 ||
-      typeof reason !== 'string' ||
-      !reason.trim() ||
-      reason.trim().length > 400 ||
-      !skill ||
-      !normalized(title).includes(normalized(skill.skill)) ||
-      choices.has(skill.reference)
-    ) continue;
+    if (!skill) throw new Error('A recommendation has an unknown skillReference.');
+    if (choices.has(skill.reference))
+      throw new Error(`skillReference ${skill.reference} appears more than once.`);
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > MAX_TITLE)
+      throw new Error(`The title for skillReference ${skill.reference} must be 1 to ${MAX_TITLE} characters.`);
+    if (!normalized(title).includes(normalized(skill.skill)))
+      throw new Error(`The title for skillReference ${skill.reference} must contain the exact skill name.`);
+    if (typeof reason !== 'string' || !reason.trim() || reason.trim().length > MAX_REASON)
+      throw new Error(`The reason for skillReference ${skill.reference} must be 1 to ${MAX_REASON} characters.`);
     choices.set(skill.reference, { title: title.trim(), reason: reason.trim() });
   }
   return evidence.map(({ reference, skill, priority }) => {
-    const choice = choices.get(reference);
-    return {
-      proposedTitle: choice?.title ?? `${skill} Practice`,
-      proposedSkill: skill,
-      reason: choice?.reason ?? `Practise ${skill} to improve on the assessed areas where you lost marks.`,
-      priority,
-    };
+    const choice = choices.get(reference)!;
+    return { proposedTitle: choice.title, proposedSkill: skill, reason: choice.reason, priority };
   });
 }
 

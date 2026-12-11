@@ -6,6 +6,7 @@ import {
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuthUserPayload } from '../identity/types.js';
+import { ExpertiseResultsPipeline } from './expertise-results-pipeline.js';
 import {
   expertiseDeadline,
   ownedAssessment,
@@ -31,7 +32,10 @@ type ActiveAssessment = {
 
 @Injectable()
 export class ExpertiseSubmissionService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly results: ExpertiseResultsPipeline,
+  ) {}
 
   submit(actor: AuthUserPayload, id: string) {
     return this.finalize(ownedAssessment(actor, id), false);
@@ -91,7 +95,7 @@ export class ExpertiseSubmissionService {
       })),
       skipDuplicates: true,
     });
-    return tx.expertiseVersion.update({
+    const submitted = await tx.expertiseVersion.update({
       where: { id, workspaceId },
       data: {
         status: 'SUBMITTED',
@@ -100,6 +104,9 @@ export class ExpertiseSubmissionService {
       },
       select: submissionFields,
     });
+    // Every path that hands a version in (trainee, time-up job, violations) ends here, so grading starts in the same transaction.
+    await this.results.afterSubmit(tx, id, workspaceId);
+    return submitted;
   }
 
   private async finalize(scope: AssessmentScope, expiredOnly: boolean) {
@@ -125,7 +132,8 @@ export class ExpertiseSubmissionService {
 
         return this.finalizeLocked(tx, active, 'SUBMITTED', submittedAt);
       },
-      { isolationLevel: 'ReadCommitted' },
+      // Grading a MCQ-only hand-in runs in this transaction too, so it gets the same room as the grading save.
+      { isolationLevel: 'ReadCommitted', timeout: 30_000 },
     );
   }
 }
