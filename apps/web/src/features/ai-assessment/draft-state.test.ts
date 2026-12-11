@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAFT_POLL_MS, draftNotice, readDraftParam, withDraftParam } from "./draft-state";
+import { DRAFT_POLL_MS, assignBodyFromDraft, draftNotice, readDraftParam, withDraftParam } from "./draft-state";
 
 describe("draft state", () => {
   it("polls every 15 seconds and says so", () => {
@@ -15,5 +15,12 @@ describe("draft state", () => {
     expect(readDraftParam("")).toBeNull();
     expect(withDraftParam("/pm/final-assessment", "abc")).toBe("/pm/final-assessment?draft=abc");
     expect(withDraftParam("/pm/final-assessment?draft=abc&x=1", null)).toBe("/pm/final-assessment?x=1");
+  });
+
+  it("builds the assign request from the draft only: no user, no period, no dates", () => {
+    const questions = [{ id: 1, type: "THEORY" as const, topic: "Git", text: "Q", options: [], correctOption: null, expectedPoints: ["p"] }];
+    const body = assignBodyFromDraft("D1", questions, 45);
+    expect(body).toEqual({ draftId: "D1", questions, durationMin: 45 });
+    expect(Object.keys(body).sort()).toEqual(["draftId", "durationMin", "questions"]);
   });
 });

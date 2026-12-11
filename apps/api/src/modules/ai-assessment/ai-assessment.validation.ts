@@ -9,6 +9,7 @@ import {
   type AiAssessmentAnswer,
   type AiAssessmentQuestion,
   type AssignFinalAssessmentRequest,
+  type AssignFromDraftRequest,
   type FinalAssessmentSavedAnswer,
   type RecordFinalAssessmentEventRequest,
   type AiAssessmentReportRequest,
@@ -151,7 +152,28 @@ export function validateAssignRequest(input: unknown): AssignFinalAssessmentRequ
     assessmentDate: day(input.assessmentDate, 'assessmentDate'),
     setup: validateSetup(input.setup),
     questions: parseQuestions(input.questions),
-    ...(input.draftId === undefined || input.draftId === null ? {} : { draftId: text(input.draftId, 'draftId', 64) }),
+  };
+}
+
+/** True when the body assigns from a draft (it names a draftId). */
+export const isDraftAssign = (input: unknown): boolean => isObject(input) && input.draftId !== undefined && input.draftId !== null;
+
+/** A request that names a draft: the draft, the questions kept and the time. User and period are optional and checked against the draft. */
+export function validateAssignFromDraft(input: unknown): AssignFromDraftRequest {
+  if (!isObject(input)) throw new BadRequestException('The request is required.');
+  const durationMin = input.durationMin;
+  if (typeof durationMin !== 'number' || !Number.isInteger(durationMin) || durationMin < 5 || durationMin > 240) {
+    throw new BadRequestException('durationMin must be a whole number from 5 to 240.');
+  }
+  if (input.period !== undefined && (typeof input.period !== 'string' || !(AI_ASSESSMENT_PERIODS as readonly string[]).includes(input.period))) {
+    throw new BadRequestException('period must be WEEKLY or MONTHLY.');
+  }
+  return {
+    draftId: text(input.draftId, 'draftId', 64),
+    questions: parseQuestions(input.questions),
+    durationMin,
+    ...(input.userId === undefined ? {} : { userId: text(input.userId, 'userId', AI_ASSESSMENT_LIMITS.name) }),
+    ...(input.period === undefined ? {} : { period: input.period as AssignFromDraftRequest['period'] }),
   };
 }
 

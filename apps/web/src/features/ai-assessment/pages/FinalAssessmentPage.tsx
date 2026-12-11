@@ -17,7 +17,7 @@ import { Alert, Badge, Button, Card, ErrorState, Field, Input, Loading, PageHead
 import { useToast } from "@/components/ui/toast";
 import { formatDateTime } from "@/lib/utils";
 import { assignAssessment, cancelAssessment, closeAssessment, getAssessment, getDraft, listAssessments, regradeAssessment, suggestQuestions } from "../api";
-import { DRAFT_POLL_MS, draftNotice, readDraftParam, withDraftParam } from "../draft-state";
+import { DRAFT_POLL_MS, assignBodyFromDraft, draftNotice, readDraftParam, withDraftParam } from "../draft-state";
 import { AssessmentReport, ProctoringCard, TYPE_LABEL } from "../components/assessment-report";
 import { reportStateNotice, reportStateShort } from "../report-state";
 
@@ -61,7 +61,7 @@ export function FinalAssessmentPage() {
 
   const [busy, setBusy] = useState<"suggest" | "assign" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [suggested, setSuggested] = useState<AiAssessmentQuestionsResponse | null>(null);
+  const [suggested, setSuggested] = useState<(AiAssessmentQuestionsResponse & { userName?: string }) | null>(null);
   /** The draft a Claude agent is writing (kept in the address as ?draft= so a reload continues). */
   const [draftId, setDraftId] = useState<string | null>(null);
   const [draftTask, setDraftTask] = useState<"WRITING" | "WAITING_FOR_PM">("WRITING");
@@ -181,20 +181,11 @@ export function FinalAssessmentPage() {
   }
 
   async function assign() {
-    if (!suggested) return;
+    if (!suggested || !draftId) return;
     setBusy("assign");
     setError(null);
     try {
-      const item = await assignAssessment({
-        userId,
-        period,
-        periodStart: suggested.periodStart,
-        periodEnd: suggested.periodEnd,
-        assessmentDate: suggested.assessmentDate,
-        setup: { ...suggested.setup, durationMin: minutes },
-        questions: suggested.questions,
-        ...(draftId ? { draftId } : {}),
-      });
+      const item = await assignAssessment(assignBodyFromDraft(draftId, suggested.questions, minutes));
       toast(`Given to ${item.userName}. They have a notice and can start when ready.`);
       setSuggested(null);
       keepDraft(null);
@@ -341,7 +332,7 @@ export function FinalAssessmentPage() {
 
       {!openId && suggested && (
         <Card
-          title={`2. Suggested questions for ${suggested.setup.candidate.fullName}`}
+          title={`2. Suggested questions for ${suggested.userName ?? suggested.setup.candidate.fullName}`}
           description={`${suggested.periodStart} to ${suggested.periodEnd} · from ${suggested.taskCount} sprint task(s) and ${suggested.courseCount} course(s). Remove any you do not want, then give it to the user.`}
         >
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-line p-3 text-sm">
@@ -372,7 +363,7 @@ export function FinalAssessmentPage() {
           </ol>
           <div className="mt-4 flex gap-3">
             <Button onClick={assign} loading={busy === "assign"} disabled={suggested.questions.length === 0 || !Number.isInteger(minutes) || minutes < 5 || minutes > 240}>
-              Give to {suggested.setup.candidate.fullName} ({suggested.questions.length} questions)
+              Give to {suggested.userName ?? suggested.setup.candidate.fullName} ({suggested.questions.length} questions)
             </Button>
             <Button variant="secondary" onClick={() => { setSuggested(null); keepDraft(null); }}>Back</Button>
           </div>

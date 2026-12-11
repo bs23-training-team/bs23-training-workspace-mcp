@@ -1,4 +1,4 @@
-import type { AiAssessmentDraftResponse } from "@bs23/contracts";
+import type { AiAssessmentDraftResponse, AiAssessmentQuestion, AssignFromDraftRequest } from "@bs23/contracts";
 
 /** The page asks the API this often while the AI agent writes the questions. */
 export const DRAFT_POLL_MS = 15_000;
@@ -18,3 +18,13 @@ export function withDraftParam(url: string, draftId: string | null): string {
   else parsed.searchParams.delete("draft");
   return parsed.pathname + (parsed.search || "") + parsed.hash;
 }
+
+/**
+ * The request that gives a reviewed draft to its user. Only the draft, the questions the PM kept and the time are sent:
+ * the server takes the user, the period and the dates from the draft, so a reload (empty form) cannot break it.
+ */
+export const assignBodyFromDraft = (draftId: string, questions: AiAssessmentQuestion[], durationMin: number): AssignFromDraftRequest => ({
+  draftId,
+  questions,
+  durationMin,
+});

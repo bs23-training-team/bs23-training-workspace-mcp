@@ -119,16 +119,16 @@ describe('AiAssessmentService', () => {
   it('reads a draft of the PM workspace only', async () => {
     prisma.aiQuestionDraft.findFirst.mockResolvedValue(null);
     await expect(make().getDraft({ pmId: 'PM9', workspaceId: 'ws-9' }, 'D1')).rejects.toBeInstanceOf(NotFoundException);
-    expect(prisma.aiQuestionDraft.findFirst).toHaveBeenCalledWith({ where: { id: 'D1', workspaceId: 'ws-9' } });
+    expect(prisma.aiQuestionDraft.findFirst).toHaveBeenCalledWith({ where: { id: 'D1', workspaceId: 'ws-9' }, include: { user: { select: { name: true } } } });
   });
 
   it('returns the questions in the review shape when READY, with the duration the agent summed', async () => {
     prisma.aiQuestionDraft.findFirst.mockResolvedValue({
-      id: 'D1', status: 'READY', questions, durationMin: 12, setup: { ...setup, durationMin: 20 },
+      id: 'D1', status: 'READY', questions, durationMin: 12, userId: 'BS23001', period: 'WEEKLY', user: { name: 'Rafi' }, setup: { ...setup, durationMin: 20 },
       assessmentDate: new Date('2026-12-04'), periodStart: new Date('2026-11-28'), periodEnd: new Date('2026-12-04'), taskCount: 3, courseCount: 1,
     });
     const r = await make().getDraft(pm, 'D1');
-    expect(r).toMatchObject({ draftId: 'D1', status: 'READY', taskState: 'DONE', assessmentDate: '2026-12-04', periodStart: '2026-11-28', taskCount: 3, courseCount: 1 });
+    expect(r).toMatchObject({ draftId: 'D1', status: 'READY', taskState: 'DONE', userId: 'BS23001', userName: 'Rafi', period: 'WEEKLY', assessmentDate: '2026-12-04', periodStart: '2026-11-28', taskCount: 3, courseCount: 1 });
     expect(r).toMatchObject({ setup: { durationMin: 12 }, questions });
   });
 

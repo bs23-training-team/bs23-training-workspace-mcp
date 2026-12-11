@@ -8,7 +8,7 @@ import type {
   AiAssessmentDraftResponse,
   AiAssessmentDraftStart,
   AiAssessmentStart,
-  AssignFinalAssessmentRequest,
+  AssignFromDraftRequest,
   FinalAssessmentSavedAnswer,
   PmFinalAssessmentDetail,
   PmFinalAssessmentItem,
@@ -24,7 +24,7 @@ const id = (v: string) => encodeURIComponent(v);
 export const suggestQuestions = (input: AiAssessmentStart) =>
   request<AiAssessmentDraftStart>("/pm/ai-assessment/questions", { method: "POST", body: input });
 export const getDraft = (draftId: string) => request<AiAssessmentDraftResponse>(`/pm/ai-assessment/drafts/${id(draftId)}`);
-export const assignAssessment = (input: AssignFinalAssessmentRequest) =>
+export const assignAssessment = (input: AssignFromDraftRequest) =>
   request<PmFinalAssessmentItem>("/pm/ai-assessment/assessments", { method: "POST", body: input });
 export const listAssessments = () => request<PmFinalAssessmentItem[]>("/pm/ai-assessment/assessments");
 export const getAssessment = (assessmentId: string) => request<PmFinalAssessmentDetail>(`/pm/ai-assessment/assessments/${id(assessmentId)}`);

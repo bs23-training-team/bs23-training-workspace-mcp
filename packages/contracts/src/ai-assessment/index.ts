@@ -99,7 +99,28 @@ export interface AiAssessmentDraftStart {
 export type AiAssessmentDraftResponse =
   | { draftId: string; status: 'WRITING'; taskState: 'WRITING' | 'WAITING_FOR_PM' }
   | { draftId: string; status: 'USED'; taskState: 'DONE' }
-  | ({ draftId: string; status: 'READY'; taskState: 'DONE' } & AiAssessmentQuestionsResponse);
+  | ({
+      draftId: string;
+      status: 'READY';
+      taskState: 'DONE';
+      /** For the PM page: who the questions are for. The assignment takes the user and the period from the draft, not from the form. */
+      userId: string;
+      userName: string;
+      period: AiAssessmentPeriod;
+    } & AiAssessmentQuestionsResponse);
+
+/**
+ * POST /pm/ai-assessment/assessments with a draft. The server takes the user, the period, the dates and the setup from the draft.
+ * The client sends only the questions it kept (the PM can only remove questions) and the time. `userId` and `period` are optional;
+ * when sent they must match the draft (409 otherwise).
+ */
+export interface AssignFromDraftRequest {
+  draftId: string;
+  questions: AiAssessmentQuestion[];
+  durationMin: number;
+  userId?: string;
+  period?: AiAssessmentPeriod;
+}
 
 /** One answer with what the page saw while it was typed (used only for the AI-use signals). */
 export interface AiAssessmentAnswer {
@@ -211,8 +232,6 @@ export interface AssignFinalAssessmentRequest {
   assessmentDate: string;
   setup: AiAssessmentSetup;
   questions: AiAssessmentQuestion[];
-  /** The draft these questions came from (GET drafts/:id). It is marked USED together with the assignment. */
-  draftId?: string;
 }
 
 /** One saved answer while the user takes the assessment. */

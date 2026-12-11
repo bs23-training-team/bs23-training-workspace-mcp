@@ -12,7 +12,7 @@ import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../identity/guards/roles.guard.js';
 import { requirePmActor, requireUserActor, type RequestWithActor } from '../reports/reports.actor.js';
 import { AiAssessmentService } from './ai-assessment.service.js';
-import { validateAssignRequest, validateStart } from './ai-assessment.validation.js';
+import { isDraftAssign, validateAssignFromDraft, validateAssignRequest, validateStart } from './ai-assessment.validation.js';
 import { FinalAssessmentService } from './final-assessment.service.js';
 
 /** PM only. The AI routes keep nothing; the assessments routes are the saved ones. */
@@ -38,10 +38,14 @@ export class AiAssessmentController {
     return this.ai.getDraft(requirePmActor(req), id);
   }
 
-  /** Gives the reviewed questions to the user. The user gets a notice; the time starts when the user presses Start. */
+  /**
+   * Gives the reviewed questions to the user. The user gets a notice; the time starts when the user presses Start.
+   * With a `draftId` the user, the period, the dates and the setup come from the draft, not from the body.
+   */
   @Post('assessments')
   assign(@Req() req: RequestWithActor, @Body() body: unknown): Promise<PmFinalAssessmentItem> {
-    return this.finals.assign(requirePmActor(req), validateAssignRequest(body));
+    const pm = requirePmActor(req);
+    return isDraftAssign(body) ? this.finals.assignFromDraft(pm, validateAssignFromDraft(body)) : this.finals.assign(pm, validateAssignRequest(body));
   }
 
   @Get('assessments')

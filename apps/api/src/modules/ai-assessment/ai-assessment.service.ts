@@ -81,7 +81,10 @@ export class AiAssessmentService {
 
   /** The draft of a PM's workspace: where it stands, and the questions when they are ready. Another workspace's draft is "not found". */
   async getDraft(pm: { pmId: string; workspaceId: string }, id: string): Promise<AiAssessmentDraftResponse> {
-    const draft = await this.prisma.aiQuestionDraft.findFirst({ where: { id, workspaceId: pm.workspaceId } });
+    const draft = await this.prisma.aiQuestionDraft.findFirst({
+      where: { id, workspaceId: pm.workspaceId },
+      include: { user: { select: { name: true } } },
+    });
     if (!draft) throw new NotFoundException('Draft not found.');
     if (draft.status === 'READY' && draft.questions !== null && draft.durationMin !== null) {
       const setup = { ...(draft.setup as unknown as AiAssessmentSetup), durationMin: draft.durationMin };
@@ -89,6 +92,9 @@ export class AiAssessmentService {
         draftId: draft.id,
         status: 'READY',
         taskState: 'DONE',
+        userId: draft.userId,
+        userName: draft.user.name,
+        period: draft.period as AiAssessmentPeriod,
         assessmentDate: draft.assessmentDate.toISOString().slice(0, 10),
         periodStart: draft.periodStart.toISOString().slice(0, 10),
         periodEnd: draft.periodEnd.toISOString().slice(0, 10),

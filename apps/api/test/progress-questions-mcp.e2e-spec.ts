@@ -165,37 +165,51 @@ describe.skipIf(!url)('Progress Check questions through MCP against PostgreSQL',
     expect(ready).toMatchObject({ status: 'READY', taskState: 'DONE', setup: { durationMin: 15, depth: 'INTERMEDIATE' }, taskCount: 0, courseCount: 0 });
     expect(ready.questions.map((q: { id: number; type: string; topic: string }) => [q.id, q.type, q.topic])).toEqual([[1, 'MCQ', 'Sprint work'], [2, 'THEORY', 'Sprint work'], [3, 'HANDS_ON', 'Sprint work']]);
 
-    const assignBody = {
-      userId, period: 'WEEKLY', periodStart: ready.periodStart, periodEnd: ready.periodEnd, assessmentDate: ready.assessmentDate,
-      setup: ready.setup, questions: ready.questions, draftId: created.draftId,
-    };
-    const assigned = (await http('post', '/pm/ai-assessment/assessments', tokens.a2).send(assignBody).expect(201)).body as { id: string };
+    // Only the draft, the kept questions and the time are sent: the user and the period come from the draft.
+    const readyResponse = (await http('get', draftPath, tokens.a2).expect(200)).body as { userId: string; userName: string; period: string };
+    expect(readyResponse).toMatchObject({ userId, userName: NAME, period: 'WEEKLY' });
+    const assignBody = { draftId: created.draftId, questions: ready.questions, durationMin: 20 };
+    await http('post', '/pm/ai-assessment/assessments', tokens.a2).send({ ...assignBody, userId: 'BS-someone-else' }).expect(409);
+    await http('post', '/pm/ai-assessment/assessments', tokens.a2).send({ ...assignBody, period: 'MONTHLY' }).expect(409);
+    await http('post', '/pm/ai-assessment/assessments', tokens.a2).send({ ...assignBody, questions: [{ ...ready.questions[0], text: 'An edited question' }] }).expect(400);
+    await http('post', '/pm/ai-assessment/assessments', tokens.a2).send({ ...assignBody, questions: [] }).expect(400);
+    await http('post', '/pm/ai-assessment/assessments', tokens.b).send(assignBody).expect(404);
+    expect(await prisma.finalAssessment.count({ where: { workspaceId: wsA } })).toBe(0);
+    expect((await prisma.aiQuestionDraft.findUniqueOrThrow({ where: { id: created.draftId } })).status).toBe('READY');
+
+    // The PM removes the first question (the page renumbers the rest): that works.
+    const kept = ready.questions.slice(1).map((q: Record<string, unknown>, i: number) => ({ ...q, id: i + 1 }));
+    const assigned = (await http('post', '/pm/ai-assessment/assessments', tokens.a2).send({ ...assignBody, questions: kept }).expect(201)).body as { id: string; userId: string; period: string; durationMin: number; questionCount: number };
+    expect(assigned).toMatchObject({ userId, period: 'WEEKLY', durationMin: 20, questionCount: 2 });
+    const stored = await prisma.finalAssessment.findUniqueOrThrow({ where: { id: assigned.id } });
+    expect(stored).toMatchObject({ userId, period: 'WEEKLY', durationMin: 20, workspaceId: wsA });
+    expect((stored.questions as { id: number; text: string }[]).map((q) => [q.id, q.text])).toEqual([[1, 'Explain merge.'], [2, 'Resolve a conflict.']]);
     expect((await prisma.aiQuestionDraft.findUniqueOrThrow({ where: { id: created.draftId } })).status).toBe('USED');
     expect((await http('get', draftPath, tokens.a1).expect(200)).body).toEqual({ draftId: created.draftId, status: 'USED', taskState: 'DONE' });
 
     // The trainee answers a written question and hands in; the agent grades it (F7).
     await http('post', `/me/final-assessments/${assigned.id}/start`, tokens.user).expect(201);
     await http('put', `/me/final-assessments/${assigned.id}/answers`, tokens.user)
-      .send({ answers: [{ questionId: 1, answer: '', selectedOption: 1, secondsTaken: 4 }, { questionId: 2, answer: 'A merge has two parents.', selectedOption: null, secondsTaken: 40 }] }).expect(200);
+      .send({ answers: [{ questionId: 1, answer: 'A merge has two parents.', selectedOption: null, secondsTaken: 40 }] }).expect(200);
     await http('post', `/me/final-assessments/${assigned.id}/submit`, tokens.user).expect(201);
     const reportTask = (await prisma.aiTask.findMany({ where: { workspaceId: wsA, kind: 'PROGRESS_REPORT', targetId: assigned.id } }));
     expect(reportTask).toHaveLength(1);
     expect((await tool('claim_ai_task', { taskId: reportTask[0].id })).isError).toBe(false);
     const reportContext = await tool('get_task_context', { taskId: reportTask[0].id });
-    expect((reportContext.data.context as { items: { questionId: number; answer: string }[] }).items.map((i) => [i.questionId, i.answer])).toEqual([[2, 'A merge has two parents.'], [3, '']]);
+    expect((reportContext.data.context as { items: { questionId: number; answer: string }[] }).items.map((i) => [i.questionId, i.answer])).toEqual([[1, 'A merge has two parents.'], [2, '']]);
     const report = await tool('save_task_result', {
       taskId: reportTask[0].id,
       result: {
-        answers: [{ questionId: 2, score: 90, comment: 'Correct.' }, { questionId: 3, score: 0, comment: 'No answer.' }],
+        answers: [{ questionId: 1, score: 90, comment: 'Correct.' }, { questionId: 2, score: 0, comment: 'No answer.' }],
         summary: 'Fine.', gaps: [], lessonPlan: [], aiUse: { likelihood: 'LOW', signals: [] },
       },
     });
-    expect(report).toMatchObject({ isError: false, data: { status: 'DONE', score: 63 } });
+    expect(report).toMatchObject({ isError: false, data: { status: 'DONE', score: 45 } });
     const item = ((await http('get', '/pm/ai-assessment/assessments', tokens.a1).expect(200)).body as { id: string; reportState: string; score: number }[]).find((i) => i.id === assigned.id);
-    expect(item).toMatchObject({ reportState: 'READY', score: 63 });
+    expect(item).toMatchObject({ reportState: 'READY', score: 45 });
 
     // A draft is used once: the same draft cannot be assigned again, and nothing is created.
-    await http('post', '/pm/ai-assessment/assessments', tokens.a2).send(assignBody).expect(409);
+    await http('post', '/pm/ai-assessment/assessments', tokens.a2).send({ ...assignBody, questions: kept }).expect(409);
     expect(await prisma.finalAssessment.count({ where: { workspaceId: wsA } })).toBe(1);
 
     for (const text of seen) {
@@ -209,11 +223,7 @@ describe.skipIf(!url)('Progress Check questions through MCP against PostgreSQL',
     const [task] = await prisma.aiTask.findMany({ where: { workspaceId: wsA, kind: 'PROGRESS_QUESTIONS', targetId: created.draftId } });
     await http('post', `/pm/ai-tasks/${task!.id}/cancel`, tokens.a2).expect(201);
     expect((await http('get', `/pm/ai-assessment/drafts/${created.draftId}`, tokens.a1).expect(200)).body).toMatchObject({ status: 'WRITING', taskState: 'WAITING_FOR_PM' });
-    await http('post', '/pm/ai-assessment/assessments', tokens.a1).send({
-      userId, period: 'WEEKLY', periodStart: '2026-11-28', periodEnd: '2026-12-04', assessmentDate: '2026-12-04',
-      setup: { candidate: { fullName: NAME, employeeId: '', totalExperience: 'x' }, topics: ['Sprint work'], depth: 'INTERMEDIATE', durationMin: 10, topicExperience: 'x', types: ['AUTO'] },
-      questions: [{ id: 1, ...mcq, text: 'Q', topic: 'Sprint work', expectedPoints: [] }], draftId: created.draftId,
-    }).expect(409);
+    await http('post', '/pm/ai-assessment/assessments', tokens.a1).send({ draftId: created.draftId, durationMin: 10, questions: [{ id: 1, ...mcq, text: 'Q', topic: 'Sprint work', expectedPoints: [] }] }).expect(409);
     expect(await prisma.finalAssessment.count({ where: { workspaceId: wsA } })).toBe(1);
     await http('post', `/pm/ai-tasks/${task!.id}/requeue`, tokens.a2).expect(201);
     expect((await http('get', `/pm/ai-assessment/drafts/${created.draftId}`, tokens.a1).expect(200)).body).toMatchObject({ taskState: 'WRITING' });

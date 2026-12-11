@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { AiAssessmentQuestion, AiAssessmentSetup, AssignFinalAssessmentRequest } from '@bs23/contracts';
 import { vi } from 'vitest';
 import { FinalAssessmentService } from './final-assessment.service.js';
@@ -33,7 +33,7 @@ describe('FinalAssessmentService', () => {
     finalAssessment: { findFirst: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     finalAssessmentEvent: { findMany: vi.fn(), count: vi.fn(), createMany: vi.fn(), groupBy: vi.fn() },
     aiTask: { findMany: vi.fn() },
-    aiQuestionDraft: { updateMany: vi.fn() },
+    aiQuestionDraft: { updateMany: vi.fn(), findFirst: vi.fn() },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
     notification: {},
@@ -89,7 +89,7 @@ describe('FinalAssessmentService', () => {
       prisma.finalAssessment.findFirst.mockResolvedValue(null);
       prisma.finalAssessment.create.mockResolvedValue(row());
       prisma.aiQuestionDraft.updateMany.mockResolvedValue({ count: 1 });
-      await service.assign(pm, { ...input, draftId: 'D1' });
+      await service.assign(pm, input, 'D1');
       expect(prisma.aiQuestionDraft.updateMany).toHaveBeenCalledWith({
         where: { id: 'D1', workspaceId: 'ws-1', userId: 'BS23001', status: 'READY' },
         data: { status: 'USED' },
@@ -101,8 +101,56 @@ describe('FinalAssessmentService', () => {
       prisma.user.findFirst.mockResolvedValue({ userId: 'BS23001', name: 'Rafi', archivedAt: null });
       prisma.finalAssessment.findFirst.mockResolvedValue(null);
       prisma.aiQuestionDraft.updateMany.mockResolvedValue({ count: 0 });
-      await expect(service.assign(pm, { ...input, draftId: 'D1' })).rejects.toBeInstanceOf(ConflictException);
+      await expect(service.assign(pm, input, 'D1')).rejects.toBeInstanceOf(ConflictException);
       expect(prisma.finalAssessment.create).not.toHaveBeenCalled();
+    });
+
+    describe('assignFromDraft', () => {
+      const dq = (id: number, text: string): AiAssessmentQuestion => ({ id, type: 'THEORY', topic: 'Git', text, options: [], correctOption: null, expectedPoints: ['p'] });
+      const draft = (over: Record<string, unknown> = {}) => ({
+        id: 'D1', workspaceId: 'ws-1', userId: 'BS23001', period: 'WEEKLY', status: 'READY', setup: { ...setup, durationMin: 20 },
+        periodStart: new Date('2026-11-28'), periodEnd: new Date('2026-12-04'), assessmentDate: new Date('2026-12-04'),
+        questions: [dq(1, 'One'), dq(2, 'Two')], ...over,
+      });
+      const ready = () => {
+        prisma.user.findFirst.mockResolvedValue({ userId: 'BS23001', name: 'Rafi', archivedAt: null });
+        prisma.finalAssessment.findFirst.mockResolvedValue(null);
+        prisma.finalAssessment.create.mockResolvedValue(row());
+        prisma.aiQuestionDraft.updateMany.mockResolvedValue({ count: 1 });
+      };
+
+      it('takes the user, period, dates and setup from the draft and only the questions and time from the request', async () => {
+        ready();
+        prisma.aiQuestionDraft.findFirst.mockResolvedValue(draft());
+        await service.assignFromDraft(pm, { draftId: 'D1', questions: [dq(1, 'Two')], durationMin: 45 }).catch(() => undefined);
+        // "Two" is the second draft question: the page renumbers after removing the first.
+        const data = prisma.finalAssessment.create.mock.calls[0]![0].data;
+        expect(data).toMatchObject({ userId: 'BS23001', period: 'WEEKLY', durationMin: 45, workspaceId: 'ws-1' });
+        expect(data.questions).toEqual([{ ...dq(1, 'Two') }]);
+        expect(data.setup).toMatchObject({ candidate: setup.candidate, durationMin: 45 });
+        expect(prisma.aiQuestionDraft.findFirst).toHaveBeenCalledWith({ where: { id: 'D1', workspaceId: 'ws-1' } });
+        expect(prisma.aiQuestionDraft.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'D1', userId: 'BS23001', status: 'READY' }) }));
+      });
+
+      it('is not found in another workspace, and conflicts when the draft is not READY', async () => {
+        prisma.aiQuestionDraft.findFirst.mockResolvedValue(null);
+        await expect(service.assignFromDraft(pm, { draftId: 'D1', questions: [dq(1, 'One')], durationMin: 30 })).rejects.toBeInstanceOf(NotFoundException);
+        prisma.aiQuestionDraft.findFirst.mockResolvedValue(draft({ status: 'USED' }));
+        await expect(service.assignFromDraft(pm, { draftId: 'D1', questions: [dq(1, 'One')], durationMin: 30 })).rejects.toBeInstanceOf(ConflictException);
+      });
+
+      it('conflicts when the request names another user or period, and creates nothing', async () => {
+        prisma.aiQuestionDraft.findFirst.mockResolvedValue(draft());
+        await expect(service.assignFromDraft(pm, { draftId: 'D1', questions: [dq(1, 'One')], durationMin: 30, userId: 'BS99999' })).rejects.toBeInstanceOf(ConflictException);
+        await expect(service.assignFromDraft(pm, { draftId: 'D1', questions: [dq(1, 'One')], durationMin: 30, period: 'MONTHLY' })).rejects.toBeInstanceOf(ConflictException);
+        expect(prisma.finalAssessment.create).not.toHaveBeenCalled();
+      });
+
+      it('answers 400 for an edited question, and creates nothing', async () => {
+        prisma.aiQuestionDraft.findFirst.mockResolvedValue(draft());
+        await expect(service.assignFromDraft(pm, { draftId: 'D1', questions: [dq(1, 'One, edited')], durationMin: 30 })).rejects.toBeInstanceOf(BadRequestException);
+        expect(prisma.finalAssessment.create).not.toHaveBeenCalled();
+      });
     });
 
     it('does not touch drafts when no draftId is sent', async () => {
