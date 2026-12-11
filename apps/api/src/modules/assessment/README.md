@@ -40,3 +40,15 @@ assessment/
   to its tables.
 - Imports between our own files end in `.js` (ESM): `import { AssessmentService } from './assessment.service.js';`
 - Database models for this module: your section in `apps/api/prisma/schema/` (see its README).
+
+## Results after hand-in (F3, F4, F5)
+
+Every path that sets a version to `SUBMITTED` (trainee submit, the time-up job and CLI) goes through
+`ExpertiseSubmissionService.finalizeLocked`, which calls `ExpertiseResultsPipeline.afterSubmit` in the same transaction.
+
+- **F3 grading.** With no non-skipped written answer the server grades at once (MCQ marks, skipped = 0). Otherwise it queues one
+  `ASSESSMENT_GRADING` task; the agent saves the written grades and the server does the rest in the same transaction.
+- **F4 skill analysis** is a server rule (`expertise-skill-rule.ts`), no AI. STRONG at 90% or more gets "apply", other STRONG "maintain".
+- **F5 course suggestions.** Weak skills queue one `COURSE_SUGGESTIONS` task; none to suggest is final at once.
+- `POST intakes/:id/grade`, `/skill-analysis` and `/recommendations` run no AI: they answer `READY` (with `data`), `PREPARING` or
+  `WAITING_FOR_PM`, and queue a task only when none is open and the latest did not fail.

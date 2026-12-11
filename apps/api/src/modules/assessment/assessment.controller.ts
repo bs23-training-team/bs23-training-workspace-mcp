@@ -257,6 +257,7 @@ export class AssessmentController {
 
   @Post('intakes/:id/grade')
   @HttpCode(200)
+  @Roles('USER', 'PM')
   gradeAssessment(
     @Req() request: Partial<AuthenticatedRequest>,
     @Param('id') id: string,

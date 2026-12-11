@@ -22,6 +22,7 @@ type ResultScope = Prisma.ExpertiseVersionWhereInput & {
 };
 
 export { skillResultScope };
+export type SkillResults = Awaited<ReturnType<ExpertiseSkillResultsService['read']>>;
 
 @Injectable()
 export class ExpertiseSkillResultsService {
@@ -36,12 +37,13 @@ export class ExpertiseSkillResultsService {
     return this.calculate(this.prisma, { id, workspaceId });
   }
 
+  /** Saves the per-skill results of a graded version and returns them. */
   async recordGrading(
     tx: Prisma.TransactionClient,
     id: string,
     workspaceId: string,
   ) {
-    await this.calculate(tx, { id, workspaceId }, true);
+    return this.calculate(tx, { id, workspaceId }, true);
   }
 
   private async calculate(
