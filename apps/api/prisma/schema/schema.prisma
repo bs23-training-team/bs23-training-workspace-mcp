@@ -91,6 +91,8 @@ model Workspace {
   lessonQuizResponses        LessonQuizResponse[]
   finalAssessments           FinalAssessment[]
   aiQuestionDrafts           AiQuestionDraft[]
+  aiCourseDrafts             AiCourseDraft[]
+  aiCourseLessonDrafts       AiCourseLessonDraft[]
   finalAssessmentEvents      FinalAssessmentEvent[]
   mcpTokens                  McpToken[]
   aiTasks                    AiTask[]
@@ -161,6 +163,7 @@ model Pm {
   policyVersionsAsPublishedBy        PolicyVersion[]         @relation("PolicyVersionPublisher")
   finalAssessmentsAsCreatedBy        FinalAssessment[]       @relation("FinalAssessmentCreator")
   aiQuestionDraftsAsRequester        AiQuestionDraft[]       @relation("AiQuestionDraftRequester")
+  aiCourseDraftsAsRequester          AiCourseDraft[]         @relation("AiCourseDraftRequester")
   mcpTokens                          McpToken[]
   aiTasksAsClaimedBy                 AiTask[]                @relation("AiTaskClaimer")
 
@@ -2459,6 +2462,8 @@ enum AiTaskKind {
   PROGRESS_QUESTIONS
   ASSESSMENT_GRADING
   COURSE_SUGGESTIONS
+  COURSE_OUTLINE
+  COURSE_LESSON
 }
 
 /// Where a Progress Check question draft stands: a Claude agent is writing it, the PM can review it, or it was given to the user.
@@ -2504,6 +2509,63 @@ model AiQuestionDraft {
   user        User      @relation(fields: [userId], references: [userId], onDelete: Restrict)
 
   @@index([workspaceId, createdAt])
+}
+
+/// Where an AI course draft stands: the agent writes the outline, then the lessons; the server then builds the course.
+enum AiCourseDraftStatus {
+  OUTLINING
+  WRITING
+  ASSEMBLING
+  DONE
+}
+
+/// A course a Claude agent writes through MCP (F8): one outline task, then one task per lesson. `courseId` is chosen at creation
+/// and used for the lesson file paths; the Course row exists only once the draft is DONE.
+/// DB: partial UNIQUE index "AiCourseDraft_one_open_title_key" on (workspaceId, lower(title)) WHERE status <> 'DONE' (in the migration SQL).
+model AiCourseDraft {
+  id               String              @id @default(uuid())
+  workspaceId      String
+  requestedByPmId  String
+  title            String
+  courseId         String              @default(uuid())
+  status           AiCourseDraftStatus @default(OUTLINING)
+  moduleCount      Int
+  lessonsPerModule Int
+  /// { description, targetSkills, modules: [{ title, description, lessons: [title] }] }, null until the outline is saved
+  outline          Json?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  workspace   Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  requestedBy Pm                    @relation("AiCourseDraftRequester", fields: [requestedByPmId], references: [pmId], onDelete: Restrict)
+  lessons     AiCourseLessonDraft[]
+
+  @@index([workspaceId, createdAt])
+}
+
+enum AiCourseLessonDraftStatus {
+  WRITING
+  READY
+}
+
+/// One lesson of an AI course draft. The markdown lives in storage under `filePath`; the other fields wait here until the course is built.
+model AiCourseLessonDraft {
+  id           String                    @id @default(uuid())
+  draftId      String
+  workspaceId  String
+  moduleIndex  Int
+  lessonIndex  Int
+  title        String
+  status       AiCourseLessonDraftStatus @default(WRITING)
+  filePath     String?
+  references   Json?
+  codeExamples Json?
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  draft     AiCourseDraft @relation(fields: [draftId], references: [id], onDelete: Restrict)
+
+  @@unique([draftId, moduleIndex, lessonIndex])
+  @@index([workspaceId])
 }
 
 enum AiTaskStatus {

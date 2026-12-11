@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { COURSE_POLL_MS, draftNotice, isDraftStart } from "./generate-progress";
+
+describe("draftNotice", () => {
+  it("shows the lessons ready and the poll interval", () => {
+    expect(draftNotice({ lessonsReady: 3, lessonsTotal: 20, waitingForPm: false })).toBe(
+      "The course is being written by the AI agent: 3 of 20 lessons ready. This page checks every 15 seconds.",
+    );
+    expect(COURSE_POLL_MS).toBe(15_000);
+  });
+
+  it("tells the PM to retry a failed or cancelled task", () => {
+    expect(draftNotice({ lessonsReady: 3, lessonsTotal: 20, waitingForPm: true })).toBe(
+      "An AI task failed or was cancelled. Retry it on the AI tasks page.",
+    );
+  });
+});
+
+describe("isDraftStart", () => {
+  it("tells a draft from an existing course", () => {
+    expect(isDraftStart({ draftId: "d1", status: "OUTLINING" })).toBe(true);
+    expect(isDraftStart({ id: "c1", title: "React" })).toBe(false);
+    expect(isDraftStart(null)).toBe(false);
+  });
+});

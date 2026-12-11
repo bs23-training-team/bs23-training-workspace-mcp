@@ -5,6 +5,9 @@ import { SupabaseStorageService } from './supabase-storage.service.js';
 import { AiCourseService } from './ai-course.service.js';
 import { YoutubeService } from './youtube.service.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { AiTasksModule } from '../ai-tasks/ai-tasks.module.js';
+import { CourseOutlineTaskHandler } from './course-outline.handler.js';
+import { CourseLessonTaskHandler } from './course-lesson.handler.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 
 @Module({
@@ -14,9 +17,11 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
     SupabaseStorageService,
     AiCourseService,
     YoutubeService,
+    CourseOutlineTaskHandler,
+    CourseLessonTaskHandler,
   ],
   // IdentityModule exports JwtAuthGuard and RolesGuard. NotificationsModule exports the bell notice sender.
-  imports: [IdentityModule, NotificationsModule],
+  imports: [IdentityModule, NotificationsModule, AiTasksModule],
   // CourseService is the way in for the other modules: it keeps the database tables
   // and the storage bucket private to E04.
   exports: [CourseService],

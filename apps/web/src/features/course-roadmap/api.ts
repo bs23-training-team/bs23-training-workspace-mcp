@@ -1,4 +1,5 @@
 import { request } from "@/lib/api-client";
+import type { CourseDraftState, DraftStart } from "./generate-progress";
 import type { Course, CourseWithModules, Lesson } from "./types";
 
 /** GET /courses - the PM's courses, newest first. The workspace comes from the signed-in user. */
@@ -17,16 +18,21 @@ export async function fetchLesson(lessonId: string): Promise<Lesson> {
 }
 
 /**
- * POST /courses/generate - asks the AI to write the whole course (outline, lessons, references, videos).
- * It is SLOW: minutes, not seconds. If a course with the same title already exists the API returns it at once.
+ * POST /courses/generate - asks the AI agent to write the whole course (outline, lessons, references, videos).
+ * It answers at once: a draft to follow with fetchCourseDraft, or the course itself when one with the title already exists.
  *
  * The workspace is NOT sent: the API takes it from the signed-in PM.
  */
-export async function generateCourse(title: string): Promise<CourseWithModules> {
-  return request<CourseWithModules>("/courses/generate", {
+export async function generateCourse(title: string): Promise<CourseWithModules | DraftStart> {
+  return request<CourseWithModules | DraftStart>("/courses/generate", {
     method: "POST",
     body: { title },
   });
+}
+
+/** GET /courses/drafts/:id - how far an AI course is: the status, the lessons ready out of the total, the course id once DONE. */
+export async function fetchCourseDraft(draftId: string): Promise<CourseDraftState> {
+  return request<CourseDraftState>(`/courses/drafts/${encodeURIComponent(draftId)}`);
 }
 
 /** One trainee a course is assigned to. */

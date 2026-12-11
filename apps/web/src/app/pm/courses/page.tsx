@@ -4,11 +4,22 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, EmptyState, ErrorState, PageHeader } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
-import { CourseCard, errorMessage, fetchCourses, generateCourse, type Course } from "@/features/course-roadmap";
+import {
+  COURSE_POLL_MS,
+  CourseCard,
+  draftNotice,
+  errorMessage,
+  fetchCourseDraft,
+  fetchCourses,
+  generateCourse,
+  isDraftStart,
+  type Course,
+  type CourseDraftState,
+} from "@/features/course-roadmap";
 
 type GenerateState =
   | { status: "idle" }
-  | { status: "running"; title: string }
+  | { status: "running"; title: string; draftId: string; progress: CourseDraftState | null }
   | { status: "failed"; title: string; message: string };
 
 export default function CoursesPage() {
@@ -66,22 +77,58 @@ function CoursesList() {
     async (title: string) => {
       if (runningRef.current) return;
       runningRef.current = true;
-      setGenerate({ status: "running", title });
       try {
-        await generateCourse(title);
+        const started = await generateCourse(title);
         // The query parameter goes away so a reload does not start the AI again.
         router.replace("/pm/courses");
-        await loadCourses();
-        setGenerate({ status: "idle" });
-        toast(`"${title}" is ready.`);
+        if (isDraftStart(started)) {
+          setGenerate({ status: "running", title, draftId: started.draftId, progress: null });
+        } else {
+          // A course with this title already exists.
+          await loadCourses();
+          setGenerate({ status: "idle" });
+          runningRef.current = false;
+        }
       } catch (e) {
         setGenerate({ status: "failed", title, message: errorMessage(e, "The course could not be generated.") });
-      } finally {
         runningRef.current = false;
       }
     },
-    [loadCourses, router, toast],
+    [loadCourses, router],
   );
+
+  // While a draft is being written the page asks how far it is, now and then every 15 seconds. When the course is built it opens.
+  const runningDraft = generate.status === "running" ? generate : null;
+  const runningDraftId = runningDraft?.draftId ?? null;
+  const runningTitle = runningDraft?.title ?? "";
+  useEffect(() => {
+    if (!runningDraftId) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      try {
+        const state = await fetchCourseDraft(runningDraftId);
+        if (cancelled) return;
+        if (state.status === "DONE" && state.courseId) {
+          runningRef.current = false;
+          toast(`"${runningTitle}" is ready.`);
+          router.push(`/pm/courses/${state.courseId}`);
+          return;
+        }
+        setGenerate((current) =>
+          current.status === "running" && current.draftId === runningDraftId ? { ...current, progress: state } : current,
+        );
+      } catch {
+        // A failed check is tried again at the next tick.
+      }
+      if (!cancelled) timer = setTimeout(() => void check(), COURSE_POLL_MS);
+    };
+    void check();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [runningDraftId, runningTitle, router, toast]);
 
   // ?generate=<title> asks for the title; it never starts the generation on its own.
   const pendingTitle = requestedTitle && requestedTitle !== dismissed ? requestedTitle : null;
@@ -150,7 +197,9 @@ function CoursesList() {
                 <Badge tone="blue">Generating</Badge>
               </div>
               <p className="mt-3 text-sm font-semibold text-ink">Generating &apos;{generate.title}&apos;...</p>
-              <p className="mt-1 text-sm text-muted">This can take a few minutes. You can keep this page open.</p>
+              <p className="mt-1 text-sm text-muted">
+                {draftNotice(generate.progress ?? { lessonsReady: 0, lessonsTotal: 0, waitingForPm: false })}
+              </p>
               <div className="mt-4 space-y-2" aria-hidden>
                 <div className="h-3 w-full animate-pulse rounded bg-brand-100" />
                 <div className="h-3 w-4/5 animate-pulse rounded bg-brand-100" />

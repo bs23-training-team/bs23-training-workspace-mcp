@@ -47,4 +47,9 @@ export interface AiTaskHandler {
   getContext(task: AiTaskRecord, tx: AiTaskTx): Promise<unknown>;
   /** Validates and stores the agent's result. Throws AiTaskRejection when the result is not acceptable. */
   save(task: AiTaskRecord, result: unknown, tx: AiTaskTx): Promise<unknown>;
+  /**
+   * Optional. Runs after `save` has committed, outside the transaction (for slow or external work). A failure is logged and never
+   * reaches the agent: the save already succeeded, so the handler must be able to finish this work later on its own.
+   */
+  afterCommit?(task: AiTaskRecord, output: unknown): Promise<void>;
 }

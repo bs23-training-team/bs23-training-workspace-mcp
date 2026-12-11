@@ -1,0 +1,29 @@
+/** The page asks again this often while an AI course is being written (a Claude agent writes it through the MCP task queue). */
+export const COURSE_POLL_MS = 15_000;
+
+export type DraftStatus = "OUTLINING" | "WRITING" | "ASSEMBLING" | "DONE";
+
+/** GET /courses/drafts/:id - how far an AI course is. */
+export type CourseDraftState = {
+  draftId: string;
+  status: DraftStatus;
+  lessonsReady: number;
+  lessonsTotal: number;
+  /** Set once the status is DONE. */
+  courseId: string | null;
+  /** An AI task of the draft failed or was cancelled: a PM has to retry it. */
+  waitingForPm: boolean;
+};
+
+/** POST /courses/generate answers a draft to follow, or the course itself when one with the title already exists. */
+export type DraftStart = { draftId: string; status: DraftStatus };
+
+export function isDraftStart(response: unknown): response is DraftStart {
+  return typeof response === "object" && response !== null && "draftId" in response;
+}
+
+/** What the page says while the course is being written. */
+export function draftNotice(state: Pick<CourseDraftState, "lessonsReady" | "lessonsTotal" | "waitingForPm">): string {
+  if (state.waitingForPm) return "An AI task failed or was cancelled. Retry it on the AI tasks page.";
+  return `The course is being written by the AI agent: ${state.lessonsReady} of ${state.lessonsTotal} lessons ready. This page checks every 15 seconds.`;
+}
