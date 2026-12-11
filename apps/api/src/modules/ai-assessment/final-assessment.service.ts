@@ -1,10 +1,12 @@
-import { ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import {
   FINAL_ASSESSMENT_MAX_EVENTS,
   type AiAssessmentPeriod,
   type AiAssessmentQuestion,
   type AiAssessmentReport,
+  type AiAssessmentSetup,
   type AssignFinalAssessmentRequest,
+  type AssignFromDraftRequest,
   type FinalAssessmentEventSummary,
   type FinalAssessmentSavedAnswer,
   type FinalAssessmentStatus,
@@ -22,6 +24,7 @@ import { RateLimitStore } from '../identity/rate-limit.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { AiTaskService } from '../ai-tasks/ai-task.service.js';
 import { buildReport, writtenItems } from './ai-assessment-report.js';
+import { keepFromDraft } from './draft-questions.js';
 import { loadProgressCheck } from './progress-report-input.js';
 import { validateEvent, validateSavedAnswers } from './ai-assessment.validation.js';
 
@@ -70,7 +73,35 @@ export class FinalAssessmentService {
 
   // ---------------------------------------------------------------------------------------------- the PM
 
-  async assign(pm: { pmId: string; workspaceId: string }, input: AssignFinalAssessmentRequest): Promise<PmFinalAssessmentItem> {
+  /**
+   * Gives a reviewed draft to its user. The user, the period, the dates and the setup (except the time) come from the draft of the PM's
+   * workspace, never from the request. The PM can only remove questions. The draft is marked USED together with the assignment.
+   */
+  async assignFromDraft(pm: { pmId: string; workspaceId: string }, request: AssignFromDraftRequest): Promise<PmFinalAssessmentItem> {
+    const draft = await this.prisma.aiQuestionDraft.findFirst({ where: { id: request.draftId, workspaceId: pm.workspaceId } });
+    if (!draft) throw new NotFoundException('Draft not found.');
+    if (draft.status !== 'READY' || draft.questions === null) throw new ConflictException('This question draft is not ready or was already used.');
+    if ((request.userId !== undefined && request.userId !== draft.userId) || (request.period !== undefined && request.period !== draft.period)) {
+      throw new ConflictException('The user or the period does not match the draft.');
+    }
+    const kept = keepFromDraft(draft.questions as unknown as AiAssessmentQuestion[], request.questions);
+    if (!kept) throw new BadRequestException('The questions must be questions of the draft, in its order, with at least one kept.');
+    return this.assign(
+      pm,
+      {
+        userId: draft.userId,
+        period: draft.period as AiAssessmentPeriod,
+        periodStart: iso(draft.periodStart),
+        periodEnd: iso(draft.periodEnd),
+        assessmentDate: iso(draft.assessmentDate),
+        setup: { ...(draft.setup as unknown as AiAssessmentSetup), durationMin: request.durationMin },
+        questions: kept,
+      },
+      draft.id,
+    );
+  }
+
+  async assign(pm: { pmId: string; workspaceId: string }, input: AssignFinalAssessmentRequest, draftId?: string): Promise<PmFinalAssessmentItem> {
     const user = await this.prisma.user.findFirst({
       where: { workspaceId: pm.workspaceId, userId: input.userId },
       select: { userId: true, name: true, archivedAt: true },
@@ -84,9 +115,9 @@ export class FinalAssessmentService {
 
     const row = await this.prisma.$transaction(async (tx) => {
       // A draft is used once: only a READY draft of this workspace and this user, marked USED together with the assignment.
-      if (input.draftId !== undefined) {
+      if (draftId !== undefined) {
         const used = await tx.aiQuestionDraft.updateMany({
-          where: { id: input.draftId, workspaceId: pm.workspaceId, userId: user.userId, status: 'READY' },
+          where: { id: draftId, workspaceId: pm.workspaceId, userId: user.userId, status: 'READY' },
           data: { status: 'USED' },
         });
         if (used.count === 0) throw new ConflictException('This question draft is not ready or was already used.');
