@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import type {
-  AiAssessmentQuestionsResponse,
+  AiAssessmentDraftResponse,
+  AiAssessmentDraftStart,
   PmFinalAssessmentDetail,
   PmFinalAssessmentItem,
   UserFinalAssessmentItem,
@@ -24,11 +25,17 @@ export class AiAssessmentController {
     private readonly finals: FinalAssessmentService,
   ) {}
 
-  /** Questions on the work (sprint tasks and courses) the user did in the last week or month. Not saved. The date is set here. */
+  /** Asks for questions on the work (sprint tasks and courses) the user did in the last week or month. Saved as a draft a Claude agent fills in. */
   @Post('questions')
-  createQuestions(@Req() req: RequestWithActor, @Body() body: unknown): Promise<AiAssessmentQuestionsResponse> {
+  createQuestions(@Req() req: RequestWithActor, @Body() body: unknown): Promise<AiAssessmentDraftStart> {
     const pm = requirePmActor(req);
-    return this.ai.createQuestionsForUser(pm, validateStart(body));
+    return this.ai.createDraft(pm, validateStart(body));
+  }
+
+  /** Where a draft stands, and its questions when the agent has written them. */
+  @Get('drafts/:id')
+  draft(@Req() req: RequestWithActor, @Param('id') id: string): Promise<AiAssessmentDraftResponse> {
+    return this.ai.getDraft(requirePmActor(req), id);
   }
 
   /** Gives the reviewed questions to the user. The user gets a notice; the time starts when the user presses Start. */

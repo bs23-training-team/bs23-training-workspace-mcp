@@ -33,6 +33,7 @@ describe('FinalAssessmentService', () => {
     finalAssessment: { findFirst: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     finalAssessmentEvent: { findMany: vi.fn(), count: vi.fn(), createMany: vi.fn(), groupBy: vi.fn() },
     aiTask: { findMany: vi.fn() },
+    aiQuestionDraft: { updateMany: vi.fn() },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
     notification: {},
@@ -81,6 +82,35 @@ describe('FinalAssessmentService', () => {
       prisma.user.findFirst.mockResolvedValue({ userId: 'BS23001', name: 'Rafi', archivedAt: null });
       prisma.finalAssessment.findFirst.mockResolvedValue({ id: 'open' });
       await expect(service.assign(pm, input)).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('marks the draft USED in the same transaction, only a READY draft of this workspace and this user', async () => {
+      prisma.user.findFirst.mockResolvedValue({ userId: 'BS23001', name: 'Rafi', archivedAt: null });
+      prisma.finalAssessment.findFirst.mockResolvedValue(null);
+      prisma.finalAssessment.create.mockResolvedValue(row());
+      prisma.aiQuestionDraft.updateMany.mockResolvedValue({ count: 1 });
+      await service.assign(pm, { ...input, draftId: 'D1' });
+      expect(prisma.aiQuestionDraft.updateMany).toHaveBeenCalledWith({
+        where: { id: 'D1', workspaceId: 'ws-1', userId: 'BS23001', status: 'READY' },
+        data: { status: 'USED' },
+      });
+      expect(prisma.$transaction).toHaveBeenCalled();
+    });
+
+    it('refuses a draft that is not READY or was used already, and creates nothing', async () => {
+      prisma.user.findFirst.mockResolvedValue({ userId: 'BS23001', name: 'Rafi', archivedAt: null });
+      prisma.finalAssessment.findFirst.mockResolvedValue(null);
+      prisma.aiQuestionDraft.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.assign(pm, { ...input, draftId: 'D1' })).rejects.toBeInstanceOf(ConflictException);
+      expect(prisma.finalAssessment.create).not.toHaveBeenCalled();
+    });
+
+    it('does not touch drafts when no draftId is sent', async () => {
+      prisma.user.findFirst.mockResolvedValue({ userId: 'BS23001', name: 'Rafi', archivedAt: null });
+      prisma.finalAssessment.findFirst.mockResolvedValue(null);
+      prisma.finalAssessment.create.mockResolvedValue(row());
+      await service.assign(pm, input);
+      expect(prisma.aiQuestionDraft.updateMany).not.toHaveBeenCalled();
     });
 
     it('saves it for the user, from the PM in the token, and sends the user a notice', async () => {

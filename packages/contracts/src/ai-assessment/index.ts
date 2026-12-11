@@ -86,6 +86,21 @@ export interface AiAssessmentQuestionsResponse {
   questions: AiAssessmentQuestion[];
 }
 
+/** The answer to POST /pm/ai-assessment/questions: the request is saved and an AI agent writes the questions. */
+export interface AiAssessmentDraftStart {
+  draftId: string;
+  status: 'WRITING';
+}
+
+/**
+ * The answer to GET /pm/ai-assessment/drafts/:id. `taskState`: WRITING (an AI task is open), WAITING_FOR_PM (the task FAILED or was
+ * cancelled: retry it on the AI tasks page), DONE. When `status` is READY the questions are included, in the shape the review page uses.
+ */
+export type AiAssessmentDraftResponse =
+  | { draftId: string; status: 'WRITING'; taskState: 'WRITING' | 'WAITING_FOR_PM' }
+  | { draftId: string; status: 'USED'; taskState: 'DONE' }
+  | ({ draftId: string; status: 'READY'; taskState: 'DONE' } & AiAssessmentQuestionsResponse);
+
 /** One answer with what the page saw while it was typed (used only for the AI-use signals). */
 export interface AiAssessmentAnswer {
   questionId: number;
@@ -196,6 +211,8 @@ export interface AssignFinalAssessmentRequest {
   assessmentDate: string;
   setup: AiAssessmentSetup;
   questions: AiAssessmentQuestion[];
+  /** The draft these questions came from (GET drafts/:id). It is marked USED together with the assignment. */
+  draftId?: string;
 }
 
 /** One saved answer while the user takes the assessment. */

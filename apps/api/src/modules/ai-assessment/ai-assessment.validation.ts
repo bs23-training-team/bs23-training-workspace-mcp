@@ -151,6 +151,7 @@ export function validateAssignRequest(input: unknown): AssignFinalAssessmentRequ
     assessmentDate: day(input.assessmentDate, 'assessmentDate'),
     setup: validateSetup(input.setup),
     questions: parseQuestions(input.questions),
+    ...(input.draftId === undefined || input.draftId === null ? {} : { draftId: text(input.draftId, 'draftId', 64) }),
   };
 }
 

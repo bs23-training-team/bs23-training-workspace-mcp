@@ -83,6 +83,14 @@ export class FinalAssessmentService {
     if (open) throw new ConflictException('This user already has a Progress Check that is not finished.');
 
     const row = await this.prisma.$transaction(async (tx) => {
+      // A draft is used once: only a READY draft of this workspace and this user, marked USED together with the assignment.
+      if (input.draftId !== undefined) {
+        const used = await tx.aiQuestionDraft.updateMany({
+          where: { id: input.draftId, workspaceId: pm.workspaceId, userId: user.userId, status: 'READY' },
+          data: { status: 'USED' },
+        });
+        if (used.count === 0) throw new ConflictException('This question draft is not ready or was already used.');
+      }
       const created = await tx.finalAssessment.create({
         data: {
           workspaceId: pm.workspaceId,

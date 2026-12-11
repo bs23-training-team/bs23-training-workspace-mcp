@@ -40,10 +40,8 @@ return `403` to a PM.
 
 ## Environment
 
-| Variable | Use |
-| --- | --- |
-| `OPENROUTER_API_KEY` | The AI key. Without it the question and grading calls answer `503` ("The AI is not set up"). |
-| `E03_OPENROUTER_API_KEY` | Older alias, used only when `OPENROUTER_API_KEY` is empty. |
+No variable is needed. The question drafts (`PROGRESS_QUESTIONS`) and the reports (`PROGRESS_REPORT`) are written by a Claude agent
+through the MCP task queue, not by OpenRouter.
 
 ## Known limits
 
