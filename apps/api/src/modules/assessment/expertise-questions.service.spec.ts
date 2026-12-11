@@ -17,10 +17,13 @@ const ready = (changes: Record<string, unknown> = {}) => ({
   ...changes,
 });
 
-function setup(row: unknown, latest: unknown = null) {
+function setup(row: unknown, latest: unknown = null, open: unknown = null) {
   const prisma = {
     expertiseVersion: { findFirst: vi.fn().mockResolvedValue(row) },
-    aiTask: { findFirst: vi.fn().mockResolvedValue(latest) },
+    aiTask: {
+      // First read: an open (QUEUED or CLAIMED) task. Second read: the latest task.
+      findFirst: vi.fn(async ({ where }: { where: { status?: unknown } }) => (where.status ? open : latest)),
+    },
   };
   const aiTasks = { enqueue: vi.fn().mockResolvedValue({}) };
   const service = new ExpertiseQuestionsService(prisma as unknown as PrismaService, aiTasks as unknown as AiTaskService);
@@ -40,9 +43,15 @@ describe('ExpertiseQuestionsService.generate', () => {
     expect(aiTasks.enqueue).toHaveBeenCalledWith('W1', 'QUESTION_SET', 'V1');
   });
 
-  it.each(['FAILED', 'CANCELLED'])('does not queue again after a %s task, and still answers PREPARING', async (status) => {
-    const { service, aiTasks } = setup(ready(), { status });
+  it('answers PREPARING without enqueueing when a task is already open', async () => {
+    const { service, aiTasks } = setup(ready(), { status: 'FAILED' }, { id: 'T1' });
     await expect(service.generate(actor, 'V1')).resolves.toEqual({ status: 'PREPARING' });
+    expect(aiTasks.enqueue).not.toHaveBeenCalled();
+  });
+
+  it.each(['FAILED', 'CANCELLED'])('answers WAITING_FOR_PM after a %s task and does not queue again', async (status) => {
+    const { service, aiTasks } = setup(ready(), { status });
+    await expect(service.generate(actor, 'V1')).resolves.toEqual({ status: 'WAITING_FOR_PM' });
     expect(aiTasks.enqueue).not.toHaveBeenCalled();
   });
 

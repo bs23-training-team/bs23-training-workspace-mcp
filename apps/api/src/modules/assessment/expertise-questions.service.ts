@@ -64,7 +64,8 @@ export class ExpertiseQuestionsService {
   /**
    * The trainee's page asks this until the questions exist. The questions are written by a Claude agent through the MCP task queue:
    * READY when they are saved; PREPARING otherwise, after making sure an open AI task exists (enqueue is idempotent).
-   * A FAILED or CANCELLED task is not queued again here: only a PM can requeue it.
+   * A plain read comes first; enqueue runs only when no QUEUED or CLAIMED task exists. When the latest task is FAILED or CANCELLED the answer
+   * is WAITING_FOR_PM and nothing is queued: only a PM can requeue it.
    */
   async generate(actor: AuthUserPayload, id: string): Promise<QuestionSetStatusResponse> {
     const { workspaceId, userId } = ownedAssessment(actor, id);
@@ -105,12 +106,11 @@ export class ExpertiseQuestionsService {
       throw new HttpException('Too many question-set requests. Try again in a minute.', HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    const latest = await this.prisma.aiTask.findFirst({
-      where: { workspaceId, kind: 'QUESTION_SET', targetId: id },
-      orderBy: { createdAt: 'desc' },
-      select: { status: true },
-    });
-    if (latest?.status === 'FAILED' || latest?.status === 'CANCELLED') return { status: 'PREPARING' };
+    const where = { workspaceId, kind: 'QUESTION_SET' as const, targetId: id };
+    const open = await this.prisma.aiTask.findFirst({ where: { ...where, status: { in: ['QUEUED', 'CLAIMED'] } }, select: { id: true } });
+    if (open) return { status: 'PREPARING' };
+    const latest = await this.prisma.aiTask.findFirst({ where, orderBy: { createdAt: 'desc' }, select: { status: true } });
+    if (latest?.status === 'FAILED' || latest?.status === 'CANCELLED') return { status: 'WAITING_FOR_PM' };
     await this.aiTasks.enqueue(workspaceId, 'QUESTION_SET', id);
     return { status: 'PREPARING' };
   }

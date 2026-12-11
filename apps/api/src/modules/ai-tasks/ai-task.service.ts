@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AiTaskEventAction, AiTaskKind, AiTaskStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { AiTaskHandlerRegistry } from './ai-task-handler.registry.js';
 import {
   AiTaskRejection,
@@ -72,6 +73,7 @@ export class AiTaskService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly handlers: AiTaskHandlerRegistry,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private run<T>(tx: AiTaskTx | undefined, work: (client: AiTaskTx) => Promise<T>): Promise<T> {
@@ -284,8 +286,31 @@ export class AiTaskService {
         ? await tx.aiTask.update({ where: { id: bumped.id }, data: { status: 'FAILED' } })
         : bumped;
       await this.event(tx, task, actor, failed ? 'FAILED' : 'REJECTED', { code, attempts: task.attempts });
+      if (failed) await this.tellPmsFailed(tx, task);
       return ok({ task, failed });
     });
+  }
+
+  /**
+   * Every PM of the workspace gets a bell notice when a task FAILS, in the same transaction as the state change.
+   * The label may name a trainee: it goes to PMs only, never to an agent. The existing "Assessment" category is used (no new category).
+   */
+  private async tellPmsFailed(tx: AiTaskTx, task: AiTaskRecord) {
+    const label = await this.labelFor(task, tx);
+    await this.notifications.notifyAllPms(tx, {
+      workspaceId: task.workspaceId,
+      category: 'Assessment',
+      title: 'AI task failed',
+      message: `An AI task failed: ${label}. Open AI tasks to retry it.`,
+      link: '/pm/ai-tasks',
+    });
+  }
+
+  /** The PM-facing label of a task: the handler's `pmLabel` when it has one, else its summary. For PM pages only. */
+  async labelFor(task: AiTaskRecord, tx: AiTaskTx): Promise<string> {
+    const handler = this.handlers.get(task.kind);
+    if (!handler) return task.kind;
+    return handler.pmLabel ? handler.pmLabel(task, tx) : handler.summary(task);
   }
 
   /**

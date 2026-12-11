@@ -38,6 +38,11 @@ export interface AiTaskHandler {
   readonly kind: AiTaskKind;
   /** One line for the task list. Must not contain personal data. */
   summary(task: AiTaskRecord): string | Promise<string>;
+  /**
+   * Optional. The label PMs see on the AI tasks page and in the failure notice. It may name the person the task is about.
+   * It is for the PM web page only: it must never reach summary(), getContext() or any MCP tool.
+   */
+  pmLabel?(task: AiTaskRecord, tx: AiTaskTx): Promise<string>;
   /** What the agent needs to do the work. */
   getContext(task: AiTaskRecord, tx: AiTaskTx): Promise<unknown>;
   /** Validates and stores the agent's result. Throws AiTaskRejection when the result is not acceptable. */

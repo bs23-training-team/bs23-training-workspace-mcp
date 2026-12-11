@@ -25,6 +25,7 @@ import {
   GraduationCap,
   Archive,
   FileQuestion,
+  Bot,
 } from "lucide-react";
 import { useDB, resetDemoData } from "@/lib/mock/store";
 import { alertStaleOwnerApprovals } from "@/features/sprint";
@@ -51,6 +52,7 @@ const PM_NAV = [
   { href: "/pm/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/pm/gamification", label: "Gamification", icon: Trophy },
   { href: "/pm/policy", label: "Policy", icon: ScrollText },
+  { href: "/pm/ai-tasks", label: "AI tasks", icon: Bot },
   { href: "/pm/settings", label: "Settings", icon: Settings },
 ];
 

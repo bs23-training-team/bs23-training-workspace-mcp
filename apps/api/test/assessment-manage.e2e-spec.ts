@@ -117,7 +117,7 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
   beforeAll(async () => {
     prisma = new PrismaService(new ConfigService({ DATABASE_URL: url }));
     const notifications = new NotificationsService();
-    assessment = new AssessmentService(prisma, {} as never, notifications, new AiTaskService(prisma, new AiTaskHandlerRegistry()));
+    assessment = new AssessmentService(prisma, {} as never, notifications, new AiTaskService(prisma, new AiTaskHandlerRegistry(), notifications));
     finalAssessment = new FinalAssessmentService(prisma, notifications, { createReport } as never);
     reports = new ReportsRepository(prisma);
     createReport.mockRejectedValue(new Error('AI is not used in this test'));
