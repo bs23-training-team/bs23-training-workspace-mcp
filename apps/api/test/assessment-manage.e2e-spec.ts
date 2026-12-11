@@ -59,7 +59,6 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
   let reports: ReportsRepository;
   let workspaceId: string;
   let otherWorkspaceId: string;
-  const createReport = vi.fn();
 
   const actor = (sub: string, ws: string, role: 'PM' | 'USER' = 'PM') => ({ sub, sid: `sid-${sub}`, workspaceId: ws, role });
   const fa = (a: { sub: string; workspaceId: string }) => ({ pmId: a.sub, workspaceId: a.workspaceId });
@@ -117,10 +116,10 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
   beforeAll(async () => {
     prisma = new PrismaService(new ConfigService({ DATABASE_URL: url }));
     const notifications = new NotificationsService();
-    assessment = new AssessmentService(prisma, {} as never, notifications, new AiTaskService(prisma, new AiTaskHandlerRegistry(), notifications));
-    finalAssessment = new FinalAssessmentService(prisma, notifications, { createReport } as never);
+    const aiTasks = new AiTaskService(prisma, new AiTaskHandlerRegistry(), notifications);
+    assessment = new AssessmentService(prisma, {} as never, notifications, aiTasks);
+    finalAssessment = new FinalAssessmentService(prisma, notifications, aiTasks);
     reports = new ReportsRepository(prisma);
-    createReport.mockRejectedValue(new Error('AI is not used in this test'));
 
     workspaceId = (await prisma.workspace.create({ data: { name: `e2e assess ${run}`, slug: `e2e-assess-${run}` } })).id;
     otherWorkspaceId = (await prisma.workspace.create({ data: { name: `e2e assess other ${run}`, slug: `e2e-assess-other-${run}` } })).id;

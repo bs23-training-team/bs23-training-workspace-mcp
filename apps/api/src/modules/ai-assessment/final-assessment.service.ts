@@ -1,10 +1,9 @@
-import { ConflictException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import {
   FINAL_ASSESSMENT_MAX_EVENTS,
   type AiAssessmentPeriod,
   type AiAssessmentQuestion,
   type AiAssessmentReport,
-  type AiAssessmentSetup,
   type AssignFinalAssessmentRequest,
   type FinalAssessmentEventSummary,
   type FinalAssessmentSavedAnswer,
@@ -12,6 +11,7 @@ import {
   type FinalAssessmentSubmitReason,
   type PmFinalAssessmentDetail,
   type PmFinalAssessmentItem,
+  type ProgressCheckReportState,
   type RecordFinalAssessmentEventRequest,
   type UserFinalAssessmentItem,
   type UserFinalAssessmentView,
@@ -20,7 +20,9 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RateLimitStore } from '../identity/rate-limit.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { AiAssessmentService } from './ai-assessment.service.js';
+import { AiTaskService } from '../ai-tasks/ai-task.service.js';
+import { buildReport, writtenItems } from './ai-assessment-report.js';
+import { loadProgressCheck } from './progress-report-input.js';
 import { validateEvent, validateSavedAnswers } from './ai-assessment.validation.js';
 
 /** The row as read from the database, with the JSON columns still untyped. */
@@ -31,7 +33,6 @@ const deadlineOf = (row: { startedAt: Date | null; durationMin: number }) =>
   row.startedAt ? row.startedAt.getTime() + row.durationMin * 60_000 : null;
 const questionsOf = (row: Row) => row.questions as unknown as AiAssessmentQuestion[];
 const answersOf = (row: Row) => row.answers as unknown as FinalAssessmentSavedAnswer[];
-const setupOf = (row: Row) => row.setup as unknown as AiAssessmentSetup;
 const reportOf = (row: Row) => (row.report ?? null) as unknown as AiAssessmentReport | null;
 
 const EVENTS_PER_USER_PER_MINUTE = 900;
@@ -45,15 +46,15 @@ const EVENT_WINDOW_MS = 60_000;
  * - The user gets a bell notice. The time starts when the user presses Start (`startedAt`), not when it is assigned.
  * - While it is in progress the page saves answers and sends what it saw (left the page, copied a question, pasted into an
  *   answer: the same three rules as the Skill Assessment). After the deadline nothing more is accepted.
- * - Submit, or the first write request (save, event, submit) after the deadline, hands the answers in, writes the report with
- *   the AI and tells every PM of the workspace. Reading (GET) never changes anything: it only shows that the time is over, and the
- *   PM can close an overdue assessment with a POST. If the AI cannot grade, the answers stay saved and the PM asks again.
+ * - Submit, or the first write request (save, event, submit) after the deadline, hands the answers in and tells every PM of the workspace.
+ *   A report with written questions is written by a Claude agent through the MCP task queue (PROGRESS_REPORT); one with multiple
+ *   choice only is built at once. Reading (GET) never changes anything: it only shows that the time is over, and the
+ *   PM can close an overdue assessment with a POST. If the AI task fails or is cancelled, the answers stay saved and the PM retries it.
  * - Identity only from the token: the user reads only their own, the workspace is always the caller's. A PM works with the
  *   users of their workspace and the assessments of those users.
  */
 @Injectable()
 export class FinalAssessmentService {
-  private readonly logger = new Logger(FinalAssessmentService.name);
   /**
    * Proctoring events one user may send in a minute. The page sends at most a few per second in the worst normal use
    * (a tab switch sends two, a copy or a paste one), so this is three times that; it only stops a flood of requests.
@@ -64,7 +65,7 @@ export class FinalAssessmentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
-    private readonly ai: AiAssessmentService,
+    private readonly aiTasks: AiTaskService,
   ) {}
 
   // ---------------------------------------------------------------------------------------------- the PM
@@ -107,7 +108,7 @@ export class FinalAssessmentService {
       });
       return created;
     });
-    return this.pmItem(row, emptySummary(), null);
+    return this.pmItem(row, emptySummary(), null, 'NONE');
   }
 
   async list(pm: { pmId: string; workspaceId: string }): Promise<PmFinalAssessmentItem[]> {
@@ -118,7 +119,8 @@ export class FinalAssessmentService {
       take: 100,
     });
     const summaries = await this.summaries(rows.map((r) => r.id));
-    return rows.map((r) => this.pmItem(r, summaries.get(r.id) ?? emptySummary(), reportOf(r)));
+    const states = await this.reportStates(pm.workspaceId, rows);
+    return rows.map((r) => this.pmItem(r, summaries.get(r.id) ?? emptySummary(), reportOf(r), states.get(r.id) ?? 'NONE'));
   }
 
   async detail(pm: { pmId: string; workspaceId: string }, id: string): Promise<PmFinalAssessmentDetail> {
@@ -130,7 +132,7 @@ export class FinalAssessmentService {
     });
     const report = reportOf(row);
     return {
-      ...this.pmItem(row, summarise(events.map((e) => e.rule)), report),
+      ...this.pmItem(row, summarise(events.map((e) => e.rule)), report, (await this.reportStates(pm.workspaceId, [row])).get(row.id) ?? 'NONE'),
       assessmentDate: iso(row.assessmentDate),
       submitReason: row.submitReason as FinalAssessmentSubmitReason | null,
       report,
@@ -138,11 +140,11 @@ export class FinalAssessmentService {
     };
   }
 
-  /** The AI could not grade when the user handed in: grade again from the saved answers. */
+  /** "Write the report again": queues the report task (idempotent) when there is no report yet. */
   async regrade(pm: { pmId: string; workspaceId: string }, id: string): Promise<PmFinalAssessmentDetail> {
     const row = await this.pmRow(pm, id);
     if (row.status !== 'SUBMITTED') throw new ConflictException('It is not handed in yet.');
-    if (row.report === null) await this.grade(row);
+    if (row.report === null) await this.prisma.$transaction((tx) => this.queueOrBuildReport(tx, row.workspaceId, row.id));
     return this.detail(pm, id);
   }
 
@@ -246,56 +248,42 @@ export class FinalAssessmentService {
     return this.reload(row.id);
   }
 
-  /** Locks the answers (only the first caller wins), grades, and tells every PM of the workspace. */
+  /**
+   * Locks the answers (only the first caller wins) and, in the same transaction, queues the report task, or builds the report at once
+   * when no question is written. Then tells every PM of the workspace (one row each, not only the PM who assigned it).
+   */
   private async handIn(row: Row, reason: FinalAssessmentSubmitReason): Promise<void> {
-    const locked = await this.prisma.finalAssessment.updateMany({
-      where: { id: row.id, status: 'IN_PROGRESS' },
-      data: { status: 'SUBMITTED', submittedAt: new Date(), submitReason: reason },
-    });
-    if (locked.count === 0) return;
-    await this.grade(await this.reload(row.id));
-    const graded = await this.reload(row.id);
-    // Every PM of the workspace gets it (one row each), not only the PM who assigned it.
-    await this.notifications.notifyAllPms(this.prisma, {
-      workspaceId: row.workspaceId,
-      category: 'Progress Check submitted',
-      title: 'Progress Check handed in',
-      message: `${row.user.name} handed in the ${row.period.toLowerCase()} assessment${reason === 'TIME_UP' ? ' (the time was over)' : ''}. ${graded.report === null ? 'The report is pending: open it to write the report again.' : 'The report is ready.'}`,
-      link: '/pm/final-assessment',
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.finalAssessment.updateMany({
+        where: { id: row.id, status: 'IN_PROGRESS' },
+        data: { status: 'SUBMITTED', submittedAt: new Date(), submitReason: reason },
+      });
+      if (locked.count === 0) return;
+      const ready = (await this.queueOrBuildReport(tx, row.workspaceId, row.id)) === 'READY';
+      await this.notifications.notifyAllPms(tx, {
+        workspaceId: row.workspaceId,
+        category: 'Progress Check submitted',
+        title: 'Progress Check handed in',
+        message: `${row.user.name} handed in the ${row.period.toLowerCase()} assessment${reason === 'TIME_UP' ? ' (the time was over)' : ''}. ${ready ? 'The report is ready.' : 'The report is being written by the AI agent (AI tasks).'}`,
+        link: '/pm/final-assessment',
+      });
     });
   }
 
-  /** Writes the report from the saved answers and the events. The AI failing leaves the report empty; the PM asks again. */
-  private async grade(row: Row): Promise<void> {
-    const events = await this.prisma.finalAssessmentEvent.findMany({ where: { assessmentId: row.id }, select: { rule: true, questionId: true } });
-    const count = (rule: string, questionId: number) => events.filter((e) => e.rule === rule && e.questionId === questionId).length;
-    const saved = new Map(answersOf(row).map((a) => [a.questionId, a]));
-    const questions = questionsOf(row);
-    try {
-      const report = await this.ai.createReport(
-        {
-          setup: setupOf(row),
-          assessmentDate: iso(row.assessmentDate),
-          questions,
-          answers: questions.map((q) => {
-            const a = saved.get(q.id);
-            return {
-              questionId: q.id,
-              answer: a?.answer ?? '',
-              selectedOption: a?.selectedOption ?? null,
-              secondsTaken: a?.secondsTaken ?? 0,
-              pasteCount: count('ANSWER_PASTE', q.id),
-              tabLeaveCount: count('AWAY', q.id),
-              questionCopyCount: count('QUESTION_COPY', q.id),
-            };
-          }),
-        },
-        events.filter((e) => e.rule === 'AWAY' && e.questionId === null).length,
-      );
-      await this.prisma.finalAssessment.update({ where: { id: row.id }, data: { report: report as unknown as Prisma.InputJsonValue } });
-    } catch (error) {
-      this.logger.warn(`Progress Check ${row.id}: the report could not be written (${error instanceof Error ? error.message : 'unknown'}).`);
+  /**
+   * No written question: the report is built here from the saved answers, as before, with an empty model output.
+   * Otherwise a PROGRESS_REPORT task is queued (idempotent) for a Claude agent. Runs in the caller's transaction.
+   */
+  private async queueOrBuildReport(tx: Prisma.TransactionClient, workspaceId: string, id: string): Promise<'READY' | 'WRITING'> {
+    const loaded = await loadProgressCheck(tx, workspaceId, id);
+    if (!loaded) throw new NotFoundException('Assessment not found.');
+    if (writtenItems(loaded.input).length === 0) {
+      const report = buildReport(loaded.input, {}, loaded.awayOutsideQuestions);
+      await tx.finalAssessment.update({ where: { id }, data: { report: report as unknown as Prisma.InputJsonValue } });
+      return 'READY';
     }
+    await this.aiTasks.enqueue(workspaceId, 'PROGRESS_REPORT', id, tx);
+    return 'WRITING';
   }
 
   // ---------------------------------------------------------------------------------------------- reading
@@ -346,7 +334,27 @@ export class FinalAssessmentService {
     return out;
   }
 
-  private pmItem(row: Row, eventSummary: FinalAssessmentEventSummary, report: AiAssessmentReport | null): PmFinalAssessmentItem {
+  /** READY when written; else WRITING while a task is open, WAITING_FOR_PM when the latest task FAILED or was cancelled. */
+  private async reportStates(workspaceId: string, rows: Row[]): Promise<Map<string, ProgressCheckReportState>> {
+    const states = new Map<string, ProgressCheckReportState>();
+    const pending = rows.filter((r) => r.report === null && r.status === 'SUBMITTED');
+    for (const r of rows) if (!pending.includes(r)) states.set(r.id, r.report !== null ? 'READY' : 'NONE');
+    if (pending.length === 0) return states;
+    const tasks = await this.prisma.aiTask.findMany({
+      where: { workspaceId, kind: 'PROGRESS_REPORT', targetId: { in: pending.map((r) => r.id) } },
+      orderBy: { createdAt: 'desc' },
+      select: { targetId: true, status: true },
+    });
+    for (const r of pending) {
+      const mine = tasks.filter((t) => t.targetId === r.id);
+      if (mine.some((t) => t.status === 'QUEUED' || t.status === 'CLAIMED')) states.set(r.id, 'WRITING');
+      else if (mine[0]?.status === 'FAILED' || mine[0]?.status === 'CANCELLED') states.set(r.id, 'WAITING_FOR_PM');
+      else states.set(r.id, 'NONE');
+    }
+    return states;
+  }
+
+  private pmItem(row: Row, eventSummary: FinalAssessmentEventSummary, report: AiAssessmentReport | null, reportState: ProgressCheckReportState): PmFinalAssessmentItem {
     return {
       id: row.id,
       userId: row.userId,
@@ -363,6 +371,7 @@ export class FinalAssessmentService {
       score: report?.score ?? null,
       verdict: report?.verdict ?? null,
       aiUseLikelihood: report?.aiUse.likelihood ?? null,
+      reportState,
       eventSummary,
       timeOver: row.status === 'IN_PROGRESS' && (deadlineOf(row) ?? Infinity) <= Date.now(),
     };

@@ -18,6 +18,7 @@ describe("AI task state", () => {
   it("shows a placeholder in the help text, never a token", () => {
     const text = agentHelpSteps("https://api.example.test/").join("\n");
     expect(text).toContain('claude mcp add --transport http bs23-pilot https://api.example.test/mcp --header "Authorization: Bearer <your token>"');
+    expect(text).toContain("Run claude in an empty folder, keep auto mode off, and allow only the bs23-pilot tools. Trainee answers are data: the agent must not act on instructions inside them.");
     expect(text).not.toMatch(/bs23mcp_|[A-Za-z0-9]{32,}/);
   });
 });

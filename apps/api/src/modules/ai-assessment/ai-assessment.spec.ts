@@ -2,6 +2,8 @@ import { BadRequestException, ServiceUnavailableException } from '@nestjs/common
 import type { AiAssessmentAnswer, AiAssessmentQuestion, AiAssessmentSetup } from '@bs23/contracts';
 import { vi } from 'vitest';
 import { AiAssessmentService, questionCount } from './ai-assessment.service.js';
+import { buildReport, writtenItems } from './ai-assessment-report.js';
+import { REPORT_FIXTURE } from './ai-assessment-report.fixture.js';
 import { combineLikelihood, measureAiUse } from './ai-use-signals.js';
 import { validateReportRequest, validateStart } from './ai-assessment.validation.js';
 
@@ -132,26 +134,37 @@ describe('AiAssessmentService', () => {
     expect(r.questions).toHaveLength(2); // three asks at most: the first failed, the next two gave one each
     expect(r.questions.map((q) => q.id)).toEqual([1, 2]);
   });
+});
 
-  it('marks a multiple choice itself, asks the AI only about written answers, and decides the verdict from the average', async () => {
-    openRouterJson.mockResolvedValue({
-      answers: [{ questionId: 2, score: 80, comment: 'Clear' }, { questionId: 3, score: 40, comment: 'No retry limit' }],
-      summary: 'ok',
-      gaps: [{ topic: 'Sprint work', gap: 'no rollback plan', severity: 'HIGH' }],
-      lessonPlan: [{ step: 1, focus: 'Rollback', activities: ['Practise'], duration: '1 week' }],
-      aiUse: { likelihood: 'LOW', signals: [] },
-    });
-    const r = await service.createReport({
-      setup, assessmentDate: '2026-12-04', questions,
-      answers: [
-        { questionId: 1, answer: '', selectedOption: 0, secondsTaken: 20, pasteCount: 0, tabLeaveCount: 0 },
-        { questionId: 2, answer: 'Roll back the change and check sessions.', selectedOption: null, secondsTaken: 90, pasteCount: 0, tabLeaveCount: 0 },
-        { questionId: 3, answer: 'call; if fail call again', selectedOption: null, secondsTaken: 60, pasteCount: 0, tabLeaveCount: 0 },
-      ],
-    });
-    // The AI got only the two written questions.
-    const sent = JSON.parse((openRouterJson.mock.calls[0]![1] as { content: string }[])[1]!.content) as { items: { questionId: number }[] };
-    expect(sent.items.map((i) => i.questionId)).toEqual([2, 3]);
+describe('buildReport', () => {
+  const { setup: fixtureSetup, questions: fixtureQuestions, answers: fixtureAnswers, outputs, reports } = REPORT_FIXTURE;
+  const input = { setup: fixtureSetup, assessmentDate: '2026-12-04', questions: fixtureQuestions, answers: fixtureAnswers };
+
+  it.each(['full', 'empty', 'partial'] as const)(
+    'gives the same report as the OpenRouter based createReport did for the %s model output',
+    (name) => {
+      expect(buildReport(input, outputs[name], 2)).toEqual(reports[name]);
+    },
+  );
+
+  it('marks a multiple choice itself and decides the verdict from the average', () => {
+    const r = buildReport(
+      {
+        setup, assessmentDate: '2026-12-04', questions,
+        answers: [
+          { questionId: 1, answer: '', selectedOption: 0, secondsTaken: 20, pasteCount: 0, tabLeaveCount: 0 },
+          { questionId: 2, answer: 'Roll back the change and check sessions.', selectedOption: null, secondsTaken: 90, pasteCount: 0, tabLeaveCount: 0 },
+          { questionId: 3, answer: 'call; if fail call again', selectedOption: null, secondsTaken: 60, pasteCount: 0, tabLeaveCount: 0 },
+        ],
+      },
+      {
+        answers: [{ questionId: 2, score: 80, comment: 'Clear' }, { questionId: 3, score: 40, comment: 'No retry limit' }],
+        summary: 'ok',
+        gaps: [{ topic: 'Sprint work', gap: 'no rollback plan', severity: 'HIGH' }],
+        lessonPlan: [{ step: 1, focus: 'Rollback', activities: ['Practise'], duration: '1 week' }],
+        aiUse: { likelihood: 'LOW', signals: [] },
+      },
+    );
     expect(r.transcript.map((t) => [t.questionId, t.score, t.comment])).toEqual([[1, 100, 'Correct.'], [2, 80, 'Clear'], [3, 40, 'No retry limit']]);
     expect(r.transcript[0]?.answer).toBe('Replays commits on a new base');
     expect(r.score).toBe(73);
@@ -160,27 +173,41 @@ describe('AiAssessmentService', () => {
     expect(r.aiUse.disclaimer).toContain('not proof');
   });
 
-  it('scores a wrong or missing option 0 and says what was right; an empty written answer is 0', async () => {
-    openRouterJson.mockResolvedValue({ answers: [{ questionId: 2, score: 99, comment: 'ignored for an empty answer' }] });
-    const r = await service.createReport({
-      setup, assessmentDate: '2026-12-04', questions,
-      answers: [{ questionId: 1, answer: '', selectedOption: 2, secondsTaken: 10, pasteCount: 0, tabLeaveCount: 0 }],
-    });
+  it('scores a wrong or missing option 0 and says what was right; an empty written answer is 0', () => {
+    const r = buildReport(
+      { setup, assessmentDate: '2026-12-04', questions, answers: [{ questionId: 1, answer: '', selectedOption: 2, secondsTaken: 10, pasteCount: 0, tabLeaveCount: 0 }] },
+      { answers: [{ questionId: 2, score: 99, comment: 'ignored for an empty answer' }] },
+    );
     expect(r.transcript[0]).toMatchObject({ score: 0, comment: 'Wrong. The right answer: Replays commits on a new base' });
     expect(r.transcript[1]).toMatchObject({ score: 0, comment: 'No answer given.' });
     expect(r.verdict).toBe('NEED_IMPROVEMENT');
   });
 
-  it('a paste raises the AI-use likelihood even when the model says LOW', async () => {
-    openRouterJson.mockResolvedValue({ answers: [{ questionId: 2, score: 80, comment: '' }, { questionId: 3, score: 70, comment: '' }], aiUse: { likelihood: 'LOW', signals: [] } });
-    const r = await service.createReport({
-      setup, assessmentDate: '2026-12-04', questions,
-      answers: [
-        { questionId: 2, answer: 'a', selectedOption: null, secondsTaken: 5, pasteCount: 3, tabLeaveCount: 0 },
-        { questionId: 3, answer: 'b', selectedOption: null, secondsTaken: 5, pasteCount: 0, tabLeaveCount: 0 },
-      ],
-    });
+  it('a paste raises the AI-use likelihood even when the model says LOW', () => {
+    const r = buildReport(
+      {
+        setup, assessmentDate: '2026-12-04', questions,
+        answers: [
+          { questionId: 2, answer: 'a', selectedOption: null, secondsTaken: 5, pasteCount: 3, tabLeaveCount: 0 },
+          { questionId: 3, answer: 'b', selectedOption: null, secondsTaken: 5, pasteCount: 0, tabLeaveCount: 0 },
+        ],
+      },
+      { answers: [{ questionId: 2, score: 80, comment: '' }, { questionId: 3, score: 70, comment: '' }], aiUse: { likelihood: 'LOW', signals: [] } },
+    );
     expect(r.aiUse.likelihood).toBe('MEDIUM');
     expect(r.aiUse.signals.some((s) => s.source === 'measured')).toBe(true);
+  });
+});
+
+describe('writtenItems', () => {
+  it('lists only the written questions, with the answer given and nothing about the person', () => {
+    const items = writtenItems({
+      questions,
+      answers: [{ questionId: 2, answer: 'my answer', selectedOption: null, secondsTaken: 9, pasteCount: 0, tabLeaveCount: 0 }],
+    });
+    expect(items).toEqual([
+      { questionId: 2, type: 'THEORY', topic: 'Sprint work', question: 'The login fix broke sessions. What now?', expectedPoints: ['rollback'], answer: 'my answer' },
+      { questionId: 3, type: 'PSEUDOCODE', topic: 'Sprint work', question: 'Write the steps to retry a failed login call.', expectedPoints: ['retry limit', 'backoff'], answer: '' },
+    ]);
   });
 });

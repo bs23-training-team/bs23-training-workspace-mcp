@@ -32,24 +32,26 @@ describe('FinalAssessmentService', () => {
     user: { findFirst: vi.fn() },
     finalAssessment: { findFirst: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     finalAssessmentEvent: { findMany: vi.fn(), count: vi.fn(), createMany: vi.fn(), groupBy: vi.fn() },
+    aiTask: { findMany: vi.fn() },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
     notification: {},
   };
   const notifications = { notifyUser: vi.fn(), notifyAllPms: vi.fn() };
-  const ai = { createReport: vi.fn() };
-  const service = new FinalAssessmentService(prisma as never, notifications as never, ai as never);
+  const aiTasks = { enqueue: vi.fn() };
+  const service = new FinalAssessmentService(prisma as never, notifications as never, aiTasks as never);
 
   beforeEach(() => {
     vi.clearAllMocks();
     prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(prisma));
     prisma.finalAssessment.findMany.mockResolvedValue([]);
     prisma.finalAssessmentEvent.findMany.mockResolvedValue([]);
+    prisma.aiTask.findMany.mockResolvedValue([]);
   });
 
   describe('recordEvent limit', () => {
     it('refuses the 901st event of one user within a minute, and counts each user on their own', async () => {
-      const limited = new FinalAssessmentService(prisma as never, notifications as never, ai as never);
+      const limited = new FinalAssessmentService(prisma as never, notifications as never, aiTasks as never);
       prisma.finalAssessment.findFirst.mockResolvedValue(null); // every call that passes the limit then stops at "not found"
       const send = (userId: string) => limited.recordEvent({ userId, workspaceId: 'ws-1' }, 'fa-1', { eventId: 'e', rule: 'AWAY' });
       for (let i = 0; i < 900; i++) await expect(send('BS23001')).rejects.toBeInstanceOf(NotFoundException);
@@ -141,10 +143,10 @@ describe('FinalAssessmentService', () => {
       prisma.finalAssessment.findFirst.mockResolvedValue(overdue);
       prisma.finalAssessment.updateMany.mockResolvedValue({ count: 1 });
       prisma.finalAssessment.findUniqueOrThrow.mockResolvedValue(row({ status: 'SUBMITTED', submitReason: 'TIME_UP', startedAt: overdue.startedAt }));
-      ai.createReport.mockResolvedValue({ score: 50, verdict: 'NEED_IMPROVEMENT', aiUse: { likelihood: 'LOW' } });
       await expect(service.saveAnswers(user, 'fa-1', { answers: [] })).rejects.toBeInstanceOf(ConflictException);
       expect(prisma.finalAssessment.updateMany).toHaveBeenCalledWith({ where: { id: 'fa-1', status: 'IN_PROGRESS' }, data: expect.objectContaining({ status: 'SUBMITTED', submitReason: 'TIME_UP' }) });
       expect(notifications.notifyAllPms).toHaveBeenCalledWith(prisma, expect.objectContaining({ workspaceId: 'ws-1', category: 'Progress Check submitted' }));
+      expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_REPORT', 'fa-1', prisma);
     });
 
     it('records an event once and ignores one for an unknown question', async () => {
@@ -165,30 +167,38 @@ describe('FinalAssessmentService', () => {
       await expect(service.recordEvent(user, 'fa-1', { eventId: 'e-4', rule: 'SCREENSHOT' })).rejects.toThrow();
     });
 
-    it('on submit grades with the paste, copy and away counts and tells the PM', async () => {
+    it('on submit locks to SUBMITTED, queues one PROGRESS_REPORT task in the same transaction and tells every PM it is being written', async () => {
       prisma.finalAssessment.findFirst.mockResolvedValue(row({ status: 'IN_PROGRESS', startedAt: new Date(), answers: [{ questionId: 2, answer: 'text', selectedOption: null, secondsTaken: 20 }] }));
       prisma.finalAssessment.updateMany.mockResolvedValue({ count: 1 });
       prisma.finalAssessment.findUniqueOrThrow.mockResolvedValue(row({ status: 'SUBMITTED', startedAt: new Date() }));
-      prisma.finalAssessmentEvent.findMany.mockResolvedValue([
-        { rule: 'ANSWER_PASTE', questionId: 2 }, { rule: 'QUESTION_COPY', questionId: 2 }, { rule: 'AWAY', questionId: 2 }, { rule: 'AWAY', questionId: null },
-      ]);
-      ai.createReport.mockResolvedValue({ score: 80, verdict: 'READY_FOR_INDUSTRY', aiUse: { likelihood: 'MEDIUM' } });
       await service.submit(user, 'fa-1');
-      const [request, awayOutside] = ai.createReport.mock.calls[0] as [{ answers: { questionId: number; pasteCount: number; questionCopyCount: number; tabLeaveCount: number }[] }, number];
-      expect(request.answers.find((a) => a.questionId === 2)).toMatchObject({ pasteCount: 1, questionCopyCount: 1, tabLeaveCount: 1 });
-      expect(awayOutside).toBe(1);
-      expect(prisma.finalAssessment.update).toHaveBeenCalledWith(expect.objectContaining({ data: { report: expect.objectContaining({ score: 80 }) } }));
-      expect(notifications.notifyAllPms).toHaveBeenCalledTimes(1);
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(aiTasks.enqueue).toHaveBeenCalledTimes(1);
+      expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_REPORT', 'fa-1', prisma);
+      expect(prisma.finalAssessment.update).not.toHaveBeenCalled();
+      expect(notifications.notifyAllPms).toHaveBeenCalledWith(prisma, expect.objectContaining({
+        message: 'Rafi handed in the weekly assessment. The report is being written by the AI agent (AI tasks).',
+      }));
     });
 
-    it('keeps the answers handed in when the AI cannot grade, so the PM can ask again', async () => {
-      prisma.finalAssessment.findFirst.mockResolvedValue(row({ status: 'IN_PROGRESS', startedAt: new Date() }));
+    it('builds the report at once when no question is written, queues nothing and says the report is ready', async () => {
+      const mcqOnly = [questions[0]];
+      prisma.finalAssessment.findFirst.mockResolvedValue(row({ status: 'IN_PROGRESS', startedAt: new Date(), questions: mcqOnly, answers: [{ questionId: 1, answer: '', selectedOption: 2, secondsTaken: 5 }] }));
       prisma.finalAssessment.updateMany.mockResolvedValue({ count: 1 });
       prisma.finalAssessment.findUniqueOrThrow.mockResolvedValue(row({ status: 'SUBMITTED', startedAt: new Date() }));
-      ai.createReport.mockRejectedValue(new Error('AI down'));
       await service.submit(user, 'fa-1');
-      expect(prisma.finalAssessment.update).not.toHaveBeenCalled();
-      expect(notifications.notifyAllPms).toHaveBeenCalledTimes(1);
+      expect(aiTasks.enqueue).not.toHaveBeenCalled();
+      expect(prisma.finalAssessment.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'fa-1' }, data: { report: expect.objectContaining({ score: 100, verdict: 'READY_FOR_INDUSTRY' }) } }));
+      expect(notifications.notifyAllPms).toHaveBeenCalledWith(prisma, expect.objectContaining({ message: 'Rafi handed in the weekly assessment. The report is ready.' }));
+    });
+
+    it('does nothing more when another request already locked the hand-in', async () => {
+      prisma.finalAssessment.findFirst.mockResolvedValue(row({ status: 'IN_PROGRESS', startedAt: new Date() }));
+      prisma.finalAssessment.updateMany.mockResolvedValue({ count: 0 });
+      prisma.finalAssessment.findUniqueOrThrow.mockResolvedValue(row({ status: 'SUBMITTED', startedAt: new Date() }));
+      await service.submit(user, 'fa-1');
+      expect(aiTasks.enqueue).not.toHaveBeenCalled();
+      expect(notifications.notifyAllPms).not.toHaveBeenCalled();
     });
   });
 
@@ -198,7 +208,7 @@ describe('FinalAssessmentService', () => {
       prisma.finalAssessmentEvent.groupBy.mockResolvedValue([{ assessmentId: 'fa-1', rule: 'ANSWER_PASTE', _count: { _all: 2 } }, { assessmentId: 'fa-1', rule: 'AWAY', _count: { _all: 3 } }]);
       const [item] = await service.list(pm);
       expect(prisma.finalAssessment.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: 'ws-1' } }));
-      expect(item).toMatchObject({ score: 47, verdict: 'NEED_IMPROVEMENT', aiUseLikelihood: 'MEDIUM', eventSummary: { away: 3, questionCopy: 0, answerPaste: 2 } });
+      expect(item).toMatchObject({ score: 47, verdict: 'NEED_IMPROVEMENT', aiUseLikelihood: 'MEDIUM', reportState: 'READY', eventSummary: { away: 3, questionCopy: 0, answerPaste: 2 } });
     });
 
     it('shows the report and every event of an assessment of the workspace', async () => {
@@ -220,7 +230,7 @@ describe('FinalAssessmentService', () => {
       await expect(service.cancel(other, 'fa-1')).rejects.toBeInstanceOf(NotFoundException);
       expect(prisma.finalAssessment.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'fa-1', workspaceId: 'ws-9' } }));
       expect(prisma.finalAssessment.deleteMany).not.toHaveBeenCalled();
-      expect(ai.createReport).not.toHaveBeenCalled();
+      expect(aiTasks.enqueue).not.toHaveBeenCalled();
     });
 
     it('reading never hands in or grades: an overdue one only shows that the time is over', async () => {
@@ -234,7 +244,7 @@ describe('FinalAssessmentService', () => {
       await service.listMine(user);
       expect(mine).toMatchObject({ remainingMs: 0, questions: [], answers: [] });
       expect(prisma.finalAssessment.updateMany).not.toHaveBeenCalled();
-      expect(ai.createReport).not.toHaveBeenCalled();
+      expect(aiTasks.enqueue).not.toHaveBeenCalled();
       expect(notifications.notifyAllPms).not.toHaveBeenCalled();
     });
 
@@ -245,10 +255,47 @@ describe('FinalAssessmentService', () => {
       prisma.finalAssessment.findFirst.mockResolvedValue(overdue);
       prisma.finalAssessment.updateMany.mockResolvedValue({ count: 1 });
       prisma.finalAssessment.findUniqueOrThrow.mockResolvedValue(row({ status: 'SUBMITTED', submitReason: 'TIME_UP', startedAt: overdue.startedAt }));
-      ai.createReport.mockResolvedValue({ score: 50, verdict: 'NEED_IMPROVEMENT', aiUse: { likelihood: 'LOW' } });
       await service.close(pm, 'fa-1');
       expect(prisma.finalAssessment.updateMany).toHaveBeenCalledWith({ where: { id: 'fa-1', status: 'IN_PROGRESS' }, data: expect.objectContaining({ status: 'SUBMITTED', submitReason: 'TIME_UP' }) });
       expect(notifications.notifyAllPms).toHaveBeenCalled();
+    });
+
+    describe('reportState and "write the report again"', () => {
+      const submitted = (over: Record<string, unknown> = {}) => row({ status: 'SUBMITTED', ...over });
+
+      it.each([
+        ['an open task', [{ targetId: 'fa-1', status: 'QUEUED' }], 'WRITING'],
+        ['a claimed task', [{ targetId: 'fa-1', status: 'CLAIMED' }, { targetId: 'fa-1', status: 'FAILED' }], 'WRITING'],
+        ['a FAILED latest task', [{ targetId: 'fa-1', status: 'FAILED' }], 'WAITING_FOR_PM'],
+        ['a CANCELLED latest task', [{ targetId: 'fa-1', status: 'CANCELLED' }, { targetId: 'fa-1', status: 'FAILED' }], 'WAITING_FOR_PM'],
+        ['no task', [], 'NONE'],
+      ])('shows %s as %s', async (_name, tasks, state) => {
+        prisma.finalAssessment.findMany.mockResolvedValue([submitted()]);
+        prisma.aiTask.findMany.mockResolvedValue(tasks);
+        const [item] = await service.list(pm);
+        expect(item?.reportState).toBe(state);
+        expect(prisma.aiTask.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ workspaceId: 'ws-1', kind: 'PROGRESS_REPORT' }) }));
+      });
+
+      it('is NONE before hand-in and does not ask for tasks', async () => {
+        prisma.finalAssessment.findMany.mockResolvedValue([row({ status: 'IN_PROGRESS', startedAt: new Date() })]);
+        expect((await service.list(pm))[0]?.reportState).toBe('NONE');
+        expect(prisma.aiTask.findMany).not.toHaveBeenCalled();
+      });
+
+      it('queues the task again (idempotent enqueue) when the report is missing', async () => {
+        prisma.finalAssessment.findFirst.mockResolvedValue(submitted({ answers: [{ questionId: 2, answer: 'text', selectedOption: null, secondsTaken: 9 }] }));
+        await service.regrade(pm, 'fa-1');
+        expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_REPORT', 'fa-1', prisma);
+      });
+
+      it('does not queue when the report exists, and refuses one that is not handed in', async () => {
+        prisma.finalAssessment.findFirst.mockResolvedValue(submitted({ report: { score: 1, verdict: 'NEED_IMPROVEMENT', aiUse: { likelihood: 'LOW' } } }));
+        await service.regrade(pm, 'fa-1');
+        expect(aiTasks.enqueue).not.toHaveBeenCalled();
+        prisma.finalAssessment.findFirst.mockResolvedValue(row({ status: 'IN_PROGRESS', startedAt: new Date() }));
+        await expect(service.regrade(pm, 'fa-1')).rejects.toBeInstanceOf(ConflictException);
+      });
     });
 
     it('takes back only an assessment that was not started', async () => {
