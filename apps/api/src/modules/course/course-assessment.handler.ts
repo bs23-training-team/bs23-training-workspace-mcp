@@ -11,6 +11,7 @@ import {
   summaryBullets,
   validateCourseAssessment,
 } from './course-assessment.js';
+import { AiCourseService } from './ai-course.service.js';
 import { CourseAssessmentService } from './course-assessment.service.js';
 import { SupabaseStorageService } from './supabase-storage.service.js';
 
@@ -29,6 +30,7 @@ export class CourseAssessmentTaskHandler implements AiTaskHandler, OnModuleInit 
     private readonly registry: AiTaskHandlerRegistry,
     private readonly storage: SupabaseStorageService,
     private readonly assessments: CourseAssessmentService,
+    private readonly courses: AiCourseService,
   ) {}
 
   onModuleInit() {
@@ -108,6 +110,8 @@ export class CourseAssessmentTaskHandler implements AiTaskHandler, OnModuleInit 
       },
     });
     if (count === 0) throw new AiTaskRejection('target_not_ready', NOT_READY, true);
+    // An AI course waits for this set: it becomes ready to review, and the PM is told, in the same transaction.
+    await this.courses.finishDraft(tx, course.workspaceId, course.id);
     return { questionCount: checked.questions.length, durationMin: checked.durationMin };
   }
 

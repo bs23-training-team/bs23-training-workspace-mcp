@@ -16,8 +16,9 @@ function setup(course: unknown = {
   const storage = { downloadLessonMarkdown: vi.fn(async (path: string) => (path.endsWith('l2.md') ? null : `# T\n\n## Summary\n- point of ${path.slice(-5, -3)}\n`)) };
   const assessments = { createForWaitingLearners: vi.fn().mockResolvedValue(2) };
   const registry = { register: vi.fn() };
-  const handler = new CourseAssessmentTaskHandler(registry as never, storage as never, assessments as never);
-  return { handler, tx: tx as unknown as AiTaskTx, txMock: tx, storage, assessments, registry };
+  const courses = { finishDraft: vi.fn().mockResolvedValue(undefined) };
+  const handler = new CourseAssessmentTaskHandler(registry as never, storage as never, assessments as never, courses as never);
+  return { handler, tx: tx as unknown as AiTaskTx, txMock: tx, storage, assessments, registry, courses };
 }
 
 describe('CourseAssessmentTaskHandler', () => {
@@ -57,6 +58,23 @@ describe('CourseAssessmentTaskHandler', () => {
     expect(call.where.finalAssessment).toBeDefined();
     expect(call.data.finalAssessmentDurationMin).toBe(48);
     expect(call.data.finalAssessment).toHaveLength(12);
+  });
+
+  it('finishes the AI course draft that waits for the set, in the same transaction', async () => {
+    const { handler, tx, courses } = setup();
+    await handler.save(task, validAssessmentResult(TITLES), tx);
+    expect(courses.finishDraft).toHaveBeenCalledWith(tx, 'W-secret', 'C-secret');
+  });
+
+  it('does not finish the draft when the set is refused or clashes', async () => {
+    const bad = setup();
+    const invalid = validAssessmentResult(TITLES);
+    invalid.questions[0]!.topic = 'Nope';
+    await expect(bad.handler.save(task, invalid, bad.tx)).rejects.toBeInstanceOf(AiTaskRejection);
+    const clash = setup(undefined, 0);
+    await expect(clash.handler.save(task, validAssessmentResult(TITLES), clash.tx)).rejects.toBeInstanceOf(AiTaskRejection);
+    expect(bad.courses.finishDraft).not.toHaveBeenCalled();
+    expect(clash.courses.finishDraft).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid set so the agent can fix it, and stores nothing', async () => {

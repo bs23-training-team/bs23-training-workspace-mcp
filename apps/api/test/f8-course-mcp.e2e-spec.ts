@@ -14,6 +14,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { validAssessmentResult } from '../src/modules/course/course-assessment.fixture.js';
 import { CourseModule } from '../src/modules/course/course.module.js';
 import { McpModule } from '../src/modules/mcp/mcp.module.js';
 import { McpTokensService } from '../src/modules/mcp-tokens/mcp-tokens.service.js';
@@ -160,7 +161,7 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     expect(await prisma.aiTask.count({ where: { workspaceId } })).toBe(1);
 
     expect((await api('get', `/drafts/${draftId}`, pm).expect(200)).body).toEqual({
-      draftId, status: 'OUTLINING', lessonsReady: 0, lessonsTotal: 4, courseId: null, waitingForPm: false,
+      draftId, status: 'OUTLINING', lessonsReady: 0, lessonsTotal: 4, courseId: null, waitingForPm: false, assessmentFailed: false,
     });
   });
 
@@ -235,10 +236,24 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
       }
     }
 
+    // The course is built, but it is not ready to review until its final assessment is written.
+    const waiting = await prisma.aiCourseDraft.findUniqueOrThrow({ where: { id: draftId } });
+    expect(waiting.status).toBe('WRITING_ASSESSMENT');
+    expect((await api('get', `/drafts/${draftId}`, pm).expect(200)).body).toEqual({
+      draftId, status: 'WRITING_ASSESSMENT', lessonsReady: 4, lessonsTotal: 4, courseId: null, waitingForPm: false, assessmentFailed: false,
+    });
+    expect(await prisma.course.count({ where: { id: waiting.courseId } })).toBe(1);
+    expect(await prisma.notification.count({ where: { workspaceId, pmId, message: `The course ${title} is ready to review.` } })).toBe(0);
+    const assessmentTask = await prisma.aiTask.findFirstOrThrow({ where: { workspaceId, kind: 'COURSE_ASSESSMENT', targetId: waiting.courseId } });
+    expect((await tool('claim_ai_task', { taskId: assessmentTask.id })).isError).toBe(false);
+    expect((await tool('get_task_context', { taskId: assessmentTask.id })).isError).toBe(false);
+    const written = await tool('save_task_result', { taskId: assessmentTask.id, result: validAssessmentResult(['Getting started', 'Going further']) });
+    expect(written).toMatchObject({ isError: false, data: { status: 'DONE' } });
+
     const draft = await prisma.aiCourseDraft.findUniqueOrThrow({ where: { id: draftId } });
     expect(draft.status).toBe('DONE');
     const state = (await api('get', `/drafts/${draftId}`, pm).expect(200)).body;
-    expect(state).toEqual({ draftId, status: 'DONE', lessonsReady: 4, lessonsTotal: 4, courseId: draft.courseId, waitingForPm: false });
+    expect(state).toEqual({ draftId, status: 'DONE', lessonsReady: 4, lessonsTotal: 4, courseId: draft.courseId, waitingForPm: false, assessmentFailed: false });
 
     const course = await prisma.course.findUniqueOrThrow({
       where: { id: draft.courseId },
@@ -259,7 +274,7 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     expect(await prisma.course.count({ where: { workspaceId } })).toBe(1);
     // The built course gets its one final assessment written by an agent: one task, targeted at the course.
     expect(await prisma.aiTask.findMany({ where: { workspaceId, kind: 'COURSE_ASSESSMENT' } })).toMatchObject([
-      { targetId: draft.courseId, status: 'QUEUED' },
+      { targetId: draft.courseId, status: 'DONE' },
     ]);
 
     const repeat = await api('post', '/generate', pm).send({ title }).expect(201);
@@ -280,10 +295,37 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
       data: { draftId: draft.id, workspaceId, moduleIndex: 0, lessonIndex: 0, title: 'L', status: 'READY', filePath: `${workspaceId}/${courseId}/x.md`, references: [], codeExamples: [] },
     });
     const state = (await api('get', `/drafts/${draft.id}`, pm).expect(200)).body;
-    expect(state).toMatchObject({ status: 'DONE', courseId });
+    expect(state).toMatchObject({ status: 'WRITING_ASSESSMENT', courseId: null });
     expect(await prisma.course.count({ where: { id: courseId } })).toBe(1);
     await api('get', `/drafts/${draft.id}`, pm).expect(200);
-    expect(await prisma.notification.count({ where: { workspaceId, pmId, message: `The course ${healTitle} is ready to review.` } })).toBe(1);
+    expect(await prisma.aiTask.count({ where: { workspaceId, kind: 'COURSE_ASSESSMENT', targetId: courseId } })).toBe(1);
+    expect(await prisma.notification.count({ where: { workspaceId, pmId, message: `The course ${healTitle} is ready to review.` } })).toBe(0);
+  });
+
+  it('a failed or cancelled final assessment task shows on the draft, and retrying it finishes the course', async () => {
+    const failTitle = `Failed ${run.slice(0, 8)}`;
+    const courseId = randomUUID();
+    const draft = await prisma.aiCourseDraft.create({
+      data: {
+        workspaceId, requestedByPmId: pmId, title: failTitle, courseId, status: 'ASSEMBLING', moduleCount: 1, lessonsPerModule: 1,
+        outline: { description: 'd', targetSkills: ['x'], modules: [{ title: 'M', description: '', lessons: ['L'] }] },
+      },
+    });
+    await prisma.aiCourseLessonDraft.create({
+      data: { draftId: draft.id, workspaceId, moduleIndex: 0, lessonIndex: 0, title: 'L', status: 'READY', filePath: `${workspaceId}/${courseId}/y.md`, references: [], codeExamples: [] },
+    });
+    await api('get', `/drafts/${draft.id}`, pm).expect(200);
+    const task = await prisma.aiTask.findFirstOrThrow({ where: { workspaceId, kind: 'COURSE_ASSESSMENT', targetId: courseId } });
+    await prisma.aiTask.update({ where: { id: task.id }, data: { status: 'FAILED' } });
+    expect((await api('get', `/drafts/${draft.id}`, pm).expect(200)).body).toMatchObject({ status: 'WRITING_ASSESSMENT', waitingForPm: true, assessmentFailed: true });
+
+    // The PM retries it on the AI tasks page: the task is open again, the draft no longer shows a failure.
+    await prisma.aiTask.update({ where: { id: task.id }, data: { status: 'QUEUED' } });
+    expect((await api('get', `/drafts/${draft.id}`, pm).expect(200)).body).toMatchObject({ waitingForPm: false, assessmentFailed: false });
+    expect((await tool('claim_ai_task', { taskId: task.id })).isError).toBe(false);
+    expect((await tool('save_task_result', { taskId: task.id, result: validAssessmentResult(['M']) })).isError).toBe(false);
+    expect((await api('get', `/drafts/${draft.id}`, pm).expect(200)).body).toMatchObject({ status: 'DONE', courseId, assessmentFailed: false });
+    expect(await prisma.notification.count({ where: { workspaceId, pmId, message: `The course ${failTitle} is ready to review.` } })).toBe(1);
   });
 
   it('a cancelled task shows waitingForPm on the draft', async () => {

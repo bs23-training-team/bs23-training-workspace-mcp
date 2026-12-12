@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   Optional,
@@ -336,6 +337,15 @@ export class CourseService {
       select: assignmentSelect,
     });
     if (existing) return existing;
+
+    // A course is complete only with its final assessment: until the agent has written it, nobody can be assigned.
+    const written = await this.prisma.course.findFirst({
+      where: { id: courseId, workspaceId },
+      select: { finalAssessmentDurationMin: true },
+    });
+    if (written?.finalAssessmentDurationMin == null) {
+      throw new ConflictException("This course's final assessment is not written yet.");
+    }
 
     try {
       // The assignment and the user's notice are ONE transaction: no notice for an assignment that failed, and no

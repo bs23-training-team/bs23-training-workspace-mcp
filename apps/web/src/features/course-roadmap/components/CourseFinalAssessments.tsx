@@ -27,6 +27,7 @@ export function CourseFinalAssessments({ courseId }: { courseId: string }) {
         {status && (
           <p className="mb-3 flex items-center gap-2 text-sm">
             <Badge tone={status.tone}>{status.text}</Badge>
+            {state && state.state !== "READY" && <span className="text-xs text-amber-800">Assign stays disabled until it is written.</span>}
             {status.href && (
               <Link href={status.href} className="text-xs text-brand-600 hover:underline">
                 AI tasks
