@@ -153,8 +153,8 @@ export class AiTaskService {
       where: {
         workspaceId: actor.workspaceId,
         ...(status === 'QUEUED'
-          ? // A kind with no handler (a removed feature) can never be worked, so it is not offered.
-            { kind: filters.kind && this.handlers.get(filters.kind) ? filters.kind : { in: this.handlers.kinds() } }
+          ? // A kind with no handler (a removed feature) can never be worked, so it is not offered, also when asked for by name.
+            { kind: filters.kind ? (this.handlers.get(filters.kind) ? filters.kind : { in: [] }) : { in: this.handlers.kinds() } }
           : filters.kind
             ? { kind: filters.kind }
             : {}),
