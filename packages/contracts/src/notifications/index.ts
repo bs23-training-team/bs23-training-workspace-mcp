@@ -51,6 +51,7 @@ export const NOTIFICATION_TYPES = [
   // E12 Progress Check: assigned to the user, handed in to the PM
   { category: 'Progress Check assigned', audience: 'USER', group: 'Progress Check' },
   { category: 'Progress Check submitted', audience: 'PM', group: 'Progress Check' },
+  { category: 'Progress Check result', audience: 'USER', group: 'Progress Check' },
 ] as const satisfies readonly {
   category: string;
   audience: NotificationAudience;

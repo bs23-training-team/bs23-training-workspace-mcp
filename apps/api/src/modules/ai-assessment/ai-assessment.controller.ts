@@ -65,6 +65,12 @@ export class AiAssessmentController {
     return this.finals.regrade(requirePmActor(req), id);
   }
 
+  /** A PM confirms the grades of a course final, with the marks they changed. The server recomputes the score. */
+  @Post('assessments/:id/confirm')
+  confirm(@Req() req: RequestWithActor, @Param('id') id: string, @Body() body: unknown): Promise<PmFinalAssessmentDetail> {
+    return this.finals.confirm(requirePmActor(req), id, body);
+  }
+
   /** The user never handed in and the time is over: hands it in, writes the report. A POST because it changes data. */
   @Post('assessments/:id/close')
   close(@Req() req: RequestWithActor, @Param('id') id: string): Promise<PmFinalAssessmentDetail> {

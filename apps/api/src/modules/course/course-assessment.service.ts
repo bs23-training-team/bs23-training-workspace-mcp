@@ -195,7 +195,7 @@ export class CourseAssessmentService {
     const read = () =>
       this.prisma.finalAssessment.findMany({
         where: { workspaceId, userId, courseId: { in: courses.map((c) => c.id) } },
-        select: { id: true, courseId: true, status: true, report: true },
+        select: { id: true, courseId: true, status: true, report: true, reportConfirmedAt: true },
       });
     let rows = await read();
     const missing = courses.filter((c) => c.complete && !rows.some((r) => r.courseId === c.id));
@@ -214,7 +214,8 @@ export class CourseAssessmentService {
       if (!course.complete && !row) views.set(course.id, { state: 'LOCKED', assessmentId: null, score: null });
       else if (!row) views.set(course.id, { state: 'PREPARING', assessmentId: null, score: null });
       else {
-        const score = row.report === null ? null : ((row.report as { score?: number }).score ?? null);
+        // The result exists for the trainee only after a PM confirmed it.
+        const score = row.report === null || row.reportConfirmedAt === null ? null : ((row.report as { score?: number }).score ?? null);
         const state = score !== null ? 'REPORTED' : row.status === 'SUBMITTED' ? 'SUBMITTED' : row.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'READY';
         views.set(course.id, { state, assessmentId: row.id, score });
       }

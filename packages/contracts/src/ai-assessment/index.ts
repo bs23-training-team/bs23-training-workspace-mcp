@@ -273,7 +273,11 @@ export interface FinalAssessmentEventSummary {
  * Where the Progress Check report stands. READY: written. WRITING: an AI task is open (a Claude agent has not saved it yet).
  * WAITING_FOR_PM: the latest AI task FAILED or was cancelled, so a PM must retry it. NONE: nothing to write (not handed in yet).
  */
-export type ProgressCheckReportState = 'READY' | 'WRITING' | 'WAITING_FOR_PM' | 'NONE';
+/**
+ * READY: the report is final. WRITING: an agent is writing it. WAITING_FOR_PM: the AI task failed or was cancelled. WAITING_FOR_REVIEW: a
+ * course final's agent draft is written and a PM has not confirmed it yet. NONE: nothing to show.
+ */
+export type ProgressCheckReportState = 'READY' | 'WRITING' | 'WAITING_FOR_PM' | 'WAITING_FOR_REVIEW' | 'NONE';
 
 export interface PmFinalAssessmentItem {
   id: string;
@@ -302,7 +306,17 @@ export interface PmFinalAssessmentItem {
   timeOver: boolean;
 }
 
+/** The PM's marks for the theory and code questions of a course final. A mark is a whole number from 0 to 100. */
+export interface ConfirmFinalGradesRequest {
+  marks: { questionId: number; score: number; comment: string }[];
+}
+
 export interface PmFinalAssessmentDetail extends PmFinalAssessmentItem {
+  /** A course final whose agent draft a PM can still change and confirm. */
+  reviewable: boolean;
+  /** When a PM confirmed the grades, and who. Null before. */
+  confirmedAt: string | null;
+  confirmedByName: string | null;
   assessmentDate: string;
   submitReason: FinalAssessmentSubmitReason | null;
   /** Null while it is not submitted, or when the AI could not grade it yet (the PM can ask again). */
@@ -323,6 +337,8 @@ export interface UserFinalAssessmentItem {
   durationMin: number;
   questionCount: number;
   assignedAt: string;
+  /** A course final: the score once a PM confirmed it. Null before, and always null for a weekly or monthly Progress Check. */
+  score: number | null;
 }
 
 /** A question as the user sees it: never the right option or the expected points. */
@@ -334,7 +350,15 @@ export interface UserFinalAssessmentQuestion {
   options: string[];
 }
 
+/** The confirmed result of a course final, for the trainee: the score and the confirmed comments. Never the agent's draft. */
+export interface UserFinalAssessmentResult {
+  score: number;
+  items: { questionId: number; type: AiAssessmentQuestion['type']; topic: string; question: string; score: number; comment: string }[];
+}
+
 export interface UserFinalAssessmentView extends UserFinalAssessmentItem {
+  /** Only for a course final a PM has confirmed. */
+  result: UserFinalAssessmentResult | null;
   /** Milliseconds left; null before it starts and after it is submitted. */
   remainingMs: number | null;
   /** Only while it is in progress. */

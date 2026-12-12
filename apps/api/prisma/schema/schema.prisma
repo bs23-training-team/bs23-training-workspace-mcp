@@ -162,6 +162,7 @@ model Pm {
   policyVersionsAsUploadedBy         PolicyVersion[]         @relation("PolicyVersionUploader")
   policyVersionsAsPublishedBy        PolicyVersion[]         @relation("PolicyVersionPublisher")
   finalAssessmentsAsCreatedBy        FinalAssessment[]       @relation("FinalAssessmentCreator")
+  finalAssessmentsConfirmed          FinalAssessment[]       @relation("FinalAssessmentConfirmer")
   aiQuestionDraftsAsRequester        AiQuestionDraft[]       @relation("AiQuestionDraftRequester")
   aiCourseDraftsAsRequester          AiCourseDraft[]         @relation("AiCourseDraftRequester")
   mcpTokens                          McpToken[]
@@ -2421,6 +2422,11 @@ model FinalAssessment {
   submitReason   FinalAssessmentSubmitReason?
   /// AiAssessmentReport, null until graded (or when the AI failed and the PM retries)
   report         Json?
+  /// Course finals only: the agent's report as it was saved, never changed afterwards (audit). `report` is the PM's version once confirmed.
+  agentReport    Json?
+  /// Course finals only: set when a PM confirmed the grades. Until then the trainee sees no score, marks or comments.
+  reportConfirmedAt   DateTime?
+  reportConfirmedById String?
   createdAt      DateTime                     @default(now())
   updatedAt      DateTime                     @updatedAt
 
@@ -2428,6 +2434,7 @@ model FinalAssessment {
   user      User      @relation(fields: [userId], references: [userId], onDelete: Restrict)
   createdBy Pm        @relation("FinalAssessmentCreator", fields: [createdById], references: [pmId], onDelete: Restrict)
   course    Course?   @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  confirmedBy Pm?     @relation("FinalAssessmentConfirmer", fields: [reportConfirmedById], references: [pmId], onDelete: Restrict)
 
   // back-relations (generated)
   events FinalAssessmentEvent[]
@@ -2599,6 +2606,8 @@ enum AiTaskEventAction {
   RECLAIMED
   CANCELLED
   REQUEUED
+  /// A PM confirmed the grades of a course final assessment. `detail` holds counts only.
+  REVIEWED
 }
 
 /// A PM's personal token for the MCP server (`Authorization: Bearer bs23mcp_...`). Only the sha256 hash is stored; the
