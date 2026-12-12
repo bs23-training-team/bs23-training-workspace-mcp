@@ -13,7 +13,7 @@ export function resultsNotice(state: ResultsWaiting, manager = false): string {
       : "These results are being prepared. This page checks every 30 seconds.";
   }
   return state === "WAITING_FOR_PM"
-    ? "Your results need your PM. They have been told."
+    ? "Your results need your PM."
     : "Your results are being prepared. This page checks every 30 seconds.";
 }
 

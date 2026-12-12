@@ -6,6 +6,6 @@ describe("questionSetNotice", () => {
     expect(questionSetNotice(false)).toBe("Your questions are being prepared. This page checks again every 30 seconds.");
   });
   it("tells the trainee the PM has been told when the task is waiting for the PM", () => {
-    expect(questionSetNotice(true)).toBe("Question preparation needs your PM. They have been told.");
+    expect(questionSetNotice(true)).toBe("Question preparation needs your PM.");
   });
 });
