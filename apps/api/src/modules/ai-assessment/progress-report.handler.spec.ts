@@ -122,6 +122,7 @@ describe('ProgressReportTaskHandler', () => {
       expect(update.data).not.toHaveProperty('reportConfirmedAt');
       expect(notifications.notifyAllPms).toHaveBeenCalledTimes(1);
       expect(notifications.notifyAllPms).toHaveBeenCalledWith(tx, expect.objectContaining({
+        category: 'Final assessment',
         message: 'Final assessment of Git for Beginners is ready for your review.',
         link: '/pm/final-assessment',
       }));

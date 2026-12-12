@@ -155,7 +155,7 @@ export class CourseAssessmentService {
     });
     await this.notifications.notifyAllPms(tx, {
       workspaceId,
-      category: 'Progress Check submitted',
+      category: 'Final assessment',
       title: 'Final assessment ready',
       message: `${user.name} finished every lesson of ${course.title}. The final assessment was given automatically.`,
       link: '/pm/final-assessment',

@@ -88,7 +88,7 @@ export class ProgressReportTaskHandler implements AiTaskHandler, OnModuleInit {
     if (isCourseFinal) {
       await this.notifications.notifyAllPms(tx, {
         workspaceId: loaded.workspaceId,
-        category: 'Progress Check submitted',
+        category: 'Final assessment',
         title: 'Final assessment ready for review',
         message: `Final assessment of ${loaded.courseTitle ?? 'a course'} is ready for your review.`,
         link: '/pm/final-assessment',
