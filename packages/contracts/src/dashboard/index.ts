@@ -22,19 +22,6 @@ export interface DashboardAttendanceTally {
   rate: number | null;
 }
 
-export interface DashboardSectorGrowthRow {
-  sector: DashboardSector;
-  /** Active users of the PM in this sector. */
-  trainees: number;
-  /** Average skill score per month, in the order of `months`. A missing month repeats the one before. */
-  values: number[];
-  base: number;
-  current: number;
-  /** (current − base) ÷ base × 100; 0 when base is 0. */
-  growth: number;
-  growthSeries: number[];
-}
-
 /** GET /dashboard/pm. Every figure covers only the users the signed-in PM manages. */
 export interface PmDashboardResponse {
   /** Today in Asia/Dhaka, YYYY-MM-DD. */
@@ -44,7 +31,6 @@ export interface PmDashboardResponse {
   users: { total: number; active: number; inactive: number };
   /** Active users per sector. `other` is listed only when it has users. */
   sectors: { sector: DashboardSector; count: number }[];
-  pendingCourseRequests: number;
   attendance: DashboardAttendanceTally;
   topPerformers: { userId: string; name: string; sector: DashboardSector; marks: number; total: number }[];
   /** Course assignments of active users. Completed = every lesson done. */
@@ -59,11 +45,6 @@ export interface PmDashboardResponse {
   exams: { submitted: number; inProgress: number; overdue: number };
   /** Today's submissions. On a weekend or holiday (`isHoliday`) `notDone` is not a missed sprint. */
   sprint: { done: number; notDone: number; eligible: number };
-  /**
-   * The averages come from SectorSnapshot, which is stored per workspace, so every PM sees the same
-   * ones. `trainees` in a row counts only the signed-in PM's users (docs/architecture.md section 4.3).
-   */
-  growth: { months: string[]; rows: DashboardSectorGrowthRow[] };
 }
 
 /** Where one final assessment or Progress Check of the caller stands. A score exists only for a course final a PM confirmed. */

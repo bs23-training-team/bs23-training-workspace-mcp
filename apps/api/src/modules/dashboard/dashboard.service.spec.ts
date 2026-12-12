@@ -33,12 +33,10 @@ function setup() {
   const many = () => vi.fn().mockResolvedValue([]);
   const prisma = {
     user: { findMany: many(), groupBy: many(), findFirst: vi.fn().mockResolvedValue(person('BS0001')) },
-    courseRequest: { count: vi.fn().mockResolvedValue(0) },
     sprintSubmission: { findMany: many() },
     courseAssignment: { findMany: many() },
     attempt: { findMany: many(), groupBy: many() },
     expertiseVersion: { findMany: many() },
-    sectorSnapshot: { findMany: many() },
     questionSet: { findMany: many() },
     attendance: { findMany: many() },
     finalAssessment: { findMany: many() },
@@ -67,7 +65,8 @@ describe('DashboardService.pmDashboard', () => {
     expect(result.users).toEqual({ total: 0, active: 0, inactive: 0 });
     expect(result.attendance.rate).toBeNull();
     expect(result.topPerformers).toEqual([]);
-    expect(result.growth.months).toEqual([]);
+    expect(result).not.toHaveProperty('growth');
+    expect(result).not.toHaveProperty('pendingCourseRequests');
   });
 
   it('reads every user of the workspace, and counts figures only for the active ones', async () => {
@@ -82,7 +81,6 @@ describe('DashboardService.pmDashboard', () => {
 
     expect(prisma.user.findMany.mock.calls[0][0].where).toEqual({ workspaceId: 'ws1' });
     const mine = { workspaceId: 'ws1', userId: { in: ['BS0001', 'BS0002'] } };
-    expect(prisma.courseRequest.count).toHaveBeenCalledWith({ where: { ...mine, status: 'PENDING' } });
     expect(prisma.sprintSubmission.findMany.mock.calls[0][0].where).toMatchObject(mine);
     expect(result.users).toEqual({ total: 3, active: 2, inactive: 1 });
     expect(result.sectors).toContainEqual({ sector: 'sqa', count: 1 });
@@ -161,29 +159,14 @@ describe('DashboardService.pmDashboard', () => {
     ]);
   });
 
-  it('builds sector growth from the stored snapshots', async () => {
+  it('no longer reads course requests or sector snapshots, and keeps the user counts', async () => {
     const { service, prisma } = setup();
-    prisma.sectorSnapshot.findMany.mockResolvedValue([
-      { month: '2026-10', sector: 'BACKEND', avgScore: 50 },
-      { month: '2026-11', sector: 'BACKEND', avgScore: 60 },
-    ]);
-
+    prisma.user.findMany.mockResolvedValue([person('BS0001'), person('BS0002', { archivedAt: date('2026-11-30') })]);
     const result = await service.pmDashboard(PM);
-
-    expect(result.growth.months).toEqual(['2026-10', '2026-11']);
-    expect(result.growth.rows.find((r) => r.sector === 'backend')).toMatchObject({ base: 50, current: 60, growth: 20 });
-  });
-
-  it('counts every user of the workspace in sector growth, but only the PM’s own elsewhere', async () => {
-    const { service, prisma } = setup();
-    // The PM manages nobody; another PM has one QA user.
-    prisma.user.groupBy.mockResolvedValue([{ position: 'QA', _count: { _all: 1 } }]);
-
-    const result = await service.pmDashboard(PM);
-
-    expect(result.growth.rows.find((r) => r.sector === 'sqa')?.trainees).toBe(1);
-    expect(result.sectors.find((s) => s.sector === 'sqa')?.count).toBe(0);
-    expect(result.users.total).toBe(0);
+    expect(Object.keys(result).sort()).toEqual(['attendance', 'courses', 'exams', 'isHoliday', 'sectors', 'sprint', 'today', 'topPerformers', 'users']);
+    expect(result.users).toEqual({ total: 2, active: 1, inactive: 1 });
+    expect(prisma).not.toHaveProperty('courseRequest');
+    expect(prisma).not.toHaveProperty('sectorSnapshot');
   });
 });
 

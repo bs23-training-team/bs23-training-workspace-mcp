@@ -7,7 +7,7 @@ import { LearningService } from '../learning/learning.service.js';
 import { userScoreOf, userStatusOf, userTitleOf } from '../ai-assessment/final-assessment-user-view.js';
 import type { PmActor, UserActor } from './dashboard.actor.js';
 import { DashboardAttendanceReader } from './dashboard.attendance.js';
-import { dayKind, evaluationMarks, SECTORS, sectorGrowth, sectorOf, tallyDays } from './dashboard.rules.js';
+import { dayKind, evaluationMarks, SECTORS, sectorOf, tallyDays } from './dashboard.rules.js';
 
 const ymd = (d: Date): string => d.toISOString().slice(0, 10);
 const ymdToDate = (s: string): Date => new Date(`${s}T00:00:00Z`);
@@ -25,8 +25,7 @@ export class DashboardService {
   ) {}
 
   /**
-   * Scope is every user of the PM's workspace. The sector growth chart reads the monthly snapshots, which average every user of
-   * the workspace, so its user counts are the same set.
+   * Scope is every user of the PM's workspace.
    */
   async pmDashboard(actor: PmActor): Promise<PmDashboardResponse> {
     const { workspaceId } = actor;
@@ -49,17 +48,13 @@ export class DashboardService {
     const mine = { workspaceId, userId: { in: ids } };
 
     const [
-      pendingCourseRequests,
       submissions,
       assignments,
       attempts,
       evaluations,
-      snapshots,
       holiday,
       attendanceDays,
-      everyone,
     ] = await Promise.all([
-      this.prisma.courseRequest.count({ where: { ...mine, status: 'PENDING' } }),
       this.prisma.sprintSubmission.findMany({
         where: { ...mine, date: ymdToDate(today) },
         select: { userId: true },
@@ -71,13 +66,8 @@ export class DashboardService {
         orderBy: { version: 'desc' },
         select: { userId: true, score: true, total: true, marksObtained: true, totalMarks: true },
       }),
-      this.prisma.sectorSnapshot.findMany({
-        where: { workspaceId },
-        select: { month: true, sector: true, avgScore: true },
-      }),
       this.prisma.publicHoliday.findFirst({ where: { workspaceId, date: ymdToDate(today) }, select: { id: true } }),
       this.attendance.days(workspaceId, active, today, today),
-      this.prisma.user.groupBy({ by: ['position'], where: { workspaceId, archivedAt: null }, _count: { _all: true } }),
     ]);
 
     const questionSets = await this.prisma.questionSet.findMany({
@@ -101,14 +91,9 @@ export class DashboardService {
       }
     }
 
-    const countBySector = (list: { position: string; count: number }[]) =>
-      Object.fromEntries(
-        SECTORS.map((sector) => [
-          sector,
-          list.filter((u) => sectorOf(u.position) === sector).reduce((sum, u) => sum + u.count, 0),
-        ]),
-      ) as Record<DashboardSector, number>;
-    const usersPerSector = countBySector(active.map((u) => ({ position: u.position, count: 1 })));
+    const usersPerSector = Object.fromEntries(
+      SECTORS.map((sector) => [sector, active.filter((u) => sectorOf(u.position) === sector).length]),
+    ) as Record<DashboardSector, number>;
 
     const eligible = active.filter((u) => ymd(u.onboardDate) <= today);
     const submitted = new Set(submissions.map((s) => s.userId));
@@ -134,16 +119,11 @@ export class DashboardService {
       sectors: SECTORS.map((sector) => ({ sector, count: usersPerSector[sector] })).filter(
         (s) => s.sector !== 'other' || s.count > 0,
       ),
-      pendingCourseRequests,
       attendance: tallyDays([...attendanceDays.values()].flat()),
       topPerformers,
       courses: { active: assignments.length - completed, completed },
       exams,
       sprint: { done, notDone: eligible.length - done, eligible: eligible.length },
-      growth: sectorGrowth(
-        snapshots.map((s) => ({ month: s.month, sector: s.sector, avgScore: Number(s.avgScore) })),
-        countBySector(everyone.map((row) => ({ position: row.position, count: row._count._all }))),
-      ),
     };
   }
 
