@@ -1,3 +1,4 @@
+import type { PmCourseFinalAssessment } from "@bs23/contracts";
 import { request } from "@/lib/api-client";
 import type { CourseDraftState, DraftStart } from "./generate-progress";
 import type { Course, CourseWithModules, Lesson } from "./types";
@@ -8,6 +9,11 @@ export async function fetchCourses(): Promise<Course[]> {
 }
 
 /** GET /courses/:id - the course with its modules (ordered) and their lessons. */
+/** The PM's view of the course's final assessment: the state and the counts, never a question. */
+export async function fetchPmFinalAssessment(courseId: string): Promise<PmCourseFinalAssessment> {
+  return request<PmCourseFinalAssessment>(`/courses/${encodeURIComponent(courseId)}/final-assessment`);
+}
+
 export async function fetchCourse(courseId: string): Promise<CourseWithModules> {
   return request<CourseWithModules>(`/courses/${encodeURIComponent(courseId)}`);
 }

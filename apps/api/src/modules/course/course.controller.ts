@@ -56,7 +56,7 @@ export class CourseController {
     @Req() req: AuthenticatedRequest,
     @Body() createCourseDto: CreateCourseDto,
   ) {
-    return await this.courseService.createCourse(req.user.workspaceId, {
+    const course = await this.courseService.createCourse(req.user.workspaceId, {
       title: createCourseDto.title,
       slug: createCourseDto.slug,
       description: createCourseDto.description,
@@ -75,6 +75,18 @@ export class CourseController {
         })),
       })),
     });
+    // A course made by hand gets its final assessment written now, not when the first learner finishes it.
+    await this.assessments.requestForNewCourse(req.user.workspaceId, course.id);
+    return course;
+  }
+
+  /** The state of the course's final assessment, for the PM's course page. Counts only: never a question or an answer. */
+  @Roles('PM')
+  @Get(':id/final-assessment')
+  async finalAssessment(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const state = await this.assessments.stateForPm(req.user.workspaceId, id);
+    if (!state) throw new NotFoundException('Course not found');
+    return state;
   }
 
   @Roles('PM')
