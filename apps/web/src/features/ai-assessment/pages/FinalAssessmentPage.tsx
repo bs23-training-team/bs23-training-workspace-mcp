@@ -22,7 +22,7 @@ import { DRAFT_POLL_MS, assignBodyFromDraft, draftNotice, readDraftParam, withDr
 import { ReviewGrades } from "../components/review-grades";
 import { AssessmentReport, ProctoringCard, TYPE_LABEL } from "../components/assessment-report";
 import { assessmentTitle } from "../period-label";
-import { reportStateNotice, reportStateShort } from "../report-state";
+import { canWriteReportAgain, reportStateNotice, reportStateShort } from "../report-state";
 
 const DEPTH: { value: AiAssessmentDepth; label: string }[] = [
   { value: "DEEP", label: "Deep" },
@@ -489,9 +489,11 @@ export function FinalAssessmentPage() {
                       {reportStateNotice(detail.reportState).text}{" "}
                       {reportStateNotice(detail.reportState).link && <Link href="/pm/ai-tasks" className="font-medium underline">See AI tasks.</Link>}
                     </Alert>
-                    <div className="mt-2">
-                      <Button loading={detailBusy} onClick={regrade}>Write the report again</Button>
-                    </div>
+                    {canWriteReportAgain(detail.reportState) && (
+                      <div className="mt-2">
+                        <Button loading={detailBusy} onClick={regrade}>Write the report again</Button>
+                      </div>
+                    )}
                   </div>
                 )}
               </Card>

@@ -14,6 +14,9 @@ export function reportStateNotice(state: ProgressCheckReportState): { tone: "blu
   }
 }
 
+/** "Write the report again" is offered only when no agent is writing it: while it is being written the button would do nothing. */
+export const canWriteReportAgain = (state: ProgressCheckReportState): boolean => state !== "WRITING";
+
 /** The short text in the list instead of a score. */
 export function reportStateShort(state: ProgressCheckReportState): string {
   return state === "WAITING_FOR_REVIEW" ? "Waiting for review" : state === "WRITING" ? "Being written" : state === "WAITING_FOR_PM" ? "Needs a retry" : "Report not ready";
