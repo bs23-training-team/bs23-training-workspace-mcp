@@ -113,6 +113,7 @@ jobs:
           echo "JWT_REFRESH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "WEB_APP_URL=http://localhost:3000" >> "$GITHUB_ENV"
           echo "MAIL_PROVIDER=console" >> "$GITHUB_ENV"
+          echo "LESSON_STORAGE=local" >> "$GITHUB_ENV"
 
       # The identity e2e tests write rows, so they run on their own throwaway database
       # (name contains "test", required by the test itself), never on bs23_ci. Without

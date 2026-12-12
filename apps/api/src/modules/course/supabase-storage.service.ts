@@ -1,6 +1,8 @@
 import {
   Injectable,
   InternalServerErrorException,
+  Logger,
+  OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -8,11 +10,15 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 
-/** Where lesson files go when Supabase is not configured outside production. Ignored by git. */
+/** Where lesson files go with LESSON_STORAGE=local (development, CI and the e2e tests only). Ignored by git. */
 export const LOCAL_STORAGE_DIR = '.local-storage';
 
+/** The variables Supabase storage needs. Their values are never logged or put in a message. */
+const SUPABASE_REQUIRED = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] as const;
+
 @Injectable()
-export class SupabaseStorageService {
+export class SupabaseStorageService implements OnModuleInit {
+  private readonly logger = new Logger(SupabaseStorageService.name);
   private client?: SupabaseClient;
   private bucketName: string;
 
@@ -22,8 +28,33 @@ export class SupabaseStorageService {
   }
 
   /**
-   * The client is created on first use, so the API still starts without the
-   * credentials. A missing credential means the lesson files cannot be stored.
+   * Decides where lessons are stored and refuses to start on a setup that would lose them:
+   * - LESSON_STORAGE=local writes to this server's disk, which is lost on the next deploy, so it is refused in production;
+   * - anything else means Supabase, and the API does not start without its settings (the message names the variables, not their values).
+   * Logs once which storage is used.
+   */
+  onModuleInit(): void {
+    if (this.usesLocalStorage()) {
+      if (this.config.get<string>('NODE_ENV') === 'production') {
+        throw new Error(
+          'LESSON_STORAGE=local is not allowed in production: lessons would be lost on the next deploy. Remove it and configure Supabase.',
+        );
+      }
+      this.logger.log('Lesson storage: local (.local-storage, development only).');
+      return;
+    }
+    const missing = SUPABASE_REQUIRED.filter((name) => !this.config.get<string>(name));
+    if (missing.length > 0) {
+      throw new Error(
+        `Lesson storage is not configured. Set ${missing.join(' and ')}, or set LESSON_STORAGE=local for local development.`,
+      );
+    }
+    this.logger.log('Lesson storage: supabase.');
+  }
+
+  /**
+   * The client is created on first use. The start-up check above has already
+   * made sure the credentials are there.
    */
   private get supabase(): SupabaseClient {
     if (!this.client) {
@@ -41,15 +72,9 @@ export class SupabaseStorageService {
     return this.client;
   }
 
-  /**
-   * True when files go to the local disk: no SUPABASE_URL and not production. In production a
-   * missing Supabase configuration still fails as before.
-   */
+  /** True only when LESSON_STORAGE=local was set on purpose. Nothing else switches lessons to the disk. */
   usesLocalStorage(): boolean {
-    return (
-      !this.config.get<string>('SUPABASE_URL') &&
-      this.config.get<string>('NODE_ENV') !== 'production'
-    );
+    return this.config.get<string>('LESSON_STORAGE') === 'local';
   }
 
   /** The disk path of a stored file. A path that leaves the storage folder is refused. */
