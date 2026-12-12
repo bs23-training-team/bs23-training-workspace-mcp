@@ -26,6 +26,7 @@ function setup() {
     courseService as never,
     aiCourseService as never,
     storageService as never,
+    {} as never,
   );
   return { courseService, aiCourseService, storageService, controller };
 }

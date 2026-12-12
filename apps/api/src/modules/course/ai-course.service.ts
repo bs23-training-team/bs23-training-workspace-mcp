@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AiTaskService } from '../ai-tasks/ai-task.service.js';
 import type { AiTaskRecord } from '../ai-tasks/ai-task.types.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { CourseAssessmentService } from './course-assessment.service.js';
 import { CourseService } from './course.service.js';
 import { YoutubeService } from './youtube.service.js';
 import { httpsReferences, type CodeExample, type LessonReference } from './course-lesson.js';
@@ -51,6 +52,7 @@ export class AiCourseService {
     private readonly courseService: CourseService,
     private readonly youtube: YoutubeService,
     private readonly notifications: NotificationsService,
+    private readonly assessments: CourseAssessmentService,
   ) {
     this.dev = config.get('AI_DEV_SMALL') === 'true';
   }
@@ -214,6 +216,8 @@ export class AiCourseService {
           message: `The course ${draft.title} is ready to review.`,
           link: `/pm/courses/${draft.courseId}`,
         });
+        // The course is built: an agent writes its one final assessment (idempotent, in the same transaction as DONE).
+        await this.assessments.requestQuestions(tx, workspaceId, draft.courseId);
       });
     } catch (error) {
       this.logger.error(`Assembling the course draft failed: ${error instanceof Error ? error.message : String(error)}`);

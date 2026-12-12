@@ -18,6 +18,7 @@ import type {
 } from '@bs23/contracts';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CourseAssessmentService } from '../course/course-assessment.service.js';
 import { assertModuleUnlocked, unlockedModuleIds } from '../course/module-unlock.js';
 import { lockUser, type Tx } from '../growth-core/index.js';
 import type { LearnerActor } from './learning.actor.js';
@@ -32,7 +33,10 @@ import type { LearnerActor } from './learning.actor.js';
  */
 @Injectable()
 export class LearningService {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly assessments: CourseAssessmentService,
+    ) {}
 
     // ------------------------------------------------------------------
     // Reading
@@ -69,6 +73,12 @@ export class LearningService {
             topicsByCourse.set(module.courseId, list);
         });
 
+        const finalAssessments = await this.assessments.viewsFor(
+            actor.workspaceId,
+            actor.userId,
+            courseRows.map((course) => course.id),
+        );
+
         const courses: RoadmapCourse[] = [];
 
         for (const assignment of assignments) {
@@ -91,6 +101,7 @@ export class LearningService {
                 dueDate: assignment.dueDate ? this.toDay(assignment.dueDate) : null,
                 topics,
                 progress: this.progressOf(topics),
+                finalAssessment: finalAssessments.get(course.id)!,
             });
         }
 
@@ -184,6 +195,7 @@ export class LearningService {
         }
 
         const topics = await this.getCourseTopics(actor, course.id);
+        const finalAssessments = await this.assessments.viewsFor(actor.workspaceId, actor.userId, [course.id]);
 
         return {
             id: course.id,
@@ -195,6 +207,7 @@ export class LearningService {
             dueDate: assignment.dueDate ? this.toDay(assignment.dueDate) : null,
             topics,
             progress: this.progressOf(topics),
+            finalAssessment: finalAssessments.get(course.id)!,
         };
     }
 
@@ -495,7 +508,7 @@ export class LearningService {
         }
 
         // The learner must be assigned the course the lesson belongs to.
-        await this.requireAssignedModule(actor, lesson.moduleId);
+        const module = await this.requireAssignedModule(actor, lesson.moduleId);
         await assertModuleUnlocked(this.prisma, actor.workspaceId, actor.userId, lesson.moduleId);
 
         return this.prisma.$transaction(async (tx) => {
@@ -527,6 +540,8 @@ export class LearningService {
                     moduleId: lesson.moduleId,
                     lessonId,
                 });
+                // The last lesson of the course gives the final assessment, in the same transaction as the completion.
+                await this.assessments.ensureForLearner(tx, actor.workspaceId, actor.userId, module.courseId);
             }
 
             return {

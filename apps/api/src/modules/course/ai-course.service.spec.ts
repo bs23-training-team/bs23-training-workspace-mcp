@@ -21,6 +21,7 @@ function setup(env: Record<string, string> = {}) {
     courseService as never,
     {} as never,
     {} as never,
+    {} as never,
   );
   return { service, prisma, tx, aiTasks, courseService };
 }

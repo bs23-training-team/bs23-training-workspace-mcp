@@ -20,7 +20,7 @@ const pm = { pmId: 'PM001', workspaceId: 'ws-1' };
 
 function row(over: Record<string, unknown> = {}) {
   return {
-    id: 'fa-1', workspaceId: 'ws-1', userId: 'BS23001', createdById: 'PM001', period: 'WEEKLY',
+    id: 'fa-1', workspaceId: 'ws-1', userId: 'BS23001', createdById: 'PM001', period: 'WEEKLY', courseId: null, course: null,
     periodStart: new Date('2026-11-28'), periodEnd: new Date('2026-12-04'), assessmentDate: new Date('2026-12-04'),
     durationMin: 30, setup, questions, answers: [], status: 'ASSIGNED', startedAt: null, submittedAt: null, submitReason: null,
     report: null, createdAt: new Date('2026-12-04T08:00:00Z'), updatedAt: new Date(), user: { name: 'Rafi' }, ...over,

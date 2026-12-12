@@ -19,6 +19,7 @@ import { formatDateTime } from "@/lib/utils";
 import { assignAssessment, cancelAssessment, closeAssessment, getAssessment, getDraft, listAssessments, regradeAssessment, suggestQuestions } from "../api";
 import { DRAFT_POLL_MS, assignBodyFromDraft, draftNotice, readDraftParam, withDraftParam } from "../draft-state";
 import { AssessmentReport, ProctoringCard, TYPE_LABEL } from "../components/assessment-report";
+import { assessmentTitle } from "../period-label";
 import { reportStateNotice, reportStateShort } from "../report-state";
 
 const DEPTH: { value: AiAssessmentDepth; label: string }[] = [
@@ -385,7 +386,7 @@ export function FinalAssessmentPage() {
                       {i.userName} <span className="text-xs font-normal text-muted">({i.userId})</span>
                     </Td>
                     <Td>
-                      {i.period === "WEEKLY" ? "Weekly" : "Monthly"} <span className="text-xs text-muted">{i.periodStart} to {i.periodEnd}</span>
+                      {assessmentTitle(i)}{i.period !== "COURSE" && <span className="text-xs text-muted"> {i.periodStart} to {i.periodEnd}</span>}
                     </Td>
                     <Td>
                       {i.timeOver ? <Badge tone="amber">Time is over, not handed in</Badge> : <Badge tone={STATUS[i.status]?.tone ?? "gray"}>{STATUS[i.status]?.label ?? i.status}</Badge>}
@@ -393,7 +394,12 @@ export function FinalAssessmentPage() {
                     <Td>
                       {i.score !== null ? (
                         <>
-                          {i.score}% <Badge tone={i.verdict === "READY_FOR_INDUSTRY" ? "green" : "amber"}>{i.verdict === "READY_FOR_INDUSTRY" ? "Ready for Industry" : "Need improvement"}</Badge>
+                          {i.score}%{i.verdict !== null && (
+                            <>
+                              {" "}
+                              <Badge tone={i.verdict === "READY_FOR_INDUSTRY" ? "green" : "amber"}>{i.verdict === "READY_FOR_INDUSTRY" ? "Ready for Industry" : "Need improvement"}</Badge>
+                            </>
+                          )}
                         </>
                       ) : i.status === "SUBMITTED" ? (
                         <span className="text-xs text-muted">{reportStateShort(i.reportState)}</span>
@@ -420,8 +426,8 @@ export function FinalAssessmentPage() {
           {detail && (
             <>
               <Card
-                title={`${detail.userName} (${detail.userId}) · ${detail.period === "WEEKLY" ? "Weekly" : "Monthly"} assessment`}
-                description={`${detail.periodStart} to ${detail.periodEnd} · ${detail.questionCount} questions · ${detail.durationMin} minutes · given ${formatDateTime(detail.assignedAt)}`}
+                title={`${detail.userName} (${detail.userId}) · ${detail.period === "COURSE" ? assessmentTitle(detail) : `${assessmentTitle(detail)} assessment`}`}
+                description={`${detail.period === "COURSE" ? "" : `${detail.periodStart} to ${detail.periodEnd} · `}${detail.questionCount} questions · ${detail.durationMin} minutes · given ${formatDateTime(detail.assignedAt)}`}
               >
                 <dl className="mb-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                   {[
@@ -472,7 +478,7 @@ export function FinalAssessmentPage() {
                 )}
               </Card>
               {detail.status !== "ASSIGNED" && <ProctoringCard detail={detail} />}
-              {detail.report && <AssessmentReport report={detail.report} />}
+              {detail.report && <AssessmentReport report={detail.report} scoreOnly={detail.period === "COURSE"} />}
             </>
           )}
         </>

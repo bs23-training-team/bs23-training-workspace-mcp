@@ -4,6 +4,8 @@
 
 export const AI_ASSESSMENT_PERIODS = ['WEEKLY', 'MONTHLY'] as const;
 export type AiAssessmentPeriod = (typeof AI_ASSESSMENT_PERIODS)[number];
+/** What a Progress Check covers: a week or a month of work the PM picks, or (COURSE) the one final assessment of a course. */
+export type FinalAssessmentPeriod = AiAssessmentPeriod | 'COURSE';
 
 /** What the PM fills in: who, which period, how deep, how long, which kinds of questions. The topics come from the user's work. */
 export interface AiAssessmentStart {
@@ -277,7 +279,10 @@ export interface PmFinalAssessmentItem {
   id: string;
   userId: string;
   userName: string;
-  period: AiAssessmentPeriod;
+  period: FinalAssessmentPeriod;
+  /** Set when this is the final assessment of a course (period COURSE). */
+  courseId: string | null;
+  courseTitle: string | null;
   periodStart: string;
   periodEnd: string;
   status: FinalAssessmentStatus;
@@ -288,6 +293,7 @@ export interface PmFinalAssessmentItem {
   submittedAt: string | null;
   /** Null until the report is written. */
   score: number | null;
+  /** Null for a course final assessment: it is a score only, the PM decides. */
   verdict: AiAssessmentVerdict | null;
   aiUseLikelihood: AiUseLikelihood | null;
   reportState: ProgressCheckReportState;
@@ -307,7 +313,10 @@ export interface PmFinalAssessmentDetail extends PmFinalAssessmentItem {
 
 export interface UserFinalAssessmentItem {
   id: string;
-  period: AiAssessmentPeriod;
+  period: FinalAssessmentPeriod;
+  /** Set when this is the final assessment of a course (period COURSE). */
+  courseId: string | null;
+  courseTitle: string | null;
   periodStart: string;
   periodEnd: string;
   status: FinalAssessmentStatus;

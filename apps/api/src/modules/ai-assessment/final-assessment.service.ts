@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, HttpException, HttpStatus, Inje
 import {
   FINAL_ASSESSMENT_MAX_EVENTS,
   type AiAssessmentPeriod,
+  type FinalAssessmentPeriod,
   type AiAssessmentQuestion,
   type AiAssessmentReport,
   type AiAssessmentSetup,
@@ -29,7 +30,8 @@ import { loadProgressCheck } from './progress-report-input.js';
 import { validateEvent, validateSavedAnswers } from './ai-assessment.validation.js';
 
 /** The row as read from the database, with the JSON columns still untyped. */
-type Row = Prisma.FinalAssessmentGetPayload<{ include: { user: { select: { name: true } } } }>;
+const WITH_NAMES = { user: { select: { name: true } }, course: { select: { title: true } } } as const;
+type Row = Prisma.FinalAssessmentGetPayload<{ include: typeof WITH_NAMES }>;
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const deadlineOf = (row: { startedAt: Date | null; durationMin: number }) =>
@@ -108,7 +110,8 @@ export class FinalAssessmentService {
     });
     if (!user || user.archivedAt !== null) throw new NotFoundException('User not found.');
     const open = await this.prisma.finalAssessment.findFirst({
-      where: { workspaceId: pm.workspaceId, userId: user.userId, status: { in: ['ASSIGNED', 'IN_PROGRESS'] } },
+      // A course final assessment is the course's, not the PM's: it never blocks a weekly or monthly Progress Check.
+      where: { workspaceId: pm.workspaceId, userId: user.userId, courseId: null, status: { in: ['ASSIGNED', 'IN_PROGRESS'] } },
       select: { id: true },
     });
     if (open) throw new ConflictException('This user already has a Progress Check that is not finished.');
@@ -135,7 +138,7 @@ export class FinalAssessmentService {
           setup: input.setup as unknown as Prisma.InputJsonValue,
           questions: input.questions as unknown as Prisma.InputJsonValue,
         },
-        include: { user: { select: { name: true } } },
+        include: WITH_NAMES,
       });
       await this.notifications.notifyUser(tx, {
         workspaceId: pm.workspaceId,
@@ -150,10 +153,11 @@ export class FinalAssessmentService {
     return this.pmItem(row, emptySummary(), null, 'NONE');
   }
 
-  async list(pm: { pmId: string; workspaceId: string }): Promise<PmFinalAssessmentItem[]> {
+  /** The assessments of the PM's workspace, newest first. `courseId` keeps only the final assessments of that course. */
+  async list(pm: { pmId: string; workspaceId: string }, courseId?: string): Promise<PmFinalAssessmentItem[]> {
     const rows = await this.prisma.finalAssessment.findMany({
-      where: { workspaceId: pm.workspaceId },
-      include: { user: { select: { name: true } } },
+      where: { workspaceId: pm.workspaceId, ...(courseId ? { courseId } : {}) },
+      include: WITH_NAMES,
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
@@ -209,7 +213,7 @@ export class FinalAssessmentService {
   async listMine(user: { userId: string; workspaceId: string }): Promise<UserFinalAssessmentItem[]> {
     const rows = await this.prisma.finalAssessment.findMany({
       where: { workspaceId: user.workspaceId, userId: user.userId },
-      include: { user: { select: { name: true } } },
+      include: WITH_NAMES,
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
@@ -303,7 +307,7 @@ export class FinalAssessmentService {
         workspaceId: row.workspaceId,
         category: 'Progress Check submitted',
         title: 'Progress Check handed in',
-        message: `${row.user.name} handed in the ${row.period.toLowerCase()} assessment${reason === 'TIME_UP' ? ' (the time was over)' : ''}. ${ready ? 'The report is ready.' : 'The report is being written by the AI agent (AI tasks).'}`,
+        message: `${row.user.name} handed in the ${row.course ? `final assessment of ${row.course.title}` : `${row.period.toLowerCase()} assessment`}${reason === 'TIME_UP' ? ' (the time was over)' : ''}. ${ready ? 'The report is ready.' : 'The report is being written by the AI agent (AI tasks).'}`,
         link: '/pm/final-assessment',
       });
     });
@@ -328,14 +332,14 @@ export class FinalAssessmentService {
   // ---------------------------------------------------------------------------------------------- reading
 
   private async reload(id: string): Promise<Row> {
-    return this.prisma.finalAssessment.findUniqueOrThrow({ where: { id }, include: { user: { select: { name: true } } } });
+    return this.prisma.finalAssessment.findUniqueOrThrow({ where: { id }, include: WITH_NAMES });
   }
 
   /** An assessment of a user of the PM's workspace; another workspace's is "not found". */
   private async pmRow(pm: { pmId: string; workspaceId: string }, id: string): Promise<Row> {
     const row = await this.prisma.finalAssessment.findFirst({
       where: { id, workspaceId: pm.workspaceId },
-      include: { user: { select: { name: true } } },
+      include: WITH_NAMES,
     });
     if (!row) throw new NotFoundException('Assessment not found.');
     return row;
@@ -345,7 +349,7 @@ export class FinalAssessmentService {
   private async ownRow(user: { userId: string; workspaceId: string }, id: string): Promise<Row> {
     const row = await this.prisma.finalAssessment.findFirst({
       where: { id, userId: user.userId, workspaceId: user.workspaceId },
-      include: { user: { select: { name: true } } },
+      include: WITH_NAMES,
     });
     if (!row) throw new NotFoundException('Assessment not found.');
     return row;
@@ -398,7 +402,9 @@ export class FinalAssessmentService {
       id: row.id,
       userId: row.userId,
       userName: row.user.name,
-      period: row.period as AiAssessmentPeriod,
+      period: row.period as FinalAssessmentPeriod,
+      courseId: row.courseId,
+      courseTitle: row.course?.title ?? null,
       periodStart: iso(row.periodStart),
       periodEnd: iso(row.periodEnd),
       status: row.status as FinalAssessmentStatus,
@@ -408,7 +414,7 @@ export class FinalAssessmentService {
       startedAt: row.startedAt?.toISOString() ?? null,
       submittedAt: row.submittedAt?.toISOString() ?? null,
       score: report?.score ?? null,
-      verdict: report?.verdict ?? null,
+      verdict: row.courseId === null ? (report?.verdict ?? null) : null,
       aiUseLikelihood: report?.aiUse.likelihood ?? null,
       reportState,
       eventSummary,
@@ -446,7 +452,9 @@ function summarise(rules: string[]): FinalAssessmentEventSummary {
 function userItem(row: Row): UserFinalAssessmentItem {
   return {
     id: row.id,
-    period: row.period as AiAssessmentPeriod,
+    period: row.period as FinalAssessmentPeriod,
+    courseId: row.courseId,
+    courseTitle: row.course?.title ?? null,
     periodStart: iso(row.periodStart),
     periodEnd: iso(row.periodEnd),
     status: row.status as FinalAssessmentStatus,

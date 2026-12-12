@@ -3,7 +3,7 @@ import { LearningService } from './learning.service.js';
 /** getContentProgress is the bulk form of getRoadmap's `progress.contentPct` (used by the PM dashboard). */
 describe('LearningService.getContentProgress', () => {
     const prisma = { $queryRaw: vi.fn() };
-    const service = new LearningService(prisma as never);
+    const service = new LearningService(prisma as never, {} as never);
 
     beforeEach(() => vi.clearAllMocks());
 

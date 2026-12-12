@@ -8,10 +8,11 @@ import { fetchCourse } from "../api";
 import type { CourseMode, CourseWithModules } from "../types";
 import { useAsyncData } from "../useAsyncData";
 import { RoadmapConnector } from "./RoadmapConnector";
-import { finalAssessmentHint, unlockHint } from "../lock-hint";
+import { finalAssessmentStep, unlockHint } from "../lock-hint";
 import { RoadmapNode } from "./RoadmapNode";
 import { RoadmapPill } from "./RoadmapPill";
 import { RoadmapSpine } from "./RoadmapSpine";
+import { CourseFinalAssessments } from "./CourseFinalAssessments";
 
 /**
  * The roadmap of one course: the modules as steps on a spine, in order.
@@ -60,6 +61,7 @@ export function CourseRoadmapBody({
   const modules = [...course.modules].sort((a, b) => a.order - b.order);
   // The PM looks at the course as something they manage; a trainee at something they were given.
   const backLabel = mode === "pm" ? "All courses" : "My courses";
+  const finalStep = finalAssessmentStep(course.finalAssessment);
 
   return (
     <div>
@@ -121,8 +123,9 @@ export function CourseRoadmapBody({
                 <RoadmapNode
                   number="★"
                   title="Final assessment"
-                  locked={!modules.every((m) => m.completed === true)}
-                  lockedHint={finalAssessmentHint(modules.every((m) => m.completed === true))}
+                  locked={finalStep.locked}
+                  lockedHint={finalStep.hint}
+                  href={finalStep.href}
                   side={modules.length % 2 === 0 ? "left" : "right"}
                 />
               </>
@@ -133,6 +136,8 @@ export function CourseRoadmapBody({
           </RoadmapSpine>
         </div>
       )}
+
+      {mode === "pm" && <CourseFinalAssessments courseId={course.id} />}
     </div>
   );
 }

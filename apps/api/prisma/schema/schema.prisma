@@ -1062,6 +1062,10 @@ model Course {
   track        String? 
   description  String    @db.Text
   targetSkills String[] 
+  /// The one final assessment of the course: AiAssessmentQuestion[], written by an agent (COURSE_ASSESSMENT). Null until saved.
+  finalAssessment Json?
+  /// Minutes for the final assessment (5 to 240), set together with finalAssessment.
+  finalAssessmentDurationMin Int?
   isApproved   Boolean   @default(false) 
   approvedById String? // PM user
   approvedAt   DateTime?
@@ -1079,6 +1083,7 @@ model Course {
   recommendations   Recommendation[]
   courseAssignments CourseAssignment[]
   courseRequests    CourseRequest[]
+  finalAssessments  FinalAssessment[]
 
   @@unique([workspaceId, title]) 
   @@unique([workspaceId, slug])
@@ -2395,8 +2400,10 @@ model FinalAssessment {
   workspaceId    String
   userId         String
   createdById    String
-  /// WEEKLY | MONTHLY (DB: CHECK)
+  /// WEEKLY | MONTHLY | COURSE (DB: CHECK)
   period         String
+  /// Set for a course final assessment (period COURSE): one per user and course (DB: partial unique index where not null)
+  courseId       String?
   periodStart    DateTime                     @db.Date
   periodEnd      DateTime                     @db.Date
   assessmentDate DateTime                     @db.Date
@@ -2420,10 +2427,12 @@ model FinalAssessment {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   user      User      @relation(fields: [userId], references: [userId], onDelete: Restrict)
   createdBy Pm        @relation("FinalAssessmentCreator", fields: [createdById], references: [pmId], onDelete: Restrict)
+  course    Course?   @relation(fields: [courseId], references: [id], onDelete: Restrict)
 
   // back-relations (generated)
   events FinalAssessmentEvent[]
   // DB: CHECK durationMin between 5 and 240
+  // DB: partial UNIQUE index "FinalAssessment_user_course_key" on (userId, courseId) WHERE courseId IS NOT NULL
 
   @@index([workspaceId, status])
   @@index([userId, status])
@@ -2465,6 +2474,7 @@ enum AiTaskKind {
   COURSE_OUTLINE
   COURSE_LESSON
   LESSON_QUIZ
+  COURSE_ASSESSMENT
 }
 
 /// Where a Progress Check question draft stands: a Claude agent is writing it, the PM can review it, or it was given to the user.
