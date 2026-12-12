@@ -6,6 +6,9 @@ import { formatDate } from "@/lib/utils";
 import type { Course } from "../types";
 import { AssignCourseControl } from "./AssignCourseControl";
 
+/** Why Assign is disabled on a course whose final assessment is not written yet. */
+const ASSIGN_BLOCKED = "The final assessment is not written yet, so this course cannot be assigned.";
+
 /**
  * One course in the grid on /pm/courses (and on /trainee/roadmap).
  *
@@ -67,6 +70,7 @@ export function CourseCard({
           courseId={course.id}
           assigneeCount={course.assigneeCount ?? 0}
           onAssigneeCountChange={onAssigneeCountChange}
+          disabledReason={course.finalAssessmentDurationMin === null ? ASSIGN_BLOCKED : undefined}
         />
       )}
     </div>

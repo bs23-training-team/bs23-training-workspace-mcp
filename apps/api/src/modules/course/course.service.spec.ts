@@ -247,7 +247,7 @@ describe('CourseService.findAll assignee counts', () => {
 describe('CourseService.assignCourse', () => {
   /** A course of the workspace and an active user of the workspace. */
   function ready(prisma: ReturnType<typeof setup>['prisma']) {
-    prisma.course.findFirst.mockResolvedValue({ id: 'c1', title: 'Handling Browser Events' });
+    prisma.course.findFirst.mockResolvedValue({ id: 'c1', title: 'Handling Browser Events', finalAssessmentDurationMin: 48 });
     prisma.user.findFirst.mockResolvedValue({
       userId: 'BS23001',
       archivedAt: null,
@@ -356,7 +356,7 @@ describe('CourseService.assignCourse', () => {
 
   it('throws a NotFoundException for a user of another workspace', async () => {
     const { prisma, service } = setup();
-    prisma.course.findFirst.mockResolvedValue({ id: 'c1' });
+    prisma.course.findFirst.mockResolvedValue({ id: 'c1', finalAssessmentDurationMin: 48 });
     prisma.user.findFirst.mockResolvedValue(null);
 
     await expect(
@@ -367,7 +367,7 @@ describe('CourseService.assignCourse', () => {
 
   it('throws a BadRequestException for an archived user', async () => {
     const { prisma, service } = setup();
-    prisma.course.findFirst.mockResolvedValue({ id: 'c1' });
+    prisma.course.findFirst.mockResolvedValue({ id: 'c1', finalAssessmentDurationMin: 48 });
     prisma.user.findFirst.mockResolvedValue({
       userId: 'BS23001',
       archivedAt: new Date('2026-06-01T00:00:00Z'),
@@ -468,6 +468,31 @@ describe('CourseService.assignCourse', () => {
       service.assignCourse('w1', 'c1', 'BS23001', 'PM001', '2000-01-01'),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.courseAssignment.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('CourseService.assignCourse without a final assessment', () => {
+  const setupAssign = (finalAssessmentDurationMin: number | null, existing: unknown = null) => {
+    const { prisma, service } = setup();
+    prisma.course.findFirst.mockResolvedValue({ id: 'c1', title: 'Git', finalAssessmentDurationMin });
+    prisma.user.findFirst.mockResolvedValue({ userId: 'u1', archivedAt: null });
+    prisma.courseAssignment.findUnique.mockResolvedValue(existing);
+    return { prisma, service };
+  };
+
+  it('refuses a course whose final assessment is not written yet (409) and creates nothing', async () => {
+    const { prisma, service } = setupAssign(null);
+    await expect(service.assignCourse('w1', 'c1', 'u1', 'pm1')).rejects.toMatchObject({
+      status: 409,
+      message: "This course's final assessment is not written yet.",
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('leaves an existing assignment alone: it is returned as it is, even before the set exists', async () => {
+    const existing = { id: 'a1', userId: 'u1', courseId: 'c1' };
+    const { service } = setupAssign(null, existing);
+    await expect(service.assignCourse('w1', 'c1', 'u1', 'pm1')).resolves.toBe(existing);
   });
 });
 

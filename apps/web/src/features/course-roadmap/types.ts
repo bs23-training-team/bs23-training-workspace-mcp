@@ -20,6 +20,8 @@ export type Course = {
    * one by one (`GET /courses/:id`) does not, so it is optional here.
    */
   assigneeCount?: number;
+  /** Minutes of the final assessment once an agent has written it; null until then. A course cannot be assigned before. */
+  finalAssessmentDurationMin?: number | null;
 };
 
 /** A lesson row as `GET /courses/:id` returns it: the title and the order, but no content. */

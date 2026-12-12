@@ -26,13 +26,15 @@ const generationTimestamps = new Map<string, number[]>();
 
 export type DraftState = {
   draftId: string;
-  status: 'OUTLINING' | 'WRITING' | 'ASSEMBLING' | 'DONE';
+  status: 'OUTLINING' | 'WRITING' | 'ASSEMBLING' | 'WRITING_ASSESSMENT' | 'DONE';
   lessonsReady: number;
   lessonsTotal: number;
   /** Set when the draft is DONE. */
   courseId: string | null;
   /** True when an AI task of the draft failed or was cancelled: a PM has to retry it on the AI tasks page. */
   waitingForPm: boolean;
+  /** True when the COURSE_ASSESSMENT task failed or was cancelled: the PM retries it on the AI tasks page. */
+  assessmentFailed: boolean;
 };
 
 /**
@@ -126,6 +128,16 @@ export class AiCourseService {
         status: { in: ['FAILED', 'CANCELLED'] },
       },
     });
+    const assessmentTasks =
+      draft.status === 'WRITING_ASSESSMENT'
+        ? await this.prisma.aiTask.findMany({
+            where: { workspaceId, kind: 'COURSE_ASSESSMENT', targetId: draft.courseId },
+            select: { status: true },
+          })
+        : [];
+    const assessmentFailed =
+      assessmentTasks.some((t) => t.status === 'FAILED' || t.status === 'CANCELLED') &&
+      !assessmentTasks.some((t) => t.status === 'QUEUED' || t.status === 'CLAIMED');
 
     return {
       draftId: draft.id,
@@ -133,7 +145,8 @@ export class AiCourseService {
       lessonsReady: lessons.filter((l) => l.status === 'READY').length,
       lessonsTotal: draft.moduleCount * draft.lessonsPerModule,
       courseId: draft.status === 'DONE' ? draft.courseId : null,
-      waitingForPm: draft.status !== 'DONE' && stuck > 0,
+      waitingForPm: draft.status !== 'DONE' && (stuck > 0 || assessmentFailed),
+      assessmentFailed,
     };
   }
 
@@ -202,26 +215,44 @@ export class AiCourseService {
         }
       }
 
+      // The course is built, but it is complete only with its final assessment: the draft waits for the agent to write it, and the PM
+      // is told "ready to review" when the set is saved (finishDraft). A course that already has its set is ready at once.
       await this.prisma.$transaction(async (tx) => {
+        const built = await tx.course.findFirst({ where: { id: draft.courseId, workspaceId }, select: { finalAssessmentDurationMin: true } });
+        const hasSet = built?.finalAssessmentDurationMin != null;
         const { count } = await tx.aiCourseDraft.updateMany({
           where: { id: draft.id, workspaceId, status: 'ASSEMBLING' },
-          data: { status: 'DONE' },
+          data: { status: hasSet ? 'DONE' : 'WRITING_ASSESSMENT' },
         });
         if (count === 0) return;
-        await this.notifications.notifyPm(tx, {
-          workspaceId,
-          pmId: draft.requestedByPmId,
-          category: 'Course request',
-          title: 'Course ready',
-          message: `The course ${draft.title} is ready to review.`,
-          link: `/pm/courses/${draft.courseId}`,
-        });
-        // The course is built: an agent writes its one final assessment (idempotent, in the same transaction as DONE).
-        await this.assessments.requestQuestions(tx, workspaceId, draft.courseId);
+        if (hasSet) await this.notifyReady(tx, draft);
+        else await this.assessments.requestQuestions(tx, workspaceId, draft.courseId);
       });
     } catch (error) {
       this.logger.error(`Assembling the course draft failed: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  private async notifyReady(tx: Prisma.TransactionClient, draft: { workspaceId: string; requestedByPmId: string; title: string; courseId: string }) {
+    await this.notifications.notifyPm(tx, {
+      workspaceId: draft.workspaceId,
+      pmId: draft.requestedByPmId,
+      category: 'Course request',
+      title: 'Course ready',
+      message: `The course ${draft.title} is ready to review.`,
+      link: `/pm/courses/${draft.courseId}`,
+    });
+  }
+
+  /**
+   * Runs in the transaction that saves the course's final assessment: the draft that waited for it becomes DONE and the PM is told
+   * "ready to review". Conditional on WRITING_ASSESSMENT, so a second call, or a course that has no draft, does nothing.
+   */
+  async finishDraft(tx: Prisma.TransactionClient, workspaceId: string, courseId: string): Promise<void> {
+    const draft = await tx.aiCourseDraft.findFirst({ where: { workspaceId, courseId, status: 'WRITING_ASSESSMENT' } });
+    if (!draft) return;
+    const { count } = await tx.aiCourseDraft.updateMany({ where: { id: draft.id, workspaceId, status: 'WRITING_ASSESSMENT' }, data: { status: 'DONE' } });
+    if (count > 0) await this.notifyReady(tx, draft);
   }
 
   /** The best videos of a module, as before: the module search first, then the course search to fill up to four. */

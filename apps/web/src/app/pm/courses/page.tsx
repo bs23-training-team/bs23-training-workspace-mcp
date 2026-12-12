@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, EmptyState, ErrorState, PageHeader } from "@/components/ui/ui";
@@ -8,6 +9,7 @@ import {
   COURSE_POLL_MS,
   CourseCard,
   draftNotice,
+  draftStage,
   errorMessage,
   fetchCourseDraft,
   fetchCourses,
@@ -194,12 +196,17 @@ function CoursesList() {
             <li className="flex flex-col rounded-xl border-2 border-dashed border-brand-300 bg-brand-50 p-5" aria-busy>
               <div className="flex items-center gap-2">
                 <span className="h-3 w-3 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" aria-hidden />
-                <Badge tone="blue">Generating</Badge>
+                <Badge tone="blue">{draftStage(generate.progress?.status)}</Badge>
               </div>
               <p className="mt-3 text-sm font-semibold text-ink">Generating &apos;{generate.title}&apos;...</p>
               <p className="mt-1 text-sm text-muted">
                 {draftNotice(generate.progress ?? { lessonsReady: 0, lessonsTotal: 0, waitingForPm: false })}
               </p>
+              {generate.progress?.waitingForPm && (
+                <Link href="/pm/ai-tasks" className="mt-1 text-sm font-medium text-brand-700 hover:underline">
+                  Open the AI tasks page
+                </Link>
+              )}
               <div className="mt-4 space-y-2" aria-hidden>
                 <div className="h-3 w-full animate-pulse rounded bg-brand-100" />
                 <div className="h-3 w-4/5 animate-pulse rounded bg-brand-100" />

@@ -146,7 +146,8 @@ describe.skipIf(!url)('course final assessment against PostgreSQL', () => {
     seen.push(result.content[0]!.text);
     return { isError: result.isError === true, data: JSON.parse(result.content[0]!.text) as Record<string, any> };
   }
-  const assign = (user: string) => http('post', `/courses/${courseId}/assignments`, tokens.pm!).send({ userId: user }).expect(201);
+  // Assigning through the API needs the set, which these tests write later: the assignment row is made directly.
+  const assign = (user: string) => prisma.courseAssignment.create({ data: { workspaceId: wsA, courseId, userId: user, assignedById: pmA } });
 
   it('is locked while a lesson is open, and the last lesson queues the agent task when the course has no set', async () => {
     await assign(u1);

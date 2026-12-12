@@ -74,7 +74,7 @@ describe.skipIf(!url)('sequential modules against PostgreSQL', () => {
     await app.init();
     const storage = app.get(SupabaseStorageService);
 
-    courseId = (await prisma.course.create({ data: { workspaceId, title: `Seq ${run.slice(0, 8)}`, slug: `seq-${run.slice(0, 8)}`, description: 'd', targetSkills: [], isApproved: true } })).id;
+    courseId = (await prisma.course.create({ data: { workspaceId, title: `Seq ${run.slice(0, 8)}`, slug: `seq-${run.slice(0, 8)}`, description: 'd', targetSkills: [], isApproved: true, finalAssessment: [], finalAssessmentDurationMin: 48 } })).id;
     const layout = [['Basics', 2], ['Going further', 1], ['Wrap up', 1]] as const;
     for (const [i, [title, count]] of layout.entries()) {
       const moduleId = (await prisma.courseModule.create({ data: { workspaceId, courseId, title, order: i + 1 } })).id;

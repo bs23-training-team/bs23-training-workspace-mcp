@@ -27,12 +27,15 @@ export function AssignCourseControl({
   courseId,
   assigneeCount,
   onAssigneeCountChange,
+  disabledReason,
 }: {
   courseId: string;
   /** The number of assignees the course list reported. */
   assigneeCount: number;
   /** Called when an assign or an unassign changes the number. */
   onAssigneeCountChange?: (courseId: string, count: number) => void;
+  /** When set, Assign is disabled and this says why (for example: the final assessment is not written yet). */
+  disabledReason?: string;
 }) {
   const toast = useToast();
 
@@ -144,10 +147,16 @@ export function AssignCourseControl({
                 ))}
               </Select>
             </div>
-            <Button onClick={() => void assign()} disabled={!selected || busy} loading={busy}>
+            <Button onClick={() => void assign()} disabled={!selected || busy || Boolean(disabledReason)} loading={busy}>
               Assign
             </Button>
           </div>
+
+          {disabledReason && (
+            <p className="mt-2 text-xs text-amber-800" role="note">
+              {disabledReason}
+            </p>
+          )}
 
           {peopleLoading && people.length === 0 && (
             <p className="mt-2 text-xs text-muted">Loading the people…</p>
