@@ -7,6 +7,7 @@ import { Award, BookOpen, CalendarCheck, ClipboardCheck, Info, Play } from "luci
 import { useMe } from "@/features/shell";
 import { traineeOf } from "@/lib/mock/selectors";
 import { fetchTraineeDashboard } from "../api";
+import { MY_PROGRESS_CHECK_HREF, finalAssessmentLine } from "../final-assessment-status";
 import { MeetingBanner, fetchMeeting, useSprintData } from "@/features/sprint";
 import { Badge, EmptyState, ErrorState } from "@/components/ui/ui";
 import { cn, parseISODate, RESOURCE_LABEL, todayISO } from "@/lib/utils";
@@ -125,7 +126,7 @@ export default function TraineeDashboard() {
 }
 
 function Figures({ d }: { d: TraineeDashboardResponse }) {
-  const { courses: c, assessments: s, attendance: a, current, lessonQuizzes: q } = d;
+  const { courses: c, assessments: s, attendance: a, current, finalAssessments: f } = d;
   const rate = a.rate == null ? "No data" : `${a.rate}%`;
   const attPct = s.total ? Math.round((s.completed / s.total) * 100) : 0;
   const month = parseISODate(a.from).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
@@ -182,35 +183,30 @@ function Figures({ d }: { d: TraineeDashboardResponse }) {
         </Panel>
 
         <Panel title="Assessments" subtitle="Your assessment performance" icon={<ClipboardCheck className="h-5 w-5" />}>
-          {s.total === 0 && q.quizzesTaken === 0 ? (
-            <EmptyState title="No assessments yet" description="Assessments and lesson quizzes appear once courses are assigned to you and you take them." />
+          {s.total === 0 && f.total === 0 ? (
+            <EmptyState title="No assessments yet" description="Final assessments and Progress Checks appear when you get them, and skill assessments once courses are assigned to you." />
           ) : (
             <>
-              {q.quizzesTaken > 0 && (
-                <section aria-label="Lesson quiz results" className="mb-5">
-                  <h3 className="mb-2 text-[15px] font-semibold">Lesson quiz results</h3>
+              {f.total > 0 && (
+                <section aria-label="Final assessments and Progress Checks" className="mb-5">
+                  <h3 className="mb-2 text-[15px] font-semibold">Final assessments and Progress Checks</h3>
                   <div className="grid grid-cols-3 gap-3">
-                    <Tile label="Quizzes taken" value={q.quizzesTaken} tone="ink" />
-                    <Tile label="Attempts" value={q.attempts} tone="blue" />
-                    <Tile label="Average best" value={q.averageBestPct == null ? "—" : `${q.averageBestPct}%`} tone="green" />
+                    <Tile label="Total" value={f.total} tone="ink" />
+                    <Tile label="Waiting" value={f.waiting} tone="orange" />
+                    <Tile label="Results ready" value={f.resultsReady} tone="green" />
                   </div>
                   <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-white text-sm">
-                    {q.items.slice(0, 5).map((item) => (
-                      <li key={item.lessonId} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium">{item.lessonTitle}</span>
-                          <span className="block truncate text-xs text-muted">
-                            {item.courseTitle} · {item.attempts} {item.attempts === 1 ? "attempt" : "attempts"}
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-right">
-                          <b className="text-[15px]">{item.bestPct}%</b>
-                          <span className="block text-xs text-muted">best · latest {item.latestPct}%</span>
-                        </span>
-                      </li>
-                    ))}
+                    {f.items.map((item) => {
+                      const line = finalAssessmentLine(item);
+                      return (
+                        <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                          <span className="min-w-0 truncate font-medium" title={item.title}>{item.title}</span>
+                          <Badge tone={line.tone}>{line.text}</Badge>
+                        </li>
+                      );
+                    })}
                   </ul>
-                  {q.items.length > 5 && <p className="mt-2 text-xs text-muted">Showing the 5 newest of {q.items.length} quizzes.</p>}
+                  <Link href={MY_PROGRESS_CHECK_HREF} className="mt-2 inline-block text-xs font-medium text-brand-600 hover:underline">Open My Progress Check</Link>
                 </section>
               )}
               {s.total > 0 && (

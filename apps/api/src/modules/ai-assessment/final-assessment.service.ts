@@ -29,6 +29,7 @@ import { AiTaskService } from '../ai-tasks/ai-task.service.js';
 import { buildReport, writtenItems } from './ai-assessment-report.js';
 import { applyReview, validateReview } from './course-final-review.js';
 import { keepFromDraft } from './draft-questions.js';
+import { userScoreOf } from './final-assessment-user-view.js';
 import { loadProgressCheck } from './progress-report-input.js';
 import { validateEvent, validateSavedAnswers } from './ai-assessment.validation.js';
 
@@ -520,7 +521,7 @@ function userResult(row: Row): UserFinalAssessmentResult | null {
 
 function userItem(row: Row): UserFinalAssessmentItem {
   return {
-    score: row.courseId !== null && row.reportConfirmedAt !== null ? (reportOf(row)?.score ?? null) : null,
+    score: userScoreOf(row),
     id: row.id,
     period: row.period as FinalAssessmentPeriod,
     courseId: row.courseId,

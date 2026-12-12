@@ -1,7 +1,6 @@
 // Owner: E01. Types shared by apps/api and apps/web for the dashboard module.
 // Already re-exported from src/index.ts: do not edit that file.
 
-import type { LessonQuizSummary } from '../learning/quiz.js';
 
 /** A skill sector. A user's position decides it; QA belongs to `sqa`. */
 export type DashboardSector = 'frontend' | 'backend' | 'fullstack' | 'sqa' | 'other';
@@ -67,6 +66,28 @@ export interface PmDashboardResponse {
   growth: { months: string[]; rows: DashboardSectorGrowthRow[] };
 }
 
+/** Where one final assessment or Progress Check of the caller stands. A score exists only for a course final a PM confirmed. */
+export type DashboardFinalAssessmentStatus = 'ASSIGNED' | 'IN_PROGRESS' | 'SUBMITTED' | 'WAITING_FOR_REVIEW' | 'RESULT_READY';
+
+export interface DashboardFinalAssessmentItem {
+  id: string;
+  kind: 'COURSE_FINAL' | 'PROGRESS_CHECK';
+  /** "Final assessment: <course title>", "Weekly Progress Check" or "Monthly Progress Check". */
+  title: string;
+  status: DashboardFinalAssessmentStatus;
+  score: number | null;
+}
+
+export interface DashboardFinalAssessments {
+  /** Every assessment of the caller. `items` holds the newest 5. */
+  total: number;
+  /** Assigned or in progress. */
+  waiting: number;
+  /** A course final the PM confirmed. */
+  resultsReady: number;
+  items: DashboardFinalAssessmentItem[];
+}
+
 /** GET /dashboard/me. The signed-in user's own figures. */
 export interface TraineeDashboardResponse {
   today: string;
@@ -88,8 +109,8 @@ export interface TraineeDashboardResponse {
     average: number | null;
     next: { setId: string; title: string } | null;
   };
-  /** The lesson quiz results of the assigned courses (E05). */
-  lessonQuizzes: LessonQuizSummary;
+  /** The caller's final assessments and Progress Checks, newest first. */
+  finalAssessments: DashboardFinalAssessments;
   /** From the first day of this month to today. */
   attendance: DashboardAttendanceTally & { from: string; notSyncedDays: string[] };
 }
