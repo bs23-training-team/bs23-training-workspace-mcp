@@ -27,7 +27,7 @@ describe('SupabaseStorageService: local storage switch', () => {
 
   it('uses the disk only with LESSON_STORAGE=local', () => {
     expect(new SupabaseStorageService(config({ LESSON_STORAGE: 'local' })).usesLocalStorage()).toBe(true);
-    for (const values of [{}, { NODE_ENV: 'test' }, { NODE_ENV: 'development' }, supabase, { LESSON_STORAGE: 'supabase' }]) {
+    for (const values of [{} as Record<string, string>, { NODE_ENV: 'test' }, { NODE_ENV: 'development' }, supabase, { LESSON_STORAGE: 'supabase' }]) {
       expect(new SupabaseStorageService(config(values)).usesLocalStorage()).toBe(false);
     }
   });
