@@ -23,6 +23,12 @@ describe("draft stages", () => {
     expect(draftStage("WRITING_ASSESSMENT")).toBe("Writing the final assessment");
   });
 
+  it("says the course is being built while it is assembled", () => {
+    expect(draftStage("ASSEMBLING")).toBe("Building the course");
+    expect(draftNotice({ status: "ASSEMBLING", lessonsReady: 4, lessonsTotal: 4, waitingForPm: false })).toContain("being built");
+    expect(draftStage("WRITING")).toBe("Writing lessons");
+  });
+
   it("tells the PM to retry a failed final assessment", () => {
     expect(draftNotice({ status: "WRITING_ASSESSMENT", lessonsReady: 4, lessonsTotal: 4, waitingForPm: true, assessmentFailed: true })).toBe(
       "The final assessment failed. Retry it on the AI tasks page.",

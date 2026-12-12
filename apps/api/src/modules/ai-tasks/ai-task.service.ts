@@ -105,14 +105,16 @@ export class AiTaskService {
    * Makes sure the target has an open task. Idempotent: when one is already QUEUED or CLAIMED it is returned and nothing is written.
    * Pass the caller's `tx` to create the task in the same transaction as the change that needs it. A per-target advisory lock
    * serialises two callers (a failed INSERT would abort a shared transaction, so the unique index is the safety net, not the plan).
+   * Pass `pmId` when a PM's own action queued the task: the CREATED event records it. Leave it out when the system did.
    */
   async enqueue(
     workspaceId: string,
     kind: AiTaskKind,
     targetId: string,
     tx?: AiTaskTx,
+    pmId?: string,
   ): Promise<{ task: AiTaskRecord; created: boolean }> {
-    const actor: AiTaskActor = { workspaceId };
+    const actor: AiTaskActor = { workspaceId, ...(pmId !== undefined ? { pmId } : {}) };
     const work = (client: AiTaskTx) =>
       this.enqueueIn(client, actor, kind, targetId);
     try {
@@ -153,8 +155,8 @@ export class AiTaskService {
       where: {
         workspaceId: actor.workspaceId,
         ...(status === 'QUEUED'
-          ? // A kind with no handler (a removed feature) can never be worked, so it is not offered.
-            { kind: filters.kind && this.handlers.get(filters.kind) ? filters.kind : { in: this.handlers.kinds() } }
+          ? // A kind with no handler (a removed feature) can never be worked, so it is not offered, also when asked for by name.
+            { kind: filters.kind ? (this.handlers.get(filters.kind) ? filters.kind : { in: [] }) : { in: this.handlers.kinds() } }
           : filters.kind
             ? { kind: filters.kind }
             : {}),

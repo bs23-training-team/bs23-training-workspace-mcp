@@ -356,6 +356,14 @@ describe('AiTaskService.list, enqueue, cancel and requeue', () => {
     expect(events()).toEqual([expect.objectContaining({ action: 'CREATED', pmId: null })]);
   });
 
+  it('enqueue records the PM in CREATED when a PM action queued the task', async () => {
+    const { aiTask, service, events, tx } = setup();
+    aiTask.findFirst.mockResolvedValue(null);
+    aiTask.create.mockResolvedValue(task());
+    await service.enqueue('W1', 'QUESTION_SET', 'target', tx as never, 'PM001');
+    expect(events()).toEqual([expect.objectContaining({ action: 'CREATED', pmId: 'PM001' })]);
+  });
+
   it('enqueue returns the winner when the unique index refuses a racing insert', async () => {
     const { aiTask, service } = setup();
     aiTask.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(task({ id: 'WINNER' }));
@@ -422,14 +430,16 @@ describe('AiTaskService for a kind with no handler', () => {
     expect(events()).toEqual([]);
   });
 
-  it('the QUEUED list only asks for kinds that have a handler', async () => {
+  it('the QUEUED list only asks for kinds that have a handler, and a named kind without one is an empty list', async () => {
     const { aiTask, registry, service } = setup();
     registry.register(handler());
     aiTask.findMany.mockResolvedValue([]);
     await service.list(actor);
     expect(aiTask.findMany.mock.calls[0][0].where.kind).toEqual({ in: ['QUESTION_SET'] });
     await service.list(actor, { kind: 'LESSON_QUIZ' });
-    expect(aiTask.findMany.mock.calls[1][0].where.kind).toEqual({ in: ['QUESTION_SET'] });
+    expect(aiTask.findMany.mock.calls[1][0].where.kind).toEqual({ in: [] });
+    await service.list(actor, { kind: 'QUESTION_SET' });
+    expect(aiTask.findMany.mock.calls[2][0].where.kind).toBe('QUESTION_SET');
   });
 });
 

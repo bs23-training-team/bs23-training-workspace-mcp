@@ -33,7 +33,7 @@ describe('AiCourseService.start', () => {
     expect(tx.aiCourseDraft.create).toHaveBeenCalledWith({
       data: { workspaceId: 'w1', requestedByPmId: 'pm-a', title: 'React', moduleCount: 5, lessonsPerModule: 4 },
     });
-    expect(aiTasks.enqueue).toHaveBeenCalledWith('w1', 'COURSE_OUTLINE', 'd1', tx);
+    expect(aiTasks.enqueue).toHaveBeenCalledWith('w1', 'COURSE_OUTLINE', 'd1', tx, expect.any(String));
   });
 
   it('uses 2 x 2 when AI_DEV_SMALL is true', async () => {

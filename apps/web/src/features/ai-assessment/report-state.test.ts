@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reportStateNotice, reportStateShort } from "./report-state";
+import { canWriteReportAgain, reportStateNotice, reportStateShort } from "./report-state";
 
 describe("report state", () => {
   it("tells the PM the AI agent is writing the report, with a link to AI tasks", () => {
@@ -11,6 +11,10 @@ describe("report state", () => {
   it("tells the PM to review the drafted grades of a course final", () => {
     expect(reportStateNotice("WAITING_FOR_REVIEW").tone).toBe("blue");
     expect(reportStateShort("WAITING_FOR_REVIEW")).toBe("Waiting for review");
+  });
+  it("hides Write the report again while the report is being written", () => {
+    expect(canWriteReportAgain("WRITING")).toBe(false);
+    expect(["WAITING_FOR_PM", "NONE"].every((s) => canWriteReportAgain(s as never))).toBe(true);
   });
   it("has a short text for the list", () => {
     expect([reportStateShort("WRITING"), reportStateShort("WAITING_FOR_PM"), reportStateShort("NONE")]).toEqual(["Being written", "Needs a retry", "Report not ready"]);

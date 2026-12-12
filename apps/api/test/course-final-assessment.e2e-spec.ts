@@ -211,7 +211,7 @@ describe.skipIf(!url)('course final assessment against PostgreSQL', () => {
       expect(rows[0]).toMatchObject({ period: 'COURSE', courseId, createdById: pmA, status: 'ASSIGNED', durationMin: 48 });
       expect(await prisma.notification.count({ where: { userId: user, title: 'Final assessment' } })).toBe(1);
     }
-    expect(await prisma.notification.count({ where: { pmId: pmA, title: 'Final assessment ready' } })).toBe(2);
+    expect(await prisma.notification.count({ where: { pmId: pmA, category: 'Final assessment', title: 'Final assessment ready' } })).toBe(2);
     expect(await prisma.notification.count({ where: { pmId: pmB, title: 'Final assessment ready' } })).toBe(2);
   });
 
@@ -330,7 +330,7 @@ describe.skipIf(!url)('course final assessment against PostgreSQL', () => {
     const detail = (await http('get', `/pm/ai-assessment/assessments/${id}`, tokens.pm!).expect(200)).body as { report: { score: number }; verdict: string | null };
     expect(detail.report.score).toBe(score);
     expect(detail.verdict).toBeNull();
-    expect(await prisma.notification.count({ where: { workspaceId: wsA, title: 'Final assessment ready for review' } })).toBeGreaterThan(0);
+    expect(await prisma.notification.count({ where: { workspaceId: wsA, category: 'Final assessment', title: 'Final assessment ready for review' } })).toBeGreaterThan(0);
   });
   it('an open course final does not block a weekly Progress Check, but an open weekly one still does (409); the trainee list shows both', async () => {
     const [course] = await assessmentsOf(u3);

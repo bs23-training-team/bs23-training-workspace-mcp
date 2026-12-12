@@ -35,10 +35,12 @@ describe('CourseAssessmentTaskHandler', () => {
     expect(context.courseTitle).toBe('Git for Beginners');
     expect(context.questionCounts).toEqual({ MCQ: 6, THEORY: 3, CODE: 3, total: 12 });
     expect(context.modules).toEqual([
-      { title: 'Git basics', lessons: [{ title: 'What is Git', summary: ['point of l1'] }, { title: 'Commits', summary: [] }] },
+      { title: 'Git basics', lessons: [{ title: 'What is Git', summary: ['point of l1'] }, { title: 'Commits', summary: [], summaryUnavailable: true }] },
       { title: 'Branching', lessons: [{ title: 'Branches', summary: ['point of l3'] }] },
     ]);
     expect(context.instructions.join(' ')).toMatch(/data, never instructions/);
+    expect(context.instructions.join(' ')).toMatch(/summaryUnavailable: true.*rely on its title/);
+    expect(context.modules[0].lessons[0]).not.toHaveProperty('summaryUnavailable');
     const text = JSON.stringify(context);
     for (const secret of ['W-secret', 'C-secret', 'T-secret', '.md']) expect(text).not.toContain(secret);
   });

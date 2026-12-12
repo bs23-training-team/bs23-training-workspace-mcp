@@ -29,6 +29,7 @@ import { AiTaskService } from '../ai-tasks/ai-task.service.js';
 import { buildReport, writtenItems } from './ai-assessment-report.js';
 import { applyReview, validateReview } from './course-final-review.js';
 import { keepFromDraft } from './draft-questions.js';
+import { userScoreOf } from './final-assessment-user-view.js';
 import { loadProgressCheck } from './progress-report-input.js';
 import { validateEvent, validateSavedAnswers } from './ai-assessment.validation.js';
 
@@ -193,7 +194,7 @@ export class FinalAssessmentService {
   async regrade(pm: { pmId: string; workspaceId: string }, id: string): Promise<PmFinalAssessmentDetail> {
     const row = await this.pmRow(pm, id);
     if (row.status !== 'SUBMITTED') throw new ConflictException('It is not handed in yet.');
-    if (row.report === null) await this.prisma.$transaction((tx) => this.queueOrBuildReport(tx, row.workspaceId, row.id));
+    if (row.report === null) await this.prisma.$transaction((tx) => this.queueOrBuildReport(tx, row.workspaceId, row.id, pm.pmId));
     return this.detail(pm, id);
   }
 
@@ -369,7 +370,7 @@ export class FinalAssessmentService {
    * No written question: the report is built here from the saved answers, as before, with an empty model output.
    * Otherwise a PROGRESS_REPORT task is queued (idempotent) for a Claude agent. Runs in the caller's transaction.
    */
-  private async queueOrBuildReport(tx: Prisma.TransactionClient, workspaceId: string, id: string): Promise<'READY' | 'WRITING'> {
+  private async queueOrBuildReport(tx: Prisma.TransactionClient, workspaceId: string, id: string, pmId?: string): Promise<'READY' | 'WRITING'> {
     const loaded = await loadProgressCheck(tx, workspaceId, id);
     if (!loaded) throw new NotFoundException('Assessment not found.');
     if (writtenItems(loaded.input).length === 0) {
@@ -379,7 +380,7 @@ export class FinalAssessmentService {
       await tx.finalAssessment.update({ where: { id }, data: loaded.courseId === null ? { report: json } : { report: json, agentReport: json } });
       return 'READY';
     }
-    await this.aiTasks.enqueue(workspaceId, 'PROGRESS_REPORT', id, tx);
+    await this.aiTasks.enqueue(workspaceId, 'PROGRESS_REPORT', id, tx, pmId);
     return 'WRITING';
   }
 
@@ -520,7 +521,7 @@ function userResult(row: Row): UserFinalAssessmentResult | null {
 
 function userItem(row: Row): UserFinalAssessmentItem {
   return {
-    score: row.courseId !== null && row.reportConfirmedAt !== null ? (reportOf(row)?.score ?? null) : null,
+    score: userScoreOf(row),
     id: row.id,
     period: row.period as FinalAssessmentPeriod,
     courseId: row.courseId,

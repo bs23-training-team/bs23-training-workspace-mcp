@@ -33,6 +33,7 @@ export const COURSE_ASSESSMENT_RULES: readonly string[] = [
   'You write the ONE final assessment of a course. It checks that a learner who finished every lesson understood the course as a whole.',
   `Write exactly ${COURSE_ASSESSMENT_TOTAL} questions: ${COURSE_ASSESSMENT_COUNTS.MCQ} MCQ, ${COURSE_ASSESSMENT_COUNTS.THEORY} THEORY and ${COURSE_ASSESSMENT_COUNTS.CODE} code questions (each PSEUDOCODE or HANDS_ON).`,
   'Every question\'s topic must be exactly one of the module titles. Spread the questions over all modules, using the lessons and summary points listed under each module.',
+  'A lesson with summaryUnavailable: true could not be read: rely on its title for that lesson and do not guess its content.',
   'Test the ideas of the lessons, not the wording of the summary points. Use specific details so an answer cannot be copied from a generic web page.',
   'For each question give "minutes" (a whole number from 1 to 20): the time a learner needs to read it and write a good answer.',
   ...PROGRESS_QUESTIONS_RULES.filter((rule) => rule.startsWith('A written (not multiple choice)')),

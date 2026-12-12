@@ -154,7 +154,7 @@ describe.skipIf(!url)('PM confirms the grades of a course final against PostgreS
     expect(row.reportConfirmedAt).toBeNull();
     expect(row.reportConfirmedById).toBeNull();
     for (const pmId of [pmA, pmB]) {
-      expect(await prisma.notification.count({ where: { pmId, message: { contains: 'is ready for your review' } } })).toBe(1);
+      expect(await prisma.notification.count({ where: { pmId, category: 'Final assessment', message: { contains: 'is ready for your review' } } })).toBe(1);
     }
     expect(await detailOf(finalId)).toMatchObject({ reportState: 'WAITING_FOR_REVIEW', score: null, reviewable: true });
     const list = (await http('get', `/pm/ai-assessment/assessments?courseId=${courseId}`, tokens.pmA!).expect(200)).body as { id: string; score: number | null; reportState: string }[];

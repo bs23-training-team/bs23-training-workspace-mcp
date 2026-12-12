@@ -65,7 +65,7 @@ describe('CourseAssessmentService.ensureForLearner', () => {
   it('queues COURSE_ASSESSMENT and creates nothing when the course has no set yet', async () => {
     const s = setup({ course: { title: 'Git', finalAssessment: null, finalAssessmentDurationMin: null, modules: [] } });
     expect(await ensure(s)).toBe('PREPARING');
-    expect(s.aiTasks.enqueue).toHaveBeenCalledWith('W1', 'COURSE_ASSESSMENT', 'C1', s.tx);
+    expect(s.aiTasks.enqueue).toHaveBeenCalledWith('W1', 'COURSE_ASSESSMENT', 'C1', s.tx, undefined);
     expect(s.tx.finalAssessment.createMany).not.toHaveBeenCalled();
     expect(s.notifications.notifyUser).not.toHaveBeenCalled();
   });
@@ -179,9 +179,9 @@ describe('CourseAssessmentService.requestForNewCourse', () => {
   it('queues the task once for a course with a lesson and no set', async () => {
     const s = setup();
     s.tx.course.findFirst.mockResolvedValue({ finalAssessmentDurationMin: null });
-    await s.service.requestForNewCourse('W1', 'C1');
+    await s.service.requestForNewCourse('W1', 'C1', 'PM1');
     expect(s.aiTasks.enqueue).toHaveBeenCalledTimes(1);
-    expect(s.aiTasks.enqueue).toHaveBeenCalledWith('W1', 'COURSE_ASSESSMENT', 'C1', s.tx);
+    expect(s.aiTasks.enqueue).toHaveBeenCalledWith('W1', 'COURSE_ASSESSMENT', 'C1', s.tx, 'PM1');
     expect(s.tx.course.findFirst.mock.calls[0]![0].where).toEqual({ id: 'C1', workspaceId: 'W1' });
   });
 
@@ -219,6 +219,7 @@ describe('CourseAssessmentService.stateForPm', () => {
     [['CLAIMED', 'FAILED'], 'WRITING'],
     [['FAILED'], 'FAILED'],
     [['CANCELLED'], 'FAILED'],
+    [['DONE'], 'NONE'],
     [[], 'NONE'],
   ])('with tasks %j and no set it is %s', async (statuses, expected) => {
     const s = withTasks({ finalAssessment: null, finalAssessmentDurationMin: null }, statuses);

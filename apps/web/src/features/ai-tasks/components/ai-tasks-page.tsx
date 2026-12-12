@@ -86,7 +86,7 @@ export function AiTasksPage() {
               const state = stateLabel(task);
               return (
                 <tr key={task.id}>
-                  <Td>{task.label}</Td>
+                  <Td className="max-w-xs whitespace-normal break-words"><span title={task.label}>{task.label}</span></Td>
                   <Td><Badge tone={state.tone}>{state.text}</Badge></Td>
                   <Td>{task.attempts}</Td>
                   <Td>{task.claimedBy ?? "–"}</Td>

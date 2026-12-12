@@ -4,7 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { WEEKEND_DAYS } from '../attendance/calc/constants.js';
 import { dayOfWeek, todayDhaka } from '../attendance/calc/dhaka-date.js';
 import { LearningService } from '../learning/learning.service.js';
-import { LessonQuizService } from '../learning/lesson-quiz/lesson-quiz.service.js';
+import { userScoreOf, userStatusOf, userTitleOf } from '../ai-assessment/final-assessment-user-view.js';
 import type { PmActor, UserActor } from './dashboard.actor.js';
 import { DashboardAttendanceReader } from './dashboard.attendance.js';
 import { dayKind, evaluationMarks, SECTORS, sectorGrowth, sectorOf, tallyDays } from './dashboard.rules.js';
@@ -21,7 +21,6 @@ export class DashboardService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(LearningService) private readonly learning: LearningService,
-    @Inject(LessonQuizService) private readonly lessonQuizzes: LessonQuizService,
     @Inject(DashboardAttendanceReader) private readonly attendance: DashboardAttendanceReader,
   ) {}
 
@@ -148,13 +147,44 @@ export class DashboardService {
     };
   }
 
+  /**
+   * The caller's final assessments and Progress Checks for the card. The status and the score come from the same rules as the
+   * My Progress Check page. Only the newest 5 are listed, and only those the trainee may see a score for are read with their report:
+   * the report itself, the marks and the comments never leave this method.
+   */
+  private async finalAssessmentsOf(workspaceId: string, userId: string): Promise<TraineeDashboardResponse['finalAssessments']> {
+    const rows = await this.prisma.finalAssessment.findMany({
+      where: { workspaceId, userId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, period: true, courseId: true, status: true, reportConfirmedAt: true, course: { select: { title: true } } },
+    });
+    const latest = rows.slice(0, 5);
+    const confirmed = latest.filter((r) => r.courseId !== null && r.reportConfirmedAt !== null);
+    const reports = confirmed.length
+      ? new Map((await this.prisma.finalAssessment.findMany({ where: { workspaceId, userId, id: { in: confirmed.map((r) => r.id) } }, select: { id: true, report: true } })).map((r) => [r.id, r.report]))
+      : new Map<string, unknown>();
+    const statuses = rows.map((r) => userStatusOf({ ...r, report: null }));
+    return {
+      total: rows.length,
+      waiting: statuses.filter((s) => s === 'ASSIGNED' || s === 'IN_PROGRESS').length,
+      resultsReady: statuses.filter((s) => s === 'RESULT_READY').length,
+      items: latest.map((r) => ({
+        id: r.id,
+        kind: r.courseId === null ? ('PROGRESS_CHECK' as const) : ('COURSE_FINAL' as const),
+        title: userTitleOf({ period: r.period, courseTitle: r.course?.title ?? null }),
+        status: userStatusOf({ ...r, report: null }),
+        score: userScoreOf({ ...r, report: reports.get(r.id) ?? null }),
+      })),
+    };
+  }
+
   async traineeDashboard(actor: UserActor): Promise<TraineeDashboardResponse> {
     const { userId, workspaceId } = actor;
     const today = todayDhaka(this.now());
     const monthStart = `${today.slice(0, 7)}-01`;
 
     // Nothing below depends on another read except the attendance days, which need the user's dates:
-    // so the user, the roadmap, the lesson quizzes, the question sets and the attempts all start together.
+    // so the user, the roadmap, the final assessments, the question sets and the attempts all start together.
     const userRead = Promise.resolve(
       this.prisma.user.findFirst({
         where: { userId, workspaceId },
@@ -164,11 +194,11 @@ export class DashboardService {
     const attendanceRead = userRead.then((found) =>
       found ? this.attendance.days(workspaceId, [found], monthStart, today) : null,
     );
-    const [user, roadmap, attendanceDays, lessonQuizzes, assignedSets, attempts] = await Promise.all([
+    const [user, roadmap, attendanceDays, finalAssessments, assignedSets, attempts] = await Promise.all([
       userRead,
       this.learning.getRoadmap({ role: 'USER', userId, workspaceId }),
       attendanceRead,
-      this.lessonQuizzes.summaryOf({ role: 'USER', userId, workspaceId }),
+      this.finalAssessmentsOf(workspaceId, userId),
       // The sets of the courses assigned to the caller; the roadmap below keeps only the ones it shows.
       this.prisma.questionSet.findMany({
         where: {
@@ -244,7 +274,7 @@ export class DashboardService {
             }
           : null,
       },
-      lessonQuizzes,
+      finalAssessments,
       attendance: {
         ...tallyDays(days),
         from: monthStart,

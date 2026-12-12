@@ -106,7 +106,7 @@ describe('AiAssessmentService', () => {
     const data = prisma.aiQuestionDraft.create.mock.calls[0]![0].data;
     expect(data).toMatchObject({ workspaceId: 'ws-1', requestedByPmId: 'PM001', userId: 'BS23001', period: 'WEEKLY', depth: 'DEEP', count: 4, taskCount: 3, courseCount: 1, instruction: 'Focus on rebase.' });
     expect(data.setup).toMatchObject({ depth: 'DEEP', types: ['MCQ'], topics: setup.topics });
-    expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_QUESTIONS', 'D1', prisma);
+    expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_QUESTIONS', 'D1', prisma, 'PM001');
   });
 
   it('refuses the sixth request of one PM within a minute, and counts each PM on their own', async () => {

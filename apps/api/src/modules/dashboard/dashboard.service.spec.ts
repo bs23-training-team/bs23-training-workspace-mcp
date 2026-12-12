@@ -41,6 +41,7 @@ function setup() {
     sectorSnapshot: { findMany: many() },
     questionSet: { findMany: many() },
     attendance: { findMany: many() },
+    finalAssessment: { findMany: many() },
     publicHoliday: { findMany: many(), findFirst: vi.fn().mockResolvedValue(null) },
     leaveRequest: { findMany: many() },
     identityMapping: { findMany: many() },
@@ -50,17 +51,13 @@ function setup() {
     getRoadmap: vi.fn().mockResolvedValue({ courses: [], overall: { contentPct: 0, masteryPct: 0 } }),
     getContentProgress: vi.fn().mockResolvedValue(new Map<string, number>()),
   };
-  const lessonQuizzes = {
-    summaryOf: vi.fn().mockResolvedValue({ quizzesTaken: 0, attempts: 0, averageBestPct: null, items: [] }),
-  };
   const service = new DashboardService(
     prisma as never,
     learning as never,
-    lessonQuizzes as never,
     new DashboardAttendanceReader(prisma as never),
   );
   service.now = () => NOW;
-  return { service, prisma, learning, lessonQuizzes };
+  return { service, prisma, learning };
 }
 
 describe('DashboardService.pmDashboard', () => {
@@ -200,15 +197,56 @@ describe('DashboardService.traineeDashboard', () => {
     expect(result.attendance.from).toBe('2026-12-01');
   });
 
-  it('adds the lesson quiz results of the caller, read for the caller only', async () => {
-    const { service, lessonQuizzes } = setup();
-    const summary = { quizzesTaken: 1, attempts: 2, averageBestPct: 80, items: [] };
-    lessonQuizzes.summaryOf.mockResolvedValue(summary);
+  describe('final assessments of the caller', () => {
+    const row = (id: string, over: object = {}) => ({
+      id, period: 'COURSE', courseId: 'C1', status: 'SUBMITTED', reportConfirmedAt: null, course: { title: 'Git for Beginners' }, ...over,
+    });
 
-    const result = await service.traineeDashboard(USER);
+    it('shows an unconfirmed course final as waiting for the PM\'s review, with no score, and never asks for the report', async () => {
+      const { service, prisma } = setup();
+      prisma.finalAssessment.findMany.mockResolvedValue([row('F1')]);
+      const { finalAssessments } = await service.traineeDashboard(USER);
+      expect(finalAssessments.items).toEqual([{ id: 'F1', kind: 'COURSE_FINAL', title: 'Final assessment: Git for Beginners', status: 'WAITING_FOR_REVIEW', score: null }]);
+      expect(finalAssessments).toMatchObject({ total: 1, waiting: 0, resultsReady: 0 });
+      expect(prisma.finalAssessment.findMany).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(prisma.finalAssessment.findMany.mock.calls[0]![0].select)).not.toContain('report"');
+      expect(JSON.stringify(finalAssessments)).not.toMatch(/agentReport|transcript|comment/);
+    });
 
-    expect(result.lessonQuizzes).toEqual(summary);
-    expect(lessonQuizzes.summaryOf).toHaveBeenCalledWith({ role: 'USER', userId: 'BS0001', workspaceId: 'ws1' });
+    it('shows the score of a confirmed course final only', async () => {
+      const { service, prisma } = setup();
+      prisma.finalAssessment.findMany
+        .mockResolvedValueOnce([row('F2', { reportConfirmedAt: new Date() }), row('F1')])
+        .mockResolvedValueOnce([{ id: 'F2', report: { score: 73, transcript: [{ comment: 'secret comment' }] } }]);
+      const { finalAssessments } = await service.traineeDashboard(USER);
+      expect(finalAssessments.items.map((i) => [i.id, i.status, i.score])).toEqual([['F2', 'RESULT_READY', 73], ['F1', 'WAITING_FOR_REVIEW', null]]);
+      expect(finalAssessments).toMatchObject({ total: 2, resultsReady: 1 });
+      expect(JSON.stringify(finalAssessments)).not.toContain('secret comment');
+    });
+
+    it('counts assigned and in progress as waiting, shows Progress Checks without a score, and lists the newest 5', async () => {
+      const { service, prisma } = setup();
+      prisma.finalAssessment.findMany.mockResolvedValue([
+        row('W1', { period: 'WEEKLY', courseId: null, course: null, status: 'ASSIGNED' }),
+        row('W2', { period: 'MONTHLY', courseId: null, course: null, status: 'SUBMITTED' }),
+        row('F1', { status: 'IN_PROGRESS' }),
+        row('F2'), row('F3'), row('F4'),
+      ]);
+      const { finalAssessments } = await service.traineeDashboard(USER);
+      expect(finalAssessments).toMatchObject({ total: 6, waiting: 2, resultsReady: 0 });
+      expect(finalAssessments.items).toHaveLength(5);
+      expect(finalAssessments.items.slice(0, 3)).toEqual([
+        { id: 'W1', kind: 'PROGRESS_CHECK', title: 'Weekly Progress Check', status: 'ASSIGNED', score: null },
+        { id: 'W2', kind: 'PROGRESS_CHECK', title: 'Monthly Progress Check', status: 'SUBMITTED', score: null },
+        { id: 'F1', kind: 'COURSE_FINAL', title: 'Final assessment: Git for Beginners', status: 'IN_PROGRESS', score: null },
+      ]);
+    });
+
+    it('reads only the caller\'s rows', async () => {
+      const { service, prisma } = setup();
+      await service.traineeDashboard(USER);
+      expect(prisma.finalAssessment.findMany.mock.calls[0]![0].where).toEqual({ workspaceId: 'ws1', userId: 'BS0001' });
+    });
   });
 
   it('reads only the caller’s own rows', async () => {

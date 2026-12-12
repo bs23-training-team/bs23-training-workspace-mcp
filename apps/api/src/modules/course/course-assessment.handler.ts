@@ -76,7 +76,8 @@ export class CourseAssessmentTaskHandler implements AiTaskHandler, OnModuleInit 
       const lessons = [];
       for (const lesson of module.lessons) {
         const markdown = await this.storage.downloadLessonMarkdown(lesson.filePath).catch(() => null);
-        lessons.push({ title: lesson.title, summary: markdown ? summaryBullets(markdown) : [] });
+        // A lesson that cannot be read is said so, not shown as a lesson with nothing in it.
+        lessons.push(markdown === null ? { title: lesson.title, summary: [], summaryUnavailable: true } : { title: lesson.title, summary: summaryBullets(markdown) });
       }
       modules.push({ title: module.title, lessons });
     }

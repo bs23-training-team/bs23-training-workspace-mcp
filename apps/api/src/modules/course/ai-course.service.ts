@@ -85,7 +85,7 @@ export class AiCourseService {
             lessonsPerModule: this.dev ? 2 : 4,
           },
         });
-        await this.aiTasks.enqueue(workspaceId, 'COURSE_OUTLINE', created.id, tx);
+        await this.aiTasks.enqueue(workspaceId, 'COURSE_OUTLINE', created.id, tx, pmId);
         return created;
       });
       return { draftId: draft.id, status: draft.status };
