@@ -268,7 +268,7 @@ describe.skipIf(!url)('course final assessment against PostgreSQL', () => {
     }
   });
 
-  it('the trainee takes it on the Progress Check pages, the agent grades it, and the PM and the trainee see the score', async () => {
+  it('the trainee takes it on the Progress Check pages, the agent drafts the grades, the PM confirms, and then the PM and the trainee see the score', async () => {
     const [mine] = (await http('get', '/me/final-assessments', tokens[u1]!).expect(200)).body as { id: string; period: string; courseId: string; courseTitle: string; status: string }[];
     expect(mine).toMatchObject({ period: 'COURSE', courseId, status: 'ASSIGNED' });
     expect(mine!.courseTitle).toContain('Git for Beginners');
@@ -316,6 +316,12 @@ describe.skipIf(!url)('course final assessment against PostgreSQL', () => {
     expect(score).toBeGreaterThan(50);
     expect(score).toBeLessThan(100);
 
+    // The agent's report is only a draft: nothing is shown until a PM confirms it.
+    expect(await roadmapOf(u1)).toEqual({ state: 'SUBMITTED', assessmentId: id, score: null });
+    const draft = (await http('get', `/pm/ai-assessment/assessments/${id}`, tokens.pm!).expect(200)).body as { reportState: string; score: number | null; report: { transcript: { questionId: number; type: string; score: number; comment: string }[] } };
+    expect(draft).toMatchObject({ reportState: 'WAITING_FOR_REVIEW', score: null });
+    const marks = draft.report.transcript.filter((t) => t.type !== 'MCQ').map((t) => ({ questionId: t.questionId, score: t.score, comment: t.comment }));
+    await http('post', `/pm/ai-assessment/assessments/${id}/confirm`, tokens.pm!).send({ marks }).expect(201);
     expect(await roadmapOf(u1)).toEqual({ state: 'REPORTED', assessmentId: id, score });
     const list = (await http('get', '/pm/ai-assessment/assessments', tokens.pm!).expect(200)).body as { id: string; period: string; courseId: string; courseTitle: string; userName: string; score: number | null; verdict: string | null; reportState: string }[];
     const item = list.find((entry) => entry.id === id)!;
@@ -324,7 +330,7 @@ describe.skipIf(!url)('course final assessment against PostgreSQL', () => {
     const detail = (await http('get', `/pm/ai-assessment/assessments/${id}`, tokens.pm!).expect(200)).body as { report: { score: number }; verdict: string | null };
     expect(detail.report.score).toBe(score);
     expect(detail.verdict).toBeNull();
-    expect(await prisma.notification.count({ where: { workspaceId: wsA, title: 'Progress Check report ready' } })).toBeGreaterThan(0);
+    expect(await prisma.notification.count({ where: { workspaceId: wsA, title: 'Final assessment ready for review' } })).toBeGreaterThan(0);
   });
   it('an open course final does not block a weekly Progress Check, but an open weekly one still does (409); the trainee list shows both', async () => {
     const [course] = await assessmentsOf(u3);

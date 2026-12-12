@@ -8,6 +8,7 @@ import {
   type AiAssessmentPeriod,
   type AiAssessmentQuestionsResponse,
   type AiAssessmentType,
+  type ConfirmFinalGradesRequest,
   type PmFinalAssessmentDetail,
   type PmFinalAssessmentItem,
   type UserListItem,
@@ -16,8 +17,9 @@ import { listUsers } from "@/features/directory/api";
 import { Alert, Badge, Button, Card, ErrorState, Field, Input, Loading, PageHeader, Select, Table, Td, Textarea } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
 import { formatDateTime } from "@/lib/utils";
-import { assignAssessment, cancelAssessment, closeAssessment, getAssessment, getDraft, listAssessments, regradeAssessment, suggestQuestions } from "../api";
+import { assignAssessment, cancelAssessment, closeAssessment, confirmFinalGrades, getAssessment, getDraft, listAssessments, regradeAssessment, suggestQuestions } from "../api";
 import { DRAFT_POLL_MS, assignBodyFromDraft, draftNotice, readDraftParam, withDraftParam } from "../draft-state";
+import { ReviewGrades } from "../components/review-grades";
 import { AssessmentReport, ProctoringCard, TYPE_LABEL } from "../components/assessment-report";
 import { assessmentTitle } from "../period-label";
 import { reportStateNotice, reportStateShort } from "../report-state";
@@ -215,6 +217,20 @@ export function FinalAssessmentPage() {
     }
   }
 
+  async function confirmGrades(body: ConfirmFinalGradesRequest) {
+    if (!openId) return;
+    setDetailBusy(true);
+    try {
+      setDetail(await confirmFinalGrades(openId, body));
+      toast("Grades confirmed. The trainee has a notice.");
+      await loadList();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not confirm the grades.", "error");
+    } finally {
+      setDetailBusy(false);
+    }
+  }
+
   async function close() {
     if (!openId) return;
     setDetailBusy(true);
@@ -392,7 +408,9 @@ export function FinalAssessmentPage() {
                       {i.timeOver ? <Badge tone="amber">Time is over, not handed in</Badge> : <Badge tone={STATUS[i.status]?.tone ?? "gray"}>{STATUS[i.status]?.label ?? i.status}</Badge>}
                     </Td>
                     <Td>
-                      {i.score !== null ? (
+                      {i.reportState === "WAITING_FOR_REVIEW" ? (
+                        <Badge tone="amber">Waiting for review</Badge>
+                      ) : i.score !== null ? (
                         <>
                           {i.score}%{i.verdict !== null && (
                             <>
@@ -478,7 +496,18 @@ export function FinalAssessmentPage() {
                 )}
               </Card>
               {detail.status !== "ASSIGNED" && <ProctoringCard detail={detail} />}
-              {detail.report && <AssessmentReport report={detail.report} scoreOnly={detail.period === "COURSE"} />}
+              {detail.reviewable && detail.report && (
+                <>
+                  <Alert tone={reportStateNotice("WAITING_FOR_REVIEW").tone}>{reportStateNotice("WAITING_FOR_REVIEW").text}</Alert>
+                  <ReviewGrades key={detail.id} report={detail.report} busy={detailBusy} onConfirm={(body) => void confirmGrades(body)} />
+                </>
+              )}
+              {detail.confirmedAt && (
+                <Alert tone="green">
+                  Grades confirmed by {detail.confirmedByName ?? "a PM"} on {formatDateTime(detail.confirmedAt)}. The page is read-only now.
+                </Alert>
+              )}
+              {detail.report && !detail.reviewable && <AssessmentReport report={detail.report} scoreOnly={detail.period === "COURSE"} />}
             </>
           )}
         </>

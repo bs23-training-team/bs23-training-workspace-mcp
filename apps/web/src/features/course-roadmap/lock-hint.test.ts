@@ -30,7 +30,7 @@ describe("finalAssessmentStep", () => {
   });
 
   it("waits for the report after hand-in, then shows the score", () => {
-    expect(finalAssessmentStep(view("SUBMITTED"))).toEqual({ locked: false, hint: "Submitted, waiting for the report" });
+    expect(finalAssessmentStep(view("SUBMITTED"))).toEqual({ locked: false, hint: "Submitted, waiting for the PM's review" });
     expect(finalAssessmentStep(view("REPORTED", 72))).toEqual({ locked: false, hint: "Your score: 72%" });
   });
 });

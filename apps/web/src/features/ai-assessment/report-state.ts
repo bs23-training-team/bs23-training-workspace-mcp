@@ -5,6 +5,8 @@ export function reportStateNotice(state: ProgressCheckReportState): { tone: "blu
   switch (state) {
     case "WRITING":
       return { tone: "blue", text: "The report is being written by the AI agent.", link: true };
+    case "WAITING_FOR_REVIEW":
+      return { tone: "blue", text: "The AI agent drafted the grades. Check them below, change any mark or comment, then confirm.", link: false };
     case "WAITING_FOR_PM":
       return { tone: "amber", text: "The AI task failed or was cancelled. Retry it on the AI tasks page.", link: false };
     default:
@@ -14,5 +16,5 @@ export function reportStateNotice(state: ProgressCheckReportState): { tone: "blu
 
 /** The short text in the list instead of a score. */
 export function reportStateShort(state: ProgressCheckReportState): string {
-  return state === "WRITING" ? "Being written" : state === "WAITING_FOR_PM" ? "Needs a retry" : "Report not ready";
+  return state === "WAITING_FOR_REVIEW" ? "Waiting for review" : state === "WRITING" ? "Being written" : state === "WAITING_FOR_PM" ? "Needs a retry" : "Report not ready";
 }

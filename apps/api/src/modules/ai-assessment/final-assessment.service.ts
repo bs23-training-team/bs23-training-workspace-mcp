@@ -12,11 +12,13 @@ import {
   type FinalAssessmentSavedAnswer,
   type FinalAssessmentStatus,
   type FinalAssessmentSubmitReason,
+  type ConfirmFinalGradesRequest,
   type PmFinalAssessmentDetail,
   type PmFinalAssessmentItem,
   type ProgressCheckReportState,
   type RecordFinalAssessmentEventRequest,
   type UserFinalAssessmentItem,
+  type UserFinalAssessmentResult,
   type UserFinalAssessmentView,
 } from '@bs23/contracts';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -25,12 +27,13 @@ import { RateLimitStore } from '../identity/rate-limit.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { AiTaskService } from '../ai-tasks/ai-task.service.js';
 import { buildReport, writtenItems } from './ai-assessment-report.js';
+import { applyReview, validateReview } from './course-final-review.js';
 import { keepFromDraft } from './draft-questions.js';
 import { loadProgressCheck } from './progress-report-input.js';
 import { validateEvent, validateSavedAnswers } from './ai-assessment.validation.js';
 
 /** The row as read from the database, with the JSON columns still untyped. */
-const WITH_NAMES = { user: { select: { name: true } }, course: { select: { title: true } } } as const;
+const WITH_NAMES = { user: { select: { name: true } }, course: { select: { title: true } }, confirmedBy: { select: { name: true } } } as const;
 type Row = Prisma.FinalAssessmentGetPayload<{ include: typeof WITH_NAMES }>;
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -176,6 +179,9 @@ export class FinalAssessmentService {
     const report = reportOf(row);
     return {
       ...this.pmItem(row, summarise(events.map((e) => e.rule)), report, (await this.reportStates(pm.workspaceId, [row])).get(row.id) ?? 'NONE'),
+      reviewable: row.courseId !== null && report !== null && row.reportConfirmedAt === null,
+      confirmedAt: row.reportConfirmedAt?.toISOString() ?? null,
+      confirmedByName: row.confirmedBy?.name ?? null,
       assessmentDate: iso(row.assessmentDate),
       submitReason: row.submitReason as FinalAssessmentSubmitReason | null,
       report,
@@ -188,6 +194,52 @@ export class FinalAssessmentService {
     const row = await this.pmRow(pm, id);
     if (row.status !== 'SUBMITTED') throw new ConflictException('It is not handed in yet.');
     if (row.report === null) await this.prisma.$transaction((tx) => this.queueOrBuildReport(tx, row.workspaceId, row.id));
+    return this.detail(pm, id);
+  }
+
+  /**
+   * The PM confirms the grades of a course final: the marks the PM changed are laid over the agent's draft, the server recomputes every
+   * per-question result and the overall score, and the row is saved once (only while it is not confirmed). The agent's own draft
+   * (`agentReport`) is never changed. The audit record holds counts only. The trainee is told in the same transaction.
+   */
+  async confirm(pm: { pmId: string; workspaceId: string }, id: string, body: unknown): Promise<PmFinalAssessmentDetail> {
+    const row = await this.pmRow(pm, id);
+    const draft = reportOf(row);
+    if (row.courseId === null) throw new ConflictException('Only the final assessment of a course is confirmed by a PM.');
+    if (row.reportConfirmedAt !== null) throw new ConflictException('The grades were already confirmed.');
+    if (row.status !== 'SUBMITTED' || draft === null) throw new ConflictException('There is no report to confirm yet.');
+    const { report, changed } = applyReview(draft, validateReview(body as ConfirmFinalGradesRequest, draft));
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.finalAssessment.updateMany({
+        where: { id: row.id, workspaceId: pm.workspaceId, courseId: { not: null }, status: 'SUBMITTED', reportConfirmedAt: null, report: { not: Prisma.DbNull } },
+        data: { report: report as unknown as Prisma.InputJsonValue, reportConfirmedAt: new Date(), reportConfirmedById: pm.pmId },
+      });
+      if (count === 0) throw new ConflictException('The grades were already confirmed.');
+      const task = await tx.aiTask.findFirst({
+        where: { workspaceId: pm.workspaceId, kind: 'PROGRESS_REPORT', targetId: row.id },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      });
+      if (task) {
+        await tx.aiTaskEvent.create({
+          data: {
+            workspaceId: pm.workspaceId,
+            taskId: task.id,
+            pmId: pm.pmId,
+            action: 'REVIEWED',
+            detail: { changed, questions: report.transcript.length } as Prisma.InputJsonValue,
+          },
+        });
+      }
+      await this.notifications.notifyUser(tx, {
+        workspaceId: pm.workspaceId,
+        userId: row.userId,
+        category: 'Progress Check result',
+        title: 'Final assessment result',
+        message: `Your result for the final assessment of ${row.course?.title ?? 'the course'} is ready.`,
+        link: '/trainee/final-assessment',
+      });
+    });
     return this.detail(pm, id);
   }
 
@@ -307,7 +359,7 @@ export class FinalAssessmentService {
         workspaceId: row.workspaceId,
         category: 'Progress Check submitted',
         title: 'Progress Check handed in',
-        message: `${row.user.name} handed in the ${row.course ? `final assessment of ${row.course.title}` : `${row.period.toLowerCase()} assessment`}${reason === 'TIME_UP' ? ' (the time was over)' : ''}. ${ready ? 'The report is ready.' : 'The report is being written by the AI agent (AI tasks).'}`,
+        message: `${row.user.name} handed in the ${row.course ? `final assessment of ${row.course.title}` : `${row.period.toLowerCase()} assessment`}${reason === 'TIME_UP' ? ' (the time was over)' : ''}. ${ready ? (row.course ? 'The grades are ready for your review.' : 'The report is ready.') : 'The report is being written by the AI agent (AI tasks).'}`,
         link: '/pm/final-assessment',
       });
     });
@@ -322,7 +374,9 @@ export class FinalAssessmentService {
     if (!loaded) throw new NotFoundException('Assessment not found.');
     if (writtenItems(loaded.input).length === 0) {
       const report = buildReport(loaded.input, {}, loaded.awayOutsideQuestions);
-      await tx.finalAssessment.update({ where: { id }, data: { report: report as unknown as Prisma.InputJsonValue } });
+      const json = report as unknown as Prisma.InputJsonValue;
+      // A course final is still a draft a PM confirms, even when every question is multiple choice.
+      await tx.finalAssessment.update({ where: { id }, data: loaded.courseId === null ? { report: json } : { report: json, agentReport: json } });
       return 'READY';
     }
     await this.aiTasks.enqueue(workspaceId, 'PROGRESS_REPORT', id, tx);
@@ -381,7 +435,11 @@ export class FinalAssessmentService {
   private async reportStates(workspaceId: string, rows: Row[]): Promise<Map<string, ProgressCheckReportState>> {
     const states = new Map<string, ProgressCheckReportState>();
     const pending = rows.filter((r) => r.report === null && r.status === 'SUBMITTED');
-    for (const r of rows) if (!pending.includes(r)) states.set(r.id, r.report !== null ? 'READY' : 'NONE');
+    for (const r of rows) {
+      if (pending.includes(r)) continue;
+      const unconfirmed = r.courseId !== null && r.reportConfirmedAt === null;
+      states.set(r.id, r.report === null ? 'NONE' : unconfirmed ? 'WAITING_FOR_REVIEW' : 'READY');
+    }
     if (pending.length === 0) return states;
     const tasks = await this.prisma.aiTask.findMany({
       where: { workspaceId, kind: 'PROGRESS_REPORT', targetId: { in: pending.map((r) => r.id) } },
@@ -413,7 +471,7 @@ export class FinalAssessmentService {
       assignedAt: row.createdAt.toISOString(),
       startedAt: row.startedAt?.toISOString() ?? null,
       submittedAt: row.submittedAt?.toISOString() ?? null,
-      score: report?.score ?? null,
+      score: row.courseId !== null && row.reportConfirmedAt === null ? null : (report?.score ?? null),
       verdict: row.courseId === null ? (report?.verdict ?? null) : null,
       aiUseLikelihood: report?.aiUse.likelihood ?? null,
       reportState,
@@ -430,6 +488,7 @@ export class FinalAssessmentService {
     const inProgress = remainingMs !== null && remainingMs > 0;
     return {
       ...userItem(row),
+      result: userResult(row),
       remainingMs,
       questions: inProgress ? questionsOf(row).map((q) => ({ id: q.id, type: q.type, topic: q.topic, text: q.text, options: q.options })) : [],
       answers: inProgress ? answersOf(row) : [],
@@ -449,8 +508,19 @@ function summarise(rules: string[]): FinalAssessmentEventSummary {
   return s;
 }
 
+/** The confirmed result of a course final. Before a PM confirms it there is nothing: no score, marks, comments or agent draft. */
+function userResult(row: Row): UserFinalAssessmentResult | null {
+  const report = reportOf(row);
+  if (row.courseId === null || row.reportConfirmedAt === null || report === null) return null;
+  return {
+    score: report.score,
+    items: report.transcript.map((t) => ({ questionId: t.questionId, type: t.type, topic: t.topic, question: t.question, score: t.score, comment: t.comment })),
+  };
+}
+
 function userItem(row: Row): UserFinalAssessmentItem {
   return {
+    score: row.courseId !== null && row.reportConfirmedAt !== null ? (reportOf(row)?.score ?? null) : null,
     id: row.id,
     period: row.period as FinalAssessmentPeriod,
     courseId: row.courseId,

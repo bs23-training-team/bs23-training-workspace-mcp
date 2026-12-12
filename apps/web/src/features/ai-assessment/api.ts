@@ -9,6 +9,7 @@ import type {
   AiAssessmentDraftStart,
   AiAssessmentStart,
   AssignFromDraftRequest,
+  ConfirmFinalGradesRequest,
   FinalAssessmentSavedAnswer,
   PmFinalAssessmentDetail,
   PmFinalAssessmentItem,
@@ -31,6 +32,8 @@ export const listAssessments = (courseId?: string) =>
 export const getAssessment = (assessmentId: string) => request<PmFinalAssessmentDetail>(`/pm/ai-assessment/assessments/${id(assessmentId)}`);
 export const regradeAssessment = (assessmentId: string) =>
   request<PmFinalAssessmentDetail>(`/pm/ai-assessment/assessments/${id(assessmentId)}/report`, { method: "POST" });
+export const confirmFinalGrades = (assessmentId: string, body: ConfirmFinalGradesRequest) =>
+  request<PmFinalAssessmentDetail>(`/pm/ai-assessment/assessments/${id(assessmentId)}/confirm`, { method: "POST", body });
 export const closeAssessment = (assessmentId: string) =>
   request<PmFinalAssessmentDetail>(`/pm/ai-assessment/assessments/${id(assessmentId)}/close`, { method: "POST" });
 export const cancelAssessment = (assessmentId: string) =>

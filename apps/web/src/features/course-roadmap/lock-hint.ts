@@ -20,7 +20,7 @@ export function finalAssessmentStep(view: CourseFinalAssessmentView | undefined)
     case "IN_PROGRESS":
       return { locked: false, hint: "Continue your final assessment", href: FINAL_ASSESSMENT_HREF };
     case "SUBMITTED":
-      return { locked: false, hint: "Submitted, waiting for the report" };
+      return { locked: false, hint: "Submitted, waiting for the PM's review" };
     case "REPORTED":
       return { locked: false, hint: `Your score: ${view.score ?? 0}%` };
     default:

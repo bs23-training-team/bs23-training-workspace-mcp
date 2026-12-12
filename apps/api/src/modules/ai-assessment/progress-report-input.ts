@@ -15,6 +15,9 @@ export type LoadedProgressCheck = {
   workspaceId: string;
   status: string;
   period: string;
+  /** Set for a course final, null for a weekly or monthly Progress Check. */
+  courseId: string | null;
+  courseTitle: string | null;
   report: AiAssessmentReport | null;
   /** Server side only: the name goes to PM notices, never to an agent. */
   userName: string;
@@ -34,7 +37,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 export async function loadProgressCheck(db: Db, workspaceId: string, id: string): Promise<LoadedProgressCheck | null> {
   const row = await db.finalAssessment.findFirst({
     where: { id, workspaceId },
-    include: { user: { select: { name: true } } },
+    include: { user: { select: { name: true } }, course: { select: { title: true } } },
   });
   if (!row) return null;
   const events = await db.finalAssessmentEvent.findMany({ where: { assessmentId: row.id }, select: { rule: true, questionId: true } });
@@ -47,6 +50,8 @@ export async function loadProgressCheck(db: Db, workspaceId: string, id: string)
     workspaceId: row.workspaceId,
     status: row.status,
     period: row.period,
+    courseId: row.courseId,
+    courseTitle: row.course?.title ?? null,
     report: (row.report ?? null) as unknown as AiAssessmentReport | null,
     userName: row.user.name,
     depth: setup.depth,

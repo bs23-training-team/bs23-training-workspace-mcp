@@ -77,11 +77,24 @@ export class ProgressReportTaskHandler implements AiTaskHandler, OnModuleInit {
       throw error;
     }
     const report = buildReport(loaded.input, output, loaded.awayOutsideQuestions);
+    const json = report as unknown as Prisma.InputJsonValue;
+    // A course final is a draft: the agent's report is kept as it is (agentReport) and waits for a PM to confirm it. Weekly and monthly are final.
+    const isCourseFinal = loaded.courseId !== null;
     const { count } = await tx.finalAssessment.updateMany({
       where: { id: loaded.id, workspaceId: loaded.workspaceId, status: 'SUBMITTED', report: { equals: Prisma.DbNull } },
-      data: { report: report as unknown as Prisma.InputJsonValue },
+      data: isCourseFinal ? { report: json, agentReport: json } : { report: json },
     });
     if (count === 0) throw new AiTaskRejection('target_not_ready', NOT_READY, true);
+    if (isCourseFinal) {
+      await this.notifications.notifyAllPms(tx, {
+        workspaceId: loaded.workspaceId,
+        category: 'Progress Check submitted',
+        title: 'Final assessment ready for review',
+        message: `Final assessment of ${loaded.courseTitle ?? 'a course'} is ready for your review.`,
+        link: '/pm/final-assessment',
+      });
+      return { score: report.score, verdict: report.verdict };
+    }
     await this.notifications.notifyAllPms(tx, {
       workspaceId: loaded.workspaceId,
       category: 'Progress Check submitted',

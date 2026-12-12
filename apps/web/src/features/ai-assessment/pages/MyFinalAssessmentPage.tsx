@@ -65,6 +65,18 @@ export function MyFinalAssessmentPage() {
     }
   }
 
+  async function showResult(id: string) {
+    setBusy(id);
+    setError(null);
+    try {
+      setView(await getMyAssessment(id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not open the result.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function done() {
     setView(null);
     void load();
@@ -77,7 +89,23 @@ export function MyFinalAssessmentPage() {
       <PageHeader title="My Progress Check" description="An assessment your PM gave you, or the final assessment of a course you finished. The clock starts when you press Start." />
       {error && <ErrorState message={error} onRetry={() => void load()} />}
       {!items && !error && <Loading label="Loading…" />}
-      {view && view.status === "SUBMITTED" && <Alert tone="green">Handed in. Your PM will read the report.</Alert>}
+      {view && view.status === "SUBMITTED" && !view.result && (
+        <Alert tone="green">{view.courseId !== null ? "Submitted, waiting for the PM's review. You will have a notice when the result is ready." : "Handed in. Your PM will read the report."}</Alert>
+      )}
+      {view && view.result && (
+        <Card title={`${assessmentTitle(view)}: your score ${view.result.score}%`} description="Confirmed by your PM.">
+          <ol className="space-y-3">
+            {view.result.items.map((t) => (
+              <li key={t.questionId} className="rounded-lg bg-slate-50 p-3 text-sm">
+                <p className="flex flex-wrap items-center gap-2 font-medium">
+                  {t.questionId}. {t.question} <Badge tone="blue">{TYPE_LABEL[t.type] ?? t.type}</Badge> <Badge tone={t.score >= 70 ? "green" : t.score >= 40 ? "amber" : "red"}>{t.score}%</Badge>
+                </p>
+                {t.comment && <p className="mt-1 text-muted">{t.comment}</p>}
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
       {items && (
         <Card title="Your assessments">
           {items.length === 0 ? (
@@ -93,9 +121,20 @@ export function MyFinalAssessmentPage() {
                   <Td>{i.durationMin} min</Td>
                   <Td>{formatDateTime(i.assignedAt)}</Td>
                   <Td>
-                    <Badge tone={STATUS[i.status].tone}>{STATUS[i.status].label}</Badge>
+                    {i.courseId !== null && i.status === "SUBMITTED" ? (
+                      i.score !== null ? (
+                        <Badge tone="green">Your score: {i.score}%</Badge>
+                      ) : (
+                        <Badge tone="amber">Submitted, waiting for the PM&apos;s review</Badge>
+                      )
+                    ) : (
+                      <Badge tone={STATUS[i.status].tone}>{STATUS[i.status].label}</Badge>
+                    )}
                   </Td>
                   <Td>
+                    {i.courseId !== null && i.score !== null && (
+                      <Button size="sm" variant="secondary" loading={busy === i.id} onClick={() => void showResult(i.id)}>See result</Button>
+                    )}
                     {i.status === "ASSIGNED" && (
                       <Button size="sm" loading={busy === i.id} onClick={() => start(i.id, false)}>Start</Button>
                     )}
