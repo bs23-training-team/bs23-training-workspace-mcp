@@ -117,6 +117,7 @@ describe('CourseAssessmentService.ensureForLearner', () => {
   it('reads every table inside the workspace', async () => {
     const s = setup();
     await ensure(s);
+    expect(s.tx.finalAssessment.findFirst.mock.calls[0]![0].where).toEqual({ workspaceId: 'W1', userId: 'U1', courseId: 'C1' });
     expect(s.tx.courseAssignment.findFirst.mock.calls[0]![0].where).toMatchObject({ workspaceId: 'W1', userId: 'U1', courseId: 'C1' });
     expect(s.tx.course.findFirst.mock.calls[0]![0].where).toEqual({ id: 'C1', workspaceId: 'W1' });
     expect(s.tx.user.findFirst.mock.calls[0]![0].where).toMatchObject({ workspaceId: 'W1', userId: 'U1' });

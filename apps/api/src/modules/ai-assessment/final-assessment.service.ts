@@ -110,7 +110,8 @@ export class FinalAssessmentService {
     });
     if (!user || user.archivedAt !== null) throw new NotFoundException('User not found.');
     const open = await this.prisma.finalAssessment.findFirst({
-      where: { workspaceId: pm.workspaceId, userId: user.userId, status: { in: ['ASSIGNED', 'IN_PROGRESS'] } },
+      // A course final assessment is the course's, not the PM's: it never blocks a weekly or monthly Progress Check.
+      where: { workspaceId: pm.workspaceId, userId: user.userId, courseId: null, status: { in: ['ASSIGNED', 'IN_PROGRESS'] } },
       select: { id: true },
     });
     if (open) throw new ConflictException('This user already has a Progress Check that is not finished.');

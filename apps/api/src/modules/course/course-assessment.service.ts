@@ -58,7 +58,7 @@ export class CourseAssessmentService {
     });
     if (!assignment) return 'NOT_ASSIGNED';
     if (!(await this.allLessonsComplete(tx, workspaceId, userId, courseId))) return 'NOT_COMPLETE';
-    if (await tx.finalAssessment.findFirst({ where: { userId, courseId }, select: { id: true } })) return 'EXISTS';
+    if (await tx.finalAssessment.findFirst({ where: { workspaceId, userId, courseId }, select: { id: true } })) return 'EXISTS';
 
     const course = await tx.course.findFirst({
       where: { id: courseId, workspaceId },

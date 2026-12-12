@@ -325,4 +325,33 @@ describe.skipIf(!url)('course final assessment against PostgreSQL', () => {
     expect(detail.verdict).toBeNull();
     expect(await prisma.notification.count({ where: { workspaceId: wsA, title: 'Progress Check report ready' } })).toBeGreaterThan(0);
   });
+  it('an open course final does not block a weekly Progress Check, but an open weekly one still does (409); the trainee list shows both', async () => {
+    const [course] = await assessmentsOf(u3);
+    expect(course).toMatchObject({ period: 'COURSE', status: 'ASSIGNED' });
+    const body = {
+      userId: u3,
+      period: 'WEEKLY',
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-07',
+      assessmentDate: '2026-12-07',
+      setup: course!.setup,
+      questions: course!.questions,
+    };
+    const weekly = (await http('post', '/pm/ai-assessment/assessments', tokens.pm!).send(body).expect(201)).body as { id: string; period: string };
+    expect(weekly.period).toBe('WEEKLY');
+    await http('post', '/pm/ai-assessment/assessments', tokens.pm!).send(body).expect(409);
+
+    const mine = (await http('get', '/me/final-assessments', tokens[u3]!).expect(200)).body as { id: string; period: string; courseTitle: string | null }[];
+    expect(mine.map((m) => m.period).toSorted((a, b) => a.localeCompare(b))).toEqual(['COURSE', 'WEEKLY']);
+    expect(mine.find((m) => m.period === 'COURSE')!.courseTitle).toContain('Git for Beginners');
+    expect(mine.find((m) => m.period === 'WEEKLY')!.courseTitle).toBeNull();
+
+    // Start, save and hand-in act on the assessment named by the id, not on "the open one".
+    await http('post', `/me/final-assessments/${weekly.id}/start`, tokens[u3]!).expect(201);
+    await http('put', `/me/final-assessments/${weekly.id}/answers`, tokens[u3]!).send({ answers: [{ questionId: 1, answer: '', selectedOption: 2, secondsTaken: 5 }] }).expect(200);
+    await http('post', `/me/final-assessments/${weekly.id}/submit`, tokens[u3]!).expect(201);
+    expect(await prisma.finalAssessment.findUniqueOrThrow({ where: { id: course!.id } })).toMatchObject({ status: 'ASSIGNED', startedAt: null, answers: [] });
+    expect(await prisma.finalAssessment.findUniqueOrThrow({ where: { id: weekly.id } })).toMatchObject({ status: 'SUBMITTED' });
+    expect(await roadmapOf(u3)).toMatchObject({ state: 'READY', assessmentId: course!.id });
+  });
 });
