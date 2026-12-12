@@ -10,7 +10,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, Award, CheckCircle2, Circle, PlayCircle, SkipForward, Video } from "lucide-react";
+import { ArrowLeft, Award, CheckCircle2, Circle, Lock, PlayCircle, SkipForward, Video } from "lucide-react";
 import type { RoadmapCourse, RoadmapLesson, RoadmapTopic, TopicState } from "@bs23/contracts";
 import { completeLesson, setTopicState } from "../api";
 import { lessonReferences, safeLinkUrl } from "../safe-url";
@@ -81,7 +81,25 @@ export function LearnerCourseRoadmap({
           const prereqNames = topic.prerequisiteIds
             .map((id) => course.topics.find((t) => t.id === id)?.title)
             .filter(Boolean);
-          const Icon = state === "MASTERED" ? Award : state === "SELF_DONE" ? CheckCircle2 : state === "SKIPPED" ? SkipForward : Circle;
+          const Icon = topic.locked ? Lock : state === "MASTERED" ? Award : state === "SELF_DONE" ? CheckCircle2 : state === "SKIPPED" ? SkipForward : Circle;
+          const previous = course.topics.find((t) => t.order === topic.order - 1) ?? course.topics[course.topics.indexOf(topic) - 1];
+          if (topic.locked) {
+            return (
+              <li key={topic.id} className="relative">
+                <span className="absolute -left-[37px] top-4 flex h-6 w-6 items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500">
+                  <Icon className="h-3.5 w-3.5" aria-hidden />
+                </span>
+                <div className="rounded-xl border border-line bg-slate-50 p-4 opacity-80" aria-disabled>
+                  <p className="text-xs text-muted">Topic {topic.order}</p>
+                  <p className="font-semibold">{topic.title}</p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-muted">
+                    <Lock className="h-3 w-3" aria-hidden />
+                    {previous ? `Finish ${previous.title} to unlock` : "Finish the previous module to unlock"}
+                  </p>
+                </div>
+              </li>
+            );
+          }
           return (
             <li key={topic.id} className="relative">
               <span
@@ -148,6 +166,17 @@ export function LearnerCourseRoadmap({
             </li>
           );
         })}
+        <li className="relative">
+          <span className="absolute -left-[37px] top-4 flex h-6 w-6 items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500">
+            {course.topics.every((t) => t.lessons.every((l) => l.completed)) ? <Award className="h-3.5 w-3.5" aria-hidden /> : <Lock className="h-3.5 w-3.5" aria-hidden />}
+          </span>
+          <div className="rounded-xl border border-line bg-slate-50 p-4" aria-disabled>
+            <p className="font-semibold">Final assessment</p>
+            <p className="mt-1 text-xs text-muted">
+              {course.topics.every((t) => t.lessons.every((l) => l.completed)) ? "Coming soon" : "Finish all modules to unlock"}
+            </p>
+          </div>
+        </li>
       </ol>
     </div>
   );

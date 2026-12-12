@@ -8,6 +8,7 @@ import { fetchCourse } from "../api";
 import type { CourseMode, CourseWithModules } from "../types";
 import { useAsyncData } from "../useAsyncData";
 import { RoadmapConnector } from "./RoadmapConnector";
+import { finalAssessmentHint, unlockHint } from "../lock-hint";
 import { RoadmapNode } from "./RoadmapNode";
 import { RoadmapPill } from "./RoadmapPill";
 import { RoadmapSpine } from "./RoadmapSpine";
@@ -94,19 +95,38 @@ export function CourseRoadmapBody({
           <RoadmapSpine>
             <RoadmapPill label="Start" tone="start" />
 
-            {modules.map((courseModule, index) => (
-              <Fragment key={courseModule.id}>
-                {index > 0 && <RoadmapConnector />}
+            {modules.map((courseModule, index) => {
+              // Only a trainee's answer says which modules are locked; a PM's view is never locked.
+              const locked = mode === "user" && courseModule.locked === true;
+              return (
+                <Fragment key={courseModule.id}>
+                  {index > 0 && <RoadmapConnector />}
+                  <RoadmapNode
+                    number={index + 1}
+                    title={courseModule.title}
+                    lessonCount={courseModule.lessons.length}
+                    description={courseModule.description}
+                    href={`${basePath}/${course.id}/modules/${courseModule.id}`}
+                    locked={locked}
+                    lockedHint={locked ? unlockHint(modules[index - 1]?.title) : undefined}
+                    side={index % 2 === 0 ? "left" : "right"}
+                  />
+                </Fragment>
+              );
+            })}
+
+            {mode === "user" && (
+              <>
+                <RoadmapConnector />
                 <RoadmapNode
-                  number={index + 1}
-                  title={courseModule.title}
-                  lessonCount={courseModule.lessons.length}
-                  description={courseModule.description}
-                  href={`${basePath}/${course.id}/modules/${courseModule.id}`}
-                  side={index % 2 === 0 ? "left" : "right"}
+                  number="★"
+                  title="Final assessment"
+                  locked={!modules.every((m) => m.completed === true)}
+                  lockedHint={finalAssessmentHint(modules.every((m) => m.completed === true))}
+                  side={modules.length % 2 === 0 ? "left" : "right"}
                 />
-              </Fragment>
-            ))}
+              </>
+            )}
 
             <RoadmapConnector />
             <RoadmapPill label="Course complete" tone="complete" />

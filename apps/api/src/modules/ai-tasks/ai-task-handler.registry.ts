@@ -14,6 +14,10 @@ export class AiTaskHandlerRegistry {
     this.handlers.set(handler.kind, handler);
   }
 
+  kinds(): AiTaskKind[] {
+    return [...this.handlers.keys()];
+  }
+
   get(kind: AiTaskKind): AiTaskHandler | undefined {
     return this.handlers.get(kind);
   }

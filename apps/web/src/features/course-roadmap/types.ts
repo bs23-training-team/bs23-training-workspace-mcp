@@ -52,6 +52,10 @@ export type CourseModule = {
   lessons: LessonSummary[];
   createdAt: string;
   updatedAt: string;
+  /** Only in a trainee's answer: true while the module is still locked (finish the previous module first). */
+  locked?: boolean;
+  /** Only in a trainee's answer: true when every lesson of the module is complete. */
+  completed?: boolean;
 };
 
 /** A course with its modules, as `GET /courses/:id` returns it. */

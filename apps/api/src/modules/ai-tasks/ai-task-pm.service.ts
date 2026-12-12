@@ -23,6 +23,8 @@ export type AiTaskPmItem = {
   claimedBy: string | null;
   /** True for a CLAIMED task whose 30-minute lease ran out: it counts as waiting. */
   leaseExpired: boolean;
+  /** False when no handler exists for this kind any more: Retry must not be offered. */
+  requeueable: boolean;
   /** For the PM page only. May name a trainee. */
   label: string;
 };
@@ -30,6 +32,7 @@ export type AiTaskPmItem = {
 const HTTP_BY_CODE: Record<string, 'not_found' | 'conflict'> = {
   not_found: 'not_found',
   not_requeueable: 'conflict',
+  unsupported_kind: 'conflict',
   not_cancellable: 'conflict',
   active_task_exists: 'conflict',
 };
@@ -91,6 +94,7 @@ export class AiTaskPmService {
           updatedAt: row.updatedAt,
           claimedBy: row.claimedByPmId ? (names.get(row.claimedByPmId) ?? null) : null,
           leaseExpired: row.status === 'CLAIMED' && row.claimedAt !== null && row.claimedAt.getTime() < cutoff,
+          requeueable: this.tasks.supports(row.kind),
           label: await this.tasks.labelFor(row, tx),
         })),
       ),
@@ -113,5 +117,5 @@ export class AiTaskPmService {
 function httpError(failure: AiTaskFailure) {
   return HTTP_BY_CODE[failure.code] === 'not_found'
     ? new NotFoundException(failure.message)
-    : new ConflictException(failure.message);
+    : new ConflictException(failure.code === 'unsupported_kind' ? 'This kind of task is no longer used.' : failure.message);
 }

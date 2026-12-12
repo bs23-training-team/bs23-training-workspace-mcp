@@ -18,6 +18,7 @@ import type {
 } from '@bs23/contracts';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { assertModuleUnlocked, unlockedModuleIds } from '../course/module-unlock.js';
 import { lockUser, type Tx } from '../growth-core/index.js';
 import type { LearnerActor } from './learning.actor.js';
 
@@ -211,6 +212,8 @@ export class LearningService {
             throw new NotFoundException('Topic not found.');
         }
 
+        await assertModuleUnlocked(this.prisma, actor.workspaceId, actor.userId, moduleId);
+
         const [lessons, prerequisites, state] = await Promise.all([
             this.prisma.lessonContent.findMany({
                 where: { moduleId, workspaceId: actor.workspaceId },
@@ -258,6 +261,7 @@ export class LearningService {
             lessons: roadmapLessons,
             prerequisiteIds: prerequisites.map((row) => row.prerequisiteId),
             completed: roadmapLessons.length > 0 && roadmapLessons.every((lesson) => lesson.completed),
+            locked: false,
         };
     }
 
@@ -285,6 +289,8 @@ export class LearningService {
         if (!module) {
             throw new NotFoundException('Lesson not found.');
         }
+
+        await assertModuleUnlocked(this.prisma, actor.workspaceId, actor.userId, module.id);
 
         const progress = await this.prisma.lessonProgress.findUnique({
             where: { userId_lessonId: { userId: actor.userId, lessonId } },
@@ -334,6 +340,8 @@ export class LearningService {
         state: LearnerSettableTopicState,
     ): Promise<TopicStateResult> {
         await this.requireAssignedModule(actor, moduleId);
+        // SELF_DONE and SKIPPED never unlock the next module, and no state may be set on a locked one.
+        await assertModuleUnlocked(this.prisma, actor.workspaceId, actor.userId, moduleId);
 
         return this.prisma.$transaction(async (tx) => {
             // Serialises the writes of this learner: the read below sees the previous write.
@@ -488,6 +496,7 @@ export class LearningService {
 
         // The learner must be assigned the course the lesson belongs to.
         await this.requireAssignedModule(actor, lesson.moduleId);
+        await assertModuleUnlocked(this.prisma, actor.workspaceId, actor.userId, lesson.moduleId);
 
         return this.prisma.$transaction(async (tx) => {
             // Serialises the writes of this learner: the read below sees the previous write.
@@ -677,7 +686,7 @@ export class LearningService {
      */
     private async buildTopics(
         actor: LearnerActor,
-        modules: { id: string; title: string; description: string | null; order: number }[],
+        modules: { id: string; courseId: string; title: string; description: string | null; order: number }[],
     ): Promise<RoadmapTopic[]> {
         if (modules.length === 0) {
             return [];
@@ -737,6 +746,18 @@ export class LearningService {
             lessonsByModule.set(lesson.moduleId, list);
         }
 
+        // Which modules the learner may open, course by course.
+        const open = new Set<string>();
+        const byCourse = new Map<string, typeof modules>();
+        for (const module of modules) byCourse.set(module.courseId, [...(byCourse.get(module.courseId) ?? []), module]);
+        for (const courseModules of byCourse.values()) {
+            const ids = unlockedModuleIds(
+                courseModules.map((m) => ({ id: m.id, order: m.order, lessonIds: (lessonsByModule.get(m.id) ?? []).map((l) => l.id) })),
+                progresses.map((row) => row.lessonId),
+            );
+            ids.forEach((id) => open.add(id));
+        }
+
         return modules.map((module) => {
             const topicLessons = lessonsByModule.get(module.id) ?? [];
 
@@ -750,6 +771,7 @@ export class LearningService {
                 prerequisiteIds: prerequisiteIdsByModule.get(module.id) ?? [],
                 completed:
                     topicLessons.length > 0 && topicLessons.every((lesson) => lesson.completed),
+                locked: !open.has(module.id),
             };
         });
     }

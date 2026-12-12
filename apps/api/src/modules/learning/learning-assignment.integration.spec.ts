@@ -21,7 +21,6 @@ import { GENERATION_PROVIDER, type GenerationProvider } from './generation/gener
 import { GenerationPromptService } from './generation/generation-prompt.service.js';
 import { GenerationService } from './generation/generation.service.js';
 import { MockGenerationProvider } from './generation/mock-generation.provider.js';
-import { LessonQuizController } from './lesson-quiz/lesson-quiz.controller.js';
 import { LearningModule } from './learning.module.js';
 import { PmLearnerController } from './pm-learner/pm-learner.controller.js';
 import { ProgressController } from './progress/progress.controller.js';
@@ -117,15 +116,14 @@ describe('LearningModule — the assignment workflow', () => {
 
     it('registers the controllers in the module', () => {
         const controllers = Reflect.getMetadata('controllers', LearningModule) as unknown[];
-        // The seven controllers: the learning read, the assignment, the topic quiz, the PM's quiz
-        // admin, the progress, the PM's read of one learner and the quiz of a lesson.
-        expect(controllers).toHaveLength(7);
+        // The six controllers: the learning read, the assignment, the topic quiz, the PM's quiz
+        // admin, the progress and the PM's read of one learner.
+        expect(controllers).toHaveLength(6);
         expect(controllers).toContain(AssignmentController);
         expect(controllers).toContain(QuizController);
         expect(controllers).toContain(QuizAdminController);
         expect(controllers).toContain(ProgressController);
         expect(controllers).toContain(PmLearnerController);
-        expect(controllers).toContain(LessonQuizController);
     });
 
     it('binds the same providers in the module as this test uses', () => {

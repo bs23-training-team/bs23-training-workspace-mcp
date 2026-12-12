@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Lock } from "lucide-react";
 import { ErrorState, Loading } from "@/components/ui/ui";
 import { fetchCourse } from "../api";
 import type { CourseMode } from "../types";
@@ -46,6 +46,9 @@ export function ModuleView({
   }
 
   const lessons = [...courseModule.lessons].sort((a, b) => a.order - b.order);
+  // A trainee may not open a module before finishing the previous one (the API refuses it as well).
+  const locked = mode === "user" && courseModule.locked === true;
+  const previous = [...course.modules].sort((a, b) => a.order - b.order).filter((m) => m.order < courseModule.order).pop();
   const videos = normalizeVideos(courseModule.videos);
   // The PM looks at the course as something they manage; a trainee at something they were given.
   const rootLabel = mode === "pm" ? "Courses" : "My courses";
@@ -73,6 +76,13 @@ export function ModuleView({
         {courseModule.description && <p className="mt-2 max-w-3xl text-sm text-muted">{courseModule.description}</p>}
       </header>
 
+      {locked ? (
+        <p className="mt-6 flex items-center gap-2 rounded-xl border border-line bg-slate-50 p-4 text-sm text-ink" role="note">
+          <Lock className="h-4 w-4 shrink-0" aria-hidden />
+          {previous ? `Finish ${previous.title} to unlock this module.` : "Finish the previous module to unlock this one."}
+        </p>
+      ) : (
+      <>
       <section className="mt-6" aria-labelledby="lessons-heading">
         <h2 id="lessons-heading" className="text-sm font-semibold text-ink">
           Lessons
@@ -117,6 +127,8 @@ export function ModuleView({
             ))}
           </ul>
         </section>
+      )}
+      </>
       )}
     </div>
   );

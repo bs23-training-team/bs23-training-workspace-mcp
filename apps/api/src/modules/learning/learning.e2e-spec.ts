@@ -393,7 +393,8 @@ describe('learning roadmap (database)', () => {
                     courseId: raceCourseId,
                     title: `E05 Race Topic ${raceCounter}`,
                     description: 'A topic of the concurrent-write tests.',
-                    order: raceCounter,
+                    // The lowest order of the course so far, so the first module (always open) is this one.
+                    order: -raceCounter,
                 },
             });
 

@@ -140,6 +140,11 @@ export class AiTaskService {
     return { task, created: true };
   }
 
+  /** Whether a handler is registered for this kind. */
+  supports(kind: AiTaskRecord['kind']): boolean {
+    return this.handlers.get(kind) !== undefined;
+  }
+
   async list(actor: AiTaskActor, filters: AiTaskFilters = {}): Promise<AiTaskListItem[]> {
     const status = filters.status ?? 'QUEUED';
     const limit = Math.min(Math.max(Math.trunc(filters.limit ?? 20), 1), 50);
@@ -147,7 +152,12 @@ export class AiTaskService {
     const rows = await this.prisma.aiTask.findMany({
       where: {
         workspaceId: actor.workspaceId,
-        ...(filters.kind ? { kind: filters.kind } : {}),
+        ...(status === 'QUEUED'
+          ? // A kind with no handler (a removed feature) can never be worked, so it is not offered.
+            { kind: filters.kind && this.handlers.get(filters.kind) ? filters.kind : { in: this.handlers.kinds() } }
+          : filters.kind
+            ? { kind: filters.kind }
+            : {}),
         ...(status === 'QUEUED'
           ? { OR: [{ status: 'QUEUED' as const }, { status: 'CLAIMED' as const, claimedAt: { lt: cutoff } }] }
           : { status }),
@@ -171,6 +181,7 @@ export class AiTaskService {
     return this.run(undefined, async (tx) => {
       const before = await tx.aiTask.findFirst({ where: scope(actor, taskId) });
       if (!before) return fail('not_found');
+      if (!this.handlers.get(before.kind)) return fail('unsupported_kind');
       const now = new Date();
       const { count } = await tx.aiTask.updateMany({
         where: {
@@ -375,6 +386,7 @@ export class AiTaskService {
       return await this.run(undefined, async (tx) => {
         const current = await tx.aiTask.findFirst({ where: scope(actor, taskId) });
         if (!current) return fail('not_found');
+        if (!this.handlers.get(current.kind)) return fail('unsupported_kind');
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ai-task:${current.workspaceId}:${current.kind}:${current.targetId}`}))`;
         const { count } = await tx.aiTask.updateMany({
           where: { ...scope(actor, taskId), status: { in: ['FAILED', 'CANCELLED'] } },
