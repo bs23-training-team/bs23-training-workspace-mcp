@@ -98,6 +98,14 @@ export interface CourseFinalAssessmentView {
     score: number | null;
 }
 
+/** For the PM's course page: how the course's final assessment is coming. Counts only, never a question or an answer. */
+export interface PmCourseFinalAssessment {
+    /** WRITING: an agent has the task. READY: the set is saved. FAILED: the last task failed or was cancelled. NONE: nothing was requested. */
+    state: 'WRITING' | 'READY' | 'FAILED' | 'NONE';
+    questionCount: number | null;
+    durationMin: number | null;
+}
+
 /** One assigned course of the learner, with its topics. */
 export interface RoadmapCourse {
     id: string;

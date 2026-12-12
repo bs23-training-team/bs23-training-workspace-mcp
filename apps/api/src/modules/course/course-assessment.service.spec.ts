@@ -174,3 +174,59 @@ describe('CourseAssessmentService.viewsFor', () => {
     expect((await s.service.viewsFor('W1', 'U1', ['C1'])).get('C1')).toEqual({ state, assessmentId: 'FA1', score });
   });
 });
+
+describe('CourseAssessmentService.requestForNewCourse', () => {
+  it('queues the task once for a course with a lesson and no set', async () => {
+    const s = setup();
+    s.tx.course.findFirst.mockResolvedValue({ finalAssessmentDurationMin: null });
+    await s.service.requestForNewCourse('W1', 'C1');
+    expect(s.aiTasks.enqueue).toHaveBeenCalledTimes(1);
+    expect(s.aiTasks.enqueue).toHaveBeenCalledWith('W1', 'COURSE_ASSESSMENT', 'C1', s.tx);
+    expect(s.tx.course.findFirst.mock.calls[0]![0].where).toEqual({ id: 'C1', workspaceId: 'W1' });
+  });
+
+  it('does nothing without a lesson, when the set exists, or for a course of another workspace', async () => {
+    const none = setup({ lessons: 0 });
+    none.tx.course.findFirst.mockResolvedValue({ finalAssessmentDurationMin: null });
+    await none.service.requestForNewCourse('W1', 'C1');
+    const has = setup();
+    has.tx.course.findFirst.mockResolvedValue({ finalAssessmentDurationMin: 48 });
+    await has.service.requestForNewCourse('W1', 'C1');
+    const other = setup();
+    other.tx.course.findFirst.mockResolvedValue(null);
+    await other.service.requestForNewCourse('W9', 'C1');
+    for (const s of [none, has, other]) expect(s.aiTasks.enqueue).not.toHaveBeenCalled();
+  });
+});
+
+describe('CourseAssessmentService.stateForPm', () => {
+  const withTasks = (course: unknown, statuses: string[]) => {
+    const s = setup();
+    s.tx.course.findFirst.mockResolvedValue(course);
+    (s.prisma as any).aiTask = { findMany: vi.fn().mockResolvedValue(statuses.map((status) => ({ status }))) };
+    return s;
+  };
+
+  it('is READY with only the counts once the set is saved', async () => {
+    const s = withTasks({ finalAssessment: questions, finalAssessmentDurationMin: 48 }, ['DONE']);
+    const state = await s.service.stateForPm('W1', 'C1');
+    expect(state).toEqual({ state: 'READY', questionCount: 12, durationMin: 48 });
+    expect(JSON.stringify(state)).not.toContain('Multiple choice');
+  });
+
+  it.each([
+    [['QUEUED'], 'WRITING'],
+    [['CLAIMED', 'FAILED'], 'WRITING'],
+    [['FAILED'], 'FAILED'],
+    [['CANCELLED'], 'FAILED'],
+    [[], 'NONE'],
+  ])('with tasks %j and no set it is %s', async (statuses, expected) => {
+    const s = withTasks({ finalAssessment: null, finalAssessmentDurationMin: null }, statuses);
+    expect((await s.service.stateForPm('W1', 'C1'))?.state).toBe(expected);
+  });
+
+  it('is null for a course of another workspace', async () => {
+    expect(await withTasks(null, []).service.stateForPm('W9', 'C1')).toBeNull();
+  });
+});
+

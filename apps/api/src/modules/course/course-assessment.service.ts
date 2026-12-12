@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { AiAssessmentSetup, CourseFinalAssessmentView } from '@bs23/contracts';
+import type { AiAssessmentSetup, CourseFinalAssessmentView, PmCourseFinalAssessment } from '@bs23/contracts';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AiTaskService } from '../ai-tasks/ai-task.service.js';
@@ -39,6 +39,42 @@ export class CourseAssessmentService {
       select: { id: true },
     });
     if (!stuck) await this.aiTasks.enqueue(workspaceId, 'COURSE_ASSESSMENT', courseId, tx);
+  }
+
+  /**
+   * A course a PM made by hand: if it has a lesson and no question set, an agent is asked to write it now (idempotent). The learner
+   * paths stay as a safety net when this does not run.
+   */
+  async requestForNewCourse(workspaceId: string, courseId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const course = await tx.course.findFirst({ where: { id: courseId, workspaceId }, select: { finalAssessmentDurationMin: true } });
+      if (!course || course.finalAssessmentDurationMin !== null) return;
+      if ((await tx.lessonContent.count({ where: { workspaceId, module: { courseId } } })) === 0) return;
+      await this.requestQuestions(tx, workspaceId, courseId);
+    });
+  }
+
+  /**
+   * For the PM's course page: WRITING while a task is open, READY once the set is saved (only the counts, never a question or an
+   * answer), FAILED when the last task failed or was cancelled (the PM retries it on the AI tasks page), NONE before any task.
+   */
+  async stateForPm(workspaceId: string, courseId: string): Promise<PmCourseFinalAssessment | null> {
+    const course = await this.prisma.course.findFirst({
+      where: { id: courseId, workspaceId },
+      select: { finalAssessment: true, finalAssessmentDurationMin: true },
+    });
+    if (!course) return null;
+    if (course.finalAssessment !== null) {
+      const questions = course.finalAssessment as Prisma.JsonArray;
+      return { state: 'READY', questionCount: questions.length, durationMin: course.finalAssessmentDurationMin };
+    }
+    const latest = await this.prisma.aiTask.findMany({
+      where: { workspaceId, kind: 'COURSE_ASSESSMENT', targetId: courseId },
+      orderBy: { createdAt: 'desc' },
+      select: { status: true },
+    });
+    const state = latest.some((t) => t.status === 'QUEUED' || t.status === 'CLAIMED') ? 'WRITING' : latest[0] ? 'FAILED' : 'NONE';
+    return { state, questionCount: null, durationMin: null };
   }
 
   /** Whether the course has lessons and the learner has completed every one of them. */

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Badge, Card } from "@/components/ui/ui";
 import { listAssessments } from "@/features/ai-assessment/api";
 import { reportStateShort } from "@/features/ai-assessment/report-state";
+import { fetchPmFinalAssessment } from "../api";
+import { finalAssessmentStateText } from "../final-assessment-state";
 import { useAsyncData } from "../useAsyncData";
 
 /**
@@ -12,6 +14,8 @@ import { useAsyncData } from "../useAsyncData";
  */
 export function CourseFinalAssessments({ courseId }: { courseId: string }) {
   const { data, error } = useAsyncData(() => listAssessments(courseId), "Could not load the final assessments.", courseId);
+  const { data: state } = useAsyncData(() => fetchPmFinalAssessment(courseId), "Could not load the final assessment state.", courseId);
+  const status = state ? finalAssessmentStateText(state) : null;
   const rows = data ?? [];
 
   return (
@@ -20,6 +24,16 @@ export function CourseFinalAssessments({ courseId }: { courseId: string }) {
         title="Final assessment"
         description="Every learner who completes all lessons gets it automatically. The score is shown here; the Progress Check page has the report."
       >
+        {status && (
+          <p className="mb-3 flex items-center gap-2 text-sm">
+            <Badge tone={status.tone}>{status.text}</Badge>
+            {status.href && (
+              <Link href={status.href} className="text-xs text-brand-600 hover:underline">
+                AI tasks
+              </Link>
+            )}
+          </p>
+        )}
         {error && <p className="text-sm text-red-700">{error}</p>}
         {!error && data && rows.length === 0 && <p className="text-sm text-muted">Nobody has finished this course yet.</p>}
         {rows.length > 0 && (

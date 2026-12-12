@@ -22,13 +22,14 @@ function setup() {
   };
   const aiCourseService = { start: vi.fn() };
   const storageService = { downloadLessonMarkdown: vi.fn() };
+  const assessments = { requestForNewCourse: vi.fn().mockResolvedValue(undefined), stateForPm: vi.fn() };
   const controller = new CourseController(
     courseService as never,
     aiCourseService as never,
     storageService as never,
-    {} as never,
+    assessments as never,
   );
-  return { courseService, aiCourseService, storageService, controller };
+  return { courseService, aiCourseService, storageService, assessments, controller };
 }
 
 describe('CourseController', () => {
@@ -143,7 +144,7 @@ describe('CourseController', () => {
   });
 
   it('create takes the workspace and the creator from the caller', async () => {
-    const { controller, courseService } = setup();
+    const { controller, courseService, assessments } = setup();
     courseService.createCourse.mockResolvedValue({ id: 'c1' });
 
     await controller.create(req, {
@@ -165,6 +166,8 @@ describe('CourseController', () => {
       { createdById?: string; modules: { lessons: { filePath?: string }[] }[] },
     ];
     expect(workspaceId).toBe('w1');
+    // A course made by hand asks for its final assessment at once.
+    expect(assessments.requestForNewCourse).toHaveBeenCalledWith('w1', 'c1');
     expect(input.createdById).toBe('PM001');
     expect(input.modules[0]?.lessons[0]?.filePath).toBeUndefined();
   });
@@ -219,5 +222,13 @@ describe('CourseController roles', () => {
   it('a PM is allowed on POST /courses and on POST /courses/generate', () => {
     expect(guardFor(handlerOf('create'))(req)).toBe(true);
     expect(guardFor(handlerOf('generateCourse'))(req)).toBe(true);
+  });
+
+  it('final-assessment answers the PM with the state, and 404 for a course of another workspace', async () => {
+    const { controller, assessments } = setup();
+    assessments.stateForPm.mockResolvedValueOnce({ state: 'READY', questionCount: 12, durationMin: 48 }).mockResolvedValueOnce(null);
+    await expect(controller.finalAssessment(req, 'c1')).resolves.toEqual({ state: 'READY', questionCount: 12, durationMin: 48 });
+    expect(assessments.stateForPm).toHaveBeenCalledWith('w1', 'c1');
+    await expect(controller.finalAssessment(req, 'other')).rejects.toBeInstanceOf(NotFoundException);
   });
 });
