@@ -219,6 +219,7 @@ describe('CourseAssessmentService.stateForPm', () => {
     [['CLAIMED', 'FAILED'], 'WRITING'],
     [['FAILED'], 'FAILED'],
     [['CANCELLED'], 'FAILED'],
+    [['DONE'], 'NONE'],
     [[], 'NONE'],
   ])('with tasks %j and no set it is %s', async (statuses, expected) => {
     const s = withTasks({ finalAssessment: null, finalAssessmentDurationMin: null }, statuses);

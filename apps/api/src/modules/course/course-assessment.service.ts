@@ -56,7 +56,8 @@ export class CourseAssessmentService {
 
   /**
    * For the PM's course page: WRITING while a task is open, READY once the set is saved (only the counts, never a question or an
-   * answer), FAILED when the last task failed or was cancelled (the PM retries it on the AI tasks page), NONE before any task.
+   * answer), FAILED when the last task failed or was cancelled (the PM retries it on the AI tasks page), NONE before any task
+   * or when the last task is DONE but the course has no set (nothing is waiting and nothing failed).
    */
   async stateForPm(workspaceId: string, courseId: string): Promise<PmCourseFinalAssessment | null> {
     const course = await this.prisma.course.findFirst({
@@ -73,7 +74,7 @@ export class CourseAssessmentService {
       orderBy: { createdAt: 'desc' },
       select: { status: true },
     });
-    const state = latest.some((t) => t.status === 'QUEUED' || t.status === 'CLAIMED') ? 'WRITING' : latest[0] ? 'FAILED' : 'NONE';
+    const state = latest.some((t) => t.status === 'QUEUED' || t.status === 'CLAIMED') ? 'WRITING' : latest[0] && latest[0].status !== 'DONE' ? 'FAILED' : 'NONE';
     return { state, questionCount: null, durationMin: null };
   }
 
