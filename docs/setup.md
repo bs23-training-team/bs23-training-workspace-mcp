@@ -156,7 +156,9 @@ pnpm setup:local
 It ends with `Done. Start the apps with: pnpm dev`. It is safe to run again: the seed never creates
 duplicates. Always use **pnpm**; never run `npm install` or `yarn` in this repo.
 
-If you already have an `apps/api/.env` from before, the script does not change it: add `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` by hand (two different values, each from `openssl rand -hex 32`), or the API will not start.
+The script also sets `LESSON_STORAGE=local` in that file, so lesson files are written to `apps/api/.local-storage/` on your machine. Without this flag the API stores lessons in Supabase and refuses to start unless `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set. With `NODE_ENV=production` the API refuses `LESSON_STORAGE=local`, because lessons on the server disk are lost on the next deploy.
+
+If you already have an `apps/api/.env` from before, the script does not change it: add `LESSON_STORAGE=local` and `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` by hand (two different values, each from `openssl rand -hex 32`), or the API will not start.
 
 ---
 
