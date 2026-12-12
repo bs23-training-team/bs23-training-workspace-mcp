@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FinalAssessmentRule, FinalAssessmentSavedAnswer, UserFinalAssessmentItem, UserFinalAssessmentView } from "@bs23/contracts";
 import { Alert, Badge, Button, Card, ErrorState, Loading, PageHeader, Table, Td, Textarea } from "@/components/ui/ui";
+import { assessmentTitle } from "../period-label";
 import { formatDateTime } from "@/lib/utils";
 import { getMyAssessment, listMyAssessments, recordMyEvent, saveMyAnswers, startMyAssessment, submitMyAssessment } from "../api";
 import { TYPE_LABEL } from "../components/assessment-report";
@@ -73,7 +74,7 @@ export function MyFinalAssessmentPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="My Progress Check" description="An assessment your PM gave you on your sprint work and courses. The clock starts when you press Start." />
+      <PageHeader title="My Progress Check" description="An assessment your PM gave you, or the final assessment of a course you finished. The clock starts when you press Start." />
       {error && <ErrorState message={error} onRetry={() => void load()} />}
       {!items && !error && <Loading label="Loading…" />}
       {view && view.status === "SUBMITTED" && <Alert tone="green">Handed in. Your PM will read the report.</Alert>}
@@ -82,11 +83,11 @@ export function MyFinalAssessmentPage() {
           {items.length === 0 ? (
             <p className="text-sm text-muted">Nothing has been given to you.</p>
           ) : (
-            <Table head={["Period", "Questions", "Time", "Given", "Status", ""]}>
+            <Table head={["Assessment", "Questions", "Time", "Given", "Status", ""]}>
               {items.map((i) => (
                 <tr key={i.id}>
                   <Td>
-                    {i.period === "WEEKLY" ? "Weekly" : "Monthly"} <span className="text-xs text-muted">{i.periodStart} to {i.periodEnd}</span>
+                    {assessmentTitle(i)}{i.period !== "COURSE" && <span className="text-xs text-muted"> {i.periodStart} to {i.periodEnd}</span>}
                   </Td>
                   <Td>{i.questionCount}</Td>
                   <Td>{i.durationMin} min</Td>
@@ -211,6 +212,7 @@ function Exam({ initial, onDone }: { initial: UserFinalAssessmentView; onDone: (
 
   return (
     <div className="space-y-4">
+      <h2 className="text-lg font-semibold">{assessmentTitle(initial)}</h2>
       <div className="sticky top-0 z-10 flex items-center justify-between rounded-lg border border-line bg-white px-4 py-3 shadow-sm">
         <span className="text-sm">
           {answered} of {initial.questions.length} answered

@@ -19,6 +19,7 @@ import { CreateCourseDto } from './dto/create-course.dto.js';
 import { GenerateCourseDto } from './dto/generate-course.dto.js';
 import { AssignCourseDto } from './dto/assign-course.dto.js';
 import { AiCourseService } from './ai-course.service.js';
+import { CourseAssessmentService } from './course-assessment.service.js';
 import { SupabaseStorageService } from './supabase-storage.service.js';
 import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../identity/guards/roles.guard.js';
@@ -41,6 +42,7 @@ export class CourseController {
     private readonly courseService: CourseService,
     private readonly aiCourseService: AiCourseService,
     private readonly storageService: SupabaseStorageService,
+    private readonly assessments: CourseAssessmentService,
   ) {}
 
   @Get()
@@ -135,9 +137,7 @@ export class CourseController {
     @Param('slug') slug: string,
   ) {
     const course = await this.courseService.findBySlug(req.user.workspaceId, slug);
-    return req.user.role === 'USER'
-      ? await this.courseService.withLocks(req.user.workspaceId, req.user.sub, course)
-      : course;
+    return req.user.role === 'USER' ? await this.learnerView(req.user.workspaceId, req.user.sub, course) : course;
   }
 
   /** The ids of the courses assigned to the signed-in trainee. */
@@ -193,9 +193,14 @@ export class CourseController {
   @Get(':id')
   async findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     const course = await this.courseService.findOne(req.user.workspaceId, id);
-    return req.user.role === 'USER'
-      ? await this.courseService.withLocks(req.user.workspaceId, req.user.sub, course)
-      : course;
+    return req.user.role === 'USER' ? await this.learnerView(req.user.workspaceId, req.user.sub, course) : course;
+  }
+
+  /** The course as a learner reads it: the module locks and the state of the final assessment. */
+  private async learnerView<T extends { id: string; modules: { id: string }[] }>(workspaceId: string, userId: string, course: T) {
+    const locked = await this.courseService.withLocks(workspaceId, userId, course);
+    const views = await this.assessments.viewsFor(workspaceId, userId, [course.id]);
+    return { ...locked, finalAssessment: views.get(course.id)! };
   }
 }
 

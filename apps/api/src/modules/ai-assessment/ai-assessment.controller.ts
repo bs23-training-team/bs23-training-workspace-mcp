@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type {
   AiAssessmentDraftResponse,
   AiAssessmentDraftStart,
@@ -49,8 +49,8 @@ export class AiAssessmentController {
   }
 
   @Get('assessments')
-  list(@Req() req: RequestWithActor): Promise<PmFinalAssessmentItem[]> {
-    return this.finals.list(requirePmActor(req));
+  list(@Req() req: RequestWithActor, @Query('courseId') courseId?: string): Promise<PmFinalAssessmentItem[]> {
+    return this.finals.list(requirePmActor(req), courseId);
   }
 
   /** The report and what the user did while taking it (left the page, copied a question, pasted). */

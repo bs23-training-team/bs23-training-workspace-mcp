@@ -2,6 +2,7 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CourseAssessmentService } from '../course/course-assessment.service.js';
 import { LearningService } from './learning.service.js';
 
 const LEARNER = { role: 'USER', userId: 'BS23001', workspaceId: 'ws1' } as const;
@@ -139,7 +140,19 @@ describe('LearningService', () => {
         prisma.completionEvent.create.mockResolvedValue({ id: 'ce1' });
 
         const moduleRef = await Test.createTestingModule({
-            providers: [LearningService, { provide: PrismaService, useValue: prisma }],
+            providers: [
+                LearningService,
+                { provide: PrismaService, useValue: prisma },
+                {
+                    provide: CourseAssessmentService,
+                    useValue: {
+                        ensureForLearner: vi.fn().mockResolvedValue('NOT_COMPLETE'),
+                        viewsFor: vi.fn(async (_ws: string, _user: string, ids: string[]) =>
+                            new Map(ids.map((id) => [id, { state: 'LOCKED', assessmentId: null, score: null }])),
+                        ),
+                    },
+                },
+            ],
         }).compile();
 
         service = moduleRef.get(LearningService);

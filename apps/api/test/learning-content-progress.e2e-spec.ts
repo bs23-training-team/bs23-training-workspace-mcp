@@ -75,7 +75,9 @@ suite('content progress equals the roadmap content percentage (real PostgreSQL)'
 
   beforeAll(async () => {
     prisma = new PrismaService(new ConfigService({ DATABASE_URL: url }));
-    service = new LearningService(prisma);
+    service = new LearningService(prisma, {
+      viewsFor: async (_workspaceId: string, _userId: string, ids: string[]) => new Map(ids.map((id) => [id, { state: 'LOCKED', assessmentId: null, score: null }])),
+    } as never);
     wsA = (await prisma.workspace.create({ data: { name: `cp A ${run}`, slug: `cp-a-${run}` } })).id;
     wsB = (await prisma.workspace.create({ data: { name: `cp B ${run}`, slug: `cp-b-${run}` } })).id;
     await prisma.pm.create({ data: { pmId: pmA, workspaceId: wsA, name: 'PM A', email: `${pmA.toLowerCase()}@cp.test` } });

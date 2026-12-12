@@ -26,7 +26,8 @@ export const suggestQuestions = (input: AiAssessmentStart) =>
 export const getDraft = (draftId: string) => request<AiAssessmentDraftResponse>(`/pm/ai-assessment/drafts/${id(draftId)}`);
 export const assignAssessment = (input: AssignFromDraftRequest) =>
   request<PmFinalAssessmentItem>("/pm/ai-assessment/assessments", { method: "POST", body: input });
-export const listAssessments = () => request<PmFinalAssessmentItem[]>("/pm/ai-assessment/assessments");
+export const listAssessments = (courseId?: string) =>
+  request<PmFinalAssessmentItem[]>(`/pm/ai-assessment/assessments${courseId ? `?courseId=${id(courseId)}` : ""}`);
 export const getAssessment = (assessmentId: string) => request<PmFinalAssessmentDetail>(`/pm/ai-assessment/assessments/${id(assessmentId)}`);
 export const regradeAssessment = (assessmentId: string) =>
   request<PmFinalAssessmentDetail>(`/pm/ai-assessment/assessments/${id(assessmentId)}/report`, { method: "POST" });

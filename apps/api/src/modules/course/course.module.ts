@@ -8,6 +8,8 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { AiTasksModule } from '../ai-tasks/ai-tasks.module.js';
 import { CourseOutlineTaskHandler } from './course-outline.handler.js';
 import { CourseLessonTaskHandler } from './course-lesson.handler.js';
+import { CourseAssessmentService } from './course-assessment.service.js';
+import { CourseAssessmentTaskHandler } from './course-assessment.handler.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 
 @Module({
@@ -19,11 +21,13 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
     YoutubeService,
     CourseOutlineTaskHandler,
     CourseLessonTaskHandler,
+    CourseAssessmentService,
+    CourseAssessmentTaskHandler,
   ],
   // IdentityModule exports JwtAuthGuard and RolesGuard. NotificationsModule exports the bell notice sender.
   imports: [IdentityModule, NotificationsModule, AiTasksModule],
   // CourseService is the way in for the other modules: it keeps the database tables
   // and the storage bucket private to E04.
-  exports: [CourseService],
+  exports: [CourseService, CourseAssessmentService],
 })
 export class CourseModule {}

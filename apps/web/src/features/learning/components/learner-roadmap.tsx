@@ -13,6 +13,7 @@ import { useState } from "react";
 import { ArrowLeft, Award, CheckCircle2, Circle, Lock, PlayCircle, SkipForward, Video } from "lucide-react";
 import type { RoadmapCourse, RoadmapLesson, RoadmapTopic, TopicState } from "@bs23/contracts";
 import { completeLesson, setTopicState } from "../api";
+import { finalAssessmentStep } from "@/features/course-roadmap/lock-hint";
 import { lessonReferences, safeLinkUrl } from "../safe-url";
 import { Alert, Badge, Button, Card, EmptyState, ProgressBar } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
@@ -55,6 +56,7 @@ export function LearnerCourseRoadmap({
   const toast = useToast();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const finalStep = finalAssessmentStep(course.finalAssessment);
 
   const change = async (moduleId: string, state: LearnerSettableState) => {
     setBusy(moduleId);
@@ -168,14 +170,19 @@ export function LearnerCourseRoadmap({
         })}
         <li className="relative">
           <span className="absolute -left-[37px] top-4 flex h-6 w-6 items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500">
-            {course.topics.every((t) => t.lessons.every((l) => l.completed)) ? <Award className="h-3.5 w-3.5" aria-hidden /> : <Lock className="h-3.5 w-3.5" aria-hidden />}
+            {finalStep.locked ? <Lock className="h-3.5 w-3.5" aria-hidden /> : <Award className="h-3.5 w-3.5" aria-hidden />}
           </span>
-          <div className="rounded-xl border border-line bg-slate-50 p-4" aria-disabled>
-            <p className="font-semibold">Final assessment</p>
-            <p className="mt-1 text-xs text-muted">
-              {course.topics.every((t) => t.lessons.every((l) => l.completed)) ? "Coming soon" : "Finish all modules to unlock"}
-            </p>
-          </div>
+          {finalStep.href ? (
+            <Link href={finalStep.href} className="block rounded-xl border border-line bg-white p-4 hover:bg-slate-50">
+              <p className="font-semibold">Final assessment</p>
+              <p className="mt-1 text-xs text-brand-600">{finalStep.hint}</p>
+            </Link>
+          ) : (
+            <div className="rounded-xl border border-line bg-slate-50 p-4" aria-disabled={finalStep.locked}>
+              <p className="font-semibold">Final assessment</p>
+              <p className="mt-1 text-xs text-muted">{finalStep.hint}</p>
+            </div>
+          )}
         </li>
       </ol>
     </div>

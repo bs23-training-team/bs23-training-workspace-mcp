@@ -1,3 +1,5 @@
+import type { CourseFinalAssessmentView } from "@bs23/contracts";
+
 // The shapes the course API returns (apps/api/src/modules/course).
 // Kept here so no page has to guess and no `any` is needed.
 
@@ -61,6 +63,8 @@ export type CourseModule = {
 /** A course with its modules, as `GET /courses/:id` returns it. */
 export type CourseWithModules = Course & {
   modules: CourseModule[];
+  /** Only in a trainee's answer: where the course's final assessment stands for this learner. */
+  finalAssessment?: CourseFinalAssessmentView;
 };
 
 /** A lesson with its content, as `GET /courses/lessons/:lessonId` returns it. */

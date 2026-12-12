@@ -5,7 +5,18 @@ import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { createTestPrisma } from '../growth-core/testing/test-db.js';
+import { CourseAssessmentService } from '../course/course-assessment.service.js';
 import { LearningService } from './learning.service.js';
+
+/** The final assessment is not under test here: its own e2e covers it. This stand-in keeps the roadmap tests about the roadmap. */
+const assessmentStub = {
+    provide: CourseAssessmentService,
+    useValue: {
+        ensureForLearner: async () => 'NOT_COMPLETE',
+        viewsFor: async (_workspaceId: string, _userId: string, ids: string[]) =>
+            new Map(ids.map((id) => [id, { state: 'LOCKED', assessmentId: null, score: null }])),
+    },
+};
 import type { LearnerActor } from './learning.actor.js';
 
 /**
@@ -51,7 +62,7 @@ describe('learning roadmap (database)', () => {
         reader = createTestPrisma();
 
         const moduleRef = await Test.createTestingModule({
-            providers: [LearningService, { provide: PrismaService, useValue: prisma }],
+            providers: [LearningService, assessmentStub, { provide: PrismaService, useValue: prisma }],
         }).compile();
         service = moduleRef.get(LearningService);
 
@@ -622,6 +633,7 @@ describe('learning roadmap (database)', () => {
             const failing = await Test.createTestingModule({
                 providers: [
                     LearningService,
+                    assessmentStub,
                     { provide: PrismaService, useValue: brokenPrisma },
                 ],
             }).compile();

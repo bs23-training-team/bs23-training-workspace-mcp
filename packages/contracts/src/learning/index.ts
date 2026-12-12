@@ -83,6 +83,21 @@ export interface CourseProgress {
     topics: number;
 }
 
+/**
+ * Where the one final assessment of a course stands for a learner. LOCKED: lessons are still open. PREPARING: every lesson is done and
+ * an agent is still writing the questions. READY: it can be taken. IN_PROGRESS: started. SUBMITTED: handed in, the report is not
+ * written yet. REPORTED: the score is in.
+ */
+export type CourseFinalAssessmentState = 'LOCKED' | 'PREPARING' | 'READY' | 'IN_PROGRESS' | 'SUBMITTED' | 'REPORTED';
+
+export interface CourseFinalAssessmentView {
+    state: CourseFinalAssessmentState;
+    /** The FinalAssessment to open (Progress Check pages). null while it does not exist. */
+    assessmentId: string | null;
+    /** The score, 0-100. Only when REPORTED. A score only: the PM decides what it means. */
+    score: number | null;
+}
+
 /** One assigned course of the learner, with its topics. */
 export interface RoadmapCourse {
     id: string;
@@ -96,6 +111,7 @@ export interface RoadmapCourse {
     dueDate: string | null;
     topics: RoadmapTopic[];
     progress: CourseProgress;
+    finalAssessment: CourseFinalAssessmentView;
 }
 
 /** Answer of GET /learning/roadmap. */

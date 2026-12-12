@@ -257,6 +257,10 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     const notices = await prisma.notification.findMany({ where: { workspaceId, pmId } });
     expect(notices.map((n) => n.message)).toEqual([`The course ${title} is ready to review.`]);
     expect(await prisma.course.count({ where: { workspaceId } })).toBe(1);
+    // The built course gets its one final assessment written by an agent: one task, targeted at the course.
+    expect(await prisma.aiTask.findMany({ where: { workspaceId, kind: 'COURSE_ASSESSMENT' } })).toMatchObject([
+      { targetId: draft.courseId, status: 'QUEUED' },
+    ]);
 
     const repeat = await api('post', '/generate', pm).send({ title }).expect(201);
     expect(repeat.body).toMatchObject({ id: draft.courseId });
