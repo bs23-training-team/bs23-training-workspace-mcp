@@ -59,7 +59,8 @@ const handler = (changes: Partial<AiTaskHandler> = {}): AiTaskHandler => ({
 
 describe('AiTaskService.claim', () => {
   it('claims with one conditional update: QUEUED, or CLAIMED with a lease older than 30 minutes', async () => {
-    const { aiTask, service, events } = setup();
+    const { aiTask, service, events, registry } = setup();
+    registry.register(handler());
     aiTask.findFirst.mockResolvedValueOnce(task());
     aiTask.updateMany.mockResolvedValue({ count: 1 });
     aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'CLAIMED', claimedByPmId: 'PM1', attempts: 1, claimedAt: new Date() }));
@@ -81,7 +82,8 @@ describe('AiTaskService.claim', () => {
   });
 
   it('does not count a reclaim as an attempt', async () => {
-    const { aiTask, service } = setup();
+    const { aiTask, service, registry } = setup();
+    registry.register(handler());
     aiTask.findFirst.mockResolvedValueOnce(task({ status: 'CLAIMED', claimedByPmId: 'PM2', claimedAt: new Date(0), attempts: 2 }));
     aiTask.updateMany.mockResolvedValue({ count: 1 });
     aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'CLAIMED', claimedByPmId: 'PM1', attempts: 2 }));
@@ -90,7 +92,8 @@ describe('AiTaskService.claim', () => {
   });
 
   it('writes RECLAIMED when it takes over an expired claim', async () => {
-    const { aiTask, service, events } = setup();
+    const { aiTask, service, events, registry } = setup();
+    registry.register(handler());
     aiTask.findFirst.mockResolvedValueOnce(task({ status: 'CLAIMED', claimedByPmId: 'PM2', claimedAt: new Date(0) }));
     aiTask.updateMany.mockResolvedValue({ count: 1 });
     aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'CLAIMED', claimedByPmId: 'PM1', attempts: 2 }));
@@ -105,12 +108,14 @@ describe('AiTaskService.claim', () => {
     expect(a.aiTask.updateMany).not.toHaveBeenCalled();
 
     const b = setup();
+    b.registry.register(handler());
     b.aiTask.findFirst.mockResolvedValueOnce(task({ status: 'CLAIMED', claimedAt: new Date() })).mockResolvedValueOnce(task({ status: 'CLAIMED', claimedAt: new Date() }));
     b.aiTask.updateMany.mockResolvedValue({ count: 0 });
     expect(await b.service.claim(actor, 'A1')).toMatchObject({ ok: false, code: 'already_claimed' });
 
     for (const status of ['DONE', 'FAILED', 'CANCELLED'] as const) {
       const c = setup();
+      c.registry.register(handler());
       c.aiTask.findFirst.mockResolvedValue(task({ status }));
       c.aiTask.updateMany.mockResolvedValue({ count: 0 });
       expect(await c.service.claim(actor, 'A1')).toMatchObject({ ok: false, code: 'not_claimable' });
@@ -127,7 +132,8 @@ describe('AiTaskService.claim', () => {
 
 describe('AiTaskService.reject', () => {
   it('counts an attempt, stores the message and keeps the task CLAIMED below the limit', async () => {
-    const { aiTask, service, events } = setup();
+    const { aiTask, service, events, registry } = setup();
+    registry.register(handler());
     aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: 2 })]);
     const result = await service.reject(actor, 'A1', 'validation_failed', 'The question set is incomplete.');
     expect(result).toMatchObject({ ok: true, value: { failed: false } });
@@ -139,7 +145,8 @@ describe('AiTaskService.reject', () => {
   });
 
   it(`fails the task when attempts reach ${AI_TASK_MAX_ATTEMPTS}`, async () => {
-    const { aiTask, service, events } = setup();
+    const { aiTask, service, events, registry } = setup();
+    registry.register(handler());
     aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: AI_TASK_MAX_ATTEMPTS })]);
     aiTask.update.mockResolvedValue(task({ status: 'FAILED', attempts: AI_TASK_MAX_ATTEMPTS }));
     const result = await service.reject(actor, 'A1', 'validation_failed', 'bad');
@@ -371,7 +378,8 @@ describe('AiTaskService.list, enqueue, cancel and requeue', () => {
   });
 
   it('requeue puts FAILED or CANCELLED back to QUEUED with attempts 0', async () => {
-    const { aiTask, service, events } = setup();
+    const { aiTask, service, events, registry } = setup();
+    registry.register(handler());
     aiTask.findFirst.mockResolvedValue(task({ status: 'FAILED', attempts: 3 }));
     aiTask.updateMany.mockResolvedValue({ count: 1 });
     aiTask.findFirstOrThrow.mockResolvedValue(task());
@@ -384,13 +392,44 @@ describe('AiTaskService.list, enqueue, cancel and requeue', () => {
 
   it('requeue refuses a task that is not FAILED or CANCELLED, and one whose target has another open task', async () => {
     const a = setup();
+    a.registry.register(handler());
     a.aiTask.findFirst.mockResolvedValue(task({ status: 'DONE' }));
     a.aiTask.updateMany.mockResolvedValue({ count: 0 });
     expect(await a.service.requeue(actor, 'A1')).toMatchObject({ ok: false, code: 'not_requeueable' });
 
     const b = setup();
+    b.registry.register(handler());
     b.aiTask.findFirst.mockResolvedValue(task({ status: 'FAILED' }));
     b.aiTask.updateMany.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'x' }));
     expect(await b.service.requeue(actor, 'A1')).toMatchObject({ ok: false, code: 'active_task_exists' });
   });
 });
+
+describe('AiTaskService for a kind with no handler', () => {
+  it('requeue refuses it before changing anything', async () => {
+    const { aiTask, service, events } = setup();
+    aiTask.findFirst.mockResolvedValue(task({ kind: 'LESSON_QUIZ', status: 'CANCELLED' }));
+    expect(await service.requeue(actor, 'A1')).toMatchObject({ ok: false, code: 'unsupported_kind' });
+    expect(aiTask.updateMany).not.toHaveBeenCalled();
+    expect(events()).toEqual([]);
+  });
+
+  it('claim refuses it and leaves the task alone', async () => {
+    const { aiTask, service, events } = setup();
+    aiTask.findFirst.mockResolvedValue(task({ kind: 'LESSON_QUIZ', status: 'QUEUED' }));
+    expect(await service.claim(actor, 'A1')).toMatchObject({ ok: false, code: 'unsupported_kind' });
+    expect(aiTask.updateMany).not.toHaveBeenCalled();
+    expect(events()).toEqual([]);
+  });
+
+  it('the QUEUED list only asks for kinds that have a handler', async () => {
+    const { aiTask, registry, service } = setup();
+    registry.register(handler());
+    aiTask.findMany.mockResolvedValue([]);
+    await service.list(actor);
+    expect(aiTask.findMany.mock.calls[0][0].where.kind).toEqual({ in: ['QUESTION_SET'] });
+    await service.list(actor, { kind: 'LESSON_QUIZ' });
+    expect(aiTask.findMany.mock.calls[1][0].where.kind).toEqual({ in: ['QUESTION_SET'] });
+  });
+});
+

@@ -51,5 +51,7 @@ export type AiTaskPmItem = {
   updatedAt: string;
   claimedBy: string | null;
   leaseExpired: boolean;
+  /** False when no handler exists for this kind any more, so Retry is not offered. */
+  requeueable: boolean;
   label: string;
 };

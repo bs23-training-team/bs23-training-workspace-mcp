@@ -12,6 +12,7 @@ function setup() {
   const prisma = { aiTask, pm, $transaction: vi.fn(async (work: (tx: unknown) => unknown) => work({})) };
   const tasks = {
     labelFor: vi.fn(async () => 'Skill Assessment question set for Rina'),
+    supports: vi.fn(() => true),
     requeue: vi.fn(),
     cancel: vi.fn(),
   };
@@ -77,6 +78,7 @@ describe('AiTaskPmService requeue and cancel', () => {
   it.each([
     ['not_found', NotFoundException],
     ['not_requeueable', ConflictException],
+    ['unsupported_kind', ConflictException],
     ['not_cancellable', ConflictException],
     ['active_task_exists', ConflictException],
   ])('maps %s to the right HTTP error', async (code, error) => {

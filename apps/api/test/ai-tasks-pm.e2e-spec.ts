@@ -202,4 +202,25 @@ describe.skipIf(!url)('AI task PM controls against PostgreSQL', () => {
       expect(text).not.toContain(userId);
     }
   });
+  it('a removed kind (LESSON_QUIZ) cannot be retried, listed or claimed', async () => {
+    const cancelled = await prisma.aiTask.create({ data: { workspaceId: wsA, kind: 'LESSON_QUIZ', targetId: `lq-cancelled-${run}`, status: 'CANCELLED' } });
+    const queued = await prisma.aiTask.create({ data: { workspaceId: wsA, kind: 'LESSON_QUIZ', targetId: `lq-queued-${run}`, status: 'QUEUED' } });
+
+    const refused = await http('post', `/pm/ai-tasks/${cancelled.id}/requeue`, tokens.a2).expect(409);
+    expect(refused.body.message).toBe('This kind of task is no longer used.');
+    expect((await prisma.aiTask.findUniqueOrThrow({ where: { id: cancelled.id } })).status).toBe('CANCELLED');
+    expect(await prisma.aiTaskEvent.count({ where: { taskId: cancelled.id, action: 'REQUEUED' } })).toBe(0);
+
+    const listed = await tool('list_ai_tasks');
+    expect(listed.isError).toBe(false);
+    expect(JSON.stringify(listed.data)).not.toContain(queued.id);
+    expect(JSON.stringify(listed.data)).not.toContain('LESSON_QUIZ');
+
+    const claimed = await tool('claim_ai_task', { taskId: queued.id });
+    expect(claimed).toMatchObject({ isError: true, data: { code: 'unsupported_kind' } });
+    expect(await prisma.aiTask.findUniqueOrThrow({ where: { id: queued.id } })).toMatchObject({ status: 'QUEUED', claimedByPmId: null });
+
+    const rows = (await http('get', '/pm/ai-tasks', tokens.a1).expect(200)).body as { id: string; requeueable: boolean }[];
+    expect(rows.find((row) => row.id === cancelled.id)?.requeueable).toBe(false);
+  });
 });

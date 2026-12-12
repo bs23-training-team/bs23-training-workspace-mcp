@@ -15,6 +15,11 @@ describe("AI task state", () => {
     ]);
   });
 
+  it("hides Retry for a kind that is no longer used", () => {
+    expect(canRetry({ status: "CANCELLED", requeueable: false })).toBe(false);
+    expect(canRetry({ status: "CANCELLED", requeueable: true })).toBe(true);
+  });
+
   it("shows a placeholder in the help text, never a token", () => {
     const text = agentHelpSteps("https://api.example.test/").join("\n");
     expect(text).toContain('claude mcp add --transport http bs23-pilot https://api.example.test/mcp --header "Authorization: Bearer <your token>"');

@@ -13,7 +13,8 @@ export function stateLabel(task: Pick<AiTaskPmItem, "status" | "leaseExpired">):
   }
 }
 
-export const canRetry = (task: Pick<AiTaskPmItem, "status">) => task.status === "FAILED" || task.status === "CANCELLED";
+export const canRetry = (task: Pick<AiTaskPmItem, "status"> & { requeueable?: boolean }) =>
+  task.requeueable !== false && (task.status === "FAILED" || task.status === "CANCELLED");
 export const canCancel = (task: Pick<AiTaskPmItem, "status">) => task.status === "QUEUED" || task.status === "CLAIMED";
 
 /** The steps shown on the page. A placeholder stands where the token goes: never a real token. */
