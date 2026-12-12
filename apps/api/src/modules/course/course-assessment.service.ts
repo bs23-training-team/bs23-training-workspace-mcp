@@ -33,24 +33,24 @@ export class CourseAssessmentService {
   ) {}
 
   /** Asks an agent for the question set of the course (idempotent). A task that failed or was cancelled is the PM's to retry. */
-  async requestQuestions(tx: Tx, workspaceId: string, courseId: string): Promise<void> {
+  async requestQuestions(tx: Tx, workspaceId: string, courseId: string, pmId?: string): Promise<void> {
     const stuck = await tx.aiTask.findFirst({
       where: { workspaceId, kind: 'COURSE_ASSESSMENT', targetId: courseId, status: { in: ['FAILED', 'CANCELLED'] } },
       select: { id: true },
     });
-    if (!stuck) await this.aiTasks.enqueue(workspaceId, 'COURSE_ASSESSMENT', courseId, tx);
+    if (!stuck) await this.aiTasks.enqueue(workspaceId, 'COURSE_ASSESSMENT', courseId, tx, pmId);
   }
 
   /**
    * A course a PM made by hand: if it has a lesson and no question set, an agent is asked to write it now (idempotent). The learner
    * paths stay as a safety net when this does not run.
    */
-  async requestForNewCourse(workspaceId: string, courseId: string): Promise<void> {
+  async requestForNewCourse(workspaceId: string, courseId: string, pmId?: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const course = await tx.course.findFirst({ where: { id: courseId, workspaceId }, select: { finalAssessmentDurationMin: true } });
       if (!course || course.finalAssessmentDurationMin !== null) return;
       if ((await tx.lessonContent.count({ where: { workspaceId, module: { courseId } } })) === 0) return;
-      await this.requestQuestions(tx, workspaceId, courseId);
+      await this.requestQuestions(tx, workspaceId, courseId, pmId);
     });
   }
 

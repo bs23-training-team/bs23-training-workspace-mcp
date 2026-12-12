@@ -224,7 +224,7 @@ describe('FinalAssessmentService', () => {
       await expect(service.saveAnswers(user, 'fa-1', { answers: [] })).rejects.toBeInstanceOf(ConflictException);
       expect(prisma.finalAssessment.updateMany).toHaveBeenCalledWith({ where: { id: 'fa-1', status: 'IN_PROGRESS' }, data: expect.objectContaining({ status: 'SUBMITTED', submitReason: 'TIME_UP' }) });
       expect(notifications.notifyAllPms).toHaveBeenCalledWith(prisma, expect.objectContaining({ workspaceId: 'ws-1', category: 'Progress Check submitted' }));
-      expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_REPORT', 'fa-1', prisma);
+      expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_REPORT', 'fa-1', prisma, undefined);
     });
 
     it('records an event once and ignores one for an unknown question', async () => {
@@ -252,7 +252,7 @@ describe('FinalAssessmentService', () => {
       await service.submit(user, 'fa-1');
       expect(prisma.$transaction).toHaveBeenCalled();
       expect(aiTasks.enqueue).toHaveBeenCalledTimes(1);
-      expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_REPORT', 'fa-1', prisma);
+      expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_REPORT', 'fa-1', prisma, undefined);
       expect(prisma.finalAssessment.update).not.toHaveBeenCalled();
       expect(notifications.notifyAllPms).toHaveBeenCalledWith(prisma, expect.objectContaining({
         message: 'Rafi handed in the weekly assessment. The report is being written by the AI agent (AI tasks).',
@@ -364,7 +364,7 @@ describe('FinalAssessmentService', () => {
       it('queues the task again (idempotent enqueue) when the report is missing', async () => {
         prisma.finalAssessment.findFirst.mockResolvedValue(submitted({ answers: [{ questionId: 2, answer: 'text', selectedOption: null, secondsTaken: 9 }] }));
         await service.regrade(pm, 'fa-1');
-        expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_REPORT', 'fa-1', prisma);
+        expect(aiTasks.enqueue).toHaveBeenCalledWith('ws-1', 'PROGRESS_REPORT', 'fa-1', prisma, pm.pmId);
       });
 
       it('does not queue when the report exists, and refuses one that is not handed in', async () => {

@@ -208,7 +208,7 @@ export class AssessmentService {
         data: { durationMin, totalMarks, status: 'READY_TO_START' },
         select: intakeConfiguration,
       });
-      if (updated) await this.aiTasks.enqueue(actor.workspaceId, 'QUESTION_SET', id, tx);
+      if (updated) await this.aiTasks.enqueue(actor.workspaceId, 'QUESTION_SET', id, tx, actor.sub);
       return updated;
     });
     if (configuration) return configuration;

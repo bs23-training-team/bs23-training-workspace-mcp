@@ -78,7 +78,7 @@ export class CourseController {
     // A course made by hand gets its final assessment written now, not when the first learner finishes it.
     // A failure here must not hide the course that was made: the learner paths queue the task later.
     try {
-      await this.assessments.requestForNewCourse(req.user.workspaceId, course.id);
+      await this.assessments.requestForNewCourse(req.user.workspaceId, course.id, req.user.sub);
     } catch (error) {
       this.logger.error(`Queuing the final assessment of a new course failed: ${error instanceof Error ? error.message : String(error)}`);
     }

@@ -73,7 +73,7 @@ export class AiAssessmentService {
         },
         select: { id: true },
       });
-      await this.aiTasks.enqueue(pm.workspaceId, 'PROGRESS_QUESTIONS', created.id, tx);
+      await this.aiTasks.enqueue(pm.workspaceId, 'PROGRESS_QUESTIONS', created.id, tx, pm.pmId);
       return created;
     });
     return { draftId: draft.id, status: 'WRITING' };

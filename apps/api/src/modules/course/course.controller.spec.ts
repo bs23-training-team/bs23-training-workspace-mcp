@@ -167,7 +167,7 @@ describe('CourseController', () => {
     ];
     expect(workspaceId).toBe('w1');
     // A course made by hand asks for its final assessment at once.
-    expect(assessments.requestForNewCourse).toHaveBeenCalledWith('w1', 'c1');
+    expect(assessments.requestForNewCourse).toHaveBeenCalledWith('w1', 'c1', 'PM001');
     expect(input.createdById).toBe('PM001');
     expect(input.modules[0]?.lessons[0]?.filePath).toBeUndefined();
   });

@@ -356,6 +356,14 @@ describe('AiTaskService.list, enqueue, cancel and requeue', () => {
     expect(events()).toEqual([expect.objectContaining({ action: 'CREATED', pmId: null })]);
   });
 
+  it('enqueue records the PM in CREATED when a PM action queued the task', async () => {
+    const { aiTask, service, events, tx } = setup();
+    aiTask.findFirst.mockResolvedValue(null);
+    aiTask.create.mockResolvedValue(task());
+    await service.enqueue('W1', 'QUESTION_SET', 'target', tx as never, 'PM001');
+    expect(events()).toEqual([expect.objectContaining({ action: 'CREATED', pmId: 'PM001' })]);
+  });
+
   it('enqueue returns the winner when the unique index refuses a racing insert', async () => {
     const { aiTask, service } = setup();
     aiTask.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(task({ id: 'WINNER' }));
