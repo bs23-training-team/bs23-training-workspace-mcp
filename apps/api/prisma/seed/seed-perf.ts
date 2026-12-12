@@ -18,7 +18,6 @@ import { createHash, randomBytes, scryptSync } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import type { Position, UserResource } from '../../src/generated/prisma/client.js';
-import { sectorAverages } from '../../src/modules/dashboard/dashboard.rules.js';
 
 const connectionString = process.env['DIRECT_URL'] ?? process.env['DATABASE_URL'];
 if (!connectionString) throw new Error('DATABASE_URL / DIRECT_URL is not set.');
@@ -316,38 +315,6 @@ async function main(): Promise<void> {
       })),
     skipDuplicates: true,
   });
-  await prisma.sectorSnapshot.createMany({
-    data: ['2026-09', '2026-10', '2026-11'].flatMap((month, m) =>
-      (['FRONTEND', 'BACKEND', 'SQA'] as const).map((sector, s) => ({
-        id: id('snapshot', month, sector),
-        workspaceId,
-        month,
-        sector,
-        avgScore: 60 + m * 5 + s,
-      })),
-    ),
-    skipDuplicates: true,
-  });
-
-  // The API writes the CURRENT month's snapshot itself when it starts. Seed it here with the same function, so
-  // the data (and the snapshot tests, which do not start the API) are the same whether or not the API ran.
-  const activeUsers = await prisma.user.findMany({
-    where: { workspaceId, archivedAt: null },
-    select: { userId: true, position: true },
-  });
-  const evaluations = await prisma.expertiseVersion.findMany({
-    where: { workspaceId, status: 'SUBMITTED', userId: { in: activeUsers.map((u) => u.userId) } },
-    orderBy: { version: 'desc' },
-    select: { userId: true, score: true, total: true, marksObtained: true, totalMarks: true },
-  });
-  for (const { sector, avgScore } of sectorAverages(activeUsers, evaluations)) {
-    await prisma.sectorSnapshot.upsert({
-      where: { workspaceId_month_sector: { workspaceId, month: BASE.slice(0, 7), sector } },
-      create: { id: id('snapshot', BASE.slice(0, 7), sector), workspaceId, month: BASE.slice(0, 7), sector, avgScore },
-      update: { avgScore },
-    });
-  }
-
   // Sprint: SPRINT_DAYS days of history per user, three tasks a day. Weekends are left out.
   const sprintDays = Array.from({ length: SPRINT_DAYS }, (_, d) => -d).filter((offset) => {
     const dow = day(offset).getUTCDay();
