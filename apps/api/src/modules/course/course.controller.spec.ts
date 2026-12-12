@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException, Logger, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { CourseController } from './course.controller.js';
 import { ROLES_KEY } from '../identity/decorators/access.decorators.js';
@@ -170,6 +170,19 @@ describe('CourseController', () => {
     expect(assessments.requestForNewCourse).toHaveBeenCalledWith('w1', 'c1');
     expect(input.createdById).toBe('PM001');
     expect(input.modules[0]?.lessons[0]?.filePath).toBeUndefined();
+  });
+});
+
+describe('CourseController create when the final assessment cannot be queued', () => {
+  it('logs the failure and still returns the created course', async () => {
+    const { controller, courseService, assessments } = setup();
+    courseService.createCourse.mockResolvedValue({ id: 'c1' });
+    assessments.requestForNewCourse.mockRejectedValue(new Error('queue down'));
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const dto = { title: 'React', slug: 'react', description: 'd', targetSkills: [], modules: [{ title: 'Basics', order: 1, lessons: [{ title: 'Introduction', order: 1 }] }] };
+    await expect(controller.create({ user: { sub: 'PM001', workspaceId: 'w1' } } as never, dto as never)).resolves.toEqual({ id: 'c1' });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('queue down'));
+    error.mockRestore();
   });
 });
 
