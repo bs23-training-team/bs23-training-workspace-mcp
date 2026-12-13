@@ -170,7 +170,7 @@ If you already have an `apps/api/.env` from before, the script does not change i
 cp -n apps/web/.env.example apps/web/.env.local
 ```
 
-The default values already match the Docker setup. **Never commit `.env` or `.env.local`.**
+The default values already match the Docker setup. `API_ORIGIN` (default `http://localhost:4000`) is where the web server forwards `/api/...`: the browser only ever calls the web app's own `/api` path, and the API's login cookies are set through it, so sign in at `http://localhost:3000`, not by calling port 4000 from a page. **Never commit `.env` or `.env.local`.**
 Git is set up to ignore them.
 
 ---
@@ -311,3 +311,17 @@ incognito window or disable the extension for localhost.
 **Something else**
 Send E11 the command you ran, the **full** error output (as text, not only a photo), and your
 OS.
+
+## Deploy checklist: variables for the same-site setup
+
+| Where | Variable | Value |
+|---|---|---|
+| Web host | `API_ORIGIN` | The API's origin, server side only, e.g. `https://api.example.com`. The web app forwards `/api/*` there. |
+| Web host | `NEXT_PUBLIC_API_URL` | Only the address shown on the MCP setup screens (an MCP agent calls the API directly). The browser does not use it. |
+| API host | `NODE_ENV` | `production`: turns on `Secure` cookies, and the API refuses to start without it on a hosted database. |
+| API host | `WEB_ORIGIN` | The web app's origin. The browser no longer calls the API directly, so this only serves a direct caller (a tool on another origin). Cookies never cross origins. |
+| API host | `AUTH_COOKIE_SECURE` | Optional. `true` or `false` overrides the default (`Secure` when `NODE_ENV=production`). Leave unset. |
+| API host | `AUTH_COOKIE_PATH_PREFIX` | Optional, default `/api`. The refresh cookie's path is `<prefix>/auth/refresh`; it must equal the path the browser uses, i.e. the web app's rewrite prefix. |
+| API host | `MCP_ALLOWED_HOSTS` | The API's public host name, for MCP agents. |
+
+Both hosts must be reached over https in production (the cookies are `Secure`). With the web on `*.vercel.app` and the API on another host, the browser still sees one site, because it only talks to the web app's `/api`.

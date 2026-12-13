@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { AiTaskPmItem } from "@bs23/contracts";
-import { API_BASE_URL } from "@/lib/api-client";
+import { PUBLIC_API_URL } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/utils";
 import { Alert, Badge, Button, Card, Table, Td } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
@@ -56,7 +56,7 @@ export function AiTasksPage() {
     }
   }
 
-  const steps = agentHelpSteps(API_BASE_URL);
+  const steps = agentHelpSteps(PUBLIC_API_URL);
   return (
     <div className="space-y-6">
       <div>

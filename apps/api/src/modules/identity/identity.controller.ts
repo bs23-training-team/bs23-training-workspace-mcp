@@ -10,9 +10,15 @@ import {
     ParseUUIDPipe,
     Post,
     Req,
+    Res,
+    UnauthorizedException,
+    ForbiddenException,
     UseGuards,
     ValidationPipe,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Request, Response } from 'express';
+import { REFRESH_COOKIE, clearAuthCookies, isWebRequest, lacksCsrfHeader, readCookie, setAuthCookies } from './auth-cookies.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RateLimitGuard } from './guards/rate-limit.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
@@ -54,6 +60,7 @@ export class IdentityController {
         @Inject(IdentityService) private readonly identityService: IdentityService,
         @Inject(AccountProvisioningService)
         private readonly provisioning: AccountProvisioningService,
+        @Inject(ConfigService) private readonly config: ConfigService,
     ) { }
 
     // One login endpoint for both roles. `identifier` is the registered email
@@ -63,19 +70,58 @@ export class IdentityController {
     @HttpCode(200)
     @UseGuards(RateLimitGuard)
     @RateLimit('login', 'login-ip')
-    login(
+    async login(
         @Body(validation(LoginDto)) dto: LoginDto,
+        @Req() req: Request,
+        @Res({ passthrough: true }) res: Response,
         @Headers('user-agent') userAgent?: string,
     ) {
-        return this.identityService.login(dto, userAgent);
+        return this.browserTokens(req, res, await this.identityService.login(dto, userAgent));
     }
 
     @Post('refresh')
     @HttpCode(200)
     @UseGuards(RateLimitGuard)
     @RateLimit('refresh')
-    refresh(@Body(validation(RefreshDto)) dto: RefreshDto) {
-        return this.identityService.refresh(dto.refreshToken);
+    async refresh(
+        @Body(validation(RefreshDto)) dto: RefreshDto,
+        @Req() req: Request,
+        @Res({ passthrough: true }) res: Response,
+    ) {
+        // The web app's refresh token is in a cookie; scripts still send it in the body.
+        const fromCookie = dto.refreshToken ? undefined : readCookie(req, REFRESH_COOKIE);
+        const token = dto.refreshToken ?? fromCookie;
+
+        if (!token) {
+            throw new UnauthorizedException('Invalid or expired refresh token.');
+        }
+
+        if (fromCookie && lacksCsrfHeader(req)) {
+            throw new ForbiddenException('This request is missing the X-Requested-With header.');
+        }
+
+        try {
+            return this.browserTokens(req, res, await this.identityService.refresh(token));
+        } catch (error) {
+            // A refused refresh token is no use again: the browser drops its cookies and shows the sign-in page.
+            if (error instanceof UnauthorizedException && isWebRequest(req)) clearAuthCookies(res, this.config);
+            throw error;
+        }
+    }
+
+    /**
+     * A browser sign-in (the web app sends X-Requested-With) gets its tokens as HttpOnly cookies and the body
+     * has none. Any other caller (a script, a test) gets them in the body, as before.
+     */
+    private browserTokens<T extends { accessToken: string; refreshToken: string; session: { expiresAt: Date } }>(
+        req: Request,
+        res: Response,
+        result: T,
+    ): Omit<T, 'accessToken' | 'refreshToken'> | T {
+        if (!isWebRequest(req)) return result;
+        setAuthCookies(res, this.config, result, result.session.expiresAt);
+        const { accessToken: _accessToken, refreshToken: _refreshToken, ...rest } = result;
+        return rest;
     }
 
     // ----- Password recovery (public) ---------------------------------
@@ -122,7 +168,8 @@ export class IdentityController {
     @AllowMustChangePassword()
     @Post('logout')
     @HttpCode(200)
-    logout(@Req() req: AuthenticatedRequest) {
+    async logout(@Req() req: AuthenticatedRequest, @Res({ passthrough: true }) res: Response) {
+        clearAuthCookies(res, this.config);
         return this.identityService.logout(req.user.sid);
     }
 

@@ -393,10 +393,27 @@ Checklist (every item must be done or consciously decided; some items need E01's
    least 32 characters, kept in the host's secret store, never in the repository.
 4. **Mail:** `MAIL_PROVIDER=console` is refused in production; a real provider (and sender address)
    must be chosen before any email can be delivered.
-5. **Tokens in the browser:** the web app keeps tokens in `httpOnly`, `Secure`, `SameSite` cookies,
-   never in `localStorage`. Still to do before staging, including the Next.js proxy: for local
-   development only, the shared client (`apps/web/src/lib/api-client.ts`) uses `localStorage`
-   (E01 decision, 2026-11-26).
+5. **Tokens in the browser (done, 2026-12-13):** no token is readable by page JavaScript.
+   - The browser calls the API through the web app's own `/api` path, a Next.js rewrite
+     (`/api/:path* -> API_ORIGIN/:path*`, `apps/web/next.config.ts`), so page and API are one site.
+     `API_ORIGIN` is a server-side variable of the web host.
+   - `POST /auth/login` and `POST /auth/refresh` set two cookies when the request carries
+     `X-Requested-With: bs23-web` (the web app adds it): `bs23_at` (access token, `Path=/`,
+     `Max-Age` 15 minutes) and `bs23_rt` (refresh token, `Path=/api/auth/refresh`, `Max-Age` the
+     session's remaining life). Both are `HttpOnly`, `SameSite=Lax` and `Secure` (unless
+     `NODE_ENV` is not production and `AUTH_COOKIE_SECURE` is not `true`). The response body of a
+     browser sign-in has no tokens. A caller without the header (a script, a test) still gets the
+     tokens in the body and no cookie.
+   - `JwtAuthGuard` takes the access token from `Authorization: Bearer` first, else from the
+     cookie. The MCP endpoint reads Bearer only.
+   - **CSRF:** a request signed in by a cookie that changes data (anything but GET, HEAD,
+     OPTIONS) must carry `X-Requested-With: bs23-web`, else 403. Bearer requests are exempt. The
+     refresh route has the same rule when the token comes from the cookie.
+   - `POST /auth/logout` clears both cookies and ends the session. A refused refresh clears them too.
+     (`POST /auth/password/change` keeps the current session, as before, and ends the others.)
+   - `localStorage` holds no token any more; the client deletes the old `bs23-api-tokens` value on load.
+   - The web adds a `Content-Security-Policy` (no `unsafe-eval` in production), `Strict-Transport-Security`
+     (production only) and `Permissions-Policy`.
 6. **Rate limits:** set `trust proxy` for the chosen host and use a shared store (for example Redis)
    when more than one API instance runs; the counters are in memory today.
 7. **Mock data:** the reports web feature uses mock data only when an explicit flag is set, never by
@@ -525,6 +542,7 @@ Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQub
 | 2026-11-25 | The login role of a user is `USER` (was `TRAINEE`): `req.user.role` is `'PM'` or `'USER'`. `TRAINEE` stays only as a resource type. |
 | 2026-11-25 | Shared Neon development database workflow (later removed in the MCP pilot repository; migrations are run by hand there). |
 | 2026-11-26 | Web tokens: for local development the shared client keeps them in `localStorage`; `httpOnly` cookies are still required before staging (6.1). |
+| 2026-12-13 | Web tokens moved to `HttpOnly` cookies behind a same-site `/api` rewrite, with a CSRF header and CSP/HSTS/Permissions-Policy (6.1 item 5; audit B1). |
 | 2026-11-30 | New module `policy` (E11): a PM uploads a policy PDF, reviews the extracted sections and publishes; every user reads the ACTIVE version. One ACTIVE version per workspace is a partial unique index. The original PDF is kept in the `PolicyFile` table behind a storage interface (S3 / R2 later), which is a first answer to open question 4 for this one case. |
 | 2026-12-05 | Section 3.1 lists the modules added after the first skeletons: `course` and `course-roadmap` (E04, owner Hridrita), `ai-assessment` (E11, owner Isfak) and `policy` (already listed). |
 | 2026-12-10 | 4.3 rewritten: every PM of a workspace views and manages every user and team of that workspace; `User.pmId` only records who created the user (`managedByYou` is always `true`); PM notices go to every PM of the workspace. |

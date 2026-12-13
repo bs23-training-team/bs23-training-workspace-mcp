@@ -12,7 +12,7 @@
 // API is the truth, and it is overwritten each time. Delete it when the last mock module is connected.
 
 import { useEffect, useSyncExternalStore } from "react";
-import { ApiError, clearTokens, hasTokens, onSessionEnded, request, setTokens } from "@/lib/api-client";
+import { ApiError, hasSession, markSignedIn, markSignedOut, onSessionEnded, request } from "@/lib/api-client";
 import { fail, nowIso, ok, type Result } from "@/lib/mock/core";
 import { mutate } from "@/lib/mock/store";
 import type { AttendanceMode, DB, Position, Resource, Trainee } from "@/lib/mock/types";
@@ -122,7 +122,7 @@ async function refreshMirror() {
       /* the mirror keeps what it already has */
     }
   }
-  if (hasTokens()) syncMockUser(user, profile); // not if the person signed out while we waited
+  if (hasSession()) syncMockUser(user, profile); // not if the person signed out while we waited
 }
 
 // ----- Sign in and out -----
@@ -131,9 +131,9 @@ async function refreshMirror() {
 export async function login(identifier: string, password: string, remember: boolean): Promise<Result<{ userId: string }>> {
   try {
     const r = await request<LoginResponse>("/auth/login", { method: "POST", auth: false, body: { identifier: identifier.trim(), password, rememberMe: remember } });
-    setTokens({ accessToken: r.accessToken, refreshToken: r.refreshToken });
+    markSignedIn(); // the API has put the tokens in HttpOnly cookies: the page never sees them
     syncMockUser(r.user);
-    setSession("signed-in"); // the API has just answered for these tokens
+    setSession("signed-in");
     try {
       await refreshMirror(); // the login answer has no managing PM or profile
     } catch {
@@ -145,14 +145,14 @@ export async function login(identifier: string, password: string, remember: bool
   }
 }
 
-/** Ends the session on the server, then forgets the tokens and the mock sign-in. */
+/** Ends the session on the server (it also clears the cookies), then forgets the mock sign-in. */
 export async function logout() {
   try {
-    if (hasTokens()) await request("/auth/logout", { method: "POST" });
+    await request("/auth/logout", { method: "POST" });
   } catch {
     /* the session may already be over: sign out locally anyway */
   }
-  clearTokens();
+  markSignedOut();
   signOutMock();
   setSession("signed-out");
 }
@@ -160,20 +160,19 @@ export async function logout() {
 // ----- Who is signed in: the API decides (GET /auth/me), the shell waits for it -----
 
 /**
- * Asks the API who the saved tokens belong to.
+ * Asks the API who the browser's cookies belong to (the page cannot see the cookies, so it always asks).
  * - "signed-in": the API knows them (the mirror is refreshed, so a changed name or forced password change shows).
- * - "signed-out": no tokens, or the API ended the session (it was revoked or the account was archived).
+ * - "signed-out": no valid cookies, or the API ended the session (it was revoked or the account was archived).
  * - "unavailable": the API could not answer. The person is NOT signed out for that.
  */
 async function askApi(): Promise<"signed-in" | "signed-out" | "unavailable"> {
-  if (!hasTokens()) return "signed-out";
   try {
     await refreshMirror();
-    return hasTokens() ? "signed-in" : "signed-out";
+    return hasSession() ? "signed-in" : "signed-out";
   } catch (e) {
-    // The API client forgets the tokens only when the API refuses to renew them. A 401 with the tokens still
-    // there means the renewal could not be answered.
-    return e instanceof ApiError && e.status === 401 && !hasTokens() ? "signed-out" : "unavailable";
+    // The API client marks the session over only when the API refuses to renew the cookies. A 401 with the session
+    // still marked means the renewal could not be answered.
+    return e instanceof ApiError && e.status === 401 && !hasSession() ? "signed-out" : "unavailable";
   }
 }
 
@@ -208,8 +207,8 @@ if (typeof window !== "undefined") {
 export function useApiSession(): SessionState {
   const state = useSyncExternalStore(watchSession, () => session, () => "checking" as const);
   useEffect(() => {
-    // Ask unless we already know: first load, tokens removed or added by another tab.
-    if (session !== "signed-in" || !hasTokens()) void restoreSession();
+    // Ask unless we already know: the first load, or this tab has not yet seen the API accept the cookies.
+    if (session !== "signed-in" || !hasSession()) void restoreSession();
   }, [state]);
   return state;
 }
