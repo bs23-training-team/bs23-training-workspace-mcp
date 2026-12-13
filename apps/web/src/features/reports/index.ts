@@ -11,4 +11,3 @@ export { ReportHeader } from './components/ReportHeader';
 export { VisualSummaryCard } from './components/VisualSummaryCard';
 export { ReportSectionItem } from './components/ReportSectionItem';
 export { SectionNav } from './components/SectionNav';
-export { EmailHistoryModal } from './components/EmailHistoryModal';

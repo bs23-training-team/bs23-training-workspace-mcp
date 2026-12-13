@@ -5,14 +5,12 @@
 
 import type {
   MyLiveReport,
-  MailDeliveryDto,
   PmReportRecord,
   PmReportResponse,
   ReportFileDto,
   ReportPeriodType,
   ReportSectionData,
   ReportVersionDetail,
-  SendEmailPayload,
   TraineePublishedReportDetail,
   TraineePublishedReportItem,
   UserListItem,
@@ -95,26 +93,6 @@ export async function generatePdf(
 ): Promise<ReportFileDto> {
   return request<ReportFileDto>(
     `/pm/reports/${encodeURIComponent(reportId)}/versions/${encodeURIComponent(versionId)}/pdf`,
-    { method: 'POST' },
-  );
-}
-
-export async function sendReportEmail(
-  reportId: string,
-  payload: SendEmailPayload,
-): Promise<MailDeliveryDto> {
-  return request<MailDeliveryDto>(`/pm/reports/${encodeURIComponent(reportId)}/emails`, {
-    method: 'POST',
-    body: payload,
-  });
-}
-
-export async function retryReportEmail(
-  reportId: string,
-  deliveryId: string,
-): Promise<MailDeliveryDto> {
-  return request<MailDeliveryDto>(
-    `/pm/reports/${encodeURIComponent(reportId)}/emails/${encodeURIComponent(deliveryId)}/retry`,
     { method: 'POST' },
   );
 }

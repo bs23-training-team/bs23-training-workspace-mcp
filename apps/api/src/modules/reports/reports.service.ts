@@ -5,7 +5,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type {
-  MailDeliveryDto,
   PmReportRecord,
   PmReportResponse,
   PrepareReportInput,
@@ -16,12 +15,10 @@ import type {
   ReportVersionDetail,
   ReportVersionSummary,
   SaveReportVersionInput,
-  SendReportEmailInput,
   TraineePublishedReportDetail,
   MyLiveReport,
   TraineePublishedReportItem,
 } from '@bs23/contracts';
-import { MailService } from './mail.service.js';
 import type { PmActor, UserActor } from './reports.actor.js';
 import { ReportsAggregator } from './reports.aggregator.js';
 import { ReportsRepository } from './reports.repository.js';
@@ -33,7 +30,6 @@ import {
   parseIsoDate,
   sectionsEqual,
   toIsoDate,
-  validateEmailAddress,
   validateNonEmptyString,
   validatePeriodType,
   validateSectionsInput,
@@ -44,7 +40,6 @@ export class ReportsService {
   constructor(
     private readonly repo: ReportsRepository,
     private readonly aggregator: ReportsAggregator,
-    private readonly mail: MailService,
   ) {}
 
   async getPmReport(
@@ -126,7 +121,6 @@ export class ReportsService {
       visualSummary: evidence.visualSummary,
       liveSections: evidence.sections,
       versions: existing ? existing.reportVersions.map((v) => this.toVersionSummary(v)) : [],
-      mailDeliveries: existing ? existing.mailDeliveries.map((d) => this.mail.toDto(d)) : [],
     };
   }
 
@@ -337,85 +331,6 @@ export class ReportsService {
       generatedById: record.generatedById,
       generatedAt: record.generatedAt.toISOString(),
     };
-  }
-
-  async emailReport(
-    actor: PmActor,
-    reportId: string,
-    input: SendReportEmailInput,
-  ): Promise<MailDeliveryDto> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
-    if (!report) {
-      throw new NotFoundException('Report not found in your scope.');
-    }
-
-    const recipient = validateEmailAddress(input.recipient);
-    const subject = validateNonEmptyString(input.subject, 'subject');
-    const message = validateNonEmptyString(input.message, 'message');
-
-    let reportVersionId: string | undefined;
-    if (input.reportVersionId) {
-      const version = await this.repo.findVersionForReport(
-        actor.workspaceId,
-        report.id,
-        input.reportVersionId,
-      );
-      if (!version) {
-        throw new NotFoundException('Report version not found.');
-      }
-      reportVersionId = version.id;
-    } else if (report.reportVersions[0]) {
-      reportVersionId = report.reportVersions[0].id;
-    }
-
-    return this.mail.send({
-      workspaceId: actor.workspaceId,
-      purpose: 'REPORT',
-      recipient,
-      subject,
-      body: message,
-      reportId: report.id,
-      reportVersionId,
-    });
-  }
-
-  async listReportEmails(actor: PmActor, reportId: string): Promise<MailDeliveryDto[]> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
-    if (!report) {
-      throw new NotFoundException('Report not found in your scope.');
-    }
-
-    const deliveries = await this.repo.listMailDeliveriesForReport(actor.workspaceId, report.id);
-    return deliveries.map((d) => this.mail.toDto(d));
-  }
-
-  async retryReportEmail(
-    actor: PmActor,
-    reportId: string,
-    deliveryId: string,
-  ): Promise<MailDeliveryDto> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
-    if (!report) {
-      throw new NotFoundException('Report not found in your scope.');
-    }
-
-    const existing = await this.repo.findMailDeliveryForReport(
-      actor.workspaceId,
-      report.id,
-      deliveryId,
-    );
-    if (!existing) {
-      throw new NotFoundException('Mail delivery not found.');
-    }
-    if (existing.status === 'ACCEPTED') {
-      throw new BadRequestException('Accepted email deliveries cannot be retried.');
-    }
-
-    const retried = await this.mail.retryDelivery(actor.workspaceId, existing.id);
-    if (!retried) {
-      throw new NotFoundException('Mail delivery not found.');
-    }
-    return retried;
   }
 
   /**

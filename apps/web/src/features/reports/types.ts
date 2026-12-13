@@ -5,11 +5,7 @@
 
 export {
   REPORT_SECTION_NAMES,
-  type MailAttemptDto,
-  type MailDeliveryDto,
-  type MailPurposeDto,
   type MyLiveReport,
-  type MailStatusDto,
   type PmReportRecord,
   type PmReportResponse,
   type PrepareReportInput,
@@ -30,8 +26,6 @@ export {
   type ReportVersionSummary,
   type ReportVisualSummary,
   type SaveReportVersionInput,
-  type SendReportEmailInput,
-  type SendReportEmailInput as SendEmailPayload,
   type TraineePublishedReportDetail,
   type TraineePublishedReportItem,
   type UserListItem,

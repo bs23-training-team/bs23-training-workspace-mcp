@@ -6,7 +6,6 @@ import {
   evaluateTrainingPeriod,
   nextVersionString,
   sectionsEqual,
-  validateEmailAddress,
   validatePeriodType,
   validateSectionsInput,
 } from './reports.validation.js';
@@ -116,11 +115,9 @@ describe('reports.validation', () => {
     );
   });
 
-  it('validates period types and email addresses', () => {
+  it('validates period types', () => {
     expect(validatePeriodType('MONTHLY')).toBe('MONTHLY');
     expect(() => validatePeriodType('YEARLY')).toThrow(BadRequestException);
-    expect(validateEmailAddress('lead@bs23.com')).toBe('lead@bs23.com');
-    expect(() => validateEmailAddress('not-an-email')).toThrow(BadRequestException);
   });
 
   it('compares sections ignoring object key order from Postgres jsonb', () => {
