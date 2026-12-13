@@ -5,10 +5,6 @@ export function cn(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(" ");
 }
 
-export function uid(prefix = "id") {
-  return `${prefix}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-4)}`;
-}
-
 /* ---------- dates (organisation-wide local time; SRS §4 time handling) ---------- */
 
 export function toISODate(d: Date) {
