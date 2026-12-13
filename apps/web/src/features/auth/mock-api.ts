@@ -4,15 +4,11 @@
 // Sign-in, sign-out and the passwords are real (see ./api).
 
 import { getDB, mutate } from "@/lib/mock/store";
-import { userById } from "@/lib/mock/selectors";
 import { logout as apiLogout } from "./api";
 
 
 /** The page a signed-in user starts on. The trainee shell checks assessment progress. */
-export function homeFor(userId: string) {
-  const db = getDB();
-  const u = userById(db, userId);
-  if (!u) return "/login";
+export function homeFor(u: { role: "PM" | "TRAINEE"; mustChangePassword: boolean }) {
   if (u.role === "PM") return "/pm/dashboard";
   if (u.mustChangePassword) return "/change-password";
   return "/trainee/dashboard";

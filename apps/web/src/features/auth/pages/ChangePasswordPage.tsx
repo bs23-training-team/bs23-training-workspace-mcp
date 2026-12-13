@@ -21,7 +21,7 @@ export default function ChangePasswordPage() {
   useEffect(() => {
     if (session === "checking") return;
     if (session === "signed-out" || !user) router.replace("/login");
-    else if (!user.mustChangePassword) router.replace(homeFor(user.id));
+    else if (!user.mustChangePassword) router.replace(homeFor(user));
   }, [session, user, router]);
 
   if (!needsChange) return <Loading label={session === "checking" ? "Checking your session…" : "Redirecting…"} />;
@@ -32,7 +32,7 @@ export default function ChangePasswordPage() {
     if (!r.ok) return setError(r.error);
     setError("");
     setF({ current: "", next: "", confirm: "" }); // Next.js keeps this page's state
-    router.replace(homeFor(user.id));
+    router.replace(homeFor(user));
   };
 
   return (

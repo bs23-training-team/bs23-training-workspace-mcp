@@ -133,7 +133,7 @@ export function AppShell({ role, children }: { role: Role; children: ReactNode }
   let redirect: string | null = null;
   if (session === "checking") redirect = null;
   else if (session === "signed-out" || !user) redirect = "/login";
-  else if (user.role !== role) redirect = homeFor(user.id);
+  else if (user.role !== role) redirect = homeFor(user);
   else if (user.mustChangePassword) redirect = "/change-password";
   else if (gated && !gate?.failed && !assessmentPage) redirect = "/trainee/onboarding";
 

@@ -14,7 +14,7 @@ export default function Home() {
   const user = currentUser(db);
   useEffect(() => {
     if (session === "checking") return;
-    router.replace(session === "signed-in" && user ? homeFor(user.id) : "/login");
+    router.replace(session === "signed-in" && user ? homeFor(user) : "/login");
   }, [session, user, router]);
   return <Loading label="Opening workspace…" />;
 }

@@ -15,7 +15,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { ApiError, hasSession, markSignedIn, markSignedOut, onSessionEnded, request } from "@/lib/api-client";
 import { fail, nowIso, ok, type Result } from "@/lib/mock/core";
 import { mutate } from "@/lib/mock/store";
-import type { AttendanceMode, DB, Position, Resource, Trainee } from "@/lib/mock/types";
+import type { AttendanceMode, DB, Position, Resource, Trainee, Role } from "@/lib/mock/types";
 
 /** What `POST /auth/login`, `/auth/refresh` and `GET /auth/me` return as `user`. */
 type ApiUser = {
@@ -40,6 +40,17 @@ type OwnProfile = {
   teams: { id: string; name: string }[];
 };
 
+/** The signed-in account as the API reported it. The only copy of "who is signed in" the web keeps, in memory. */
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  mustChangePassword: boolean;
+  /** Users only. */
+  resource?: Resource;
+};
+
 type LoginResponse = { accessToken: string; refreshToken: string; user: ApiUser };
 
 export type SessionState = "checking" | "signed-in" | "signed-out";
@@ -49,10 +60,21 @@ export type SessionState = "checking" | "signed-in" | "signed-out";
 let session: SessionState = "checking";
 const watchers = new Set<() => void>();
 
+let me: SessionUser | null = null;
+
+function notifyWatchers() {
+  watchers.forEach((watcher) => watcher());
+}
+
 function setSession(next: SessionState) {
   if (next === session) return;
   session = next;
-  watchers.forEach((watcher) => watcher());
+  notifyWatchers();
+}
+
+function setMe(u: ApiUser | null) {
+  me = u && { id: u.id, name: u.name, email: u.email, role: u.role === "PM" ? "PM" : "TRAINEE", mustChangePassword: u.mustChangePassword, ...(u.resource ? { resource: u.resource } : {}) };
+  notifyWatchers();
 }
 
 function watchSession(watcher: () => void) {
@@ -101,6 +123,7 @@ function syncMockUser(u: ApiUser, profile?: OwnProfile) {
 }
 
 function signOutMock() {
+  setMe(null);
   mutate((d) => {
     d.sessions = d.sessions.filter((s) => s.id !== d.currentSessionId);
     d.currentUserId = null;
@@ -114,6 +137,7 @@ function signOutMock() {
  */
 async function refreshMirror() {
   const { user } = await request<{ user: ApiUser }>("/auth/me");
+  if (hasSession()) setMe(user);
   let profile: OwnProfile | undefined;
   if (user.role === "USER" && !user.mustChangePassword) {
     try {
@@ -128,10 +152,11 @@ async function refreshMirror() {
 // ----- Sign in and out -----
 
 /** `identifier` is the PM's email or the user's ID (the API decides which table to look in). */
-export async function login(identifier: string, password: string, remember: boolean): Promise<Result<{ userId: string }>> {
+export async function login(identifier: string, password: string, remember: boolean): Promise<Result<{ user: SessionUser }>> {
   try {
     const r = await request<LoginResponse>("/auth/login", { method: "POST", auth: false, body: { identifier: identifier.trim(), password, rememberMe: remember } });
     markSignedIn(); // the API has put the tokens in HttpOnly cookies: the page never sees them
+    setMe(r.user);
     syncMockUser(r.user);
     setSession("signed-in");
     try {
@@ -139,7 +164,7 @@ export async function login(identifier: string, password: string, remember: bool
     } catch {
       /* signed in all the same: the next page load asks again */
     }
-    return ok({ userId: r.user.id });
+    return ok({ user: me! });
   } catch (e) {
     return fail(errorText(e));
   }
@@ -247,10 +272,16 @@ export async function changePassword(current: string, next: string, confirm: str
     const u = d.users.find((x) => x.id === d.currentUserId);
     if (u) u.mustChangePassword = false;
   });
+  if (me) { me = { ...me, mustChangePassword: false }; notifyWatchers(); }
   try {
     await refreshMirror(); // a user's profile can be read from now on
   } catch {
     /* the password is changed all the same */
   }
   return ok();
+}
+
+/** The signed-in account, from the API (`null` until it has answered, and after sign-out). */
+export function useSessionUser(): SessionUser | null {
+  return useSyncExternalStore(watchSession, () => me, () => null);
 }
