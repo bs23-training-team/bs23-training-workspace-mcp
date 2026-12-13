@@ -9,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { ensureTestJwtSecrets } from '../growth-core/testing/test-env.js';
 import { parseDay } from '../growth-core/time/org-time.js';
 import { EngagementModule } from './engagement.module.js';
+import { configureApp } from '../../config/configure-app.js';
 
 // The engagement routes with E01's REAL login and guard (nothing replaced): a trainee and a PM log in with a
 // password and the access token they get is what lets them call our routes. This is the check that engagement
@@ -49,6 +50,7 @@ describe('engagement HTTP routes with the real login (database, E01 guard)', () 
       imports: [ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }), PrismaModule, EngagementModule],
     }).compile();
     app = moduleRef.createNestApplication();
+    configureApp(app);
     await app.init();
     prisma = moduleRef.get(PrismaService);
     workspaceId = (await prisma.workspace.create({ data: { name: 'Engagement real login test', slug: `t-erlogin-${tag}` } })).id;

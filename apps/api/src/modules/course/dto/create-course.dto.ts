@@ -60,6 +60,9 @@ export class CreateModuleDto {
  * controller always uses the workspace of the signed-in PM.
  */
 export class CreateCourseDto {
+  /** The global pipe refuses a field this DTO does not declare, instead of dropping it (see AppValidationPipe). */
+  static readonly forbidUnknownFields = true;
+
   @IsString()
   title: string;
 

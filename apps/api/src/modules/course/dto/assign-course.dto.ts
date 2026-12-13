@@ -9,6 +9,9 @@ import { Transform } from 'class-transformer';
  * from the body.
  */
 export class AssignCourseDto {
+  /** The global pipe refuses a field this DTO does not declare, instead of dropping it (see AppValidationPipe). */
+  static readonly forbidUnknownFields = true;
+
   /** The User id of the trainee, e.g. "BS23001". Surrounding spaces are removed. */
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,

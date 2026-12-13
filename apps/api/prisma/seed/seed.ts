@@ -11,6 +11,7 @@ import 'dotenv/config';
 import { randomBytes, scryptSync } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
+import { XP_RULE_DEFAULTS } from '../../src/modules/growth-core/xp/xp-rules.defaults.js';
 import type {
   AttendanceMode,
   Position,
@@ -199,7 +200,7 @@ async function main(): Promise<void> {
   await prisma.xpRule.upsert({
     where: { workspaceId },
     update: {},
-    create: { workspaceId },
+    create: { workspaceId, ...XP_RULE_DEFAULTS },
   });
 
   for (const level of levels) {

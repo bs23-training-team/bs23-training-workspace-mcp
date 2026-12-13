@@ -11,6 +11,7 @@ import {
     makeHarness,
     seedAccounts,
 } from '../../../test/support/identity-harness.js';
+import { XP_RULE_DEFAULTS } from '../growth-core/xp/xp-rules.defaults.js';
 import { provisionInitialPm } from './provisioning.js';
 
 const TEMP = 'Temp0rary!pw1';
@@ -681,6 +682,19 @@ describe('provisionInitialPm (operator command, no HTTP route)', () => {
         });
         const login = await h.service.login({ identifier: 'first.pm@example.com', password: TEMP });
         expect(login.user).toMatchObject({ id: 'PM001', role: 'PM', mustChangePassword: true });
+    });
+
+    it('creates the workspace default XP rules row in the same transaction, owned by the new PM', async () => {
+        const h = await makeHarness();
+
+        const result = await provisionInitialPm(h.db as never, input);
+
+        expect(h.db.rows('xpRule')).toHaveLength(1);
+        expect(h.db.rows('xpRule')[0]).toMatchObject({
+            workspaceId: result.workspaceId,
+            updatedById: 'PM001',
+            ...XP_RULE_DEFAULTS,
+        });
     });
 
     it('refuses to run once any PM exists, so it cannot be used to add accounts later', async () => {

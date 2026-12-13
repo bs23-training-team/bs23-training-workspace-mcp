@@ -42,7 +42,7 @@ describe('ProgressQuestionsTaskHandler', () => {
     handler.onModuleInit();
     expect(registry.get('PROGRESS_QUESTIONS')).toBe(handler);
     expect(handler.summary()).toBe('Progress Check questions');
-    const db = { aiQuestionDraft: { findFirst: vi.fn().mockResolvedValue({ user: { name: 'Rina Zebrowski' } }) } };
+    const db = { aiQuestionDraft: { findMany: vi.fn().mockResolvedValue([{ id: task.targetId, workspaceId: task.workspaceId, user: { name: 'Rina Zebrowski' } }]) } };
     await expect(handler.pmLabel(task, db as unknown as AiTaskTx)).resolves.toBe('Progress Check questions for Rina Zebrowski');
   });
 

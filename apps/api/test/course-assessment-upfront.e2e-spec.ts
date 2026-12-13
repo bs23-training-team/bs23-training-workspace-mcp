@@ -18,6 +18,7 @@ import { validAssessmentResult } from '../src/modules/course/course-assessment.f
 import { LearningModule } from '../src/modules/learning/learning.module.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { configureApp } from '../src/config/configure-app.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST_DB !== 'yes')) {
@@ -69,6 +70,7 @@ describe.skipIf(!url)('course final assessment is asked for up front, against Po
     }).overrideProvider(ConfigService).useValue(config)
       .overrideProvider(PrismaService).useValue(prisma).compile();
     app = module.createNestApplication({ logger: false });
+    configureApp(app);
     await app.init();
   }, 30_000);
 

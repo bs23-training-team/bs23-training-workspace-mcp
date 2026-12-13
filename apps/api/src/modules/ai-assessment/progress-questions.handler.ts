@@ -3,6 +3,7 @@ import type { AiAssessmentSetup, AiAssessmentType } from '@bs23/contracts';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AiTaskHandlerRegistry } from '../ai-tasks/ai-task-handler.registry.js';
 import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord, type AiTaskTx } from '../ai-tasks/ai-task.types.js';
+import { labelByTarget } from '../ai-tasks/pm-labels.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import {
   ALL_QUESTION_TYPES,
@@ -37,11 +38,18 @@ export class ProgressQuestionsTaskHandler implements AiTaskHandler, OnModuleInit
 
   /** For the PM page and PM notices only. */
   async pmLabel(task: AiTaskRecord, tx: AiTaskTx): Promise<string> {
-    const draft = await tx.aiQuestionDraft.findFirst({
-      where: { id: task.targetId, workspaceId: task.workspaceId },
-      select: { user: { select: { name: true } } },
-    });
-    return draft ? `${this.summary()} for ${draft.user.name}` : this.summary();
+    return (await this.pmLabels([task], tx)).get(task.id) ?? this.summary();
+  }
+
+  /** The same labels for many tasks with one query (the PM list). */
+  async pmLabels(tasks: AiTaskRecord[], tx: AiTaskTx): Promise<Map<string, string>> {
+    return labelByTarget(
+      tasks,
+      (ids, workspaceIds) =>
+        tx.aiQuestionDraft.findMany({ where: { id: { in: ids }, workspaceId: { in: workspaceIds } }, select: { id: true, workspaceId: true, user: { select: { name: true } } } }),
+      (row) => `${this.summary()} for ${row.user.name}`,
+      this.summary(),
+    );
   }
 
   private async writing(tx: AiTaskTx, task: AiTaskRecord) {

@@ -9,6 +9,7 @@
 import { randomBytes } from 'node:crypto';
 
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import { XP_RULE_DEFAULTS } from '../growth-core/xp/xp-rules.defaults.js';
 import { nextPmId, slugify } from './account.js';
 import { normalizeEmail } from './email.js';
 import { hashPassword } from './password.js';
@@ -114,7 +115,7 @@ export type InitialPmInput = {
  * - The PM must change the password at first sign-in (mustChangePassword = true).
  */
 export async function provisionInitialPm(
-    prisma: Pick<PrismaService, 'pm' | 'user' | 'workspace' | 'credential' | '$transaction'>,
+    prisma: Pick<PrismaService, 'pm' | 'user' | 'workspace' | 'credential' | 'xpRule' | '$transaction'>,
     input: InitialPmInput,
 ): Promise<{ pmId: string; workspaceId: string }> {
     const workspaceName = input.workspaceName.trim();
@@ -179,6 +180,11 @@ export async function provisionInitialPm(
 
         await tx.credential.create({
             data: { workspaceId: workspace.id, pmId, passwordHash },
+        });
+
+        // The workspace's default XP rules, so the rules screen and kudos limits work at once.
+        await tx.xpRule.create({
+            data: { workspaceId: workspace.id, ...XP_RULE_DEFAULTS, updatedById: pmId },
         });
 
         return { pmId, workspaceId: workspace.id };

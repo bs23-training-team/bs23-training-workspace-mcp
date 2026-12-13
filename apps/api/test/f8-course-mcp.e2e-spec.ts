@@ -20,6 +20,7 @@ import { McpModule } from '../src/modules/mcp/mcp.module.js';
 import { McpTokensService } from '../src/modules/mcp-tokens/mcp-tokens.service.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { configureApp } from '../src/config/configure-app.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST_DB !== 'yes')) {
@@ -96,6 +97,7 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     }).overrideProvider(ConfigService).useValue(config)
       .overrideProvider(PrismaService).useValue(prisma).compile();
     app = module.createNestApplication({ logger: false });
+    configureApp(app);
     await app.listen(0, '127.0.0.1');
     const mcpUrl = new URL(`http://localhost:${(app.getHttpServer().address() as AddressInfo).port}/mcp`);
     const agentToken = (await module.get(McpTokensService).create({ sub: pmId, sid: 's', workspaceId, role: 'PM' }, { name: 'e2e' })).token;
@@ -175,6 +177,12 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     const outlineTask = await prisma.aiTask.findFirstOrThrow({ where: { workspaceId, kind: 'COURSE_OUTLINE' } });
     const listed = await tool('list_ai_tasks');
     expect((listed.data.tasks as { id: string; summary: string }[]).find((t) => t.id === outlineTask.id)?.summary).toBe('Course outline');
+    // the kind filter follows the AiTaskKind enum (minus kinds without a handler), not a fixed list
+    const byKind = await tool('list_ai_tasks', { kind: 'COURSE_OUTLINE' });
+    expect((byKind.data.tasks as { id: string }[]).map((t) => t.id)).toContain(outlineTask.id);
+    const otherKind = await tool('list_ai_tasks', { kind: 'COURSE_LESSON' });
+    expect((otherKind.data.tasks as { id: string }[]).map((t) => t.id)).not.toContain(outlineTask.id);
+    expect((await client.callTool({ name: 'list_ai_tasks', arguments: { kind: 'NOT_A_KIND' } })).isError).toBe(true);
     expect((await tool('claim_ai_task', { taskId: outlineTask.id })).isError).toBe(false);
     const context = await tool('get_task_context', { taskId: outlineTask.id });
     expect(context.data.context).toMatchObject({ title, moduleCount: 2, lessonsPerModule: 2 });

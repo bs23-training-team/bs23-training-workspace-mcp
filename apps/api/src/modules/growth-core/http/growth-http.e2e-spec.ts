@@ -13,6 +13,7 @@ import { ensureTestJwtSecrets } from '../testing/test-env.js';
 import { parseDay } from '../time/org-time.js';
 import { XpLedgerService } from '../xp/xp-ledger.service.js';
 import type { RequestUser } from './actor.js';
+import { configureApp } from '../../../config/configure-app.js';
 
 // The growth-core HTTP routes, end to end with the real database. E01's JwtAuthGuard is replaced by a guard that lets
 // everything through, and the test sets req.user itself on the request in the shape E01's guard produces
@@ -84,6 +85,7 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
       .useValue({ canActivate: () => true }) // the real guard is exercised in real-login.e2e-spec
       .compile();
     app = moduleRef.createNestApplication();
+    configureApp(app);
     await app.init();
     prisma = moduleRef.get(PrismaService);
     ledger = moduleRef.get(XpLedgerService);

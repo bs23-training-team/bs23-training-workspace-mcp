@@ -8,6 +8,7 @@ import { AttendanceController } from './attendance.controller.js';
 import { AttendanceService } from './attendance.service.js';
 import { ERP_CLIENT } from './erp/erp.client.js';
 import { createFakePrisma } from './sync/fake-prisma.js';
+import { configureApp } from '../../config/configure-app.js';
 
 // Real controller, service, RolesGuard and calculation. Fake: the database and the login guard.
 // The test guard sets req.user from the x-test-user header (the real guard sets it from the JWT).
@@ -89,6 +90,7 @@ beforeAll(async () => {
     .compile();
   moduleRef.get(AttendanceService).now = () => NOW;
   app = moduleRef.createNestApplication();
+  configureApp(app);
   await app.init();
 });
 

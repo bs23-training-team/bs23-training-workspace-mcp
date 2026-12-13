@@ -12,6 +12,7 @@ import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
 import type { RequestUser } from '../growth-core/index.js';
 import { parseDay } from '../growth-core/time/org-time.js';
 import { EngagementModule } from './engagement.module.js';
+import { configureApp } from '../../config/configure-app.js';
 
 // The engagement HTTP routes (kudos, quests, leaderboard) end to end, with the real database. E01's JwtAuthGuard is
 // replaced by a guard that lets everything through, and the test sets req.user itself on the request in the shape
@@ -87,6 +88,7 @@ describe('engagement HTTP routes (database, req.user set by the test)', () => {
       .useValue({ canActivate: () => true }) // the real guard is exercised in real-login.e2e-spec
       .compile();
     app = moduleRef.createNestApplication();
+    configureApp(app);
     await app.init();
     prisma = moduleRef.get(PrismaService);
     workspaceId = (await prisma.workspace.create({ data: { name: 'Engagement HTTP test', slug: `t-ehttp-${tag}` } })).id;
@@ -211,6 +213,21 @@ describe('engagement HTTP routes (database, req.user set by the test)', () => {
       expect(mine.kudos[0]).toMatchObject({ fromName: `Name ${U1}`, toName: `Name ${U2}` });
       const theirs = (await as(pm()).get('/kudos')).body as { kudos: { fromName: string; toName: string }[] };
       expect(theirs.kudos[0]).toMatchObject({ fromName: `Name ${U1}`, toName: `Name ${U2}` });
+    });
+
+    it('a workspace with no XP rules row gets the defaults on GET /pm/xp-rules and GET /me/kudos-limits, and keeps one row (also under two concurrent requests)', async () => {
+      await prisma.xpRule.deleteMany({ where: { workspaceId } });
+      const [a, b, c] = await Promise.all([
+        as(pm()).get('/pm/xp-rules'),
+        as(pm()).get('/pm/xp-rules'),
+        as(user(U1)).get('/me/kudos-limits'),
+      ]);
+      expect([a.status, b.status, c.status]).toEqual([200, 200, 200]);
+      expect(a.body).toMatchObject({ kudos: 5, kudosSendLimitPerWeek: 3, sprintCutoff: '10:00' });
+      expect(c.body).toEqual({ sentThisWeek: 0, sendLimitPerWeek: 3, cooldownDays: 7 });
+      const rows = await prisma.xpRule.findMany({ where: { workspaceId } });
+      expect(rows).toHaveLength(1);
+      expect(['PM001', null]).toContain(rows[0]!.updatedById);
     });
 
     it('GET /me/kudos-limits gives sent this week, the weekly limit and the cooldown, per user', async () => {

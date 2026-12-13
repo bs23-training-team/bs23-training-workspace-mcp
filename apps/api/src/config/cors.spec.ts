@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { corsOptions, DEFAULT_WEB_ORIGIN, parseWebOrigins } from './cors.js';
+import { configureApp } from './configure-app.js';
 
 @Controller('ping')
 class PingController {
@@ -45,6 +46,7 @@ describe('CORS answers', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ controllers: [PingController] }).compile();
     app = moduleRef.createNestApplication();
+    configureApp(app);
     app.enableCors(corsOptions('http://localhost:3000'));
     await app.init();
   });

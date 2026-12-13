@@ -22,6 +22,7 @@ import { POLICY_LIMITS, type PolicyLimits } from './policy.config.js';
 import { PolicyService } from './policy.service.js';
 import { PolicyFakePrisma } from '../../../test/support/policy-fake-prisma.js';
 import { makePdf, samplePolicyPdf } from '../../../test/support/make-pdf.js';
+import { configureApp } from '../../config/configure-app.js';
 
 const PASSWORD = 'Passw0rd!x1';
 const MAX_BYTES = 20_000;
@@ -55,6 +56,7 @@ async function makeApp() {
     ],
   }).compile();
   const app: INestApplication = moduleRef.createNestApplication();
+  configureApp(app);
   await app.init();
 
   const token = async (identifier: string) => (await identity.login({ identifier, password: PASSWORD }, 'test')).accessToken;

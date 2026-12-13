@@ -9,6 +9,7 @@ export { lockUser } from './locks.js';
 export { XpLedgerService } from './xp/xp-ledger.service.js';
 export type { CreateEventResult, NewXpEvent, SumXpQuery, XpLedger } from './xp/xp-ledger.types.js';
 export { XpRulesService } from './xp/xp-rules.service.js';
+export { XP_RULE_DEFAULTS } from './xp/xp-rules.defaults.js';
 export type { XpRulesAll } from './xp/xp-rules.types.js';
 export { kudosKey, questKey } from './xp/xp-keys.js';
 export { LEVELS, type LevelsPort } from './ports/levels.port.js';

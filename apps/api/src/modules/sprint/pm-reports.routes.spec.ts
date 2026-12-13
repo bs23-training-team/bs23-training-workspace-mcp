@@ -12,6 +12,7 @@ import { PmReportsController } from './pm-reports.controller.js';
 import { PmReportsService } from './pm-reports.service.js';
 import { SprintRepository } from './sprint.repository.js';
 import { SprintActorGuard } from './http/actor.guard.js';
+import { configureApp } from '../../config/configure-app.js';
 
 /**
  * Route-level tests for the PM's sprint report (P6).
@@ -163,6 +164,7 @@ beforeAll(async () => {
   }).compile();
 
   app = moduleRef.createNestApplication();
+  configureApp(app);
   await app.init();
 });
 

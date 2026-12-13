@@ -75,10 +75,34 @@ describe('XpRulesService update (database)', () => {
     expect(await rules.getAll(workspaceId)).toEqual(before);
   });
 
-  it('returns NO_RULE for a workspace without a rules row', async () => {
-    await expect(rules.update(randomUUID(), 'PM001', { kudos: 1 })).rejects.toMatchObject({ code: 'NO_RULE' });
-    await expect(rules.getAll(randomUUID())).rejects.toMatchObject({ code: 'NO_RULE' });
-    await expect(rules.get(randomUUID())).rejects.toMatchObject({ code: 'NO_RULE' });
+  it('creates the default row for a workspace that has none: one row, even with concurrent reads', async () => {
+    const bare = (await prisma.workspace.create({ data: { name: 'Rules bare', slug: `t-rules-bare-${tag}` } })).id;
+    try {
+      await prisma.pm.create({ data: { pmId: `TRB${tag}`, workspaceId: bare, email: `trb-${tag}@rules-test.invalid`, name: 'Bare PM' } });
+      const [one, two, three] = await Promise.all([rules.getAll(bare), rules.get(bare), rules.getAll(bare)]);
+      expect(one).toMatchObject({ onTimeSprint: 20, kudos: 5, kudosSendLimitPerWeek: 3, pmReviewMultiplier: 1 });
+      expect(two).toMatchObject({ onTimeSprint: 20, sprintCutoff: '10:00' });
+      expect(three).toEqual(one);
+      const found = await prisma.xpRule.findMany({ where: { workspaceId: bare } });
+      expect(found).toHaveLength(1);
+      expect(found[0]!.updatedById).toBe(`TRB${tag}`); // no PM triggered it, so the workspace's earliest PM
+    } finally {
+      await prisma.xpRule.deleteMany({ where: { workspaceId: bare } });
+      await prisma.pm.deleteMany({ where: { workspaceId: bare } });
+      await prisma.workspace.delete({ where: { id: bare } });
+    }
+  });
+
+  it('records the PM who triggered the creation, and update works on a workspace with no row', async () => {
+    const bare = (await prisma.workspace.create({ data: { name: 'Rules bare 2', slug: `t-rules-bare2-${tag}` } })).id;
+    try {
+      const edited = await rules.update(bare, 'PM001', { kudos: 7 });
+      expect(edited).toMatchObject({ kudos: 7, updatedById: 'PM001' });
+      expect(await prisma.xpRule.count({ where: { workspaceId: bare } })).toBe(1);
+    } finally {
+      await prisma.xpRule.deleteMany({ where: { workspaceId: bare } });
+      await prisma.workspace.delete({ where: { id: bare } });
+    }
   });
 
   it('a new amount only applies to FUTURE events: the earlier event keeps its amount', async () => {

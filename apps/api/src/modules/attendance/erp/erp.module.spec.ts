@@ -24,6 +24,11 @@ describe('ErpModule', () => {
     expect(client.mode).toBe('SAMPLE');
   });
 
+  it('treats an empty ERP_PROVIDER as unset: dummy outside production, http in production', async () => {
+    expect(await clientFor({ ERP_PROVIDER: '' })).toBeInstanceOf(DummyErpClient);
+    expect(await clientFor({ ERP_PROVIDER: '  ', NODE_ENV: 'production' })).toBeInstanceOf(HttpErpClient);
+  });
+
   it('uses the dummy client when ERP_PROVIDER=dummy', async () => {
     expect(await clientFor({ ERP_PROVIDER: 'dummy' })).toBeInstanceOf(DummyErpClient);
   });

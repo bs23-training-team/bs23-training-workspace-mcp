@@ -14,6 +14,7 @@ import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
 import { LearningController } from './learning.controller.js';
 import { LearningService } from './learning.service.js';
 import { ensureLearningTestJwtSecrets } from './testing/test-env.js';
+import { configureApp } from '../../config/configure-app.js';
 
 /**
  * The request bodies of the learning routes, through the **real** validation pipe.
@@ -77,6 +78,7 @@ describe('the learning request bodies', () => {
             .compile();
 
         app = moduleRef.createNestApplication();
+        configureApp(app);
         started = app;
         await app.init();
     });

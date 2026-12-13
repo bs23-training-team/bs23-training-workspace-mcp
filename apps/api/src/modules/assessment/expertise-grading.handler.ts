@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { AiTaskHandlerRegistry } from '../ai-tasks/ai-task-handler.registry.js';
 import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord, type AiTaskTx } from '../ai-tasks/ai-task.types.js';
+import { labelByTarget } from '../ai-tasks/pm-labels.js';
 import { applyGrading, loadGrading, type Grade, type LoadedGrading } from './expertise-grading-core.js';
 import { gradingRubric, validateWrittenGrades, type WrittenAnswer } from './expertise-grading-output.js';
 import { GRADING_INSTRUCTIONS, GRADING_OUTPUT_FORMAT } from './expertise-result-instructions.js';
@@ -33,11 +34,18 @@ export class AssessmentGradingTaskHandler implements AiTaskHandler, OnModuleInit
 
   /** For the PM page and PM notices only. The trainee's name never goes to summary(), getContext() or an MCP tool. */
   async pmLabel(task: AiTaskRecord, tx: AiTaskTx): Promise<string> {
-    const version = await tx.expertiseVersion.findFirst({
-      where: { id: task.targetId, workspaceId: task.workspaceId },
-      select: { user: { select: { name: true } } },
-    });
-    return version ? `${this.summary()} for ${version.user.name}` : this.summary();
+    return (await this.pmLabels([task], tx)).get(task.id) ?? this.summary();
+  }
+
+  /** The same labels for many tasks with one query (the PM list). */
+  async pmLabels(tasks: AiTaskRecord[], tx: AiTaskTx): Promise<Map<string, string>> {
+    return labelByTarget(
+      tasks,
+      (ids, workspaceIds) =>
+        tx.expertiseVersion.findMany({ where: { id: { in: ids }, workspaceId: { in: workspaceIds } }, select: { id: true, workspaceId: true, user: { select: { name: true } } } }),
+      (row) => `${this.summary()} for ${row.user.name}`,
+      this.summary(),
+    );
   }
 
   /** The non-skipped written answers with their saved rubrics. Only the position identifies a question: no name, email or id. */

@@ -17,7 +17,7 @@ export class SettingsController {
   @Get('pm/xp-rules')
   @Roles('PM')
   getRules(@CurrentActor() actor: Actor) {
-    return this.rules.getAll(actor.workspaceId);
+    return this.rules.getAll(actor.workspaceId, undefined, pmIdOf(actor));
   }
 
   /** Any subset of the rules. Unknown names and bad values are refused by the service. */

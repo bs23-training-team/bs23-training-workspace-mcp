@@ -11,7 +11,7 @@ function setup() {
   const pm = { findMany: vi.fn().mockResolvedValue([{ pmId: 'PM2', name: 'Agent PM' }]) };
   const prisma = { aiTask, pm, $transaction: vi.fn(async (work: (tx: unknown) => unknown) => work({})) };
   const tasks = {
-    labelFor: vi.fn(async () => 'Skill Assessment question set for Rina'),
+    labelsFor: vi.fn(async (rows: { id: string }[]) => new Map(rows.map((r) => [r.id, 'Skill Assessment question set for Rina']))),
     supports: vi.fn(() => true),
     requeue: vi.fn(),
     cancel: vi.fn(),

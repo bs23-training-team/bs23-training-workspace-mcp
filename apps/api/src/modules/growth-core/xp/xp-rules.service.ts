@@ -1,42 +1,55 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service.js';
-import { GrowthError } from '../errors.js';
 import type { Db } from '../ports/db.js';
 import { validateRuleEdit } from './xp-rules-input.js';
+import { XP_RULE_DEFAULTS } from './xp-rules.defaults.js';
 import type { XpRulesAll, XpRulesReader, XpRuleValues } from './xp-rules.types.js';
 
 /**
  * Reads the one XpRule row of a workspace (IF-03). Editing the rules comes in a later task.
  * Amounts are read when an event is created, so a rule change only affects future events.
+ *
+ * A workspace without the row gets one with the default values the first time anything reads or
+ * edits it. updatedById is the PM who triggered it, or the earliest PM of the workspace when a
+ * learner's request did.
  */
 @Injectable()
 export class XpRulesService implements XpRulesReader {
   constructor(private readonly prisma: PrismaService) {}
 
   async get(workspaceId: string, db: Db = this.prisma): Promise<XpRuleValues> {
-    const rule = await db.xpRule.findUnique({
-      where: { workspaceId },
-      select: {
-        onTimeSprint: true,
-        verifiedModule: true,
-        finalAssessment: true,
-        kudos: true,
-        sprintCutoff: true,
-      },
-    });
-    if (!rule) {
-      throw new GrowthError('NO_RULE', 'This workspace has no XP rules row');
-    }
-    return rule;
+    const rule = await this.row(workspaceId, db);
+    return {
+      onTimeSprint: rule.onTimeSprint,
+      verifiedModule: rule.verifiedModule,
+      finalAssessment: rule.finalAssessment,
+      kudos: rule.kudos,
+      sprintCutoff: rule.sprintCutoff,
+    };
   }
 
   /** Every editable rule, for the PM's rules screen. */
-  async getAll(workspaceId: string, db: Db = this.prisma): Promise<XpRulesAll> {
-    const rule = await db.xpRule.findUnique({ where: { workspaceId } });
-    if (!rule) {
-      throw new GrowthError('NO_RULE', 'This workspace has no XP rules row');
-    }
-    return toAll(rule);
+  async getAll(workspaceId: string, db: Db = this.prisma, pmId?: string): Promise<XpRulesAll> {
+    return toAll(await this.row(workspaceId, db, pmId));
+  }
+
+  /**
+   * The workspace's XpRule row; creates it with the defaults when missing. createMany with skipDuplicates is one
+   * INSERT ... ON CONFLICT DO NOTHING on the unique workspaceId, so two requests at once end with one row
+   * (Prisma's upsert is not used: it can fall back to select-then-insert and fail the loser).
+   */
+  private async row(workspaceId: string, db: Db, pmId?: string) {
+    const found = await db.xpRule.findUnique({ where: { workspaceId } });
+    if (found) return found;
+    const updatedById =
+      pmId ??
+      (await db.pm.findFirst({ where: { workspaceId }, orderBy: [{ createdAt: 'asc' }, { pmId: 'asc' }], select: { pmId: true } }))?.pmId ??
+      null;
+    await db.xpRule.createMany({
+      data: [{ workspaceId, ...XP_RULE_DEFAULTS, updatedById }],
+      skipDuplicates: true,
+    });
+    return db.xpRule.findUniqueOrThrow({ where: { workspaceId } });
   }
 
   /**
@@ -47,10 +60,7 @@ export class XpRulesService implements XpRulesReader {
    */
   async update(workspaceId: string, pmId: string, patch: Record<string, unknown>): Promise<XpRulesAll> {
     const edit = validateRuleEdit(patch);
-    const existing = await this.prisma.xpRule.findUnique({ where: { workspaceId }, select: { id: true } });
-    if (!existing) {
-      throw new GrowthError('NO_RULE', 'This workspace has no XP rules row');
-    }
+    await this.row(workspaceId, this.prisma, pmId);
     const updated = await this.prisma.xpRule.update({
       where: { workspaceId },
       data: { ...edit, updatedById: pmId },

@@ -14,6 +14,7 @@ import { PmSheetService } from './pm-sheet.service.js';
 import { SprintRepository } from './sprint.repository.js';
 import { SprintActorGuard } from './http/actor.guard.js';
 import { CLOCK } from './time/clock.port.js';
+import { configureApp } from '../../config/configure-app.js';
 
 /**
  * Route-level tests for the PM's team sheet.
@@ -185,6 +186,7 @@ beforeAll(async () => {
   }).compile();
 
   app = moduleRef.createNestApplication();
+  configureApp(app);
   await app.init();
 });
 

@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AiTaskHandlerRegistry } from '../ai-tasks/ai-task-handler.registry.js';
 import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord, type AiTaskTx } from '../ai-tasks/ai-task.types.js';
+import { labelByTarget } from '../ai-tasks/pm-labels.js';
 import { AiCourseService } from './ai-course.service.js';
 import { LESSON_OUTPUT_FORMAT, LessonError, lessonInstructions, validateLesson } from './course-lesson.js';
 import { lessonFilePath } from './course.service.js';
@@ -34,11 +35,18 @@ export class CourseLessonTaskHandler implements AiTaskHandler, OnModuleInit {
 
   /** For the PM page and PM notices only. */
   async pmLabel(task: AiTaskRecord, tx: AiTaskTx): Promise<string> {
-    const lesson = await tx.aiCourseLessonDraft.findFirst({
-      where: { id: task.targetId, workspaceId: task.workspaceId },
-      select: { moduleIndex: true, lessonIndex: true, draft: { select: { title: true } } },
-    });
-    return lesson ? `Lesson ${lesson.moduleIndex + 1}.${lesson.lessonIndex + 1} of ${lesson.draft.title}` : this.summary();
+    return (await this.pmLabels([task], tx)).get(task.id) ?? this.summary();
+  }
+
+  /** The same labels for many tasks with one query (the PM list). */
+  async pmLabels(tasks: AiTaskRecord[], tx: AiTaskTx): Promise<Map<string, string>> {
+    return labelByTarget(
+      tasks,
+      (ids, workspaceIds) =>
+        tx.aiCourseLessonDraft.findMany({ where: { id: { in: ids }, workspaceId: { in: workspaceIds } }, select: { id: true, workspaceId: true, moduleIndex: true, lessonIndex: true, draft: { select: { title: true } } } }),
+      (row) => `Lesson ${row.moduleIndex + 1}.${row.lessonIndex + 1} of ${row.draft.title}`,
+      this.summary(),
+    );
   }
 
   private async writing(tx: AiTaskTx, task: AiTaskRecord) {

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
-import type { AiTaskEventAction, AiTaskKind, AiTaskStatus } from '../../generated/prisma/enums.js';
+import { AiTaskKind } from '../../generated/prisma/enums.js';
+import type { AiTaskEventAction, AiTaskStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { AiTaskHandlerRegistry } from './ai-task-handler.registry.js';
@@ -145,6 +146,11 @@ export class AiTaskService {
   /** Whether a handler is registered for this kind. */
   supports(kind: AiTaskRecord['kind']): boolean {
     return this.handlers.get(kind) !== undefined;
+  }
+
+  /** The kinds of the AiTaskKind enum that have a handler, in enum order: the kinds an agent can list, claim and work. */
+  supportedKinds(): AiTaskKind[] {
+    return Object.values(AiTaskKind).filter((kind) => this.supports(kind));
   }
 
   async list(actor: AiTaskActor, filters: AiTaskFilters = {}): Promise<AiTaskListItem[]> {
@@ -319,6 +325,25 @@ export class AiTaskService {
       message: `An AI task failed: ${label}. Open AI tasks to retry it.`,
       link: '/pm/ai-tasks',
     });
+  }
+
+  /**
+   * The PM-facing labels of many tasks: one `pmLabels` call per kind (one query per target type), whatever the number of tasks.
+   * A kind whose handler has no `pmLabels` falls back to `labelFor` per task; a kind with no handler gets the kind name.
+   */
+  async labelsFor(tasks: AiTaskRecord[], tx: AiTaskTx): Promise<Map<string, string>> {
+    const labels = new Map<string, string>();
+    const byKind = new Map<AiTaskKind, AiTaskRecord[]>();
+    for (const task of tasks) byKind.set(task.kind, [...(byKind.get(task.kind) ?? []), task]);
+    for (const [kind, group] of byKind) {
+      const handler = this.handlers.get(kind);
+      if (handler?.pmLabels) {
+        for (const [id, label] of await handler.pmLabels(group, tx)) labels.set(id, label);
+      } else {
+        for (const task of group) labels.set(task.id, await this.labelFor(task, tx));
+      }
+    }
+    return labels;
   }
 
   /** The PM-facing label of a task: the handler's `pmLabel` when it has one, else its summary. For PM pages only. */

@@ -30,6 +30,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RateLimitGuard } from './guards/rate-limit.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { Roles } from './decorators/access.decorators.js';
+import { configureApp } from '../../config/configure-app.js';
 
 const TEMP = 'Temp0rary!pw1';
 
@@ -79,6 +80,7 @@ async function makeApp(env: Record<string, string> = {}) {
     }).compile();
 
     const app: INestApplication = moduleRef.createNestApplication();
+    configureApp(app);
     (app.getHttpAdapter().getInstance() as { set: (k: string, v: unknown) => void }).set('trust proxy', true);
     await app.init();
 

@@ -39,7 +39,7 @@ const valid = () => ({
 
 function setup(row: unknown, updated = 1) {
   const db = {
-    expertiseVersion: { findFirst: vi.fn().mockResolvedValue(row), updateMany: vi.fn().mockResolvedValue({ count: updated }) },
+    expertiseVersion: { findFirst: vi.fn().mockResolvedValue(row), findMany: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: updated }) },
     course: { findMany: vi.fn().mockResolvedValue([{ id: 'C1', title: 'SQL Joins in Practice', targetSkills: ['SQL'] }]) },
     recommendation: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
   };
@@ -59,7 +59,7 @@ describe('CourseSuggestionsTaskHandler', () => {
 
   it('labels the task with the trainee name for PMs only', async () => {
     const { handler, tx, db } = setup(null);
-    db.expertiseVersion.findFirst.mockResolvedValueOnce({ user: { name: 'Rina Zebrowski' } });
+    db.expertiseVersion.findMany.mockResolvedValueOnce([{ id: task.targetId, workspaceId: task.workspaceId, user: { name: 'Rina Zebrowski' } }]);
     expect(await handler.pmLabel(task, tx)).toBe('Course suggestions for Rina Zebrowski');
   });
 

@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AiTaskHandlerRegistry } from '../ai-tasks/ai-task-handler.registry.js';
 import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord, type AiTaskTx } from '../ai-tasks/ai-task.types.js';
+import { labelByTarget } from '../ai-tasks/pm-labels.js';
 import {
   COURSE_ASSESSMENT_COUNTS,
   COURSE_ASSESSMENT_OUTPUT_FORMAT,
@@ -43,8 +44,18 @@ export class CourseAssessmentTaskHandler implements AiTaskHandler, OnModuleInit 
 
   /** For the PM page and PM notices only. */
   async pmLabel(task: AiTaskRecord, tx: AiTaskTx): Promise<string> {
-    const course = await tx.course.findFirst({ where: { id: task.targetId, workspaceId: task.workspaceId }, select: { title: true } });
-    return course ? `Final assessment of ${course.title}` : this.summary();
+    return (await this.pmLabels([task], tx)).get(task.id) ?? this.summary();
+  }
+
+  /** The same labels for many tasks with one query (the PM list). */
+  async pmLabels(tasks: AiTaskRecord[], tx: AiTaskTx): Promise<Map<string, string>> {
+    return labelByTarget(
+      tasks,
+      (ids, workspaceIds) =>
+        tx.course.findMany({ where: { id: { in: ids }, workspaceId: { in: workspaceIds } }, select: { id: true, workspaceId: true, title: true } }),
+      (row) => `Final assessment of ${row.title}`,
+      this.summary(),
+    );
   }
 
   private async waiting(tx: AiTaskTx, task: AiTaskRecord) {
