@@ -106,7 +106,7 @@ rejected because it would duplicate modules, the Prisma client and config.
 | E01 | `identity`, `notifications`, `outbox`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` | `E01: identity` |
 | E02 | `directory` (trainees, teams, RND feedback) | `directory` | `E02: directory` |
 | E03 | `assessment` (expertise, attempts, evaluation, AI adapter) | `assessment` | `E03: assessment` |
-| E04 (Hridrita for `course` and `course-roadmap`) | `catalog` (courses, assignments, requests), `course` (courses, modules, lessons, assigning a course to a user, AI course generation) | `catalog`, `course-roadmap` | `E04: catalog` (the `Course*` tables) |
+| E04 (Hridrita for `course` and `course-roadmap`) | `course` (courses, modules, lessons, assigning a course to a user, AI course generation) | `course-roadmap` | `E04: catalog` (the `Course*` tables) |
 | E05 | `learning` (roadmap, topic state, progress) | `learning` | `E05: learning` |
 | E06 | `sprint` (tasks, sheets, DS meetings) | `sprint` | `E06: sprint` |
 | E07 | `attendance` (ERP/Teams adapters, sync, leave) | `attendance` | `E07: attendance` |
@@ -542,6 +542,7 @@ Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQub
 | 2026-11-25 | The login role of a user is `USER` (was `TRAINEE`): `req.user.role` is `'PM'` or `'USER'`. `TRAINEE` stays only as a resource type. |
 | 2026-11-25 | Shared Neon development database workflow (later removed in the MCP pilot repository; migrations are run by hand there). |
 | 2026-11-26 | Web tokens: for local development the shared client keeps them in `localStorage`; `httpOnly` cookies are still required before staging (6.1). |
+| 2026-12-13 | Dead code removed: the catalog module and screens, OpenRouter, F9 assignments and F10 topic quizzes, the lesson quiz code, every mail path except identity's `MailService` (reports email, the sprint approval mail), and unused dependencies and exports. The tables they used are dropped by a separate migration PR. |
 | 2026-12-13 | Web tokens moved to `HttpOnly` cookies behind a same-site `/api` rewrite, with a CSRF header and CSP/HSTS/Permissions-Policy (6.1 item 5; audit B1). |
 | 2026-11-30 | New module `policy` (E11): a PM uploads a policy PDF, reviews the extracted sections and publishes; every user reads the ACTIVE version. One ACTIVE version per workspace is a partial unique index. The original PDF is kept in the `PolicyFile` table behind a storage interface (S3 / R2 later), which is a first answer to open question 4 for this one case. |
 | 2026-12-05 | Section 3.1 lists the modules added after the first skeletons: `course` and `course-roadmap` (E04, owner Hridrita), `ai-assessment` (E11, owner Isfak) and `policy` (already listed). |

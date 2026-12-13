@@ -29,7 +29,7 @@ Module folder names and owners:
 | E01 | `identity`, `notifications`, `outbox`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` | `identity`, `notifications`, `outbox`, `dashboard` |
 | E02 | `directory` | `directory` | `directory` |
 | E03 | `assessment` | `assessment` | `assessment` |
-| E04 | `catalog`, `course` | `catalog`, `course-roadmap` | `catalog` |
+| E04 | `course` | `course-roadmap` | `course` |
 | E05 | `learning` | `learning` | `learning` |
 | E06 | `sprint` | `sprint` | `sprint` |
 | E07 | `attendance` | `attendance` | `attendance` |
