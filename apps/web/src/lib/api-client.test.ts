@@ -36,6 +36,19 @@ describe("api-client with HttpOnly cookies", () => {
     vi.unstubAllGlobals();
   });
 
+  it("deletes the old localStorage keys of the mock era on load and keeps the ones still in use", async () => {
+    const { store } = setup(() => json(200, { ok: true }));
+    const { LEGACY_STORAGE_KEYS } = await import("./legacy-storage");
+    for (const key of LEGACY_STORAGE_KEYS) store.set(key, "old");
+    store.set("bs23-api-refreshed-at", "1");
+    store.set("bs23:assessment-notices:read:PM001", "[]");
+    await import("./api-client");
+    expect(LEGACY_STORAGE_KEYS).toHaveLength(11);
+    for (const key of LEGACY_STORAGE_KEYS) expect(store.has(key)).toBe(false);
+    expect(store.has("bs23-api-refreshed-at")).toBe(true);
+    expect(store.has("bs23:assessment-notices:read:PM001")).toBe(true);
+  });
+
   it("deletes the old localStorage tokens on load and never writes a token", async () => {
     const { store } = setup(() => json(200, { ok: true }));
     const { request } = await import("./api-client");
