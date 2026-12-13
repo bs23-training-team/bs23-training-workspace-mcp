@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
-import type { AiTaskEventAction, AiTaskKind, AiTaskStatus } from '../../generated/prisma/enums.js';
+import { AiTaskKind } from '../../generated/prisma/enums.js';
+import type { AiTaskEventAction, AiTaskStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { AiTaskHandlerRegistry } from './ai-task-handler.registry.js';
@@ -145,6 +146,11 @@ export class AiTaskService {
   /** Whether a handler is registered for this kind. */
   supports(kind: AiTaskRecord['kind']): boolean {
     return this.handlers.get(kind) !== undefined;
+  }
+
+  /** The kinds of the AiTaskKind enum that have a handler, in enum order: the kinds an agent can list, claim and work. */
+  supportedKinds(): AiTaskKind[] {
+    return Object.values(AiTaskKind).filter((kind) => this.supports(kind));
   }
 
   async list(actor: AiTaskActor, filters: AiTaskFilters = {}): Promise<AiTaskListItem[]> {

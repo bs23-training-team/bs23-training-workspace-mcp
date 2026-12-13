@@ -1,6 +1,7 @@
 import { McpServer, type AuthInfo, type CallToolResult, type McpRequestContext } from '@modelcontextprotocol/server';
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
+import type { AiTaskKind } from '../../generated/prisma/enums.js';
 import {
   AI_TASK_LEASE_MS,
   AiTaskService,
@@ -10,7 +11,6 @@ import {
 } from '../ai-tasks/index.js';
 
 const STATUSES = ['QUEUED', 'CLAIMED', 'DONE', 'FAILED', 'CANCELLED'] as const;
-const KINDS = ['QUESTION_SET'] as const;
 const taskId = z.string().min(1).max(100);
 
 /** Who is calling, from the token. Never from tool input. */
@@ -69,6 +69,9 @@ export function createMcpServer(ctx: McpRequestContext, tasks: AiTaskService): M
   if (!factoryIdentity) throw new Error('MCP request without an identity.');
 
   const server = new McpServer({ name: 'bs23-training-workspace', version: '1.0.0' });
+  // The kind filter follows the AiTaskKind enum, minus kinds with no handler (the rule AiTaskService applies).
+  const kinds = tasks.supportedKinds();
+  const kindSchema = kinds.length > 0 ? z.enum(kinds as [AiTaskKind, ...AiTaskKind[]]) : z.never();
 
   const actorFor = (authInfo: AuthInfo | undefined): AiTaskActor | null => {
     const actor = identityOf(authInfo);
@@ -83,7 +86,7 @@ export function createMcpServer(ctx: McpRequestContext, tasks: AiTaskService): M
         'List AI tasks of your workspace. status defaults to QUEUED (tasks you can claim, including claims that expired). Returns id, kind, status, createdAt, attempts, claimedByMe and a one-line summary.',
       inputSchema: z.object({
         status: z.enum(STATUSES).optional(),
-        kind: z.enum(KINDS).optional(),
+        kind: kindSchema.optional(),
         limit: z.number().int().min(1).max(50).optional(),
       }),
     },

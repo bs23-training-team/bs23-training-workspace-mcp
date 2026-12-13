@@ -58,6 +58,14 @@ const handler = (changes: Partial<AiTaskHandler> = {}): AiTaskHandler => ({
 });
 
 describe('AiTaskService.claim', () => {
+  it('supportedKinds lists the AiTaskKind values that have a handler, in enum order', () => {
+    const { service, registry } = setup();
+    expect(service.supportedKinds()).toEqual([]);
+    registry.register({ kind: 'COURSE_OUTLINE' } as never);
+    registry.register({ kind: 'QUESTION_SET' } as never);
+    expect(service.supportedKinds()).toEqual(['QUESTION_SET', 'COURSE_OUTLINE']);
+  });
+
   it('claims with one conditional update: QUEUED, or CLAIMED with a lease older than 30 minutes', async () => {
     const { aiTask, service, events, registry } = setup();
     registry.register(handler());
