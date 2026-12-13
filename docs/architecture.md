@@ -414,7 +414,7 @@ Checklist (every item must be done or consciously decided; some items need E01's
    - `localStorage` holds no token any more; the client deletes the old `bs23-api-tokens` value on load.
    - The web adds a `Content-Security-Policy` (no `unsafe-eval` in production), `Strict-Transport-Security`
      (production only) and `Permissions-Policy`.
-6. **Rate limits:** set `trust proxy` for the chosen host and use a shared store (for example Redis)
+6. **Rate limits:** set `TRUST_PROXY` (the number of proxies in front of the API; unset ignores `X-Forwarded-For`) for the chosen host, check the `ip=` in the login log lines after deploy, and use a shared store (for example Redis)
    when more than one API instance runs; the counters are in memory today.
 7. **Mock data:** the reports web feature uses mock data only when an explicit flag is set, never by
    default.

@@ -22,13 +22,29 @@ export class AppValidationPipe extends ValidationPipe {
 }
 
 /**
+ * TRUST_PROXY is the number of reverse proxies in front of the API (a hop count). Unset, empty or 0 means none: Express then
+ * ignores X-Forwarded-For and `request.ip` is the socket address. Anything but a whole number is refused at start, because a
+ * guessed value would let a client choose its own IP for the rate limiter.
+ */
+export function trustProxyHops(raw: string | undefined): number {
+  const value = raw?.trim() ?? '';
+  if (value === '') return 0;
+  if (!/^\d{1,2}$/.test(value)) {
+    throw new Error('TRUST_PROXY must be a whole number of proxy hops (for example 1), or unset.');
+  }
+  return Number(value);
+}
+
+/**
  * What every entry point of the API shares: security headers, the global ValidationPipe and the generic 400 for a malformed JSON
  * body. main.ts and the e2e apps both call it, so a test runs the app the way production does.
  *
  * helmet's CSP is for a JSON API: nothing may be loaded or framed from a response (default-src 'none', frame-ancestors 'none').
  * Cross-Origin-Resource-Policy is cross-origin, because the web app (another origin) loads profile photos from the API.
  */
-export function configureApp(app: INestApplication): void {
+export function configureApp(app: INestApplication, options: { trustProxy?: string | undefined } = {}): void {
+  const hops = trustProxyHops('trustProxy' in options ? options.trustProxy : process.env.TRUST_PROXY);
+  if (hops > 0) (app.getHttpAdapter().getInstance() as { set(name: string, value: unknown): void }).set('trust proxy', hops);
   app.use(
     helmet({
       contentSecurityPolicy: {

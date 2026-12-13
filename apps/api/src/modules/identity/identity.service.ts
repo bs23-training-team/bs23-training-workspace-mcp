@@ -238,7 +238,7 @@ export class IdentityService {
     }
 
     // Login (PM and user share this endpoint)
-    async login(dto: LoginDto, device?: string) {
+    async login(dto: LoginDto, device?: string, ip?: string) {
         const candidate = await this.findLoginCandidate(dto.identifier);
 
         // Always run the password check (against a dummy hash when there is no
@@ -251,7 +251,7 @@ export class IdentityService {
         if (!candidate || !passwordOk) {
             this.audit(
                 'login_failed',
-                { reason: candidate ? 'bad_password' : 'unknown_account' },
+                { reason: candidate ? 'bad_password' : 'unknown_account', ip },
                 'warn',
             );
             throw new UnauthorizedException('Invalid credentials.');
@@ -262,7 +262,7 @@ export class IdentityService {
         if (candidate.block) {
             this.audit(
                 'login_blocked',
-                { account: candidate.account.id, reason: candidate.block },
+                { account: candidate.account.id, reason: candidate.block, ip },
                 'warn',
             );
         }
@@ -282,6 +282,7 @@ export class IdentityService {
             account: candidate.account.id,
             role: candidate.account.role,
             remembered,
+            ip,
         });
 
         return {
