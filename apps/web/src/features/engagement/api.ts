@@ -1,10 +1,10 @@
 "use client";
 
 // Real API client for the engagement feature (E10). Types come from the contract; the routes are listed in
-// apps/api/src/modules/engagement/README.md. A panel that is not connected yet still uses ./mock-api.
+// apps/api/src/modules/engagement/README.md.
 //
 // - A read throws the shared client's ApiError (see ./hooks for the loading and error states).
-// - A change returns a `Result`, like ./mock-api, so a panel shows the API's own message. The API checks every rule.
+// - A change returns a `Result`, so a panel shows the API's own message. The API checks every rule.
 
 import type {
   CreateQuestRequest,

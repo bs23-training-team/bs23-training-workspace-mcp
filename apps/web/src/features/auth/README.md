@@ -18,15 +18,11 @@ Sign-in, sign-out, the session check and the three password flows call the API (
 | `changePassword` | `POST /auth/password/change` (also finishes the forced first-login change) |
 
 - The API decides who is signed in (`useApiSession`). Tokens are handled only by `lib/api-client.ts`.
-- **Compatibility mirror (temporary).** The mock-backed modules still read "the current user" from the mock
-  store, so `api.ts` copies the signed-in account into it after every sign-in and page load (a user's
-  position, attendance mode and teams come from `GET /directory/me`). The copy is read-only and is
-  overwritten each time. It goes away when the last mock module is connected.
-- **Still mock (`mock-api.ts`):** `homeFor` (the page a user starts on), the sync `logout` the shell calls
-  (it clears the mock sign-in at once, then calls the API logout), `endSession` and the session list,
-  `updateProfile`, `validatePhoto` and `setPhoto` (photo is kept in the mock store only).
+- The signed-in account (`useSessionUser`) is the one `POST /auth/login` and `GET /auth/me` return. It is kept in
+  memory only: nothing about it is written to the browser's storage. `homeFor` (the page an account starts on)
+  and `logout` are in `api.ts` too. Profile and photo are saved by the directory feature (`/directory/me`, `/directory/pm-me`).
 - Run the API (the web app forwards `/api/...` to `API_ORIGIN`, default `http://localhost:4000`) and sign in with an API account at `http://localhost:3000`.
-  The mock demo accounts no longer sign in.
+  Use the accounts of the API seed.
 
 ## Layout
 
@@ -34,9 +30,8 @@ Sign-in, sign-out, the session check and the three password flows call the API (
 auth/
 ├── pages/             # LoginPage, ForgotPasswordPage, ResetPasswordPage, ChangePasswordPage
 ├── components/        # account-settings.tsx: PasswordCard, PhotoUpload (used by the profile and settings pages)
-├── api.ts             # the real client (NestJS API) and the mock mirror
-├── mock-api.ts        # what is still mock (see above); `git grep mock-api` shows what is left
-└── index.ts           # what other features import: mock-api exports, useApiSession, PasswordCard, PhotoUpload
+├── api.ts             # the real client (NestJS API), the session and the signed-in account
+└── index.ts           # what other features import: homeFor, logout, useApiSession, useSessionUser, PasswordCard
 ```
 
 Routes: `/login`, `/forgot-password`, `/reset-password`, `/change-password` (folder `src/app/(auth)/`).
