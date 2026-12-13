@@ -82,9 +82,9 @@ export class AiTaskPmService {
       : [];
     const names = new Map(pms.map((pm) => [pm.pmId, pm.name]));
     const cutoff = Date.now() - AI_TASK_LEASE_MS;
-    return this.prisma.$transaction((tx) =>
-      Promise.all(
-        rows.map(async (row) => ({
+    return this.prisma.$transaction(async (tx) => {
+      const labels = await this.tasks.labelsFor(rows, tx);
+      return rows.map((row) => ({
           id: row.id,
           kind: row.kind,
           status: row.status,
@@ -95,10 +95,9 @@ export class AiTaskPmService {
           claimedBy: row.claimedByPmId ? (names.get(row.claimedByPmId) ?? null) : null,
           leaseExpired: row.status === 'CLAIMED' && row.claimedAt !== null && row.claimedAt.getTime() < cutoff,
           requeueable: this.tasks.supports(row.kind),
-          label: await this.tasks.labelFor(row, tx),
-        })),
-      ),
-    );
+          label: labels.get(row.id) ?? row.kind,
+      }));
+    });
   }
 
   async requeue(actor: AuthUserPayload, id: string) {

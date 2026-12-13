@@ -31,7 +31,7 @@ const validGrades = () => ({
 
 function setup(row: unknown, applied = 1) {
   const db = {
-    expertiseVersion: { findFirst: vi.fn().mockResolvedValue(row), updateMany: vi.fn().mockResolvedValue({ count: applied }) },
+    expertiseVersion: { findFirst: vi.fn().mockResolvedValue(row), findMany: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: applied }) },
     expertiseAnswer: { updateMany: vi.fn().mockImplementation(async ({ where }) => ({ count: where.questionId.in.length })) },
   };
   const skillResults = { recordGrading: vi.fn().mockResolvedValue({ id: 'V1', marksObtained: 5.5, totalMarks: 10, skills: [] }) };
@@ -51,9 +51,9 @@ describe('AssessmentGradingTaskHandler', () => {
 
   it('labels the task with the trainee name for PMs only', async () => {
     const { handler, tx, db } = setup(null);
-    db.expertiseVersion.findFirst.mockResolvedValueOnce({ user: { name: 'Rina Zebrowski' } });
+    db.expertiseVersion.findMany.mockResolvedValueOnce([{ id: task.targetId, workspaceId: task.workspaceId, user: { name: 'Rina Zebrowski' } }]);
     expect(await handler.pmLabel(task, tx)).toBe('Skill Assessment grading for Rina Zebrowski');
-    expect(db.expertiseVersion.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'V1', workspaceId: 'W1' } }));
+    expect(db.expertiseVersion.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['V1'] }, workspaceId: { in: ['W1'] } } }));
   });
 
   it('gives the written answers only, the data rule first, and no personal data', async () => {

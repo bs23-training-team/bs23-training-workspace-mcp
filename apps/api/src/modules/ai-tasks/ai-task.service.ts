@@ -327,6 +327,25 @@ export class AiTaskService {
     });
   }
 
+  /**
+   * The PM-facing labels of many tasks: one `pmLabels` call per kind (one query per target type), whatever the number of tasks.
+   * A kind whose handler has no `pmLabels` falls back to `labelFor` per task; a kind with no handler gets the kind name.
+   */
+  async labelsFor(tasks: AiTaskRecord[], tx: AiTaskTx): Promise<Map<string, string>> {
+    const labels = new Map<string, string>();
+    const byKind = new Map<AiTaskKind, AiTaskRecord[]>();
+    for (const task of tasks) byKind.set(task.kind, [...(byKind.get(task.kind) ?? []), task]);
+    for (const [kind, group] of byKind) {
+      const handler = this.handlers.get(kind);
+      if (handler?.pmLabels) {
+        for (const [id, label] of await handler.pmLabels(group, tx)) labels.set(id, label);
+      } else {
+        for (const task of group) labels.set(task.id, await this.labelFor(task, tx));
+      }
+    }
+    return labels;
+  }
+
   /** The PM-facing label of a task: the handler's `pmLabel` when it has one, else its summary. For PM pages only. */
   async labelFor(task: AiTaskRecord, tx: AiTaskTx): Promise<string> {
     const handler = this.handlers.get(task.kind);

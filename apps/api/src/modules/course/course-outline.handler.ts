@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AiTaskHandlerRegistry } from '../ai-tasks/ai-task-handler.registry.js';
 import { AiTaskService } from '../ai-tasks/ai-task.service.js';
+import { labelByTarget } from '../ai-tasks/pm-labels.js';
 import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord, type AiTaskTx } from '../ai-tasks/ai-task.types.js';
 import { OUTLINE_OUTPUT_FORMAT, OutlineError, outlineInstructions, validateOutline } from './course-outline.js';
 
@@ -31,8 +32,18 @@ export class CourseOutlineTaskHandler implements AiTaskHandler, OnModuleInit {
 
   /** For the PM page and PM notices only. */
   async pmLabel(task: AiTaskRecord, tx: AiTaskTx): Promise<string> {
-    const draft = await tx.aiCourseDraft.findFirst({ where: { id: task.targetId, workspaceId: task.workspaceId }, select: { title: true } });
-    return draft ? `${this.summary()}: ${draft.title}` : this.summary();
+    return (await this.pmLabels([task], tx)).get(task.id) ?? this.summary();
+  }
+
+  /** The same labels for many tasks with one query (the PM list). */
+  async pmLabels(tasks: AiTaskRecord[], tx: AiTaskTx): Promise<Map<string, string>> {
+    return labelByTarget(
+      tasks,
+      (ids, workspaceIds) =>
+        tx.aiCourseDraft.findMany({ where: { id: { in: ids }, workspaceId: { in: workspaceIds } }, select: { id: true, workspaceId: true, title: true } }),
+      (row) => `${this.summary()}: ${row.title}`,
+      this.summary(),
+    );
   }
 
   private async outlining(tx: AiTaskTx, task: AiTaskRecord) {

@@ -14,6 +14,7 @@ import request from 'supertest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { AssessmentModule } from '../src/modules/assessment/assessment.module.js';
 import { McpModule } from '../src/modules/mcp/mcp.module.js';
+import { AiTaskService } from '../src/modules/ai-tasks/ai-task.service.js';
 import { McpTokensService } from '../src/modules/mcp-tokens/mcp-tokens.service.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -48,6 +49,7 @@ describe.skipIf(!url)('AI task PM controls against PostgreSQL', () => {
   let wsB: string;
   let prisma: PrismaService;
   let app: INestApplication;
+  let aiTasks: AiTaskService;
   let tokens: { a1: string; a2: string; b: string; user: string };
   let client: Client;
   const seen: string[] = [];
@@ -91,6 +93,7 @@ describe.skipIf(!url)('AI task PM controls against PostgreSQL', () => {
       imports: [ConfigModule.forRoot({ ignoreEnvFile: true, isGlobal: true }), PrismaModule, AssessmentModule, McpModule],
     }).overrideProvider(ConfigService).useValue(config)
       .overrideProvider(PrismaService).useValue(prisma).compile();
+    aiTasks = module.get(AiTaskService);
     app = module.createNestApplication({ logger: false });
     await app.listen(0, '127.0.0.1');
     const mcpUrl = new URL(`http://localhost:${(app.getHttpServer().address() as AddressInfo).port}/mcp`);
@@ -202,6 +205,43 @@ describe.skipIf(!url)('AI task PM controls against PostgreSQL', () => {
       expect(text).not.toContain(userId);
     }
   });
+  it('labels many tasks with a fixed number of queries: it does not grow with the number of tasks', async () => {
+    const make = async (count: number, offset: number) => {
+      const tasks = [];
+      for (let i = 0; i < count; i++) {
+        const version = await prisma.expertiseVersion.create({
+          data: { workspaceId: wsA, userId, version: 1000 + offset + i, joiningRole: 'Backend', experience: 'Beginner', confidence: 'Confident', improvements: [], goals: 'g' },
+        });
+        tasks.push(await prisma.aiTask.create({ data: { workspaceId: wsA, kind: 'QUESTION_SET', targetId: version.id, status: 'FAILED' } }));
+      }
+      return tasks;
+    };
+    const countQueries = async (tasks: Awaited<ReturnType<typeof make>>) => {
+      let calls = 0;
+      const wrap = (target: object): object =>
+        new Proxy(target, {
+          get: (obj, key) => {
+            const value = Reflect.get(obj, key) as unknown;
+            if (typeof value === 'function') {
+              return (...args: unknown[]) => {
+                calls++;
+                return (value as (...a: unknown[]) => unknown).apply(obj, args);
+              };
+            }
+            return value && typeof value === 'object' ? wrap(value) : value;
+          },
+        });
+      const labels = await prisma.$transaction((tx) => aiTasks.labelsFor(tasks, wrap(tx) as typeof tx));
+      return { calls, labels };
+    };
+    const few = await countQueries(await make(2, 0));
+    const many = await countQueries(await make(12, 10));
+    expect(few.calls).toBe(1);
+    expect(many.calls).toBe(few.calls);
+    expect(many.labels.size).toBe(12);
+    expect([...many.labels.values()].every((label) => label.includes(NAME))).toBe(true);
+  });
+
   it('a removed kind (LESSON_QUIZ) cannot be retried, listed or claimed', async () => {
     const cancelled = await prisma.aiTask.create({ data: { workspaceId: wsA, kind: 'LESSON_QUIZ', targetId: `lq-cancelled-${run}`, status: 'CANCELLED' } });
     const queued = await prisma.aiTask.create({ data: { workspaceId: wsA, kind: 'LESSON_QUIZ', targetId: `lq-queued-${run}`, status: 'QUEUED' } });

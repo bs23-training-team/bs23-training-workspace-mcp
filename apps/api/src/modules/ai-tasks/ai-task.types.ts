@@ -43,6 +43,11 @@ export interface AiTaskHandler {
    * It is for the PM web page only: it must never reach summary(), getContext() or any MCP tool.
    */
   pmLabel?(task: AiTaskRecord, tx: AiTaskTx): Promise<string>;
+  /**
+   * Optional. `pmLabel` for many tasks of this kind at once, with one query for all of them (the PM list has up to 50 tasks).
+   * Returns the label by task id. A handler that has it is used by the list; `pmLabel` still serves a single task.
+   */
+  pmLabels?(tasks: AiTaskRecord[], tx: AiTaskTx): Promise<Map<string, string>>;
   /** What the agent needs to do the work. */
   getContext(task: AiTaskRecord, tx: AiTaskTx): Promise<unknown>;
   /** Validates and stores the agent's result. Throws AiTaskRejection when the result is not acceptable. */

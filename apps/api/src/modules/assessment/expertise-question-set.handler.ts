@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { AiTaskHandlerRegistry } from '../ai-tasks/ai-task-handler.registry.js';
 import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord, type AiTaskTx } from '../ai-tasks/ai-task.types.js';
+import { labelByTarget } from '../ai-tasks/pm-labels.js';
 import { validateExpertiseQuestions } from './expertise-question-output.js';
 import { QUESTION_SET_INSTRUCTIONS, QUESTION_SET_OUTPUT_FORMAT } from './expertise-question-instructions.js';
 import { NOT_READY_MESSAGE, loadReadyAssessment, persistExpertiseQuestionSet, planFor } from './expertise-question-set.js';
@@ -26,11 +27,18 @@ export class QuestionSetTaskHandler implements AiTaskHandler, OnModuleInit {
 
   /** For the PM page and the failure notice only. The trainee's name never goes to summary(), getContext() or an MCP tool. */
   async pmLabel(task: AiTaskRecord, tx: AiTaskTx): Promise<string> {
-    const version = await tx.expertiseVersion.findFirst({
-      where: { id: task.targetId, workspaceId: task.workspaceId },
-      select: { user: { select: { name: true } } },
-    });
-    return version ? `${this.summary()} for ${version.user.name}` : this.summary();
+    return (await this.pmLabels([task], tx)).get(task.id) ?? this.summary();
+  }
+
+  /** The same labels for many tasks with one query (the PM list). */
+  async pmLabels(tasks: AiTaskRecord[], tx: AiTaskTx): Promise<Map<string, string>> {
+    return labelByTarget(
+      tasks,
+      (ids, workspaceIds) =>
+        tx.expertiseVersion.findMany({ where: { id: { in: ids }, workspaceId: { in: workspaceIds } }, select: { id: true, workspaceId: true, user: { select: { name: true } } } }),
+      (row) => `${this.summary()} for ${row.user.name}`,
+      this.summary(),
+    );
   }
 
   /** The rules, the plan and the answer format. The plan holds topics, categories, levels, marks and minutes only. */
