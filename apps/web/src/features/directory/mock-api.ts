@@ -1,6 +1,6 @@
 "use client";
 
-import { type Position, type AttendanceMode, type Resource } from "@/lib/mock/types";
+import { type Position, type AttendanceMode, type Resource } from "@/lib/types";
 import { getDB, mutate } from "@/lib/mock/store";
 import { todayISO } from "@/lib/utils";
 

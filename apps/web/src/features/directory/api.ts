@@ -7,7 +7,7 @@
 import type { ActivateUserRequest, ArchiveUserRequest, ArchivedUserListResponse, FeedbackVersionItem, MyDirectoryResponse, MyPmProfileResponse, SkillListResponse, TeamListItem, TeamListResponse, UpdateUserRequest, UserExportResponse, UserListQuery, UserListResponse, UserProfileResponse, UserSearchItem, UserSearchResponse } from "@bs23/contracts";
 import type { UserProgressSummaryResponse } from "@bs23/contracts";
 import { ApiError, request } from "@/lib/api-client";
-import { fail, ok, type Result } from "@/lib/mock/core";
+import { fail, ok, type Result } from "@/lib/result";
 import type { TraineeInput } from "./mock-api";
 
 export type ApiTeam = TeamListItem;

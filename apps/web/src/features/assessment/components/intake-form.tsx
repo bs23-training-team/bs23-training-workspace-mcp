@@ -1,6 +1,5 @@
 "use client";
-import type { IntakeSkillAnswer } from "@/lib/mock/types";
-import { INTAKE_ABILITY, INTAKE_DESCRIPTION_MAX, INTAKE_DURATION, INTAKE_LAST_USED, INTAKE_LEVELS, INTAKE_NO_PROJECTS, INTAKE_PROJECT_KINDS, INTAKE_WORK_TYPES, JOINING_ROLES, TECHNOLOGIES } from "@/lib/mock/content";
+import { INTAKE_ABILITY, INTAKE_DESCRIPTION_MAX, INTAKE_DURATION, INTAKE_LAST_USED, INTAKE_LEVELS, INTAKE_NO_PROJECTS, INTAKE_PROJECT_KINDS, INTAKE_WORK_TYPES, JOINING_ROLES, TECHNOLOGIES, type IntakeSkillAnswer } from "../intake-options";
 import { Card, Checkbox, ChoiceGroup, Field, Select, Textarea } from "@/components/ui/ui";
 import type { IntakeFormAnswers } from "../intake-adapter";
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Position, AttendanceMode, Resource } from "@/lib/mock/types";
+import type { Position, AttendanceMode, Resource } from "@/lib/types";
 import type { TraineeInput } from "../mock-api";
 import { createTrainee, listWorkspaceTeams, type AccountCredentials, type ApiTeam } from "../api";
 import { CredentialsDialog } from "./credentials-dialog";

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Avatar, Button } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
-import type { Result } from "@/lib/mock/core";
+import type { Result } from "@/lib/result";
 
 const MAX_SIDE = 256;
 const MAX_BYTES = 60 * 1024; // the API's limit (MAX_PHOTO_BYTES)
