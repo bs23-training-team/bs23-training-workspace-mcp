@@ -98,8 +98,6 @@ suite('reports against real PostgreSQL', () => {
   });
 
   afterAll(async () => {
-    await prisma.mailAttempt.deleteMany({ where: { workspaceId } });
-    await prisma.mailDelivery.deleteMany({ where: { workspaceId } });
     await prisma.reportFile.deleteMany({ where: { workspaceId } });
     await prisma.reportVersion.deleteMany({ where: { workspaceId } });
     await prisma.report.deleteMany({ where: { workspaceId } });
