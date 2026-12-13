@@ -146,9 +146,9 @@ export function AppShell({ role, children }: { role: Role; children: ReactNode }
   const nav = role === "PM" ? PM_NAV : TRAINEE_NAV;
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/") || (href === "/pm/users" && pathname.startsWith("/pm/trainees"));
 
-  const signOut = () => {
+  const signOut = async () => {
     setMenu(false); // Next.js keeps this page's state: the menu must not be open at the next sign-in
-    logout();
+    await logout();
     router.replace("/login");
   };
 
@@ -220,7 +220,7 @@ export function AppShell({ role, children }: { role: Role; children: ReactNode }
                 <Link role="menuitem" href={role === "PM" ? "/pm/settings" : "/trainee/profile"} onClick={() => setMenu(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-slate-50">
                   <Settings className="h-4 w-4" /> Settings
                 </Link>
-                <button role="menuitem" onClick={signOut} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50">
+                <button role="menuitem" onClick={() => void signOut()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50">
                   <LogOut className="h-4 w-4" /> Sign out
                 </button>
               </div>

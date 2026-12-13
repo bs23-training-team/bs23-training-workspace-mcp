@@ -2,8 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { homeFor } from "../mock-api";
-import { changePassword, useApiSession, useSessionUser } from "../api";
+import { changePassword, homeFor, useApiSession, useSessionUser } from "../api";
 import { Alert, Button, Field, Input, Loading } from "@/components/ui/ui";
 
 /** Forced first-login password change (FR-AUTH-03). */
