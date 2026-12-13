@@ -2,18 +2,14 @@
 // this file only re-exports them under the names the screens use, and keeps the types that are only the web's.
 
 export type {
-  AttendanceDayKind as DayKind,
-  AttendanceDayStatus as ApiDayStatus,
   AttendanceMeetingRecord as MeetingRecord,
   AttendanceMeetingStatus as MeetingStatus,
   AttendanceMeetingsResponse as MeetingsResponse,
   ErpAttendanceResponse,
   ErpDay,
-  ErpSummary,
   LeaveItem,
   LeaveRequestInput as LeaveInput,
   LeaveStatus,
-  LeaveTypeLabel,
   ManualAttendanceInput,
   ManualAttendanceResult,
   ReconciliationStatus,

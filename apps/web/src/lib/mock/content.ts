@@ -20,19 +20,6 @@ export const TECHNOLOGIES = [
   "Other",
 ];
 
-export const EXPERIENCE_LEVELS = ["Beginner", "Intermediate", "Advanced"];
-export const CONFIDENCE_LEVELS = ["Not confident", "Somewhat confident", "Confident", "Very confident"];
-export const IMPROVEMENT_AREAS = [
-  "Problem solving",
-  "Clean code",
-  "System design",
-  "Testing",
-  "Databases",
-  "DevOps & deployment",
-  "Communication",
-  "Version control",
-];
-
 // Intake questions (step 1 of the skill assessment).
 export const INTAKE_LEVELS = ["Complete beginner", "Currently learning", "Have completed personal projects", "Have internship experience", "Have professional work experience"];
 export const INTAKE_WORK_TYPES = ["Web Development", "Mobile App Development", "Data and AI", "Infrastructure and Cloud", "Cybersecurity", "Design", "Other"];
@@ -44,18 +31,6 @@ export const INTAKE_NO_PROJECTS = "No projects yet";
 export const INTAKE_DESCRIPTION_MAX = 500;
 
 // Proctored skill quiz.
-export const SKILL_QUIZ_DEFAULT_MINUTES = 20;
-export const SKILL_QUIZ_MAX_VIOLATIONS = 3;
-export const PROCTOR_RULE_LABEL = {
-  TAB_HIDDEN: "Left the quiz tab or window",
-  FULLSCREEN_EXIT: "Exited full-screen mode",
-  COPY_PASTE: "Tried to copy, cut or paste",
-  RIGHT_CLICK: "Used the right-click menu",
-  PAGE_RELOAD: "Reloaded or reopened the page during the quiz",
-} as const;
-
-export const TRACKS = ["Frontend", "Backend", "Full Stack", "QA", "DevOps", "Foundations"];
-
 export interface BankQuestion {
   id: string;
   technology: string;
@@ -111,20 +86,6 @@ export const QUESTION_BANK: BankQuestion[] = [
   q("te1", "Testing", "Beginner", "Which test checks one function in isolation?", ["E2E test", "Unit test", "Load test", "Smoke test"], 1),
   q("te2", "Testing", "Intermediate", "What is a mock used for?", ["Speeding CPU", "Replacing a dependency with a controlled fake", "Measuring coverage", "Formatting code"], 1),
   q("te3", "Testing", "Advanced", "What does mutation testing measure?", ["Coverage lines", "How well tests detect injected faults", "Response time", "Flakiness"], 1),
-];
-
-export const PRACTICAL_PROMPT =
-  "Describe how you would build a small feature end to end: a form that saves a user's leave request. Mention the UI, validation, API and data storage.";
-
-/** Report sections in display order; the UI numbers them 1…N. */
-export const REPORT_SECTIONS = [
-  "Skill analysis result",
-  "Courses result",
-  "Proctoring result",
-  "Attendance",
-  "Gamification",
-  "Sprint",
-  "LND feedback",
 ];
 
 export const NOTIFICATION_CATEGORIES = [

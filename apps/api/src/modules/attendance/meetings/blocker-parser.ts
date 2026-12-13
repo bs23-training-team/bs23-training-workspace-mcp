@@ -17,7 +17,7 @@ const FILE = `(?:the )?${DS} (?:file|sheet)`;
 const ON_TIME = '(?:on|in) time';
 
 /** Kinds in priority order. For one cell, NOT_ATTENDED wins over NOT_ON_TIME (see parseBlockerText). */
-export const PHRASES: ReadonlyArray<{ kind: BlockerKind; patterns: readonly string[] }> = [
+const PHRASES: ReadonlyArray<{ kind: BlockerKind; patterns: readonly string[] }> = [
   {
     kind: 'NOT_ATTENDED',
     patterns: [

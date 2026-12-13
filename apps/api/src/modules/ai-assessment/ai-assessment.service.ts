@@ -27,7 +27,7 @@ export function questionCount(period: AiAssessmentPeriod, workItems: number): nu
   return Math.min(max, base + Math.floor(Math.max(0, workItems) / 3));
 }
 
-export function todayIso(now = new Date()): string {
+function todayIso(now = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 

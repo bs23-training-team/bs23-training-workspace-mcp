@@ -27,11 +27,10 @@ apps/web/src/
   components/ui/             shared building blocks (packages/ui is an empty placeholder for now)
 ```
 
-**Connected (real `api.ts`, no `mock-api.ts`):** `ai-assessment`, `attendance`, `course-roadmap`,
-`dashboard`, `engagement`, `notifications`, `policy`, `reports`. `shell` has no API of its own.
+**Connected (real `api.ts`, no `mock-api.ts`):** `ai-assessment`, `assessment`, `attendance`, `course-roadmap`,
+`dashboard`, `engagement`, `gamification-core`, `learning`, `notifications`, `policy`, `reports`. `shell` has no API of its own.
 
-**Real `api.ts` and still a `mock-api.ts` (6 features):** `assessment`, `auth`, `directory`,
-`gamification-core`, `learning`, `sprint`. Run `git grep mock-api` to see what is left. What remains is
+**Real `api.ts` and still a `mock-api.ts` (3 features):** `auth`, `directory`, `sprint`. Run `git grep mock-api` to see what is left. What remains is
 partly the old screens and partly helpers other modules still import (the sprint file says so in its header).
 
 **`lib/mock` still exists.** It is imported by those seven features, by `app/page.tsx` and by

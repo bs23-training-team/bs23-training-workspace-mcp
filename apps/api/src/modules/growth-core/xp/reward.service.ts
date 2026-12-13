@@ -11,7 +11,7 @@ import type { XpLedger } from './xp-ledger.types.js';
 import { XpRulesService } from './xp-rules.service.js';
 import type { XpRulesReader } from './xp-rules.types.js';
 
-export type RewardSkipReason = 'LATE' | 'NOT_MASTERED' | 'UNKNOWN_USER';
+type RewardSkipReason = 'LATE' | 'NOT_MASTERED' | 'UNKNOWN_USER';
 
 export interface RewardOutcome {
   /** true only when this call created a new event. */

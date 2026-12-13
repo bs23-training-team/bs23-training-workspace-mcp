@@ -4,7 +4,7 @@ import type { Tx } from '../ports/db.js';
 import type { LevelsPort } from '../ports/levels.port.js';
 import type { NotificationPort } from '../ports/notification.port.js';
 
-export const DEFAULT_LEVELS: ActiveLevel[] = [
+const DEFAULT_LEVELS: ActiveLevel[] = [
   { id: 'lvl-1', name: 'Rookie', minXp: 0 },
   { id: 'lvl-2', name: 'Builder', minXp: 250 },
   { id: 'lvl-3', name: 'Pro', minXp: 600 },

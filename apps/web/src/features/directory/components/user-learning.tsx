@@ -1,6 +1,5 @@
 "use client";
 
-import type { RoadmapCourse } from "@bs23/contracts";
 import { Badge, Card, ErrorState, Loading, ProgressBar, Table, Td } from "@/components/ui/ui";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { getUserRoadmap, getUserSkillProfile } from "../profile-parts-api";

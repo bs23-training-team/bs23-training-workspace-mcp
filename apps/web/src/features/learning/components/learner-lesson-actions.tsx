@@ -20,7 +20,7 @@ import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { completeLesson } from "../api";
 import { useLesson, useTopic } from "../hooks";
-import { Alert, Badge, Button, Card, ProgressBar } from "@/components/ui/ui";
+import { Alert, Badge, Button, ProgressBar } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
 
 /**

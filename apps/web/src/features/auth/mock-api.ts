@@ -3,7 +3,6 @@
 // What is left of the auth mock: profile, photo and the session list (until they are connected), and two helpers.
 // Sign-in, sign-out and the passwords are real (see ./api).
 
-import { Result, fail, ok } from "@/lib/mock/core";
 import { getDB, mutate } from "@/lib/mock/store";
 import { userById } from "@/lib/mock/selectors";
 import { logout as apiLogout } from "./api";
@@ -32,30 +31,3 @@ export function logout() {
   void apiLogout();
 }
 
-export function endSession(sessionId: string) {
-  mutate((d) => {
-    d.sessions = d.sessions.filter((s) => s.id !== sessionId);
-  });
-}
-
-export function updateProfile(userId: string, input: { name: string; bio: string }): Result {
-  if (!input.name.trim()) return fail("Display name cannot be empty.");
-  mutate((d) => {
-    const u = d.users.find((x) => x.id === userId)!;
-    u.name = input.name.trim();
-    u.bio = input.bio.trim();
-  });
-  return ok();
-}
-
-/** Quick check before an upload, for fast feedback. */
-export function validatePhoto(file: File): string | null {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) return "Choose a JPG, PNG or WebP image under 2 MB.";
-  return null;
-}
-
-export function setPhoto(userId: string, dataUrl: string | undefined) {
-  mutate((d) => {
-    d.users.find((x) => x.id === userId)!.photoUrl = dataUrl;
-  });
-}

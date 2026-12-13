@@ -51,7 +51,7 @@ export function weekStartOf(iso: string) {
   return toISODate(d);
 }
 
-export function daysBetween(a: string, b: string) {
+function daysBetween(a: string, b: string) {
   return Math.round((parseISODate(b).getTime() - parseISODate(a).getTime()) / 86400000);
 }
 
@@ -88,11 +88,6 @@ export function timeAgo(iso: string) {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-export function nowHHMM() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
 /* ---------- labels ---------- */
 
 export const POSITION_LABEL: Record<Position, string> = {
@@ -122,19 +117,6 @@ export function initials(name: string) {
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase())
     .join("");
-}
-
-export function pct(n: number, d: number) {
-  if (!d) return 0;
-  return Math.round((n / d) * 100);
-}
-
-export function isHttpsUrl(u: string) {
-  try {
-    return new URL(u).protocol === "https:";
-  } catch {
-    return false;
-  }
 }
 
 export function isEmail(e: string) {

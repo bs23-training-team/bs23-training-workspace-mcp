@@ -5,7 +5,7 @@ export const unlockHint = (previousTitle?: string) =>
   previousTitle ? `Finish ${previousTitle} to unlock` : "Finish the previous module to unlock";
 
 /** Where the learner takes a final assessment: the My Progress Check page. */
-export const FINAL_ASSESSMENT_HREF = "/trainee/final-assessment";
+const FINAL_ASSESSMENT_HREF = "/trainee/final-assessment";
 
 /** How the "Final assessment" step of a course reads and whether it leads anywhere. */
 export type FinalAssessmentStep = { locked: boolean; hint: string; href?: string };

@@ -16,7 +16,7 @@ export interface LearnerActor {
  * - `workspaceId`: the account's workspace
  * - `role`: `'PM' | 'USER'`
  */
-export interface AuthUserPayload {
+interface AuthUserPayload {
     sub?: string;
     sid?: string;
     workspaceId?: string;

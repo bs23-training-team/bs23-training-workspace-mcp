@@ -22,8 +22,8 @@ export interface OrgLocal {
 }
 
 /** Asia/Dhaka is UTC+6 with no daylight saving. */
-export const ORG_UTC_OFFSET_HOURS = 6;
-export const ORG_UTC_OFFSET_MS = ORG_UTC_OFFSET_HOURS * 60 * 60 * 1000;
+const ORG_UTC_OFFSET_HOURS = 6;
+const ORG_UTC_OFFSET_MS = ORG_UTC_OFFSET_HOURS * 60 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;

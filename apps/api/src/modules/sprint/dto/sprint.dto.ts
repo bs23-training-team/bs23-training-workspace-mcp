@@ -30,7 +30,7 @@ import { IsDay, trim } from './base.dto.js';
  */
 
 /** The kind of owner a task can be sent to. The same words as the `TaskCategory` enum. */
-export const TASK_CATEGORIES = SPRINT_TASK_CATEGORIES;
+const TASK_CATEGORIES = SPRINT_TASK_CATEGORIES;
 export type TaskCategoryValue = (typeof TASK_CATEGORIES)[number];
 
 /** `POST /sprint/tasks` — create a task (U3, SRS 5.3). */

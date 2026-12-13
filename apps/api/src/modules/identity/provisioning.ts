@@ -15,7 +15,7 @@ import { normalizeEmail } from './email.js';
 import { hashPassword } from './password.js';
 
 /** Initial PM bootstrap retains its PM-number allocation (PM001, PM002, ...). */
-export const PM_ID_FORMAT = /^PM\d{3,}$/;
+const PM_ID_FORMAT = /^PM\d{3,}$/;
 export const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** IDs for PM and trainee accounts created through the dashboard. */
 export const NEW_ACCOUNT_ID_FORMAT = /^BS[0-9]{4}$/;
@@ -42,9 +42,9 @@ export function parseDateOnly(value: unknown): Date | null {
         ? null
         : date;
 }
-export const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MIN_LENGTH = 8;
 // scrypt hashes the whole input, so an absurdly long password is refused.
-export const PASSWORD_MAX_LENGTH = 128;
+const PASSWORD_MAX_LENGTH = 128;
 
 /** Why a password is not acceptable, or null. */
 export function passwordProblem(password: unknown): string | null {

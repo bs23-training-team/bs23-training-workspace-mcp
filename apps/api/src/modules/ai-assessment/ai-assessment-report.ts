@@ -11,7 +11,7 @@ import { AI_USE_DISCLAIMER, AI_USE_PROTECTIONS, combineLikelihood, measureAiUse 
 export const READY_SCORE = 70;
 export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-export const strings = (v: unknown, n: number, max: number) =>
+const strings = (v: unknown, n: number, max: number) =>
   Array.isArray(v) ? v.map((x) => str(x, max)).filter((x) => x !== '').slice(0, n) : [];
 
 /** One written question with the answer given: what the agent grades. No name and no id except the question's own number. */

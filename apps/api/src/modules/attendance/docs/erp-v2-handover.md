@@ -152,7 +152,7 @@ Existing tests to keep green: `pnpm test` (unit) and, for the attendance specs t
 
 ## 10. The web is already connected
 
-The web screens call these routes through the shared client (`apps/web/src/lib/api-client.ts`) with the types from `@bs23/contracts` (`packages/contracts/src/attendance`). Nothing in the web changes when the real ERP replaces the dummy client: the response shape is the same and `sourceMode` becomes `LIVE`. `day-rule.ts` and the office and meeting tables in `features/attendance` remain because the dashboard (E01) and the user profile (E02) still use them; remove them when those screens read the API.
+The web screens call these routes through the shared client (`apps/web/src/lib/api-client.ts`) with the types from `@bs23/contracts` (`packages/contracts/src/attendance`). Nothing in the web changes when the real ERP replaces the dummy client: the response shape is the same and `sourceMode` becomes `LIVE`. The old browser day rule (`day-rule.ts`) was removed on 2026-12-13 as unused.
 
 ## 11. WFH
 

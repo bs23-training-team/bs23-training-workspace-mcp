@@ -33,7 +33,7 @@ export const SHEET_COLUMNS = SPRINT_SHEET_COLUMNS;
 export type SheetColumnValue = (typeof SHEET_COLUMNS)[number];
 
 /** The decision a PM records on behalf of a task owner (P7, SRS DS-02.4). */
-export const OWNER_DECISIONS = SPRINT_OWNER_DECISIONS;
+const OWNER_DECISIONS = SPRINT_OWNER_DECISIONS;
 export type OwnerDecisionValue = (typeof OWNER_DECISIONS)[number];
 
 /** `GET /pm/sprint/weeks` — the weeks of a team (P1). */

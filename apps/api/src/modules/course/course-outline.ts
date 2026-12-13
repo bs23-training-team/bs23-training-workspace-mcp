@@ -4,11 +4,11 @@
  * repeat submitted text.
  */
 
-export const OUTLINE_TITLE_MAX = 200;
-export const OUTLINE_DESCRIPTION_MAX = 1000;
-export const OUTLINE_SKILLS_MIN = 1;
-export const OUTLINE_SKILLS_MAX = 8;
-export const OUTLINE_SKILL_MAX = 60;
+const OUTLINE_TITLE_MAX = 200;
+const OUTLINE_DESCRIPTION_MAX = 1000;
+const OUTLINE_SKILLS_MIN = 1;
+const OUTLINE_SKILLS_MAX = 8;
+const OUTLINE_SKILL_MAX = 60;
 
 export type CourseOutline = {
   description: string;

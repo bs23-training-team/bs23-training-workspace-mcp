@@ -24,7 +24,6 @@ import {
   RotateCcw,
   GraduationCap,
   Archive,
-  FileQuestion,
   Bot,
 } from "lucide-react";
 import { useDB, resetDemoData } from "@/lib/mock/store";

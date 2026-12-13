@@ -1,58 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
-import type { DB, User } from "@/lib/mock/types";
+import { useState } from "react";
 import { changePassword } from "../api";
-import { endSession, setPhoto, validatePhoto } from "../mock-api";
-import { Avatar, Badge, Button, Card, Field, Input, Select } from "@/components/ui/ui";
+import { Button, Card, Field, Input } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
-import { formatDateTime } from "@/lib/utils";
-
-export function PhotoUpload({ user }: { user: User }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState("");
-  return (
-    <div className="flex items-center gap-4">
-      <Avatar name={user.name} src={user.photoUrl} size={72} />
-      <div>
-        <input
-          ref={ref}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          className="sr-only"
-          aria-label="Upload profile picture"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (!f) return;
-            const err = validatePhoto(f);
-            if (err) return setError(err);
-            setError("");
-            const reader = new FileReader();
-            reader.onload = () => setPhoto(user.id, reader.result as string);
-            reader.readAsDataURL(f);
-          }}
-        />
-        <div className="flex gap-2">
-          <Button size="sm" variant="secondary" onClick={() => ref.current?.click()}>
-            Upload photo
-          </Button>
-          {user.photoUrl && (
-            <Button size="sm" variant="ghost" onClick={() => setPhoto(user.id, undefined)}>
-              Remove
-            </Button>
-          )}
-        </div>
-        <p className="mt-1 text-xs text-muted">JPG, PNG or WebP, up to 2 MB.</p>
-        {error && (
-          <p role="alert" className="mt-1 text-xs text-red-600">
-            {error}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
 
 export function PasswordCard() {
   const toast = useToast();
@@ -91,39 +42,3 @@ export function PasswordCard() {
   );
 }
 
-export function SessionsCard({ db, userId }: { db: DB; userId: string }) {
-  const sessions = db.sessions.filter((s) => s.userId === userId);
-  return (
-    <Card title="Active sessions" description="Server-side session list (Assumption). Ending a session signs that device out.">
-      <ul className="divide-y divide-line">
-        {sessions.map((s) => (
-          <li key={s.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-            <span>
-              <span className="font-medium">{s.device}</span>
-              <span className="block text-xs text-muted">Signed in {formatDateTime(s.createdAt)}</span>
-            </span>
-            {s.id === db.currentSessionId ? (
-              <Badge tone="green">This device</Badge>
-            ) : (
-              <Button size="sm" variant="secondary" onClick={() => endSession(s.id)}>
-                End session
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
-export function LanguageCard() {
-  return (
-    <Card title="Interface language">
-      <Field label="Language" htmlFor="lang" hint="English is the only interface language in v1.">
-        <Select id="lang" value="en" disabled onChange={() => {}}>
-          <option value="en">English</option>
-        </Select>
-      </Field>
-    </Card>
-  );
-}

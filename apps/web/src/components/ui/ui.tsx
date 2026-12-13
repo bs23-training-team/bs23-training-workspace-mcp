@@ -3,7 +3,7 @@
 import { forwardRef, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn, initials } from "@/lib/utils";
 import { Loader2, Inbox, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
-import type { IntegrationStatusValue, SourceStatus } from "@/lib/mock/types";
+import type { SourceStatus } from "@/lib/mock/types";
 
 /* ------------------------------- Button ------------------------------- */
 
@@ -156,7 +156,7 @@ export function Badge({ children, tone = "gray", className }: { children: ReactN
   return <span className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", badgeTones[tone], className)}>{children}</span>;
 }
 
-export function statusTone(s: string): Tone {
+function statusTone(s: string): Tone {
   const k = s.toLowerCase();
   if (["approved", "strong", "done", "final", "awarded", "accepted", "attended", "connected", "low", "resolved", "published", "mastered"].some((x) => k.includes(x))) return "green";
   if (["pending", "developing", "provisional", "medium", "held", "queued", "stale", "self", "needs revision"].some((x) => k.includes(x))) return "amber";
@@ -173,22 +173,6 @@ export function StatusBadge({ status }: { status: string }) {
 export function SourceBadge({ source }: { source: SourceStatus }) {
   const tone: Tone = source === "connected" ? "green" : source === "sample" ? "amber" : source === "PM-entered" ? "purple" : "gray";
   return <Badge tone={tone}>{source}</Badge>;
-}
-
-export function IntegrationStatus({ name, status, lastSync, onRetry }: { name: string; status: IntegrationStatusValue; lastSync?: string; onRetry?: () => void }) {
-  const tone: Tone = status === "Connected" ? "green" : status === "Stale cached data" ? "amber" : status.startsWith("Failed") ? "red" : "gray";
-  return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm">
-      <span className="font-medium">{name}</span>
-      <Badge tone={tone}>{status}</Badge>
-      <span className="text-xs text-muted">Last successful sync: {lastSync ? new Date(lastSync).toLocaleString("en-GB") : "never"}</span>
-      {onRetry && status.startsWith("Failed") && (
-        <Button size="sm" variant="secondary" onClick={onRetry}>
-          Retry
-        </Button>
-      )}
-    </div>
-  );
 }
 
 export function StatCard({ label, value, hint, icon, href }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; href?: string }) {
@@ -279,35 +263,6 @@ export function ProgressBar({ value, tone = "blue", label }: { value: number; to
     <div role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label} className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
       <div className={cn("h-full rounded-full", color)} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
     </div>
-  );
-}
-
-export function ProgressRing({ value, size = 96, label, sublabel }: { value: number; size?: number; label?: string; sublabel?: string }) {
-  const r = (size - 12) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <figure className="flex flex-col items-center gap-1" aria-label={`${label ?? "Progress"}: ${value}%`}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} stroke="#e3e8ef" strokeWidth="10" fill="none" />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke="#2f6fed"
-          strokeWidth="10"
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - Math.min(100, value) / 100)}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-        <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="fill-ink text-lg font-semibold">
-          {value}%
-        </text>
-      </svg>
-      {label && <figcaption className="text-xs font-medium text-ink">{label}</figcaption>}
-      {sublabel && <span className="text-xs text-muted">{sublabel}</span>}
-    </figure>
   );
 }
 

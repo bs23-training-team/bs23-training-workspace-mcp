@@ -25,7 +25,7 @@ export type Course = {
 };
 
 /** A lesson row as `GET /courses/:id` returns it: the title and the order, but no content. */
-export type LessonSummary = {
+type LessonSummary = {
   id: string;
   title: string;
   order: number;
@@ -46,7 +46,7 @@ export type RawVideo = {
 export type RawVideos = (RawVideo | string)[] | null | undefined;
 
 /** A module as `GET /courses/:id` returns it. */
-export type CourseModule = {
+type CourseModule = {
   id: string;
   courseId: string;
   title: string;

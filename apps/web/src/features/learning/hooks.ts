@@ -4,7 +4,7 @@
 // After a change (see ./api), call `reload()` on every read the change touches.
 
 import { useCallback, useEffect, useState } from "react";
-import { errorText, getCourse, getLesson, getRoadmap, getTopic } from "./api";
+import { errorText, getCourse, getLesson, getTopic } from "./api";
 
 export type Loaded<T> = {
   /** The last answer. It stays while a reload is running, and when a reload fails. */
@@ -50,8 +50,6 @@ function useRead<T>(read: () => Promise<T>, enabled = true): Loaded<T> {
 }
 
 // ---------- The learner's own roadmap ----------
-
-export const useRoadmap = () => useRead(getRoadmap);
 
 /**
  * One course. The id comes from the route, so the read is built once per course.

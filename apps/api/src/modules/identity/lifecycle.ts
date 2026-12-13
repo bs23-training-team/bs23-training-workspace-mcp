@@ -30,7 +30,7 @@ const MAX_BATCHES = 500;
 type LifecycleDb = Pick<PrismaService, 'user' | 'session' | 'authToken' | '$transaction'>;
 
 /** Users that are past their departure date and not yet archived. */
-export function departedUsersWhere(now: Date = new Date()) {
+function departedUsersWhere(now: Date = new Date()) {
     return { archivedAt: null, departureDate: { lt: orgToday(now) } };
 }
 

@@ -14,10 +14,10 @@ import type { Request, Response } from 'express';
 
 export const ACCESS_COOKIE = 'bs23_at';
 export const REFRESH_COOKIE = 'bs23_rt';
-export const CSRF_HEADER = 'x-requested-with';
-export const CSRF_VALUE = 'bs23-web';
+const CSRF_HEADER = 'x-requested-with';
+const CSRF_VALUE = 'bs23-web';
 /** The access token's lifetime in seconds. Must match the `expiresIn` the tokens are signed with (15 minutes). */
-export const ACCESS_COOKIE_MAX_AGE_S = 15 * 60;
+const ACCESS_COOKIE_MAX_AGE_S = 15 * 60;
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -50,7 +50,7 @@ export function lacksCsrfHeader(request: Pick<Request, 'headers' | 'method'>): b
 
 type CookieSettings = { secure: boolean; refreshPath: string };
 
-export function cookieSettings(config: Pick<ConfigService, 'get'>): CookieSettings {
+function cookieSettings(config: Pick<ConfigService, 'get'>): CookieSettings {
     const flag = config.get<string>('AUTH_COOKIE_SECURE')?.trim().toLowerCase();
     const production = (config.get<string>('NODE_ENV') ?? process.env['NODE_ENV']) === 'production';
     const secure = flag === 'true' ? true : flag === 'false' ? false : production;

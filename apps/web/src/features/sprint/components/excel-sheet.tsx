@@ -6,7 +6,7 @@ import type { SprintSheetColumn } from "@bs23/contracts";
 import { Button } from "@/components/ui/ui";
 import { cn, formatDate, parseISODate } from "@/lib/utils";
 
-export const DS_DAY_COLS: { col: Exclude<SprintSheetColumn, "PLAN">; label: string }[] = [
+const DS_DAY_COLS: { col: Exclude<SprintSheetColumn, "PLAN">; label: string }[] = [
   { col: "YESTERDAY", label: "What I did Yesterday" },
   { col: "HOURS", label: "Spent Hours" },
   { col: "TODAY", label: "What I will do Today" },
@@ -14,10 +14,10 @@ export const DS_DAY_COLS: { col: Exclude<SprintSheetColumn, "PLAN">; label: stri
 ];
 
 /** A, B, … Z, AA, AB … (spreadsheet column letters). */
-export const columnLetters = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : columnLetters(Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26)));
+const columnLetters = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : columnLetters(Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26)));
 
 /** "02 Nov 2026 (Monday)" — day-header band text and XLSX header. */
-export const dayBandLabel = (iso: string) => `${formatDate(iso)} (${parseISODate(iso).toLocaleDateString("en-GB", { weekday: "long" })})`;
+const dayBandLabel = (iso: string) => `${formatDate(iso)} (${parseISODate(iso).toLocaleDateString("en-GB", { weekday: "long" })})`;
 
 export const weekTabLabel = (weekStart: string, addDays: (iso: string, n: number) => string) => {
   const short = (iso: string) => parseISODate(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });

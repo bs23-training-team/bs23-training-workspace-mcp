@@ -6,4 +6,3 @@ export { PmProfileCard } from "./components/pm-profile-card";
 export { useOwnProfile, announceOwnProfileChanged } from "./use-own-profile";
 export { PhotoPicker } from "./components/photo-picker";
 export { PmSearch } from "./components/pm-search";
-export { CredentialsDialog } from "./components/credentials-dialog";

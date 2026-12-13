@@ -25,7 +25,7 @@ import { ownerData, type AuthRole } from './account.js';
  * the schema comment names "mail.report" / "notification.email" as examples of
  * the consumers' types, so these are namespaced `auth.*` to stay separate.
  */
-export type AuthEventType =
+type AuthEventType =
     | 'auth.account_created'
     | 'auth.password_changed'
     | 'auth.password_reset_completed'

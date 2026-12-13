@@ -11,7 +11,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 
 /** Where lesson files go with LESSON_STORAGE=local (development, CI and the e2e tests only). Ignored by git. */
-export const LOCAL_STORAGE_DIR = '.local-storage';
+const LOCAL_STORAGE_DIR = '.local-storage';
 
 /** The variables Supabase storage needs. Their values are never logged or put in a message. */
 const SUPABASE_REQUIRED = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] as const;

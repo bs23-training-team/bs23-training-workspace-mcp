@@ -4,6 +4,6 @@
 // that are left belong to screens of other modules that have no sprint API yet; they are
 // exported from here so those screens keep working. See ./mock-api for when they go away.
 export { MeetingBanner } from "./components/meeting-banner";
-export { useSprintData, sprintErrorMessage } from "./hooks";
+export { useSprintData } from "./hooks";
 export * from "./api";
-export { verifyTaskOwner, alertStaleOwnerApprovals } from "./mock-api";
+export { alertStaleOwnerApprovals } from "./mock-api";

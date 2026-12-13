@@ -23,7 +23,7 @@ import { isWeekend, previousDaySkippingWeekend } from '../time/org-time.js';
  * - `xp.sprint_on_time` -> E09 (growth-core)
  * - `notification.sprint` -> E01 (the notification worker)
  */
-export const OUTBOX_TYPES = {
+const OUTBOX_TYPES = {
   xpOnTimeSprint: 'xp.sprint_on_time',
   notification: 'notification.sprint',
 } as const;
