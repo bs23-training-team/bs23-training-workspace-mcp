@@ -18,7 +18,7 @@ The attendance screens in `apps/web/src/features/attendance/` run on this API th
 | PM, Leave requests | `GET /leave`, `PATCH /leave/:id/decision` |
 | PM, Reconciliation | `GET /reconciliation`, `PATCH /reconciliation/:id/resolve` |
 
-Still on the old browser mock, by other owners: the user profile attendance tables (E02) and the dashboard numbers (E01), through `day-rule.ts` and `components/attendance.tsx`. They stay until those owners connect their screens. Notifications are not sent.
+The old browser attendance tables and day rule (`day-rule.ts`, `components/attendance.tsx`) were removed on 2026-12-13: nothing used them. Notifications are not sent.
 
 Facts about the screens: the ERP and Teams routes read one user at a time; the ERP tab shows the first managed user until the PM picks another. A missing exit time shows "Unknown", never `00:00`. The month filter never asks for future days. The Teams tab shows the PM's own note text; a trainee gets a fixed label (see `teams-from-blockers.md`).
 
@@ -70,7 +70,9 @@ Statuses the screen must handle: `WEEKEND, HOLIDAY, OUT_OF_PERIOD, MANUAL, OFFIC
 | Office trip | `officeTrip` |  |
 | (not in the mock) | `entryUnknown`, `inProgress` | `entryUnknown` is "row without entry time"; `inProgress` is today for an office user. Add tiles or fold them into the note line |
 
-## 4. The old web day rule (`day-rule.ts`) and the API
+## 4. The old web day rule (`day-rule.ts`, removed 2026-12-13) and the API
+
+Kept as a record of how the old browser rule differed from the API.
 
 | # | Topic | Web mock (`day-rule.ts`) | API (`calc/day-status.ts`) | Status |
 |---|---|---|---|---|

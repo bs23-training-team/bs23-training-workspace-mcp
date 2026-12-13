@@ -157,19 +157,3 @@ export interface LessonCompletionResult {
     /** When the video of the lesson was finished, as an ISO string. null when it was not part of this call. */
     videoCompletedAt: string | null;
 }
-
-// ---------- Assignment and generation (PR #133) ----------
-//
-// The assignment lifecycle of the learning module: the generation job that produces an
-// assignment, the assignment itself, its rubric, the submissions and the evaluations.
-// See ./generation.ts and ./assignment.ts.
-
-export * from './generation.js';
-export * from './assignment.js';
-
-// ---------- Lesson quiz ----------
-//
-// The quiz of one lesson: its questions, the attempts a learner makes of it and the graded
-// result. See ./quiz.ts.
-
-export * from './quiz.js';

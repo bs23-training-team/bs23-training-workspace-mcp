@@ -17,10 +17,6 @@ export type ReportPeriodTypeDto = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'FULL';
 
 export type ReportSourceStatus = 'connected' | 'sample' | 'PM-entered' | 'unavailable';
 
-export type MailStatusDto = 'QUEUED' | 'ACCEPTED' | 'FAILED';
-
-export type MailPurposeDto = 'REPORT' | 'TASK_OWNER_APPROVAL';
-
 export interface ReportEvidenceLine {
   label: string;
   value: string;
@@ -73,28 +69,6 @@ export interface ReportFileDto {
   generatedAt: string;
 }
 
-export interface MailAttemptDto {
-  id: string;
-  attemptNo: number;
-  status: MailStatusDto;
-  error: string | null;
-  attemptedAt: string;
-}
-
-export interface MailDeliveryDto {
-  id: string;
-  purpose: MailPurposeDto;
-  reportId: string | null;
-  reportVersionId: string | null;
-  recipient: string;
-  subject: string;
-  status: MailStatusDto;
-  attempts: number;
-  createdAt: string;
-  updatedAt: string;
-  mailAttempts: MailAttemptDto[];
-}
-
 export interface ReportUserSummary {
   userId: string;
   name: string;
@@ -128,7 +102,6 @@ export interface PmReportResponse {
   visualSummary: ReportVisualSummary;
   liveSections: ReportSectionData[];
   versions: ReportVersionSummary[];
-  mailDeliveries: MailDeliveryDto[];
 }
 
 export interface TraineePublishedReportItem {
@@ -170,11 +143,4 @@ export interface SaveReportVersionInput {
 export interface PublishReportInput {
   sections?: ReportSectionData[];
   note?: string;
-}
-
-export interface SendReportEmailInput {
-  reportVersionId?: string;
-  recipient: string;
-  subject: string;
-  message: string;
 }

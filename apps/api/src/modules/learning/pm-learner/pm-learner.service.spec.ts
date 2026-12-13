@@ -4,14 +4,12 @@ import { PmLearnerService } from './pm-learner.service.js';
 describe('PmLearnerService', () => {
     const prisma = { user: { findFirst: vi.fn() } };
     const learning = { getRoadmap: vi.fn() };
-    const progress = { getAssignmentProgress: vi.fn() };
-    const service = new PmLearnerService(prisma as never, learning as never, progress as never);
+    const service = new PmLearnerService(prisma as never, learning as never);
 
     beforeEach(() => {
         vi.clearAllMocks();
         prisma.user.findFirst.mockResolvedValue({ userId: 'BS23001' });
         learning.getRoadmap.mockResolvedValue({ courses: [] });
-        progress.getAssignmentProgress.mockResolvedValue({ assignments: [] });
     });
 
     it('reads any user of the workspace, whoever manages the user (no pmId in the lookup)', async () => {
@@ -24,16 +22,9 @@ describe('PmLearnerService', () => {
         expect(learning.getRoadmap).toHaveBeenCalledWith({ role: 'USER', userId: 'BS23001', workspaceId: 'ws1' });
     });
 
-    it('answers the assignment results of the user', async () => {
-        await expect(service.getProgress('ws1', 'BS23001')).resolves.toEqual({ assignments: [] });
-        expect(progress.getAssignmentProgress).toHaveBeenCalledWith('ws1', 'BS23001');
-    });
-
     it('is "not found" for a user of another workspace or an unknown user', async () => {
         prisma.user.findFirst.mockResolvedValue(null);
         await expect(service.getRoadmap('ws1', 'NOPE')).rejects.toBeInstanceOf(NotFoundException);
-        await expect(service.getProgress('ws1', 'NOPE')).rejects.toBeInstanceOf(NotFoundException);
         expect(learning.getRoadmap).not.toHaveBeenCalled();
-        expect(progress.getAssignmentProgress).not.toHaveBeenCalled();
     });
 });

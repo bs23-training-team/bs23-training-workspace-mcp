@@ -384,14 +384,12 @@ export type SprintOwnerReplyView = SprintTaskView;
  * The outbox event types the sprint module emits. The owning module reads them by type.
  *
  * These are the **only** channels the sprint module uses to reach another module's tables
- * (architecture.md section 3.3, rule 5). It never writes `Notification`, `MailDelivery` or
+ * (architecture.md section 3.3, rule 5). It never writes `Notification` or
  * `XpEvent` directly.
  */
 export const SPRINT_OUTBOX_TYPES = {
   /** -> E09 (growth-core): the on-time sprint XP award. */
   xpOnTimeSprint: 'xp.sprint_on_time',
-  /** -> E08 (the mail worker): the task owner's approval mail. */
-  approvalMail: 'mail.task_owner_approval',
   /** -> E01 (the notification worker): the sprint notices. */
   notification: 'notification.sprint',
 } as const;
@@ -426,15 +424,6 @@ export interface SprintXpAwardPayload {
   source: 'ON_TIME_SPRINT';
   /** `sprint:<userId>:<day>` — unique per workspace, so a retry cannot double-count. */
   key: string;
-}
-
-/** The payload of a `mail.task_owner_approval` outbox event. */
-export interface SprintApprovalMailPayload {
-  sprintTaskId: string;
-  recipient: string;
-  subject: string;
-  body: string;
-  purpose: 'TASK_OWNER_APPROVAL';
 }
 
 /**

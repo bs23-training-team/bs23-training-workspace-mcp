@@ -18,7 +18,7 @@ import { mutate } from "@/lib/mock/store";
 import type { AttendanceMode, DB, Position, Resource, Trainee } from "@/lib/mock/types";
 
 /** What `POST /auth/login`, `/auth/refresh` and `GET /auth/me` return as `user`. */
-export type ApiUser = {
+type ApiUser = {
   id: string;
   name: string;
   email: string;

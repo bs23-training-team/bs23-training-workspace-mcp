@@ -1,46 +1,12 @@
 "use client";
 
 // Real API client for the gamification-core feature (E09). Types come from the contract; the routes are listed in
-// apps/api/src/modules/growth-core/README.md. ./mock-api stays only for other features.
+// apps/api/src/modules/growth-core/README.md.
 //
 // - A read throws the shared client's ApiError (see ./hooks for the loading and error states).
 // - A change returns a `Result`, so a screen shows the API's own message. The API checks every rule.
 
-import type {
-  AdjustXpRequest,
-  AdjustXpResponse,
-  AwardBadgeRequest,
-  AwardBadgeResponse,
-  BadgePage,
-  CreateBadgeRequest,
-  CreateBadgeResponse,
-  DecideXpRequest,
-  DecideXpResponse,
-  GrantFreezeRequest,
-  GrantFreezeResponse,
-  GrowthInsights,
-  Level,
-  LevelInput,
-  MyGrowth,
-  MyStreakFreeze,
-  MyXpEventPage,
-  MyXpEventView,
-  PmBadgeAwardPage,
-  PmBadgeView,
-  PmGrowthSummaryPage,
-  PmGrowthSummaryRow,
-  PmStreakFreeze,
-  PmUserGrowth,
-  RetireBadgeResponse,
-  RevokeBadgeRequest,
-  RevokeBadgeResponse,
-  UserBadgeView,
-  XpEventPage,
-  XpEventView,
-  XpQueueQuery,
-  XpRules,
-  XpRulesEdit,
-} from "@bs23/contracts";
+import type { AdjustXpRequest, AdjustXpResponse, AwardBadgeRequest, AwardBadgeResponse, BadgePage, CreateBadgeRequest, CreateBadgeResponse, DecideXpRequest, DecideXpResponse, GrantFreezeRequest, GrantFreezeResponse, GrowthInsights, Level, LevelInput, MyGrowth, MyXpEventPage, MyXpEventView, PmBadgeAwardPage, PmBadgeView, PmGrowthSummaryPage, PmGrowthSummaryRow, PmUserGrowth, RetireBadgeResponse, RevokeBadgeRequest, RevokeBadgeResponse, UserBadgeView, XpEventPage, XpEventView, XpQueueQuery, XpRules, XpRulesEdit } from "@bs23/contracts";
 import { ApiError, request } from "@/lib/api-client";
 import { fail, ok, type Result } from "@/lib/mock/core";
 
@@ -84,17 +50,15 @@ export const getMyGrowth = () => request<MyGrowth>("/me/growth");
 /** The streak week, XP per source and the XP of received kudos. */
 export const getMyInsights = () => request<GrowthInsights>("/me/growth/insights");
 
-export const getMyXpEvents = (cursor?: string | null, limit?: string) => request<MyXpEventPage>(withQuery("/me/xp-events", { cursor, limit }));
+const getMyXpEvents = (cursor?: string | null, limit?: string) => request<MyXpEventPage>(withQuery("/me/xp-events", { cursor, limit }));
 
 /** The whole history, newest first. */
 export const getAllMyXpEvents = (): Promise<MyXpEventView[]> => allPages((cursor) => getMyXpEvents(cursor, FULL_PAGE), (page) => page.events);
 
-export const getMyStreakFreezes = () => request<MyStreakFreeze[]>("/me/streak-freezes");
-
 // ---------- Badges and levels ----------
 
 /** GET /badges answers differently for a user and for a PM: `viewer` says which one this is. */
-export const getBadgePage = (cursor?: string | null, limit?: string) => request<BadgePage>(withQuery("/badges", { cursor, limit }));
+const getBadgePage = (cursor?: string | null, limit?: string) => request<BadgePage>(withQuery("/badges", { cursor, limit }));
 
 const getFullBadgePage = (cursor: string | null) => getBadgePage(cursor, FULL_PAGE);
 
@@ -102,7 +66,7 @@ const getFullBadgePage = (cursor: string | null) => getBadgePage(cursor, FULL_PA
 export const getMyBadges = (): Promise<UserBadgeView[]> => allPages(getFullBadgePage, (page) => (page.viewer === "USER" ? page.badges : []));
 
 /** One page of the holders of one badge: what follows `awardsNextCursor` in the catalogue. */
-export const getPmBadgeAwards = (badgeId: string, cursor: string) =>
+const getPmBadgeAwards = (badgeId: string, cursor: string) =>
   request<PmBadgeAwardPage>(withQuery(`/pm/badges/${id(badgeId)}/awards`, { cursor, limit: FULL_PAGE }));
 
 /** Adds the holders the catalogue left out, for the card that shows them all. */
@@ -142,8 +106,6 @@ export const getPmGrowthSummary = (): Promise<PmGrowthSummaryRow[]> =>
 
 /** One user's level, XP, streak and held badges, for a PM screen. */
 export const getPmUserGrowth = (userId: string) => request<PmUserGrowth>(`/pm/users/${id(userId)}/growth`);
-
-export const getPmStreakFreezes = (userId: string) => request<PmStreakFreeze[]>(withQuery("/pm/streak-freezes", { userId }));
 
 export const getXpRules = () => request<XpRules>("/pm/xp-rules");
 

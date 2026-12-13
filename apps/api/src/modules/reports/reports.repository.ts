@@ -52,12 +52,6 @@ export class ReportsRepository {
             publishedBy: { select: { name: true } },
           },
         },
-        mailDeliveries: {
-          orderBy: { createdAt: 'desc' },
-          include: {
-            mailAttempts: { orderBy: { attemptNo: 'asc' } },
-          },
-        },
       },
     });
   }
@@ -84,12 +78,6 @@ export class ReportsRepository {
           include: {
             savedBy: { select: { name: true } },
             publishedBy: { select: { name: true } },
-          },
-        },
-        mailDeliveries: {
-          orderBy: { createdAt: 'desc' },
-          include: {
-            mailAttempts: { orderBy: { attemptNo: 'asc' } },
           },
         },
       },
@@ -192,22 +180,6 @@ export class ReportsRepository {
         filePath: params.filePath,
         generatedById: params.generatedById,
       },
-    });
-  }
-
-  listMailDeliveriesForReport(workspaceId: string, reportId: string) {
-    return this.prisma.mailDelivery.findMany({
-      where: { workspaceId, reportId, purpose: 'REPORT' },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        mailAttempts: { orderBy: { attemptNo: 'asc' } },
-      },
-    });
-  }
-
-  findMailDeliveryForReport(workspaceId: string, reportId: string, deliveryId: string) {
-    return this.prisma.mailDelivery.findFirst({
-      where: { id: deliveryId, workspaceId, reportId, purpose: 'REPORT' },
     });
   }
 

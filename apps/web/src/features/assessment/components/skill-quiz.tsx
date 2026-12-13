@@ -7,7 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { api, intakePath, type Answer, type Question, type Timer } from "../api";
 
-export function formatClock(seconds: number) {
+function formatClock(seconds: number) {
   const value = Math.max(0, Math.ceil(seconds));
   return [Math.floor(value / 3600), Math.floor(value / 60) % 60, value % 60]
     .map((part) => String(part).padStart(2, "0")).join(":");

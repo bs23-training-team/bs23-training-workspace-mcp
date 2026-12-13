@@ -7,7 +7,7 @@ import { PmLearnerController } from './pm-learner.controller.js';
 const pm = { user: { sub: 'PM001', sid: 's1', workspaceId: 'ws1', role: 'PM' as const } };
 
 describe('PmLearnerController', () => {
-    const learner = { getRoadmap: vi.fn(), getProgress: vi.fn() };
+    const learner = { getRoadmap: vi.fn() };
     const controller = new PmLearnerController(learner as never);
 
     beforeEach(() => {
@@ -21,9 +21,7 @@ describe('PmLearnerController', () => {
 
     it('takes the workspace from req.user and the user id from the URL', () => {
         void controller.getRoadmap(pm as never, 'BS23001');
-        void controller.getProgress(pm as never, 'BS23001');
         expect(learner.getRoadmap).toHaveBeenCalledWith('ws1', 'BS23001');
-        expect(learner.getProgress).toHaveBeenCalledWith('ws1', 'BS23001');
     });
 
     it('answers 401 without req.user', () => {

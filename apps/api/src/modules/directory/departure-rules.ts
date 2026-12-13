@@ -3,7 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** True for a real calendar day written as YYYY-MM-DD. */
-export function isDay(value: string): boolean {
+function isDay(value: string): boolean {
   return DATE.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
 }
 

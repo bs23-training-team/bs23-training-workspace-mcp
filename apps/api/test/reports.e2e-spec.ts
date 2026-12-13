@@ -10,7 +10,6 @@ import { randomBytes } from 'node:crypto';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { MailService } from '../src/modules/reports/mail.service.js';
 import type { PmActor, UserActor } from '../src/modules/reports/reports.actor.js';
 import { ReportsAggregator } from '../src/modules/reports/reports.aggregator.js';
 import { ReportsRepository } from '../src/modules/reports/reports.repository.js';
@@ -50,8 +49,7 @@ suite('reports against real PostgreSQL', () => {
     prisma = new PrismaService(new ConfigService({ DATABASE_URL: url }));
     const repo = new ReportsRepository(prisma);
     const aggregator = new ReportsAggregator(prisma);
-    const mail = new MailService(prisma);
-    service = new ReportsService(repo, aggregator, mail);
+    service = new ReportsService(repo, aggregator);
 
     workspaceId = (
       await prisma.workspace.create({
@@ -167,18 +165,5 @@ suite('reports against real PostgreSQL', () => {
 
     const pdf = await service.generatePdfRecord(pmActor, prepared.id, v1.id);
     expect(pdf.filePath).toBe(`reports/${userId}_weekly_2026-11-01_2026-11-07.pdf`);
-
-    const delivery = await service.emailReport(pmActor, prepared.id, {
-      reportVersionId: v1.id,
-      recipient: 'hr@bs23.test',
-      subject: 'Weekly Report',
-      message: 'Please review',
-    });
-    expect(delivery.status).toBe('QUEUED');
-    expect(delivery.attempts).toBe(1);
-
-    const retried = await service.retryReportEmail(pmActor, prepared.id, delivery.id);
-    expect(retried.attempts).toBe(2);
-    expect(retried.mailAttempts).toHaveLength(2);
   });
 });

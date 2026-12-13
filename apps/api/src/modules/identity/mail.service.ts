@@ -114,7 +114,7 @@ export class BrevoMailProvider implements MailProvider {
     }
 }
 
-export function createMailProvider(
+function createMailProvider(
     name: MailProviderName,
     options: { apiKey?: string; from?: string } = {},
 ): MailProvider {

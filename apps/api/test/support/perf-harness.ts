@@ -16,7 +16,7 @@ import { SprintService } from '../../src/modules/sprint/sprint.service.js';
 import { CLOCK } from '../../src/modules/sprint/time/clock.port.js';
 
 /** The data's "today" (PERF_BASE_DATE of the seed). The tests freeze the clock here. */
-export const PERF_NOW = new Date(`${process.env['PERF_BASE_DATE'] ?? '2026-12-07'}T08:00:00Z`);
+const PERF_NOW = new Date(`${process.env['PERF_BASE_DATE'] ?? '2026-12-07'}T08:00:00Z`);
 export const PERF_PM_ID = 'PERFPM';
 export const PERF_USER_ID = 'PERF0001';
 

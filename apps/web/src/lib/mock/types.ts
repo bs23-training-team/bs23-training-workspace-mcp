@@ -45,13 +45,13 @@ export interface Trainee {
   hideFromLeaderboard: boolean;
 }
 
-export interface Team {
+interface Team {
   id: string;
   name: string;
   pmId: string;
 }
 
-export interface Session {
+interface Session {
   id: string;
   userId: string;
   createdAt: string;
@@ -59,10 +59,10 @@ export interface Session {
   device: string;
 }
 
-export type SkillStatus = "Strong" | "Developing" | "Needs revision" | "Not assessed";
-export type Priority = "High" | "Medium" | "Low";
+type SkillStatus = "Strong" | "Developing" | "Needs revision" | "Not assessed";
+type Priority = "High" | "Medium" | "Low";
 
-export interface TechResult {
+interface TechResult {
   technology: string;
   correct: number;
   total: number;
@@ -71,7 +71,7 @@ export interface TechResult {
   priority: Priority;
 }
 
-export interface EvaluationResult {
+interface EvaluationResult {
   technology: string;
   questionId: string;
   answer: string | null;
@@ -104,10 +104,10 @@ export interface IntakeAnswers {
   lessConfidentNotes: string; // Q10
 }
 
-export type ProctorRule = "TAB_HIDDEN" | "FULLSCREEN_EXIT" | "COPY_PASTE" | "RIGHT_CLICK" | "PAGE_RELOAD";
+type ProctorRule = "TAB_HIDDEN" | "FULLSCREEN_EXIT" | "COPY_PASTE" | "RIGHT_CLICK" | "PAGE_RELOAD";
 
 /** How the timed, proctored skill quiz went. */
-export interface ProctoringRecord {
+interface ProctoringRecord {
   durationMin: number;
   timeTakenSec: number;
   /** Total marks set by the PM for this trainee's assessment, and how they were spread over the questions. */
@@ -141,7 +141,7 @@ export interface ExpertiseEvaluation {
   createdAt: string;
 }
 
-export interface Subtopic {
+interface Subtopic {
   id: string;
   name: string;
   theory: string;
@@ -159,7 +159,7 @@ export interface Topic {
   subtopics: Subtopic[];
 }
 
-export interface CourseVersion {
+interface CourseVersion {
   id: string;
   version: string;
   status: "PUBLISHED" | "DRAFT" | "RETIRED";
@@ -180,14 +180,14 @@ export interface Course {
   versions: CourseVersion[];
 }
 
-export interface SuggestionApproval {
+interface SuggestionApproval {
   traineeUserId: string;
   courseId: string;
   approvedBy: string;
   approvedAt: string;
 }
 
-export interface Assignment {
+interface Assignment {
   id: string;
   traineeUserId: string;
   courseId: string;
@@ -198,7 +198,7 @@ export interface Assignment {
   source: "DIRECT" | "TEAM" | "REQUEST";
 }
 
-export interface CourseRequest {
+interface CourseRequest {
   id: string;
   traineeUserId: string;
   courseId: string;
@@ -209,21 +209,21 @@ export interface CourseRequest {
   reviewedAt?: string;
 }
 
-export type TopicStateValue = "NOT_STARTED" | "SELF_DONE" | "SKIPPED" | "MASTERED";
+type TopicStateValue = "NOT_STARTED" | "SELF_DONE" | "SKIPPED" | "MASTERED";
 
-export interface TopicState {
+interface TopicState {
   traineeUserId: string;
   topicId: string;
   state: TopicStateValue;
 }
 
-export interface SubtopicProgress {
+interface SubtopicProgress {
   traineeUserId: string;
   subtopicId: string;
   completedAt: string;
 }
 
-export interface Question {
+interface Question {
   id: string;
   text: string;
   type: "MCQ" | "SHORT";
@@ -247,12 +247,12 @@ export interface QuestionSet {
   questions: Question[];
 }
 
-export interface IntegrityEvent {
+interface IntegrityEvent {
   type: "TAB_HIDDEN" | "COPY_BLOCKED" | "CONTEXT_MENU_BLOCKED" | "OFFLINE";
   at: string;
 }
 
-export interface Attempt {
+interface Attempt {
   id: string;
   traineeUserId: string;
   questionSetId: string;
@@ -268,7 +268,7 @@ export interface Attempt {
   submittedAt: string;
 }
 
-export interface Appeal {
+interface Appeal {
   id: string;
   attemptId: string;
   traineeUserId: string;
@@ -300,10 +300,10 @@ export interface SprintTask {
   pendingAlertSent?: boolean;
 }
 
-export type TaskVerification = "PENDING" | "VERIFIED" | "NOT_CONFIRMED";
+type TaskVerification = "PENDING" | "VERIFIED" | "NOT_CONFIRMED";
 
 /** A specific RND team ("LND") or SBU ("SBU") that a trainee can do tasks for. */
-export interface TaskOwner {
+interface TaskOwner {
   id: string;
   name: string;
   kind: "LND" | "SBU";
@@ -317,9 +317,9 @@ export interface SprintSubmission {
   onTime: boolean;
 }
 
-export type DSColumn = "YESTERDAY" | "HOURS" | "TODAY" | "BLOCKERS" | "PLAN";
+type DSColumn = "YESTERDAY" | "HOURS" | "TODAY" | "BLOCKERS" | "PLAN";
 
-export interface DSCellEdit {
+interface DSCellEdit {
   value: string;
   by: string;
   at: string;
@@ -339,13 +339,13 @@ export interface DSCell {
   history: DSCellEdit[];
 }
 
-export interface SprintWeek {
+interface SprintWeek {
   id: string;
   teamId: string;
   weekStart: string; // Monday
 }
 
-export interface DSMeeting {
+interface DSMeeting {
   id: string;
   title: string;
   teamId: string | "ALL";
@@ -380,7 +380,7 @@ export interface MeetingAttendance {
   status: "ATTENDED" | "REPORT_PENDING" | "UNMAPPED";
 }
 
-export interface LeaveRequest {
+interface LeaveRequest {
   id: string;
   traineeUserId: string;
   start: string;
@@ -394,7 +394,7 @@ export interface LeaveRequest {
   createdAt: string;
 }
 
-export interface ReconciliationRequest {
+interface ReconciliationRequest {
   id: string;
   traineeUserId: string;
   recordRef: string;
@@ -403,7 +403,7 @@ export interface ReconciliationRequest {
   createdAt: string;
 }
 
-export interface Feedback {
+interface Feedback {
   id: string;
   traineeUserId: string;
   authorId: string;
@@ -412,10 +412,10 @@ export interface Feedback {
   createdAt: string;
 }
 
-export type ReportPeriodType = "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "FULL";
+type ReportPeriodType = "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "FULL";
 
 /** Every save of a report copy is a version (FR-RPT-04). Only versions with `publishedAt` are visible to the user. */
-export interface ReportVersion {
+interface ReportVersion {
   version: string;
   sections: Record<string, string>;
   savedBy: string;
@@ -424,7 +424,7 @@ export interface ReportVersion {
   publishedAt?: string;
 }
 
-export interface Report {
+interface Report {
   id: string;
   traineeUserId: string;
   periodType: ReportPeriodType;
@@ -435,7 +435,7 @@ export interface Report {
   versions: ReportVersion[];
 }
 
-export interface EmailDelivery {
+interface EmailDelivery {
   id: string;
   reportId?: string; // report emails
   taskId?: string; // task-owner verification emails
@@ -447,7 +447,7 @@ export interface EmailDelivery {
   createdAt: string;
 }
 
-export type XpStatus = "PENDING" | "AWARDED" | "HELD" | "REJECTED" | "REVERSED";
+type XpStatus = "PENDING" | "AWARDED" | "HELD" | "REJECTED" | "REVERSED";
 
 export interface XpEvent {
   id: string;
@@ -462,7 +462,7 @@ export interface XpEvent {
   date: string;
 }
 
-export interface XpRules {
+interface XpRules {
   verifiedModule: number;
   verifiedModuleDailyCap: number;
   onTimeSprint: number;
@@ -477,12 +477,12 @@ export interface XpRules {
   sprintCutoff: string;
 }
 
-export interface Level {
+interface Level {
   name: string;
   minXp: number;
 }
 
-export interface Quest {
+interface Quest {
   id: string;
   name: string;
   description: string;
@@ -492,7 +492,7 @@ export interface Quest {
   end: string;
 }
 
-export interface QuestProgress {
+interface QuestProgress {
   questId: string;
   traineeUserId: string;
   count: number;
@@ -500,9 +500,9 @@ export interface QuestProgress {
 }
 
 /** Automatic badge rules (FR-GAM-06). A badge without a rule is MANUAL: a PM awards it. */
-export type BadgeRuleType = "ON_TIME_SPRINT_STREAK" | "SPRINT_STREAK" | "KUDOS_DISTINCT_SENDERS";
+type BadgeRuleType = "ON_TIME_SPRINT_STREAK" | "SPRINT_STREAK" | "KUDOS_DISTINCT_SENDERS";
 
-export interface Badge {
+interface Badge {
   id: string;
   name: string;
   icon: string;
@@ -513,7 +513,7 @@ export interface Badge {
 }
 
 /** A user earns a badge once. A revoked award is kept and the badge is never awarded to that user again. */
-export interface BadgeAward {
+interface BadgeAward {
   badgeId: string;
   traineeUserId: string;
   evidence: string;
@@ -526,7 +526,7 @@ export interface BadgeAward {
   revokeReason?: string;
 }
 
-export interface Kudos {
+interface Kudos {
   id: string;
   fromId: string;
   toId: string;
@@ -536,14 +536,14 @@ export interface Kudos {
   suspicious: boolean;
 }
 
-export interface StreakFreeze {
+interface StreakFreeze {
   traineeUserId: string;
   date: string;
   source: "LEAVE" | "HOLIDAY";
   reason: string;
 }
 
-export interface Notification {
+interface Notification {
   id: string;
   recipientId: string;
   type: string;
@@ -556,22 +556,22 @@ export interface Notification {
   readAt?: string;
 }
 
-export interface NotificationPreference {
+interface NotificationPreference {
   userId: string;
   category: string;
   /** Ticked = notifications of this category appear in the bell. A missing value counts as ticked. */
   showInBell: boolean;
 }
 
-export type IntegrationKey = "ERP" | "TEAMS" | "YOUTUBE" | "AI" | "EMAIL" | "ROADMAP";
-export type IntegrationStatusValue =
+type IntegrationKey = "ERP" | "TEAMS" | "YOUTUBE" | "AI" | "EMAIL" | "ROADMAP";
+type IntegrationStatusValue =
   | "Disconnected"
   | "Authorization required"
   | "Failed — retry available"
   | "Stale cached data"
   | "Connected";
 
-export interface Integration {
+interface Integration {
   key: IntegrationKey;
   name: string;
   status: IntegrationStatusValue;
@@ -582,7 +582,7 @@ export interface Integration {
  * A user asks the PM for permission to retake the skill assessment. The PM sets the time and total
  * marks when approving. One approval allows one retake: it becomes USED when the retake is submitted.
  */
-export interface RetakeRequest {
+interface RetakeRequest {
   id: string;
   traineeUserId: string;
   status: "PENDING" | "APPROVED" | "REJECTED" | "USED";

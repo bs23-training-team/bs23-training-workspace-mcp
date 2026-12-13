@@ -26,7 +26,7 @@
 import { SprintError } from '../errors.js';
 
 /** The signed-in PM. */
-export interface PmActor {
+interface PmActor {
   role: 'PM';
   /** `Pm.pmId`, e.g. "PM001". */
   pmId: string;
@@ -34,7 +34,7 @@ export interface PmActor {
 }
 
 /** The signed-in user, whatever their resource type. */
-export interface UserActor {
+interface UserActor {
   role: 'USER';
   /** `User.userId`, e.g. "BS23001". */
   userId: string;

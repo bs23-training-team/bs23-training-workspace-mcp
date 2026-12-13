@@ -1,7 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { REPORT_SECTION_NAMES, type ReportSectionData } from '@bs23/contracts';
-import { MailService } from './mail.service.js';
 import type { PmActor, UserActor } from './reports.actor.js';
 import { ReportsAggregator } from './reports.aggregator.js';
 import { ReportsRepository } from './reports.repository.js';
@@ -29,20 +28,12 @@ describe('ReportsService', () => {
     markVersionPublished: vi.fn(),
     findVersionForReport: vi.fn(),
     createReportFile: vi.fn(),
-    listMailDeliveriesForReport: vi.fn(),
-    findMailDeliveryForReport: vi.fn(),
     listPublishedVersionsForUser: vi.fn(),
     findPublishedVersionForUser: vi.fn(),
   };
 
   const aggregator = {
     buildEvidence: vi.fn(),
-  };
-
-  const mail = {
-    send: vi.fn(),
-    retryDelivery: vi.fn(),
-    toDto: vi.fn((d: unknown) => d),
   };
 
   let service: ReportsService;
@@ -54,7 +45,6 @@ describe('ReportsService', () => {
         ReportsService,
         { provide: ReportsRepository, useValue: repo },
         { provide: ReportsAggregator, useValue: aggregator },
-        { provide: MailService, useValue: mail },
       ],
     }).compile();
     service = moduleRef.get(ReportsService);
@@ -172,15 +162,6 @@ describe('ReportsService', () => {
     );
     expect(result.version).toBe('2.0');
     expect(result.publishedAt).not.toBeNull();
-  });
-
-  it('refuses retrying an already ACCEPTED email delivery (US-83)', async () => {
-    repo.findScopedReportById.mockResolvedValue({ id: 'rep-1', reportVersions: [] });
-    repo.findMailDeliveryForReport.mockResolvedValue({ id: 'mail-1', status: 'ACCEPTED' });
-
-    await expect(service.retryReportEmail(pmActor, 'rep-1', 'mail-1')).rejects.toThrow(
-      BadRequestException,
-    );
   });
 
   it('returns NotFound when trainee requests a draft or missing version (US-85)', async () => {

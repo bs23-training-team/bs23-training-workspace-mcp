@@ -2,20 +2,19 @@
 
 **Owner:** E08
 
-Evaluation report views for PMs (`/pm/reports`) and trainees (`/trainee/reports`) covering the 7 report areas, `VisualSummaryCard` metrics & daily late charts, draft/published versioning, print-friendly `Make PDF`, and internal email composer/history modal.
+Evaluation report views for PMs (`/pm/reports`) and trainees (`/trainee/reports`) covering the 7 report areas, `VisualSummaryCard` metrics & daily late charts, draft/published versioning, print-friendly `Make PDF`.
 
 ## Layout
 
 ```
 reports/
 ├── components/
-│   ├── PmReportView.tsx         # PM report editor, draft saving, version viewer, publish, PDF & email actions
+│   ├── PmReportView.tsx         # PM report editor, draft saving, version viewer, publish & PDF actions
 │   ├── TraineeReportView.tsx    # Published report viewer for signed-in USER accounts
 │   ├── ReportHeader.tsx         # Managed user selector (GET /directory/users), period filters & version picker
 │   ├── VisualSummaryCard.tsx    # Progress bars, metrics & daily office/meeting late charts
 │   ├── ReportSectionItem.tsx    # Section evidence lines, source badges & PM notes (print-formatted)
 │   ├── SectionNav.tsx           # Sticky 7-section index (hidden on print)
-│   └── EmailHistoryModal.tsx    # Report email composer, delivery history & retry modal
 ├── api.ts                       # API client using shared @/lib/api-client (Bearer auth + token refresh)
 ├── types.ts                     # Re-exports canonical DTOs from @bs23/contracts
 └── index.ts                     # Public exports imported by src/app/**/reports/page.tsx

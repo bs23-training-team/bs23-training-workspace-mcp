@@ -3,21 +3,7 @@
  * Uses the shared E01 API client (@/lib/api-client) for Bearer auth and automatic token refresh.
  */
 
-import type {
-  MyLiveReport,
-  MailDeliveryDto,
-  PmReportRecord,
-  PmReportResponse,
-  ReportFileDto,
-  ReportPeriodType,
-  ReportSectionData,
-  ReportVersionDetail,
-  SendEmailPayload,
-  TraineePublishedReportDetail,
-  TraineePublishedReportItem,
-  UserListItem,
-  UserListResponse,
-} from './types';
+import type { MyLiveReport, PmReportRecord, PmReportResponse, ReportFileDto, ReportPeriodType, ReportSectionData, ReportVersionDetail, UserListItem, UserListResponse } from './types';
 import { request } from '@/lib/api-client';
 
 /** Every active user of the PM's workspace (any PM may work on any user's report). */
@@ -97,36 +83,6 @@ export async function generatePdf(
     `/pm/reports/${encodeURIComponent(reportId)}/versions/${encodeURIComponent(versionId)}/pdf`,
     { method: 'POST' },
   );
-}
-
-export async function sendReportEmail(
-  reportId: string,
-  payload: SendEmailPayload,
-): Promise<MailDeliveryDto> {
-  return request<MailDeliveryDto>(`/pm/reports/${encodeURIComponent(reportId)}/emails`, {
-    method: 'POST',
-    body: payload,
-  });
-}
-
-export async function retryReportEmail(
-  reportId: string,
-  deliveryId: string,
-): Promise<MailDeliveryDto> {
-  return request<MailDeliveryDto>(
-    `/pm/reports/${encodeURIComponent(reportId)}/emails/${encodeURIComponent(deliveryId)}/retry`,
-    { method: 'POST' },
-  );
-}
-
-export async function getTraineeReports(): Promise<TraineePublishedReportItem[]> {
-  return request<TraineePublishedReportItem[]>('/me/reports');
-}
-
-export async function getTraineeReportDetail(
-  versionId: string,
-): Promise<TraineePublishedReportDetail> {
-  return request<TraineePublishedReportDetail>(`/me/reports/${encodeURIComponent(versionId)}`);
 }
 
 /** The signed-in user's own live report: skill result, course and assessment results, XP and level. */

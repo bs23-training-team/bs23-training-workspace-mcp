@@ -19,7 +19,7 @@ const MAX_CHARACTERS = 2_000_000;
 const MAGIC = Buffer.from('%PDF-');
 
 /** The client's file name and MIME type are never trusted: only the first bytes decide. */
-export function assertPdfBytes(data: Buffer): void {
+function assertPdfBytes(data: Buffer): void {
   if (data.length < MAGIC.length + 8 || !data.subarray(0, MAGIC.length).equals(MAGIC)) {
     throw new PdfRejectedError('NOT_A_PDF', 'This file is not a PDF.');
   }

@@ -34,7 +34,7 @@ import type {
  */
 
 /** The columns of the sheet, in the order they are shown. */
-export const SHEET_COLUMN_ORDER: readonly SheetColumnValue[] = SHEET_COLUMNS;
+const SHEET_COLUMN_ORDER: readonly SheetColumnValue[] = SHEET_COLUMNS;
 
 /** A task row the derivation works from. */
 type SheetTaskRow = {

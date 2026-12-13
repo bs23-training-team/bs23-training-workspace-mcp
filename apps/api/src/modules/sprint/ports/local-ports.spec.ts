@@ -1,4 +1,4 @@
-import { OutboxApprovalMail, OutboxNotification, OutboxXpLedger, PrismaCalendar } from './local-ports.js';
+import { OutboxNotification, OutboxXpLedger, PrismaCalendar } from './local-ports.js';
 import type { Tx } from './db.js';
 
 /**
@@ -59,27 +59,6 @@ describe('OutboxXpLedger', () => {
       submissionId: 'sub-1',
       source: 'ON_TIME_SPRINT',
       key: 'sprint:BS23001:2026-11-23',
-    });
-  });
-});
-
-describe('OutboxApprovalMail', () => {
-  it('records the request for the owner approval mail, with the task it belongs to', async () => {
-    const { tx, outbox } = fakeTx();
-    await new OutboxApprovalMail().requestOwnerApproval(tx, {
-      workspaceId: 'w1',
-      sprintTaskId: 'task-1',
-      recipient: 'owner@example.test',
-      subject: 'Please verify a sprint task',
-      body: 'The task "Fix the login bug" is waiting for your answer.',
-    });
-
-    expect(outbox).toHaveLength(1);
-    expect(outbox[0].type).toBe('mail.task_owner_approval');
-    expect(outbox[0].payload).toMatchObject({
-      sprintTaskId: 'task-1',
-      recipient: 'owner@example.test',
-      purpose: 'TASK_OWNER_APPROVAL',
     });
   });
 });

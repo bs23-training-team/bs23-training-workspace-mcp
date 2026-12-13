@@ -39,7 +39,7 @@ API routes used (`api.ts`): `GET /courses`, `GET /courses/:id`, `GET /courses/le
 ## Environment
 
 None of its own: it calls the API through `lib/api-client.ts`, which sends every request to the web app's own `/api` path (a Next.js rewrite to `API_ORIGIN`, a server-side variable). The API side needs the course
-variables listed in `apps/api/.env.example` (`OPENROUTER_API_KEY`, `YOUTUBE_API_KEY`, `SUPABASE_*`).
+variables listed in `apps/api/.env.example` (`YOUTUBE_API_KEY`, `SUPABASE_*`).
 
 ## Known limits
 

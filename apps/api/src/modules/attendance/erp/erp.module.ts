@@ -9,7 +9,7 @@ import { HttpErpClient } from './http-erp.client.js';
  * where it is `http` (the empty stub), so a production start never fails on the dummy client's guard.
  * Setting ERP_PROVIDER=dummy in production still fails on purpose.
  */
-export function createErpClient(cfg: ConfigService): ErpClient {
+function createErpClient(cfg: ConfigService): ErpClient {
   const env = cfg.get<string>('NODE_ENV') ?? process.env['NODE_ENV'];
   const provider = cfg.get<string>('ERP_PROVIDER')?.trim() || (env === 'production' ? 'http' : 'dummy');
   return provider === 'http'

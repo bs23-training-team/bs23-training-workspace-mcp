@@ -3,9 +3,9 @@ import { BadRequestException } from '@nestjs/common';
 import { MCP_TOKEN_LIMITS, type McpTokenStatus } from '@bs23/contracts';
 
 /** Every MCP token starts with this, so a leaked one is easy to recognise and to scan for. */
-export const MCP_TOKEN_PREFIX = 'bs23mcp_';
+const MCP_TOKEN_PREFIX = 'bs23mcp_';
 /** How many characters of the token are kept in clear text to recognise it in the list. */
-export const MCP_TOKEN_DISPLAY_PREFIX_LENGTH = 12;
+const MCP_TOKEN_DISPLAY_PREFIX_LENGTH = 12;
 export const DAY_MS = 24 * 60 * 60 * 1000;
 /** `lastUsedAt` is written at most this often per token. */
 export const LAST_USED_THROTTLE_MS = 60_000;

@@ -65,7 +65,7 @@ export function validateStart(input: unknown): AiAssessmentStart {
   };
 }
 
-export function validateSetup(input: unknown): AiAssessmentSetup {
+function validateSetup(input: unknown): AiAssessmentSetup {
   if (!isObject(input)) throw new BadRequestException('The assessment setup is required.');
   const c = input.candidate;
   if (!isObject(c)) throw new BadRequestException('candidate is required.');
@@ -103,7 +103,7 @@ export function validateSetup(input: unknown): AiAssessmentSetup {
 }
 
 /** The questions of a request: 1 to 20, each readable. A multiple choice must have its four options and a right one inside them. */
-export function parseQuestions(raw: unknown): AiAssessmentQuestion[] {
+function parseQuestions(raw: unknown): AiAssessmentQuestion[] {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > AI_ASSESSMENT_LIMITS.questions) {
     throw new BadRequestException('questions are required.');
   }

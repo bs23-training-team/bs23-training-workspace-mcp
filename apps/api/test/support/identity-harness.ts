@@ -71,13 +71,3 @@ export function decodePayload(token: string): Record<string, unknown> {
     return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
 }
 
-/** Reads the link token out of the body of a mail the service "sent". */
-export function tokenFromMail(text: string): string {
-    const match = /token=([0-9a-f]{64})/.exec(text);
-
-    if (!match) {
-        throw new Error('no token in mail text');
-    }
-
-    return match[1];
-}

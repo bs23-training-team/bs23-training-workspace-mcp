@@ -8,7 +8,7 @@ import type { Tx } from './db.js';
  * (the owner has not answered for a day) and "Sprint verified" (the PM recorded the owner's
  * reply). Confirm the exact strings with E01 before wiring the real implementation.
  */
-export type SprintNoticeCategory = 'Sprint awaiting review' | 'Sprint verified';
+type SprintNoticeCategory = 'Sprint awaiting review' | 'Sprint verified';
 
 export interface NoticeInput {
   workspaceId: string;

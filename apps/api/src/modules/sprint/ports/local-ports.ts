@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import type { Tx } from './db.js';
-import type { ApprovalMailInput, ApprovalMailPort } from './approval-mail.port.js';
 import type { NoticeInput, NotificationPort } from './notification.port.js';
 import type { XpAwardInput, XpLedgerPort } from './xp-ledger.port.js';
 import type { CalendarPort } from './calendar.port.js';
@@ -12,7 +11,7 @@ import { isWeekend, previousDaySkippingWeekend } from '../time/org-time.js';
  * Each one writes through the **transaction handle it is given**, so the row it writes and the
  * change it reports succeed or fail together (DS-02.1).
  *
- * The tables these write belong to other modules (`MailDelivery` to E08, `XpEvent` to E09,
+ * The tables these write belong to other modules (`XpEvent` to E09,
  * `Notification` to E01). This module must not write them directly
  * (architecture.md section 3.3, rule 5), so the writes go through `OutboxEvent`, the sanctioned
  * cross-module channel, and the owning module picks them up. When that module ships a real
@@ -22,12 +21,10 @@ import { isWeekend, previousDaySkippingWeekend } from '../time/org-time.js';
 /**
  * The outbox event types this module emits. The owning module reads them by type.
  * - `xp.sprint_on_time` -> E09 (growth-core)
- * - `mail.task_owner_approval` -> E08 (the mail worker)
  * - `notification.sprint` -> E01 (the notification worker)
  */
-export const OUTBOX_TYPES = {
+const OUTBOX_TYPES = {
   xpOnTimeSprint: 'xp.sprint_on_time',
-  approvalMail: 'mail.task_owner_approval',
   notification: 'notification.sprint',
 } as const;
 
@@ -59,25 +56,6 @@ export class OutboxXpLedger implements XpLedgerPort {
       source: 'ON_TIME_SPRINT',
       // The key E09 uses to make the award once.
       key: `sprint:${input.userId}:${input.day}`,
-    });
-  }
-}
-
-/**
- * The approval mail a task owner receives.
- *
- * The mail is not sent here: the request is recorded inside the task's transaction and E08's
- * mail worker sends it later. A rolled-back task therefore leaves no mail behind (DS-02.1).
- */
-@Injectable()
-export class OutboxApprovalMail implements ApprovalMailPort {
-  async requestOwnerApproval(tx: Tx, input: ApprovalMailInput): Promise<void> {
-    await writeOutbox(tx, input.workspaceId, OUTBOX_TYPES.approvalMail, {
-      sprintTaskId: input.sprintTaskId,
-      recipient: input.recipient,
-      subject: input.subject,
-      body: input.body,
-      purpose: 'TASK_OWNER_APPROVAL',
     });
   }
 }

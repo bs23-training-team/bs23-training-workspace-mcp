@@ -47,7 +47,7 @@ export function CourseRoadmapView({
 }
 
 /** The roadmap once the course has arrived. Split out so the PM route can add its own guard above it. */
-export function CourseRoadmapBody({
+function CourseRoadmapBody({
   course,
   basePath,
   mode,

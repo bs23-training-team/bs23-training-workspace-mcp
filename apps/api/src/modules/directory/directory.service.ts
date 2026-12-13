@@ -5,8 +5,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import type { PmActor } from './directory.actor.js';
 import { escapeLikeText } from './like-text.js';
 
-export const DEFAULT_PAGE_SIZE = 5;
-export const MAX_PAGE_SIZE = 50;
+const DEFAULT_PAGE_SIZE = 5;
+const MAX_PAGE_SIZE = 50;
 
 /** All the rules of the directory module live here (the controller only handles HTTP). */
 @Injectable()

@@ -1,4 +1,4 @@
-import { POLICY_CONTENT_SCHEMA_VERSION, type PolicyBlock, type PolicyContent, type PolicySection } from '@bs23/contracts';
+import { POLICY_CONTENT_SCHEMA_VERSION, type PolicyContent, type PolicySection } from '@bs23/contracts';
 import { cleanText, MAX_HEADING_LENGTH } from './policy-content.js';
 
 /**
@@ -220,4 +220,3 @@ export function sectionize(pages: PdfPageText[]): Sectionized {
   };
 }
 
-export type { PolicyBlock };

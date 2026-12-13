@@ -12,8 +12,6 @@ export interface UserActor {
   workspaceId: string;
 }
 
-export type ReportActor = PmActor | UserActor;
-
 /**
  * Shape of `req.user` populated by E01's `JwtAuthGuard` (docs/architecture.md §3.3 rule 7).
  * - `sub`: authenticated account ID (`Pm.pmId` for PM, `User.userId` for USER)
@@ -21,7 +19,7 @@ export type ReportActor = PmActor | UserActor;
  * - `workspaceId`: the account's workspace
  * - `role`: `'PM' | 'USER'`
  */
-export interface AuthUserPayload {
+interface AuthUserPayload {
   sub?: string;
   sid?: string;
   workspaceId?: string;

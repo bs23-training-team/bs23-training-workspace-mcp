@@ -19,7 +19,7 @@
  * Pure function: it never returns values, only variable names and rules.
  */
 
-export const MAIL_PROVIDER_NAMES = ['console', 'disabled', 'brevo'] as const;
+const MAIL_PROVIDER_NAMES = ['console', 'disabled', 'brevo'] as const;
 export type MailProviderName = (typeof MAIL_PROVIDER_NAMES)[number];
 
 export type MailConfigProblem = { level: 'error' | 'warning'; message: string };

@@ -1,9 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import type { AiAssessmentReport, ConfirmFinalGradesRequest } from '@bs23/contracts';
+import type { AiAssessmentReport } from '@bs23/contracts';
 import { READY_SCORE, isObject, str } from './ai-assessment-report.js';
 
 /** The most a PM can give for one question (every question counts 0 to 100, the overall score is their average). */
-export const MAX_MARK = 100;
+const MAX_MARK = 100;
 const COMMENT_MAX = 600;
 
 export type MarkEdit = { score: number; comment: string };
@@ -52,4 +52,3 @@ export function applyReview(draft: AiAssessmentReport, edits: Map<number, MarkEd
   return { report: { ...draft, transcript, score, verdict: score >= READY_SCORE ? 'READY_FOR_INDUSTRY' : 'NEED_IMPROVEMENT' }, changed };
 }
 
-export type { ConfirmFinalGradesRequest };

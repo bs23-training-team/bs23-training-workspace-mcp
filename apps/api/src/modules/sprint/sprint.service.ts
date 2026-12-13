@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { SprintError, isUniqueViolation } from './errors.js';
 import { SprintRepository } from './sprint.repository.js';
-import { APPROVAL_MAIL, type ApprovalMailPort } from './ports/approval-mail.port.js';
 import { CALENDAR, type CalendarPort } from './ports/calendar.port.js';
 import { GROWTH_TRIGGER, type GrowthTriggerPort } from './ports/growth-trigger.port.js';
 import { XP_LEDGER, type XpLedgerPort } from './ports/xp-ledger.port.js';
@@ -93,7 +92,6 @@ export class SprintService {
     private readonly repository: SprintRepository,
     @Inject(CLOCK) private readonly clock: ClockPort,
     @Inject(CALENDAR) private readonly calendar: CalendarPort,
-    @Inject(APPROVAL_MAIL) private readonly approvalMail: ApprovalMailPort,
     @Inject(XP_LEDGER) private readonly xpLedger: XpLedgerPort,
     @Inject(GROWTH_TRIGGER) private readonly growth: GrowthTriggerPort,
   ) {}
@@ -157,8 +155,8 @@ export class SprintService {
   /**
    * Creates a task for the caller.
    *
-   * When the task has an owner, the task and the request for the owner's approval mail are
-   * written in **one transaction** (DS-02.1), so a task never exists without its mail request.
+   * When the task has an owner, it is created as waiting for the owner's answer (`verification` PENDING, `ownerRequestedAt` set).
+   * No mail is sent: the owner answers through the app, and the PM is told by the no-reply check (PmSprintService.runNoReplyCheck) if the owner does not.
    */
   async createTask(
     actor: SprintActor,
@@ -228,16 +226,6 @@ export class SprintService {
         },
         select: SprintRepository.taskSelect,
       });
-
-      if (owner) {
-        await this.approvalMail.requestOwnerApproval(tx, {
-          workspaceId,
-          sprintTaskId: task.id,
-          recipient: owner.email,
-          subject: 'Please verify a sprint task',
-          body: this.approvalMailBody(task.title),
-        });
-      }
 
       return task;
     });
@@ -670,11 +658,6 @@ export class SprintService {
   /** The org day of a date column, 'YYYY-MM-DD'. */
   private dayOf(date: Date): DayString {
     return date.toISOString().slice(0, 10);
-  }
-
-  /** The plain-text body of the owner's approval mail. */
-  private approvalMailBody(title: string): string {
-    return `The task "${title}" is waiting for your answer.`;
   }
 
   /** Turns a task row into the shape the API answers with. */

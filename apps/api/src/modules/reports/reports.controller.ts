@@ -1,6 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type {
-  MailDeliveryDto,
   PmReportRecord,
   PmReportResponse,
   PrepareReportInput,
@@ -9,7 +8,6 @@ import type {
   ReportPeriodTypeDto,
   ReportVersionDetail,
   SaveReportVersionInput,
-  SendReportEmailInput,
   TraineePublishedReportDetail,
   MyLiveReport,
   TraineePublishedReportItem,
@@ -95,34 +93,6 @@ export class ReportsController {
     return this.reports.generatePdfRecord(actor, reportId, versionId);
   }
 
-  @Get(':id/emails')
-  listEmails(
-    @Req() req: RequestWithActor,
-    @Param('id') reportId: string,
-  ): Promise<MailDeliveryDto[]> {
-    const actor = requirePmActor(req);
-    return this.reports.listReportEmails(actor, reportId);
-  }
-
-  @Post(':id/emails')
-  sendEmail(
-    @Req() req: RequestWithActor,
-    @Param('id') reportId: string,
-    @Body() body: SendReportEmailInput,
-  ): Promise<MailDeliveryDto> {
-    const actor = requirePmActor(req);
-    return this.reports.emailReport(actor, reportId, body);
-  }
-
-  @Post(':id/emails/:deliveryId/retry')
-  retryEmail(
-    @Req() req: RequestWithActor,
-    @Param('id') reportId: string,
-    @Param('deliveryId') deliveryId: string,
-  ): Promise<MailDeliveryDto> {
-    const actor = requirePmActor(req);
-    return this.reports.retryReportEmail(actor, reportId, deliveryId);
-  }
 }
 
 /**

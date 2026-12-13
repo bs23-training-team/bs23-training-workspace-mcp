@@ -101,7 +101,7 @@ export function accountFromUser(user: UserRow): Account {
  * organisation's local time; the final SRS names Asia/Dhaka (no daylight
  * saving), which is also the team's calendar.
  */
-export const ORG_TIME_ZONE = 'Asia/Dhaka';
+const ORG_TIME_ZONE = 'Asia/Dhaka';
 
 /**
  * Today's calendar date in the organisation's time zone, as that date at

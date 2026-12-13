@@ -3,7 +3,7 @@
  * reads in get_task_context. validateLesson enforces them on save. Error messages never repeat submitted text.
  */
 
-export const LESSON_HEADINGS = [
+const LESSON_HEADINGS = [
   'Overview',
   'Theory',
   'Why It Matters in Real Projects',
@@ -12,11 +12,11 @@ export const LESSON_HEADINGS = [
   'Summary',
 ] as const;
 /** The prompt asks for 600-700 words; the check allows a margin around it. */
-export const LESSON_WORDS_MIN = 500;
-export const LESSON_WORDS_MAX = 800;
-export const LESSON_CODE_BLOCKS_MAX = 2;
-export const LESSON_CODE_LINES_MAX = 15;
-export const LESSON_REFERENCES_MAX = 3;
+const LESSON_WORDS_MIN = 500;
+const LESSON_WORDS_MAX = 800;
+const LESSON_CODE_BLOCKS_MAX = 2;
+const LESSON_CODE_LINES_MAX = 15;
+const LESSON_REFERENCES_MAX = 3;
 const REFERENCE_SOURCE_MAX = 200;
 const REFERENCE_URL_MAX = 2000;
 

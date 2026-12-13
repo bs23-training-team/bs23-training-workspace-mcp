@@ -2,13 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Save } from "lucide-react";
-import type { SprintReportType, SprintSheetColumn, SprintSheetView } from "@bs23/contracts";
+import type { SprintReportType, SprintSheetColumn } from "@bs23/contracts";
 import { useUnsavedWarning } from "@/features/shell";
 import { listWorkspaceTeams } from "@/features/directory/api";
 import { ApiError } from "@/lib/api-client";
 import { addSprintWeek as addSprintWeekApi, exportSheetXlsx, fetchReport, fetchSheet, fetchSprintWeeks, saveCell as saveCellApi } from "../api";
 import { sprintErrorMessage, useSprintData } from "../hooks";
-import { DS_DAY_COLS, ExcelSheet, dayBandLabel, weekTabLabel } from "../components/excel-sheet";
+import { ExcelSheet, weekTabLabel } from "../components/excel-sheet";
 import { Alert, Button, Card, EmptyState, ErrorState, Field, Input, Loading, PageHeader, Select, Table, Td } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
@@ -505,11 +505,3 @@ export default function DailySprintsPage() {
   );
 }
 
-/** The day columns of the sheet, in the order the API answers them. */
-export const SHEET_DAY_COLUMNS = DS_DAY_COLS.map((c) => c.col);
-
-/** The band label of a day, used by the XLSX header of the API's export. */
-export const SHEET_DAY_LABEL = dayBandLabel;
-
-/** The sheet view type, for the callers that need it. */
-export type PmSheetView = SprintSheetView;

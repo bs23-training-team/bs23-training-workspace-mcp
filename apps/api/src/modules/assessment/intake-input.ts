@@ -46,9 +46,6 @@ const skills = [
   noSkills,
 ];
 
-export function isIntakeSkillLabel(label: string) {
-  return label !== noSkills && label !== 'Other' && skills.includes(label);
-}
 export const abilities = [
   'Understand the basics',
   'Can work with guidance',

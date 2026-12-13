@@ -10,7 +10,7 @@ export type AiTaskActor = { workspaceId: string; pmId?: string; tokenId?: string
 
 /** A task that did not succeed, with a short machine code. `message` is safe to show to the agent. */
 export type AiTaskFailure = { ok: false; code: string; message: string; taskFailed?: boolean };
-export type AiTaskSuccess<T> = { ok: true; value: T };
+type AiTaskSuccess<T> = { ok: true; value: T };
 export type AiTaskOutcome<T> = AiTaskSuccess<T> | AiTaskFailure;
 
 /**

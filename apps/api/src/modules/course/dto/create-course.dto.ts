@@ -12,7 +12,7 @@ import { Type } from 'class-transformer';
  * A YouTube watch URL: https://www.youtube.com/watch?v=<11 characters> or
  * https://youtu.be/<11 characters>. Nothing else is accepted as a video.
  */
-export const YOUTUBE_URL_PATTERN =
+const YOUTUBE_URL_PATTERN =
   /^https:\/\/(?:www\.)?youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$|^https:\/\/youtu\.be\/[A-Za-z0-9_-]{11}$/;
 
 /** One lesson of a module. The file path is not accepted from the client: the server builds it. */

@@ -7,7 +7,7 @@ import { Loading } from "@/components/ui/ui";
 const subscribe = () => () => {};
 
 /** Client-only gate: the mock store lives in localStorage, so render after hydration. */
-export function useMounted() {
+function useMounted() {
   return useSyncExternalStore(
     subscribe,
     () => true,

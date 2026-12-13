@@ -15,32 +15,10 @@
 //
 // Delete this file when the last of the two screens is connected (docs/web-api-integration.md).
 
-import { type DB, type SprintTask, type TaskVerification } from "@/lib/mock/types";
-import { Result, fail, ok, notify } from "@/lib/mock/core";
+import { type SprintTask } from "@/lib/mock/types";
+import { notify } from "@/lib/mock/core";
 import { mutate, getDB } from "@/lib/mock/store";
-import { nameOf, inScope, traineeOf } from "@/lib/mock/selectors";
-
-/**
- * Stand-in for the owner's reply to the approval email (the real reply arrives through the
- * RND/SBU API).
- */
-export function verifyTaskOwner(pmId: string, taskId: string, status: Exclude<TaskVerification, "PENDING">): Result {
-  const task = getDB().sprintTasks.find((x) => x.id === taskId);
-  if (!task || !task.ownerId) return fail("This task has no owner to approve it.");
-  if (!inScope(getDB(), pmId, task.traineeUserId)) return fail("This user is not in your scope.");
-  if (task.verification !== "PENDING") return fail("The owner has already replied about this task.");
-  mutate((d) => {
-    const x = d.sprintTasks.find((y) => y.id === taskId)!;
-    const owner = d.taskOwners.find((o) => o.id === x.ownerId);
-    x.verification = status;
-    const approved = status === "VERIFIED";
-    const t = traineeOf(d, x.traineeUserId);
-    const link = "/pm/trainees/" + x.traineeUserId;
-    notify(d, t?.pmId ?? pmId, "Sprint awaiting review", approved ? "Task approved by owner" : "Task declined by owner", `${owner?.name ?? "Owner"} ${approved ? "approved" : "declined"} "${x.title}" (${nameOf(d, x.traineeUserId)}).`, link);
-    if (!approved) notify(d, x.traineeUserId, "Sprint awaiting review", "Task declined", `${owner?.name ?? "The owner"} declined "${x.title}". Check with them or update the task.`, "/trainee/daily-sprint");
-  });
-  return ok();
-}
+import { nameOf, traineeOf } from "@/lib/mock/selectors";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -63,5 +41,3 @@ export function alertStaleOwnerApprovals(): number {
   return pending.length;
 }
 
-/** The mock store, for the callers that still need to read the sprint rows. */
-export type SprintMockDb = DB;

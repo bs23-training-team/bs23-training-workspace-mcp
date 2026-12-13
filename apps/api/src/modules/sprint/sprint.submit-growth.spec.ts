@@ -55,7 +55,6 @@ function build(now: Date, options: { duplicate?: boolean; ledgerFails?: boolean 
     repository,
     { now: () => now },
     {} as never,
-    {} as never,
     xpLedger,
     growth,
   );

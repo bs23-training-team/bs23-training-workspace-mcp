@@ -8,7 +8,7 @@ export type Grade = {
   criterionGrades?: Prisma.InputJsonValue;
 };
 
-export type WrittenToGrade = {
+type WrittenToGrade = {
   position: number;
   questionId: string;
   question: string;
@@ -17,7 +17,7 @@ export type WrittenToGrade = {
   rubric: unknown;
 };
 
-export type GradingPlan = {
+type GradingPlan = {
   /** MCQ marks and zeros for skipped or empty answers. Written answers that need a grader are not here yet. */
   grades: Map<string, Grade>;
   /** The non-skipped written answers that only a grader can mark. */

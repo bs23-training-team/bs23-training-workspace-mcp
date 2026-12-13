@@ -11,23 +11,7 @@
 // The request and response types come from @bs23/contracts, so the web and the API cannot drift.
 
 import { request, requestBlob } from "@/lib/api-client";
-import type {
-  SprintBoardView,
-  SprintHistoryView,
-  SprintMeetingBannerView,
-  SprintOwnerDecision,
-  SprintReportType,
-  SprintReportView,
-  SprintSavedCellView,
-  SprintSheetColumn,
-  SprintSheetView,
-  SprintSubmissionView,
-  SprintSummaryView,
-  SprintTaskCategory,
-  SprintTaskView,
-  SprintWeekView,
-  TaskOwnerView,
-} from "@bs23/contracts";
+import type { SprintBoardView, SprintHistoryView, SprintMeetingBannerView, SprintReportType, SprintReportView, SprintSavedCellView, SprintSheetColumn, SprintSheetView, SprintSubmissionView, SprintSummaryView, SprintTaskCategory, SprintTaskView, SprintWeekView, TaskOwnerView } from "@bs23/contracts";
 
 // -------------------------------------------------------------------------------------------
 // The user side (SRS 5.3)
@@ -139,21 +123,6 @@ export function saveCell(input: {
   expectedVersion: number;
 }): Promise<SprintSavedCellView> {
   return request<SprintSavedCellView>("/pm/sprint/cells", { method: "PUT", body: input });
-}
-
-/**
- * POST /pm/sprint/tasks/:id/owner-reply — record the owner's answer to a task (P7).
- *
- * The answer is recorded once: a second attempt answers 409 `ALREADY_DECIDED`.
- */
-export function recordOwnerReply(
-  id: string,
-  decision: SprintOwnerDecision,
-): Promise<SprintTaskView> {
-  return request<SprintTaskView>(`/pm/sprint/tasks/${encodeURIComponent(id)}/owner-reply`, {
-    method: "POST",
-    body: { decision },
-  });
 }
 
 /**

@@ -49,21 +49,3 @@ export interface UserSkillProfile {
   } | null;
 }
 
-/** The assignment results of one user (E05 progress). */
-export interface UserAssignmentProgress {
-  assignments: {
-    assignmentId: string;
-    lessonId: string;
-    version: number;
-    status: string;
-    dueDate: string | null;
-    submitted: boolean;
-    submissionStatus: "SUBMITTED" | "UNDER_REVIEW" | "GRADED" | "RETURNED" | null;
-    submissionVersion: number | null;
-    grade: number | null;
-    feedback: string | null;
-    gradedAt: string | null;
-  }[];
-  totals: { assigned: number; submitted: number; graded: number; gradedPct: number };
-}
-

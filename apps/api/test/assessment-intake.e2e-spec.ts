@@ -13,7 +13,6 @@ import { ExpertiseResultsPipeline } from '../src/modules/assessment/expertise-re
 import { ExpertiseSubmissionJob } from '../src/modules/assessment/expertise-submission.job.js';
 import { ExpertiseSubmissionService } from '../src/modules/assessment/expertise-submission.service.js';
 import { AiTaskService } from '../src/modules/ai-tasks/ai-task.service.js';
-import { openRouterJson } from '../src/modules/assessment/openrouter.js';
 import type { PlannedQuestion } from '../src/modules/assessment/expertise-question-plan.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -41,7 +40,6 @@ const form = {
 };
 const configuration = { durationMin: 15, totalMarks: 20 };
 
-vi.mock('../src/modules/assessment/openrouter.js', () => ({ openRouterJson: vi.fn() }));
 
 it('recommends topics below 80 percent in score order, including all-skipped topics', () => {
   const scores = { React: 70, Docker: 0, SQL: 45, Git: 80, CSS: 85 };
@@ -91,7 +89,6 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
       JWT_REFRESH_SECRET: randomBytes(48).toString('hex'),
       WEB_APP_URL: 'http://localhost:3000',
       MAIL_PROVIDER: 'console',
-      OPENROUTER_API_KEY: 'test-key',
     });
     prisma = new PrismaService(config);
     const workspace = await prisma.workspace.create({
@@ -312,8 +309,6 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     await call('post', path + '/submit', trainee).expect(409);
     await call('get', path + '/timer', trainee).expect(409);
 
-    const model = vi.mocked(openRouterJson);
-    model.mockReset();
     await prisma.expertiseVersion.update({
       where: { id: ready.body.id }, data: { ...configuration, status: 'READY_TO_START' },
     });
@@ -336,7 +331,6 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     expect(generated.body.questionCount).toBeGreaterThan(0);
     const repeated = await call('post', path + '/question-set', trainee).expect(200);
     expect(repeated.body).toEqual(generated.body);
-    expect(model).not.toHaveBeenCalled();
     await call('get', path + '/question-set', trainee).expect(409);
 
     const started = await call('post', path + '/start', trainee).expect(200);
@@ -496,7 +490,6 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     expect(analysis.body.data.analysis).toMatchObject({ marksObtained: marks, totalMarks: configuration.totalMarks });
     expect((await call('get', path + '/skill-analysis', trainee).expect(200)).body).toEqual(analysis.body.data);
     expect((await call('post', path + '/skill-analysis', pm).expect(200)).body).toEqual(analysis.body);
-    expect(model).not.toHaveBeenCalled();
 
     const recommendationsPath = path + '/recommendations';
     await call('get', recommendationsPath, trainee).expect(409);
@@ -528,7 +521,6 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     ]));
     expect((await call('get', recommendationsPath, trainee).expect(200)).body).toEqual(suggestions.body.data);
     expect((await call('post', recommendationsPath, trainee).expect(200)).body).toEqual(suggestions.body);
-    expect(model).not.toHaveBeenCalled();
     const readyNotices = await prisma.notification.findMany({
       where: { workspaceId, message: `Skill Assessment results for ${userId} are ready.` },
       select: { userId: true, pmId: true, link: true },
@@ -590,7 +582,6 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     expect(notices.body.filter((notice: { link: string }) => notice.link === `/pm/assessment/intakes/${retakeId}`))
       .toEqual([expect.objectContaining({ title: 'Retake About you submitted' })]);
     await call('post', `/intakes/${retakeId}/question-set`, trainee).expect(409);
-    model.mockReset();
     const configured = await call('patch', `/intakes/${retakeId}/configuration`, pm).send(newConfiguration).expect(200);
     expect(configured.body).toMatchObject({ status: 'READY_TO_START', ...newConfiguration });
     expect(await prisma.aiTask.count({ where: { workspaceId, targetId: retakeId, status: 'QUEUED' } })).toBe(1);
@@ -601,7 +592,6 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     expect(retakeAttempt.questionsGeneratedAt).not.toBeNull();
     expect(retakeAttempt.startedAt).toBeNull();
     await call('post', `/intakes/${retakeId}/start`, trainee).expect(200);
-    expect(model).not.toHaveBeenCalled();
     await call('post', `/intakes/${retakeId}/retake`, trainee).expect(409);
     for (const actor of [trainee, pm]) {
       expect((await call('get', `/intakes/${retakeId}/latest-result`, actor).expect(200)).body)

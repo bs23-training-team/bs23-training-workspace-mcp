@@ -49,13 +49,6 @@ export function validatePeriodType(value: unknown): ReportPeriodTypeDto {
   return value as ReportPeriodTypeDto;
 }
 
-export function validateEmailAddress(value: unknown): string {
-  if (typeof value !== 'string' || !EMAIL_RE.test(value.trim())) {
-    throw new BadRequestException('A valid recipient email address is required.');
-  }
-  return value.trim();
-}
-
 export function validateNonEmptyString(value: unknown, fieldName: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new BadRequestException(`${fieldName} is required.`);
