@@ -3,11 +3,9 @@
 import type { RoadmapCourse } from "@bs23/contracts";
 import { Badge, Card, ErrorState, Loading, ProgressBar, Table, Td } from "@/components/ui/ui";
 import { formatDate, formatDateTime } from "@/lib/utils";
-import { getUserAssignmentProgress, getUserRoadmap, getUserSkillProfile } from "../profile-parts-api";
-import { ASSIGNMENTS_ENABLED } from "@/features/learning/feature-flags";
+import { getUserRoadmap, getUserSkillProfile } from "../profile-parts-api";
 import { useRead } from "../use-read";
 
-const SUBMISSION: Record<string, string> = { SUBMITTED: "Submitted", UNDER_REVIEW: "Under review", GRADED: "Graded", RETURNED: "Returned" };
 const TOPIC: Record<string, { label: string; tone: "gray" | "blue" | "green" | "amber" }> = {
   NOT_STARTED: { label: "Not started", tone: "gray" },
   SELF_DONE: { label: "Self done", tone: "blue" },
@@ -16,26 +14,16 @@ const TOPIC: Record<string, { label: string; tone: "gray" | "blue" | "green" | "
 };
 const PRIORITY_TONE: Record<string, "red" | "amber" | "gray"> = { HIGH: "red", MEDIUM: "amber", LOW: "gray" };
 
-/** Where each lesson sits (course and topic), so an assignment result can say which course it belongs to. */
-function lessonIndex(courses: RoadmapCourse[]) {
-  const index = new Map<string, { course: string; topic: string; lesson: string }>();
-  for (const c of courses) for (const t of c.topics) for (const l of t.lessons) index.set(l.id, { course: c.title, topic: t.title, lesson: l.title });
-  return index;
-}
-
 /**
  * The Learning & course results part of one user's profile, for a PM. Read only. It shows:
  * - the courses suggested to the user after the Skill Assessment (E03),
  * - the full roadmap: every assigned course with its topics and lessons, what is done and the progress (E05 roadmap),
- * - the results: per course the content and verified-mastery progress, and the assignment results with the course they belong to (E05 progress).
+ * - the results: per course the content and verified-mastery progress.
  * The API decides what a PM may read; the numbers are the same the user sees on their own roadmap.
  */
 export function UserLearning({ userId }: { userId: string }) {
   const skills = useRead(`${userId}|suggested`, () => getUserSkillProfile(userId));
   const roadmap = useRead(`${userId}|roadmap`, () => getUserRoadmap(userId));
-  // The assignment results come from the API's in-memory assignment store: not requested, and not shown, while the E05 flag is off.
-  const progress = useRead(`${userId}|progress`, () => getUserAssignmentProgress(userId), ASSIGNMENTS_ENABLED);
-  const where = roadmap.data ? lessonIndex(roadmap.data.courses) : new Map<string, { course: string; topic: string; lesson: string }>();
 
   return (
     <div className="space-y-6">
@@ -133,36 +121,6 @@ export function UserLearning({ userId }: { userId: string }) {
             </Table>
           ))}
       </Card>
-
-      {ASSIGNMENTS_ENABLED && (
-        <Card title="Assignment results" description={progress.data ? `${progress.data.totals.graded} of ${progress.data.totals.assigned} assignments graded` : undefined}>
-          {progress.loading && <Loading label="Loading results…" />}
-          {progress.error && <ErrorState message={progress.error} onRetry={progress.reload} />}
-          {progress.data &&
-            (progress.data.assignments.length === 0 ? (
-              <p className="text-sm text-muted">No assignments yet.</p>
-            ) : (
-              <Table head={["Course · lesson", "Due", "Status", "Attempt", "Mark", "Graded", "Feedback"]}>
-                {progress.data.assignments.map((a) => {
-                  const at = where.get(a.lessonId);
-                  return (
-                    <tr key={a.assignmentId}>
-                      <Td className="whitespace-normal font-medium">
-                        {at ? `${at.course} · ${at.lesson}` : `Lesson ${a.lessonId.slice(0, 8)}`} <span className="text-xs font-normal text-muted">v{a.version}</span>
-                      </Td>
-                      <Td>{a.dueDate ? formatDate(a.dueDate) : "—"}</Td>
-                      <Td>{a.submissionStatus ? <Badge tone={a.submissionStatus === "GRADED" ? "green" : "amber"}>{SUBMISSION[a.submissionStatus]}</Badge> : <Badge tone="gray">Not submitted</Badge>}</Td>
-                      <Td>{a.submissionVersion ?? "—"}</Td>
-                      <Td>{a.grade ?? "—"}</Td>
-                      <Td>{a.gradedAt ? formatDateTime(a.gradedAt) : "—"}</Td>
-                      <Td className="whitespace-normal">{a.feedback ?? ""}</Td>
-                    </tr>
-                  );
-                })}
-              </Table>
-            ))}
-        </Card>
-      )}
     </div>
   );
 }

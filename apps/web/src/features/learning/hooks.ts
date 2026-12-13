@@ -5,16 +5,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { errorText, getCourse, getLesson, getRoadmap, getTopic } from "./api";
-import {
-  getAssignmentProgress,
-  getAssignments,
-  getMyAssignment,
-  getMyAssignments,
-  getTopicQuiz,
-  type AssignmentProgress,
-  type PmAssignment,
-  type TopicQuiz,
-} from "./assignment-api";
 
 export type Loaded<T> = {
   /** The last answer. It stays while a reload is running, and when a reload fails. */
@@ -85,39 +75,4 @@ export function useTopic(courseId: string, moduleId: string) {
 export function useLesson(courseId: string, lessonId: string) {
   const read = useCallback(() => getLesson(courseId, lessonId), [courseId, lessonId]);
   return useRead(read);
-}
-
-// ---------- The assignment and quiz screens ----------
-
-/** Every assignment the learner may answer. */
-export const useMyAssignments = (enabled = true) => useRead(getMyAssignments, enabled);
-
-/**
- * One assignment the learner may answer.
- *
- * The read is kept in a `useCallback`, for the same reason as in {@link useCourse}: a new function
- * on every render would restart `useRead`'s effect on every render.
- */
-export function useMyAssignment(assignmentId: string, enabled = true) {
-  const read = useCallback(() => getMyAssignment(assignmentId), [assignmentId]);
-  return useRead(read, enabled);
-}
-
-/** The progress of the learner over every assignment. */
-export const useAssignmentProgress = (enabled = true) =>
-  useRead<AssignmentProgress>(getAssignmentProgress, enabled);
-
-/** Every assignment of the workspace, as the PM reads it. */
-export const usePmAssignments = (enabled = true) => useRead<PmAssignment[]>(getAssignments, enabled);
-
-/**
- * The quiz of a topic, with the learner's attempts of it.
- *
- * The read is kept in a `useCallback`, for the same reason as in {@link useCourse}: a new function
- * on every render would restart `useRead`'s effect on every render, and the request it starts
- * would set the state that renders again.
- */
-export function useTopicQuiz(moduleId: string, enabled = true) {
-  const read = useCallback(() => getTopicQuiz(moduleId), [moduleId]);
-  return useRead<TopicQuiz>(read, enabled);
 }

@@ -39,8 +39,7 @@ partly the old screens and partly helpers other modules still import (the sprint
 "compatibility mirror"), so the not-yet-connected screens still see a current user. See
 `apps/web/src/features/auth/README.md`.
 
-Some features have more than one client file: `learning` has `assignment-api.ts` and `lesson-quiz-api.ts`,
-`directory` has `profile-parts-api.ts`.
+Some features have more than one client file: `directory` has `profile-parts-api.ts`.
 
 - Screens that read data with `useDB()` and call synchronous functions such as `createTrainee(...)` are the
   mock ones. A real API is asynchronous, so **such a screen needs a small rewrite** (loading, error,
@@ -128,28 +127,11 @@ The first connection order was: auth and shell (E01), directory (E02), assessmen
 dashboards (E01), reports (E08). Most of that work is done: every feature in section 1 has a real `api.ts`.
 
 What is left is the mock code of the seven features in section 1, and then `lib/mock`. Before you connect a
-screen, check that its API route exists on `develop`. Three things to know first:
+screen, check that its API route exists on `develop`. Two things to know first:
 
-- **Learning is not durable yet.** The topic quiz (`/learning/quiz`), the assignments (`/learning/...`) and
-  their evaluations run on in-memory stores in the API. They are lost when the API restarts, and they are not
-  shared between API instances. The lesson quiz (`/learning/lesson-quizzes`) is stored in the database.
-- **E05 web flags.** The web hides these screens behind two build-time variables
-  (`apps/web/src/features/learning/feature-flags.ts`, `apps/web/.env.example`):
-
-  | Variable | Turns on | Default |
-  |---|---|---|
-  | `NEXT_PUBLIC_E05_ASSIGNMENTS` | the PM and learner assignment screens and menu entries | off |
-  | `NEXT_PUBLIC_E05_QUIZZES` | the PM quiz generator, the learner topic quiz and its entry card | off |
-
-  A flag is on only when its value is exactly `true`; unset, empty, `false` and `1` all leave it off. They are
-  `NEXT_PUBLIC_` variables, so Next.js reads them **when it builds** and puts the value in the browser code.
-  **Keep both unset in production, and in the environment that runs the production build**, until the
-  stores are durable. The flags hide the web screens only: the routes are still served, and the API routes
-  have no gate.
-  The Learning part of a user's profile for a PM (`features/directory/components/user-learning.tsx`) reads
-  `GET /learning/users/:userId/progress` from the in-memory assignment store. That read is also behind
-  `NEXT_PUBLIC_E05_ASSIGNMENTS`: while the flag is off it is never requested and the "Assignment results" card
-  is not shown. The roadmap and course progress on the same tab come from the database and are always shown.
+- **Assignments and topic quizzes are gone (2026-12-13).** The in-memory assignment, evaluation and topic quiz code, their
+  screens, the `NEXT_PUBLIC_E05_ASSIGNMENTS` / `NEXT_PUBLIC_E05_QUIZZES` flags and the lesson quiz were removed from the pilot. The
+  Skill Assessment (question sets and attempts) is separate and stays.
 - **Mock accounts.** The mock demo accounts no longer sign in. Use the API seed.
 
 ## 6. Steps to connect one more screen

@@ -1,15 +1,12 @@
 /**
- * Who may manage sprint, attendance and learning work against a REAL PostgreSQL database.
+ * Who may manage sprint and attendance work against a REAL PostgreSQL database.
  *
- * Rule: every PM can view AND manage the sprint tasks, team reports, DS sheets, leave, manual attendance and learning
- * submissions of every user and team of THEIR OWN workspace (not only the ones they created); a PM of another workspace
+ * Rule: every PM can view AND manage the sprint tasks, team reports, DS sheets, leave, manual attendance of
+ * every user and team of THEIR OWN workspace (not only the ones they created); a PM of another workspace
  * can see and change nothing there. The unit tests use a mocked Prisma, so this file proves the workspace filter in the real SQL.
  *
  * The "waiting for its owner" escalation goes to EVERY PM of the workspace, one outbox event per PM, and to no PM of another
  * workspace. The `Pm` table has no active/inactive marker, so there is no "inactive PM" case.
- *
- * The learning assignment store is in memory (no table), so the grading rule is covered by assignment.service.spec.ts; here the
- * real `User` lookup it uses (`PrismaUserDirectory`) is proved against PostgreSQL.
  *
  * NOT RUN BY DEFAULT. Same rules as identity.e2e-spec.ts: point it at a throw-away TEST database.
  *
@@ -24,7 +21,6 @@ import { randomBytes } from 'node:crypto';
 import { ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { PrismaUserDirectory } from '../src/modules/learning/assignment/user-directory.port.js';
 import { LeaveService } from '../src/modules/attendance/leave/leave.service.js';
 import { ManualAttendanceService } from '../src/modules/attendance/manual/manual-attendance.service.js';
 import { PmReportsService } from '../src/modules/sprint/pm-reports.service.js';
@@ -238,12 +234,5 @@ suite('sprint, attendance, learning: any PM manages every user and team of the w
     expect(await prisma.outboxEvent.count({ where: { workspaceId, type: 'notification.sprint' } })).toBe(2);
     expect((await prisma.sprintTask.findUniqueOrThrow({ where: { id: stale.id }, select: { pendingAlertSentAt: true } })).pendingAlertSentAt).not.toBeNull();
     expect((await prisma.sprintTask.findUniqueOrThrow({ where: { id: staleOther.id }, select: { pendingAlertSentAt: true } })).pendingAlertSentAt).not.toBeNull();
-  });
-
-  it('learning: the user lookup for grading finds a user PM A created for any PM of the workspace, and none from another workspace', async () => {
-    const directory = new PrismaUserDirectory(prisma);
-    expect(await directory.findUserInWorkspace(workspaceId, userId)).toEqual({ userId });
-    expect(await directory.findUserInWorkspace(otherWorkspaceId, userId)).toBeNull();
-    expect(await directory.findUserInWorkspace(workspaceId, otherUserId)).toBeNull();
   });
 });

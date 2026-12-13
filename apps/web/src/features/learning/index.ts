@@ -16,51 +16,6 @@ export {
   LearnerLessonActions,
   LearnerLessonDone,
   LearnerTopicActions,
-  LearnerTopicQuizEntry,
 } from "./components/learner-lesson-actions";
 export { completeLesson, errorText, getCourse, getLesson, getRoadmap, getTopic, setTopicState } from "./api";
-export {
-  LearnerAssignmentBackLink,
-  LearnerAssignmentList,
-  LearnerAssignmentProgress,
-  LearnerAssignmentView,
-} from "./components/learner-assignments";
-export { LearnerTopicQuiz } from "./components/learner-quiz";
-export {
-  AssignmentIcon,
-  PmAssignmentList,
-  PmQuizGenerator,
-  QuizIcon,
-} from "./components/pm-assignments";
-export {
-  approveAssignment,
-  createAssignment,
-  errorText as assignmentErrorText,
-  evaluateSubmission,
-  generateAssignment,
-  generateQuiz,
-  getAssignment,
-  getAssignmentProgress,
-  getAssignments,
-  getMyAssignment,
-  getMyAssignments,
-  getTopicQuiz,
-  gradeSubmission,
-  publishAssignment,
-  rejectAssignment,
-  requestAssignmentRevision,
-  startQuizAttempt,
-  submitAssignment,
-  submitQuizAttempt,
-} from "./assignment-api";
-export {
-  useAssignmentProgress,
-  useCourse,
-  useLesson,
-  useMyAssignment,
-  useMyAssignments,
-  usePmAssignments,
-  useRoadmap,
-  useTopic,
-  useTopicQuiz,
-} from "./hooks";
+export { useCourse, useLesson, useRoadmap, useTopic } from "./hooks";
