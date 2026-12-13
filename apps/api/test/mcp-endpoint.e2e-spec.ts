@@ -20,6 +20,7 @@ import { McpModule } from '../src/modules/mcp/mcp.module.js';
 import { McpTokensService } from '../src/modules/mcp-tokens/mcp-tokens.service.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { configureApp } from '../src/config/configure-app.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST_DB !== 'yes')) {
@@ -92,6 +93,7 @@ describe.skipIf(!url)('MCP endpoint and AI tasks against PostgreSQL', () => {
     tasks = module.get(AiTaskService);
 
     app = module.createNestApplication({ logger: false });
+    configureApp(app);
     await app.listen(0, '127.0.0.1');
     port = (app.getHttpServer().address() as AddressInfo).port;
     mcpUrl = new URL(`http://localhost:${port}/mcp`);

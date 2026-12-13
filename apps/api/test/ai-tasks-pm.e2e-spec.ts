@@ -18,6 +18,7 @@ import { AiTaskService } from '../src/modules/ai-tasks/ai-task.service.js';
 import { McpTokensService } from '../src/modules/mcp-tokens/mcp-tokens.service.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { configureApp } from '../src/config/configure-app.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST_DB !== 'yes')) {
@@ -95,6 +96,7 @@ describe.skipIf(!url)('AI task PM controls against PostgreSQL', () => {
       .overrideProvider(PrismaService).useValue(prisma).compile();
     aiTasks = module.get(AiTaskService);
     app = module.createNestApplication({ logger: false });
+    configureApp(app);
     await app.listen(0, '127.0.0.1');
     const mcpUrl = new URL(`http://localhost:${(app.getHttpServer().address() as AddressInfo).port}/mcp`);
     const agent = (await module.get(McpTokensService).create({ sub: pmA1, sid: 's', workspaceId: wsA, role: 'PM' }, { name: 'e2e' })).token;

@@ -218,6 +218,9 @@ importers:
       exceljs:
         specifier: 4.4.0
         version: 4.4.0
+      helmet:
+        specifier: ^9.0.0
+        version: 9.0.0
       openai:
         specifier: ^7.65.0
         version: 7.65.0(google-auth-library@10.9.1(supports-color@7.2.0))(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
@@ -3470,6 +3473,10 @@ packages:
 
   hast-util-whitespace@3.0.0:
     resolution: {integrity: sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw==}
+
+  helmet@9.0.0:
+    resolution: {integrity: sha512-qUB7OsI+3U0xCSYLJZE10TwIwG+I87WtJYUhSc/A/uEiWMYW8y425Ey8OODnZXm+P8WCr8qdtWEMHnH2D/bgfg==}
+    engines: {node: '>=22.0.0'}
 
   hermes-estree@0.25.1:
     resolution: {integrity: sha512-0wUoCcLp+5Ev5pDW2OriHC2MJCbwLwuRx+gAqMTOkGKJJiBCLjtrvy4PWUGn6MIVefecRpzoOZ/UV6iGdOr+Cw==}
@@ -8569,6 +8576,8 @@ snapshots:
   hast-util-whitespace@3.0.0:
     dependencies:
       '@types/hast': 3.0.5
+
+  helmet@9.0.0: {}
 
   hermes-estree@0.25.1: {}
 

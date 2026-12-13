@@ -13,6 +13,7 @@ import { ensureTestJwtSecrets } from '../testing/test-env.js';
 import { parseDay } from '../time/org-time.js';
 import { XpLedgerService } from '../xp/xp-ledger.service.js';
 import type { RequestUser } from './actor.js';
+import { configureApp } from '../../../config/configure-app.js';
 
 // GET /badges, GET /pm/growth-summary and the optional `kind` of POST /pm/badges, end to end with the real database.
 // req.user is set by the test on the request (no header says who is calling); E01's guard is replaced by one that lets
@@ -80,6 +81,7 @@ describe('read routes: badge catalogue and PM growth summary (database)', () => 
       .useValue({ canActivate: () => true })
       .compile();
     app = moduleRef.createNestApplication();
+    configureApp(app);
     await app.init();
     prisma = moduleRef.get(PrismaService);
     ledger = moduleRef.get(XpLedgerService);

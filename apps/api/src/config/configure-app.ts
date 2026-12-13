@@ -1,0 +1,53 @@
+import { type ArgumentMetadata, type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { NextFunction, Request, Response } from 'express';
+import helmet from 'helmet';
+
+/**
+ * The global pipe strips fields a DTO does not declare. A DTO that must instead REFUSE them (a client that sends a field the API
+ * ignores should hear about it) sets `static readonly forbidUnknownFields = true`. The global pipe runs before a controller's own
+ * pipe, so without this marker the controller's `forbidNonWhitelisted` would never see the extra field.
+ */
+export class AppValidationPipe extends ValidationPipe {
+  private readonly strict = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
+
+  constructor() {
+    super({ whitelist: true, transform: true });
+  }
+
+  override transform(value: unknown, metadata: ArgumentMetadata): Promise<unknown> {
+    const strict = (metadata.metatype as { forbidUnknownFields?: boolean } | undefined)?.forbidUnknownFields === true;
+    return strict ? this.strict.transform(value, metadata) : super.transform(value, metadata);
+  }
+}
+
+/**
+ * What every entry point of the API shares: security headers, the global ValidationPipe and the generic 400 for a malformed JSON
+ * body. main.ts and the e2e apps both call it, so a test runs the app the way production does.
+ *
+ * helmet's CSP is for a JSON API: nothing may be loaded or framed from a response (default-src 'none', frame-ancestors 'none').
+ * Cross-Origin-Resource-Policy is cross-origin, because the web app (another origin) loads profile photos from the API.
+ */
+export function configureApp(app: INestApplication): void {
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] },
+      },
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+  (app.getHttpAdapter().getInstance() as { disable(name: string): void }).disable('x-powered-by');
+  app.useGlobalPipes(new AppValidationPipe());
+  // The JSON parser is registered here, ahead of Nest's own, so its error handler can follow it. Nest turns a parse error into a
+  // BadRequestException that carries the parser's message (it names the position of the fault), and by then the type is lost.
+  (app as NestExpressApplication).useBodyParser('json');
+  app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if ((error as { type?: unknown } | null)?.type === 'entity.parse.failed') {
+      res.status(400).json({ statusCode: 400, error: 'Bad Request', message: 'The request body is not valid.' });
+      return;
+    }
+    next(error);
+  });
+}

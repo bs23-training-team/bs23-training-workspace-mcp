@@ -13,6 +13,7 @@ import { LeaveService } from './leave/leave.service.js';
 import { ReconciliationController } from './reconciliation/reconciliation.controller.js';
 import { ReconciliationService } from './reconciliation/reconciliation.service.js';
 import { createFakePrisma } from './sync/fake-prisma.js';
+import { configureApp } from '../../config/configure-app.js';
 
 // Real controllers, services, RolesGuard and calculation. Fake: the database and the login guard.
 const ACTORS: Record<string, { sub: string; workspaceId: string; role: 'PM' | 'USER' }> = {
@@ -79,6 +80,7 @@ beforeAll(async () => {
   moduleRef.get(AttendanceService).now = () => NOW;
   moduleRef.get(ReconciliationService).now = () => NOW;
   app = moduleRef.createNestApplication();
+  configureApp(app);
   await app.init();
 });
 

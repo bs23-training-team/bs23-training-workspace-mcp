@@ -9,6 +9,7 @@ import { PrismaService } from '../../../prisma/prisma.service.js';
 import { GrowthCoreModule } from '../growth-core.module.js';
 import { ensureTestJwtSecrets } from '../testing/test-env.js';
 import { parseDay } from '../time/org-time.js';
+import { configureApp } from '../../../config/configure-app.js';
 
 // The growth-core routes with E01's REAL login and guard (nothing replaced): a PM and a trainee log in with
 // a password, and the access token they get is what lets them call our routes. This is the check that our
@@ -50,6 +51,7 @@ describe('growth-core HTTP routes with the real login (database, E01 guard)', ()
       imports: [ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }), PrismaModule, GrowthCoreModule],
     }).compile();
     app = moduleRef.createNestApplication();
+    configureApp(app);
     await app.init();
     prisma = moduleRef.get(PrismaService);
     workspaceId = (await prisma.workspace.create({ data: { name: 'Real login test', slug: `t-rlogin-${tag}` } })).id;

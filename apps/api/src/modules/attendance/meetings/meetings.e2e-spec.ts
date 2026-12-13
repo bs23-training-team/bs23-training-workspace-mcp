@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../../identity/guards/jwt-auth.guard.js';
 import { createFakePrisma } from '../sync/fake-prisma.js';
 import { MeetingsController } from './meetings.controller.js';
 import { MeetingsService } from './meetings.service.js';
+import { configureApp } from '../../../config/configure-app.js';
 
 // Real controller, service and RolesGuard. Fake: the database and the login guard (x-test-user header).
 const ACTORS: Record<string, { sub: string; workspaceId: string; role: 'PM' | 'USER' }> = {
@@ -76,6 +77,7 @@ beforeAll(async () => {
     .useValue(testGuard)
     .compile();
   app = moduleRef.createNestApplication();
+  configureApp(app);
   await app.init();
 });
 

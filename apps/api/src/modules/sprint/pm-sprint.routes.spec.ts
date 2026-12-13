@@ -14,6 +14,7 @@ import { SprintRepository } from './sprint.repository.js';
 import { SprintActorGuard } from './http/actor.guard.js';
 import { NOTIFICATIONS } from './ports/notification.port.js';
 import { CLOCK } from './time/clock.port.js';
+import { configureApp } from '../../config/configure-app.js';
 
 /**
  * Route-level tests for the PM side of the sprint module.
@@ -171,6 +172,7 @@ beforeAll(async () => {
   }).compile();
 
   app = moduleRef.createNestApplication();
+  configureApp(app);
   await app.init();
 });
 

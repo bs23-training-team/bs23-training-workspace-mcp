@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../../identity/guards/jwt-auth.guard.js';
 import { createFakePrisma } from '../sync/fake-prisma.js';
 import { ManualAttendanceController } from './manual-attendance.controller.js';
 import { ManualAttendanceService } from './manual-attendance.service.js';
+import { configureApp } from '../../../config/configure-app.js';
 
 const ACTORS: Record<string, { sub: string; workspaceId: string; role: 'PM' | 'USER' }> = {
   PM001: { sub: 'PM001', workspaceId: 'w1', role: 'PM' },
@@ -45,6 +46,7 @@ beforeAll(async () => {
     .useValue(testGuard)
     .compile();
   app = moduleRef.createNestApplication();
+  configureApp(app);
   await app.init();
 });
 afterAll(async () => {
