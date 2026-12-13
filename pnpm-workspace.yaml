@@ -13,9 +13,10 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
 
-# Pinned to the patched versions named by `pnpm audit --prod`. Both packages only come in through
-# other packages (undici and ws, both via openai). pnpm 12 reads overrides from this file,
+# Pinned to the patched versions named by `pnpm audit --prod`. All three only come in through
+# other packages (undici and ws via openai, unzipper via exceljs). pnpm 12 reads overrides from this file,
 # not from package.json.
 overrides:
   undici: "^6.29.1"
   ws: "^8.23.0"
+  unzipper: "^0.12.5"
