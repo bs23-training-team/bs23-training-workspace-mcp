@@ -322,6 +322,10 @@ OS.
 | API host | `WEB_ORIGIN` | The web app's origin. The browser no longer calls the API directly, so this only serves a direct caller (a tool on another origin). Cookies never cross origins. |
 | API host | `AUTH_COOKIE_SECURE` | Optional. `true` or `false` overrides the default (`Secure` when `NODE_ENV=production`). Leave unset. |
 | API host | `AUTH_COOKIE_PATH_PREFIX` | Optional, default `/api`. The refresh cookie's path is `<prefix>/auth/refresh`; it must equal the path the browser uses, i.e. the web app's rewrite prefix. |
+| API host | `MAIL_PROVIDER` | `disabled` for the pilot (demo data only; never `brevo` or a copied key). Required with `NODE_ENV=production`: the API does not start while it is unset. |
+| API host | `TRUST_PROXY` | The number of reverse proxies in front of the API. Behind Vercel's rewrite and then the API host that is two proxies, so `2` if the API host's own proxy counts as one (check it, see below). Unset (the local default) ignores `X-Forwarded-For`. A value that is not a whole number stops the API at start. |
 | API host | `MCP_ALLOWED_HOSTS` | The API's public host name, for MCP agents. |
+
+**Check `TRUST_PROXY` after the first deploy.** The rate limiter keys on the client IP, so a wrong hop count either puts every user in one bucket (too low: the limiter sees the proxy's IP) or lets a client pick its own IP (too high). The API logs the IP it uses in every `security_event=login_failed` and `login_succeeded` line (`ip=...`) and logs the setting once at start (`trust proxy: N hop(s)`). Sign in from two different networks and confirm the two lines show two different addresses, and that neither is a Vercel or host address.
 
 Both hosts must be reached over https in production (the cookies are `Secure`). With the web on `*.vercel.app` and the API on another host, the browser still sees one site, because it only talks to the web app's `/api`.

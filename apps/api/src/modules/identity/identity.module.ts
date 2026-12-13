@@ -19,7 +19,7 @@ import { resolveRateLimits } from './rate-limit.js';
  * rate-limit environment is unsafe or invalid, instead of failing later at
  * the first login.
  */
-const identityConfigCheck = {
+export const identityConfigCheck = {
     provide: 'IDENTITY_CONFIG_CHECK',
     inject: [ConfigService],
     useFactory: (config: ConfigService) => {

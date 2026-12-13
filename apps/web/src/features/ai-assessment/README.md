@@ -36,7 +36,7 @@ API routes used (`api.ts`): `/pm/ai-assessment/questions`, `/pm/ai-assessment/as
 
 ## Environment
 
-None of its own: it uses `NEXT_PUBLIC_API_URL` through `lib/api-client.ts`.
+None of its own: it calls the API through `lib/api-client.ts`, which sends every request to the web app's own `/api` path (a Next.js rewrite to `API_ORIGIN`, a server-side variable).
 
 ## Known limits
 

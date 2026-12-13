@@ -657,8 +657,26 @@ describe('LearningService', () => {
             expect(prisma.learnerTopicState.updateMany).toHaveBeenCalledTimes(1);
         });
 
-        it('creates the lesson row in a savepoint as well', async () => {
+        it('creates the lesson row in a savepoint as well: two first completions at once', async () => {
+            // Both calls read "no row"; the loser's insert is refused and it falls back to reading the winner's row.
+            prisma.lessonProgress.findUnique
+                .mockResolvedValueOnce(null)
+                .mockResolvedValue({
+                    id: 'lp1',
+                    lessonId: 'l1',
+                    completedAt: new Date('2026-11-10T00:00:00Z'),
+                    videoCompletedAt: null,
+                });
             prisma.lessonProgress.create.mockRejectedValue({ code: 'P2002' });
+
+            const result = await service.completeLesson(LEARNER, 'l1');
+
+            expect(prisma.lessonProgress.create).toHaveBeenCalledTimes(1);
+            expect(result.completedAt).toBe('2026-11-10T00:00:00.000Z');
+            expect(prisma.lessonProgress.updateMany).not.toHaveBeenCalled();
+        });
+
+        it('does not try the insert when the row already exists (no unique violation in the database log)', async () => {
             prisma.lessonProgress.findUnique.mockResolvedValue({
                 id: 'lp1',
                 lessonId: 'l1',
@@ -666,9 +684,24 @@ describe('LearningService', () => {
                 videoCompletedAt: null,
             });
 
-            await service.completeLesson(LEARNER, 'l1');
+            const result = await service.completeLesson(LEARNER, 'l1');
 
-            expect(prisma.lessonProgress.updateMany).not.toHaveBeenCalled();
+            expect(prisma.lessonProgress.create).not.toHaveBeenCalled();
+            expect(result.completed).toBe(false);
+        });
+
+        it('still sets the video time on an existing row without inserting', async () => {
+            prisma.lessonProgress.findUnique.mockResolvedValue({
+                id: 'lp1',
+                lessonId: 'l1',
+                completedAt: new Date('2026-11-10T00:00:00Z'),
+                videoCompletedAt: null,
+            });
+
+            await service.completeLesson(LEARNER, 'l1', true);
+
+            expect(prisma.lessonProgress.create).not.toHaveBeenCalled();
+            expect(prisma.lessonProgress.updateMany).toHaveBeenCalledTimes(1);
         });
     });
 });

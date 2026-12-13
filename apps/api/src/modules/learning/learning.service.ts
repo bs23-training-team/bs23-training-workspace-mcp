@@ -531,6 +531,8 @@ export class LearningService {
             const saved = await this.writeLessonProgress(tx, actor, lessonId, {
                 completedAt,
                 videoCompletedAt,
+                exists: existing !== null,
+                videoStored: existing?.videoCompletedAt != null,
             });
 
             // Only the call that completed the lesson records the event.
@@ -576,13 +578,15 @@ export class LearningService {
         tx: Tx,
         actor: LearnerActor,
         lessonId: string,
-        data: { completedAt: Date; videoCompletedAt: Date | null },
+        data: { completedAt: Date; videoCompletedAt: Date | null; exists: boolean; videoStored: boolean },
     ): Promise<{
         lessonId: string;
         completedAt: Date;
         videoCompletedAt: Date | null;
     }> {
-        try {
+        // A row the caller has already read is not inserted again: the refused insert would show as an ERROR in the
+        // PostgreSQL log on every repeated complete. Only a first completion tries the insert (and keeps the race path).
+        if (!data.exists) try {
             return await tx.$transaction(
                 async (savepoint) =>
                     savepoint.lessonProgress.create({
@@ -604,7 +608,7 @@ export class LearningService {
             }
         }
 
-        if (data.videoCompletedAt) {
+        if (data.videoCompletedAt && !data.videoStored) {
             await tx.lessonProgress.updateMany({
                 where: { userId: actor.userId, lessonId },
                 data: { videoCompletedAt: data.videoCompletedAt },

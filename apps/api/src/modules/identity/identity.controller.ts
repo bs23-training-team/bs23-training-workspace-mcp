@@ -76,7 +76,7 @@ export class IdentityController {
         @Res({ passthrough: true }) res: Response,
         @Headers('user-agent') userAgent?: string,
     ) {
-        return this.browserTokens(req, res, await this.identityService.login(dto, userAgent));
+        return this.browserTokens(req, res, await this.identityService.login(dto, userAgent, req.ip));
     }
 
     @Post('refresh')
