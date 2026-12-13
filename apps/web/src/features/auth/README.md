@@ -25,7 +25,7 @@ Sign-in, sign-out, the session check and the three password flows call the API (
 - **Still mock (`mock-api.ts`):** `homeFor` (the page a user starts on), the sync `logout` the shell calls
   (it clears the mock sign-in at once, then calls the API logout), `endSession` and the session list,
   `updateProfile`, `validatePhoto` and `setPhoto` (photo is kept in the mock store only).
-- Run the API (`NEXT_PUBLIC_API_URL`, default `http://localhost:4000`) and sign in with an API account.
+- Run the API (the web app forwards `/api/...` to `API_ORIGIN`, default `http://localhost:4000`) and sign in with an API account at `http://localhost:3000`.
   The mock demo accounts no longer sign in.
 
 ## Layout

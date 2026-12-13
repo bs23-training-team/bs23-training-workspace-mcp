@@ -9,7 +9,7 @@ Learning Roadmap graph, lessons, Learning / Mark as done / Skip, course exam ent
 ```
 learning/
 ├── components/        # React components of this feature
-├── api.ts             # calls to the NestJS API (http://localhost:4000 locally, from NEXT_PUBLIC_API_URL)
+├── api.ts             # calls to the NestJS API, through the web app's own /api path (a rewrite to API_ORIGIN, server side)
 ├── fixtures.ts        # fake data to build the UI before the API is ready; delete when connected
 └── index.ts           # what pages import from this feature
 ```
