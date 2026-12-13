@@ -4,7 +4,7 @@ This is a pilot copy of [bs23-training-workspace](https://github.com/bs23-traini
 
 - **Goal:** replace OpenRouter calls with an AI task list that a Claude agent completes through an MCP server.
 - Deployed environments use demo data only, never real personal data.
-- Deployed environments must not set `OPENROUTER_API_KEY`, `BREVO_API_KEY` or any value copied from the old project. `MAIL_PROVIDER` must be `disabled`.
+- Deployed environments must not set `BREVO_API_KEY` or any key or value copied from the old project (the API no longer reads an OpenRouter key). `MAIL_PROVIDER` must be `disabled`.
 - This repository is public: never commit `.env` files, keys or passwords.
 
 # BS23 Training Workspace
