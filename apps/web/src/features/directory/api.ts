@@ -1,14 +1,14 @@
 "use client";
 
 // Real API client for this module. Connected so far: Add PM and Add user (E01's identity routes) and the teams of
-// the signed-in PM (GET and POST /directory/teams). Screens that are not connected yet still use ./mock-api.
+// the signed-in PM (GET and POST /directory/teams).
 // See docs/web-api-integration.md.
 
 import type { ActivateUserRequest, ArchiveUserRequest, ArchivedUserListResponse, FeedbackVersionItem, MyDirectoryResponse, MyPmProfileResponse, SkillListResponse, TeamListItem, TeamListResponse, UpdateUserRequest, UserExportResponse, UserListQuery, UserListResponse, UserProfileResponse, UserSearchItem, UserSearchResponse } from "@bs23/contracts";
 import type { UserProgressSummaryResponse } from "@bs23/contracts";
 import { ApiError, request } from "@/lib/api-client";
-import { fail, ok, type Result } from "@/lib/mock/core";
-import type { TraineeInput } from "./mock-api";
+import { fail, ok, type Result } from "@/lib/result";
+import type { AttendanceMode, Position, Resource } from "@/lib/types";
 
 export type ApiTeam = TeamListItem;
 
@@ -41,6 +41,20 @@ export function createPM(input: { name: string; email: string; pmCode: string; p
     });
     return { name: r.name, accountId: r.pmId, email: r.email, tempPassword: input.password, emailSent: r.emailSent };
   });
+}
+
+export interface TraineeInput {
+  traineeId: string;
+  name: string;
+  email: string;
+  tempPassword?: string;
+  position: Position;
+  attendanceMode: AttendanceMode;
+  resource: Resource;
+  onboardDate: string;
+  /** Departure date (ISO). Empty is allowed only for a reactivated user whose date is not set yet. */
+  periodEnd: string;
+  teamIds: string[];
 }
 
 /** Add user (FR-DIR-03). `input.teamIds` must be team IDs of the API (see `listWorkspaceTeams`). */

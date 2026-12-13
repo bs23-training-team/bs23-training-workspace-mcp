@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import type { TraineeDashboardResponse } from "@bs23/contracts";
 import { Award, BookOpen, CalendarCheck, ClipboardCheck, Info, Play } from "lucide-react";
 import { useMe } from "@/features/shell";
-import { traineeOf } from "@/lib/mock/selectors";
 import { fetchTraineeDashboard } from "../api";
 import { MY_PROGRESS_CHECK_HREF, finalAssessmentLine } from "../final-assessment-status";
 import { MeetingBanner, fetchMeeting, useSprintData } from "@/features/sprint";
@@ -95,10 +94,9 @@ function Donut({ segments, label, center }: { segments: { value: number; color: 
 }
 
 export default function TraineeDashboard() {
-  // `db` and `user` carry the signed-in profile that the sign-in step read from the API.
-  const { db, user } = useMe();
+  // `user` is the signed-in account, as the API reported it.
+  const { user } = useMe();
   const today = todayISO();
-  const profile = traineeOf(db, user.id);
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const dashboard = useSprintData(() => fetchTraineeDashboard(), "Could not load your dashboard.");
@@ -114,7 +112,7 @@ export default function TraineeDashboard() {
         </h1>
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm text-muted">{parseISODate(today).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
-          {profile && <Badge tone="blue">{RESOURCE_LABEL[profile.resource]}</Badge>}
+          {user.resource && <Badge tone="blue">{RESOURCE_LABEL[user.resource]}</Badge>}
         </div>
       </div>
       <MeetingBanner meeting={meeting.data?.meeting ?? null} />

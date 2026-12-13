@@ -2,17 +2,13 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { useDB } from "@/lib/mock/store";
-import { homeFor } from "../mock-api";
-import { changePassword, useApiSession } from "../api";
-import { currentUser } from "@/lib/mock/selectors";
+import { changePassword, homeFor, useApiSession, useSessionUser } from "../api";
 import { Alert, Button, Field, Input, Loading } from "@/components/ui/ui";
 
 /** Forced first-login password change (FR-AUTH-03). */
 export default function ChangePasswordPage() {
-  const db = useDB();
   const session = useApiSession(); // the API decides who is signed in
-  const user = currentUser(db);
+  const user = useSessionUser();
   const router = useRouter();
   const [f, setF] = useState({ current: "", next: "", confirm: "" });
   const [error, setError] = useState("");
@@ -21,7 +17,7 @@ export default function ChangePasswordPage() {
   useEffect(() => {
     if (session === "checking") return;
     if (session === "signed-out" || !user) router.replace("/login");
-    else if (!user.mustChangePassword) router.replace(homeFor(user.id));
+    else if (!user.mustChangePassword) router.replace(homeFor(user));
   }, [session, user, router]);
 
   if (!needsChange) return <Loading label={session === "checking" ? "Checking your session…" : "Redirecting…"} />;
@@ -32,7 +28,7 @@ export default function ChangePasswordPage() {
     if (!r.ok) return setError(r.error);
     setError("");
     setF({ current: "", next: "", confirm: "" }); // Next.js keeps this page's state
-    router.replace(homeFor(user.id));
+    router.replace(homeFor(user));
   };
 
   return (

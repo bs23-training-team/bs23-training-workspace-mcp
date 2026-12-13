@@ -5,7 +5,6 @@ import { Plus, Trash2 } from "lucide-react";
 import type { Level, XpRules, XpRulesEdit } from "@bs23/contracts";
 import { saveLevels, saveXpRules } from "../api";
 import { useLevels, useXpRules } from "../hooks";
-import type { DB } from "@/lib/mock/types";
 import { Alert, Button, Card, ErrorState, Field, Input, Loading } from "@/components/ui/ui";
 
 type RuleName = Exclude<keyof XpRules, "updatedById">;
@@ -151,10 +150,9 @@ function LevelsCard({ onMessage }: { onMessage: (message: Message) => void }) {
 
 /**
  * XP rules and levels form (PM Settings), read and saved through the API. The API checks every value and the screen
- * shows its message. The props are no longer read (the API knows the signed-in PM); they stay so that the Settings
- * page that renders this form does not change.
+ * shows its message.
  */
-export const XpRulesForm: FC<{ db: DB; pmId: string }> = () => {
+export const XpRulesForm: FC = () => {
   const [message, setMessage] = useState<Message>(null);
   useEffect(() => () => setMessage(null), []);
 

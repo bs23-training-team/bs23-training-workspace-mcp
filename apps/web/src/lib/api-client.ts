@@ -8,6 +8,8 @@
 // - On a 401 it asks `POST /auth/refresh` (the refresh cookie) for new cookies ONCE and repeats the call. Tabs refresh one at a time.
 // - Throws an ApiError whose message is the API's own message.
 
+import { removeLegacyStorage } from "./legacy-storage";
+
 /** Where the browser sends API calls: the web app's own origin, rewritten to the API by the server. */
 const BASE_URL = "/api";
 /**
@@ -19,16 +21,9 @@ export const CSRF_HEADER = { "X-Requested-With": "bs23-web" } as const;
 const REFRESH_LOCK = "bs23-api-refresh";
 /** When any tab last renewed the cookies (a time, not a secret). A tab that waited for the lock reads it to skip a second refresh. */
 const REFRESHED_AT_KEY = "bs23-api-refreshed-at";
-/** The old place of the tokens (before the cookies). Removed on load so no token stays readable in the browser. */
-const LEGACY_TOKEN_KEY = "bs23-api-tokens";
 
-if (typeof window !== "undefined") {
-  try {
-    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
-  } catch {
-    /* storage may be blocked: there is nothing to remove then */
-  }
-}
+// Old tokens and the old browser mock store are removed on load so nothing stale stays readable in the browser.
+if (typeof window !== "undefined") removeLegacyStorage();
 
 // Whether this tab has seen the API accept the person. The cookies themselves are invisible to scripts, so this is the
 // only "signed in" fact the page has. It is not a secret and it is not kept: after a reload the app asks GET /auth/me.

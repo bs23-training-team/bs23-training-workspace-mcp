@@ -8,7 +8,7 @@ import type { Loaded } from "../hooks";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { Alert, Button, ErrorState, Loading } from "@/components/ui/ui";
-import type { Result } from "@/lib/mock/core";
+import type { Result } from "@/lib/result";
 
 export const SOURCE_LABEL: Record<XpSource, string> = {
   ON_TIME_SPRINT: "On-time sprint",

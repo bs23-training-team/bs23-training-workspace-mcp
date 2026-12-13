@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useMe } from "../components/hooks";
 import { PasswordCard } from "@/features/auth";
 import { PmProfileCard } from "@/features/directory";
 import { NotificationPreferencesCard } from "@/features/notifications";
@@ -10,7 +9,6 @@ import { McpTokensCard } from "@/features/mcp";
 import { PageHeader, Tabs } from "@/components/ui/ui";
 
 export default function PMSettingsPage() {
-  const { db, user } = useMe();
   const [tab, setTab] = useState<"account" | "notifications" | "xp" | "mcp">("account");
 
   return (
@@ -41,7 +39,7 @@ export default function PMSettingsPage() {
         </div>
       )}
 
-      {tab === "xp" && <XpRulesForm db={db} pmId={user.id} />}
+      {tab === "xp" && <XpRulesForm />}
 
       {tab === "mcp" && (
         <div className="max-w-4xl">

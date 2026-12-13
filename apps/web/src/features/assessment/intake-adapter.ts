@@ -1,4 +1,4 @@
-import type { IntakeAnswers } from "@/lib/mock/types";
+import type { IntakeAnswers } from "./intake-options";
 import type { Intake } from "./api";
 
 export type IntakeFormAnswers = IntakeAnswers & {

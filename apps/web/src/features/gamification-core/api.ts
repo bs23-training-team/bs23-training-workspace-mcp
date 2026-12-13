@@ -8,7 +8,7 @@
 
 import type { AdjustXpRequest, AdjustXpResponse, AwardBadgeRequest, AwardBadgeResponse, BadgePage, CreateBadgeRequest, CreateBadgeResponse, DecideXpRequest, DecideXpResponse, GrantFreezeRequest, GrantFreezeResponse, GrowthInsights, Level, LevelInput, MyGrowth, MyXpEventPage, MyXpEventView, PmBadgeAwardPage, PmBadgeView, PmGrowthSummaryPage, PmGrowthSummaryRow, PmUserGrowth, RetireBadgeResponse, RevokeBadgeRequest, RevokeBadgeResponse, UserBadgeView, XpEventPage, XpEventView, XpQueueQuery, XpRules, XpRulesEdit } from "@bs23/contracts";
 import { ApiError, request } from "@/lib/api-client";
-import { fail, ok, type Result } from "@/lib/mock/core";
+import { fail, ok, type Result } from "@/lib/result";
 
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
