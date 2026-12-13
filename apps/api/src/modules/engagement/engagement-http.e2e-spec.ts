@@ -213,6 +213,21 @@ describe('engagement HTTP routes (database, req.user set by the test)', () => {
       expect(theirs.kudos[0]).toMatchObject({ fromName: `Name ${U1}`, toName: `Name ${U2}` });
     });
 
+    it('a workspace with no XP rules row gets the defaults on GET /pm/xp-rules and GET /me/kudos-limits, and keeps one row (also under two concurrent requests)', async () => {
+      await prisma.xpRule.deleteMany({ where: { workspaceId } });
+      const [a, b, c] = await Promise.all([
+        as(pm()).get('/pm/xp-rules'),
+        as(pm()).get('/pm/xp-rules'),
+        as(user(U1)).get('/me/kudos-limits'),
+      ]);
+      expect([a.status, b.status, c.status]).toEqual([200, 200, 200]);
+      expect(a.body).toMatchObject({ kudos: 5, kudosSendLimitPerWeek: 3, sprintCutoff: '10:00' });
+      expect(c.body).toEqual({ sentThisWeek: 0, sendLimitPerWeek: 3, cooldownDays: 7 });
+      const rows = await prisma.xpRule.findMany({ where: { workspaceId } });
+      expect(rows).toHaveLength(1);
+      expect(['PM001', null]).toContain(rows[0]!.updatedById);
+    });
+
     it('GET /me/kudos-limits gives sent this week, the weekly limit and the cooldown, per user', async () => {
       expect((await as(user(U1)).get('/me/kudos-limits')).body).toEqual({ sentThisWeek: 0, sendLimitPerWeek: 3, cooldownDays: 7 });
       await sendKudos(U1, U2);

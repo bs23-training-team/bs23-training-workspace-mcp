@@ -20,7 +20,7 @@ type Row = Record<string, any>;
 
 type TableName =
     | 'workspace' | 'pm' | 'user' | 'credential' | 'authToken' | 'session' | 'team' | 'membership'
-    | 'notification' | 'outboxEvent';
+    | 'notification' | 'outboxEvent' | 'xpRule';
 
 type TableDef = {
     primaryKey: string;
@@ -64,6 +64,14 @@ const TABLES: Record<TableName, TableDef> = {
             skillAssessmentMinutes: null,
             skillAssessmentMarks: null,
         },
+        oneOwner: false,
+    },
+    xpRule: {
+        primaryKey: 'id',
+        uuid: true,
+        required: ['workspaceId'],
+        unique: [['workspaceId']],
+        defaults: {},
         oneOwner: false,
     },
     credential: {
@@ -211,12 +219,14 @@ export class FakePrisma {
         membership: [],
         notification: [],
         outboxEvent: [],
+        xpRule: [],
     };
 
     workspace = this.delegate('workspace');
     pm = this.delegate('pm');
     user = this.delegate('user');
     credential = this.delegate('credential');
+    xpRule = this.delegate('xpRule');
     authToken = this.delegate('authToken');
     session = this.delegate('session');
     team = this.delegate('team');
