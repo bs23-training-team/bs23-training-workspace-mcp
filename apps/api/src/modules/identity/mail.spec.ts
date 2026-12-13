@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { Logger } from '@nestjs/common';
 import { vi } from 'vitest';
 
+import { identityConfigCheck } from './identity.module.js';
 import { resolveMailProvider } from './mail-config.js';
 import {
     BREVO_SEND_URL,
@@ -13,10 +14,19 @@ import {
 } from './mail.service.js';
 
 describe('resolveMailProvider', () => {
-    it('defaults to console in development and to disabled (with a warning) in production', () => {
-        expect(resolveMailProvider({}).name).toBe('console');
+    it('defaults to console in development', () => {
+        expect(resolveMailProvider({})).toEqual({ name: 'console', problems: [] });
+    });
 
-        const production = resolveMailProvider({ NODE_ENV: 'production' });
+    it('refuses to start in production when MAIL_PROVIDER is unset or blank, naming the variable only', () => {
+        for (const MAIL_PROVIDER of [undefined, '', '  ']) {
+            const { problems } = resolveMailProvider({ NODE_ENV: 'production', MAIL_PROVIDER });
+            expect(problems.filter((p) => p.level === 'error').map((p) => p.message)).toEqual(['MAIL_PROVIDER is not set.']);
+        }
+    });
+
+    it('accepts an explicit disabled in production, with a warning', () => {
+        const production = resolveMailProvider({ NODE_ENV: 'production', MAIL_PROVIDER: 'disabled' });
         expect(production.name).toBe('disabled');
         expect(production.problems).toHaveLength(1);
         expect(production.problems[0].level).toBe('warning');
@@ -47,6 +57,19 @@ describe('resolveMailProvider', () => {
     it('is case-insensitive and ignores blanks', () => {
         expect(resolveMailProvider({ MAIL_PROVIDER: ' Disabled ' }).name).toBe('disabled');
         expect(resolveMailProvider({ MAIL_PROVIDER: '  ' }).name).toBe('console');
+    });
+});
+
+describe('identity start-up check', () => {
+    const secrets = { JWT_ACCESS_SECRET: 'a'.repeat(40), JWT_REFRESH_SECRET: 'b'.repeat(40), WEB_APP_URL: 'https://app.example.com' };
+    const check = (env: Record<string, string>) => identityConfigCheck.useFactory(new ConfigService({ ...secrets, ...env }));
+
+    it('stops the API in production when MAIL_PROVIDER is unset', () => {
+        expect(() => check({ NODE_ENV: 'production' })).toThrow('MAIL_PROVIDER is not set.');
+    });
+
+    it('starts in production with MAIL_PROVIDER=disabled', () => {
+        expect(check({ NODE_ENV: 'production', MAIL_PROVIDER: 'disabled' })).toBe(true);
     });
 });
 

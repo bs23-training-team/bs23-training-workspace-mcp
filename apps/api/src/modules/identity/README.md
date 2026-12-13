@@ -54,7 +54,7 @@ query or body; no `req.user` means 401).
 | Value | What happens |
 | --- | --- |
 | `console` | Default in development. Nothing is sent; one line is logged (masked recipient, subject). Refused in production. |
-| `disabled` | Default in production. Nothing is sent. |
+| `disabled` | Nothing is sent. In production you must set it yourself: with `NODE_ENV=production` and `MAIL_PROVIDER` unset the API does not start. |
 | `brevo` | Sends through Brevo's HTTPS API. Needs `BREVO_API_KEY` and `MAIL_FROM` (a sender verified in Brevo); the API does not start without them. |
 
 Set these on the API host only, never in `apps/web`. `WEB_APP_URL` builds the links in the emails.

@@ -391,8 +391,8 @@ Checklist (every item must be done or consciously decided; some items need E01's
    token in API responses, and it is ignored only when `NODE_ENV=production`.
 3. **JWT secrets:** `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are two different random values of at
    least 32 characters, kept in the host's secret store, never in the repository.
-4. **Mail:** `MAIL_PROVIDER=console` is refused in production; a real provider (and sender address)
-   must be chosen before any email can be delivered.
+4. **Mail:** with `NODE_ENV=production` the API does not start while `MAIL_PROVIDER` is unset, and
+   `console` is refused. Set `disabled` (the pilot) or `brevo` (needs the key and a sender address).
 5. **Tokens in the browser (done, 2026-12-13):** no token is readable by page JavaScript.
    - The browser calls the API through the web app's own `/api` path, a Next.js rewrite
      (`/api/:path* -> API_ORIGIN/:path*`, `apps/web/next.config.ts`), so page and API are one site.

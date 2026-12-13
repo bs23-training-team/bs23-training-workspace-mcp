@@ -322,6 +322,7 @@ OS.
 | API host | `WEB_ORIGIN` | The web app's origin. The browser no longer calls the API directly, so this only serves a direct caller (a tool on another origin). Cookies never cross origins. |
 | API host | `AUTH_COOKIE_SECURE` | Optional. `true` or `false` overrides the default (`Secure` when `NODE_ENV=production`). Leave unset. |
 | API host | `AUTH_COOKIE_PATH_PREFIX` | Optional, default `/api`. The refresh cookie's path is `<prefix>/auth/refresh`; it must equal the path the browser uses, i.e. the web app's rewrite prefix. |
+| API host | `MAIL_PROVIDER` | `disabled` for the pilot (demo data only; never `brevo` or a copied key). Required with `NODE_ENV=production`: the API does not start while it is unset. |
 | API host | `TRUST_PROXY` | The number of reverse proxies in front of the API. Behind Vercel's rewrite and then the API host that is two proxies, so `2` if the API host's own proxy counts as one (check it, see below). Unset (the local default) ignores `X-Forwarded-For`. A value that is not a whole number stops the API at start. |
 | API host | `MCP_ALLOWED_HOSTS` | The API's public host name, for MCP agents. |
 
