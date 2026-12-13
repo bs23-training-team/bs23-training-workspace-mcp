@@ -6,6 +6,7 @@ import {
   LEVELS,
   XpLedgerService,
   addDays,
+  levelFor,
   orgToday,
   parseDay,
   weekStart,
@@ -91,9 +92,11 @@ export class LeaderboardService {
     const allTime =
       input.window === 'all' ? windowed : await this.ledger.awardedTotals({ workspaceId: input.workspaceId, userIds });
 
+    // One read of the workspace's levels for the whole board, not one per person.
+    const levels = await this.levels.active(input.workspaceId);
     const candidates: Candidate[] = [];
     for (const person of people) {
-      const level = await this.levels.levelFor(input.workspaceId, allTime.get(person.userId) ?? 0);
+      const level = levelFor(levels, allTime.get(person.userId) ?? 0);
       candidates.push({
         userId: person.userId,
         name: person.name,

@@ -14,6 +14,7 @@ export type { XpRulesAll } from './xp/xp-rules.types.js';
 export { kudosKey, questKey } from './xp/xp-keys.js';
 export { LEVELS, type LevelsPort } from './ports/levels.port.js';
 export type { Db, Tx } from './ports/db.js';
+export { levelFor } from './levels/level-set.js';
 export type { ActiveLevel } from './levels/level-set.js';
 
 // The reward core other squads CALL (sprint, learning, assessment report a fact; growth-core decides
