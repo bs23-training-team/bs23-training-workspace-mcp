@@ -9,7 +9,7 @@ import type {
   PolicyVersionSummary,
   UpdatePolicyDraftInput,
 } from "@bs23/contracts";
-import { API_BASE_URL, ApiError, getTokens, request, requestBlob } from "@/lib/api-client";
+import { ApiError, CSRF_HEADER, request, requestBlob } from "@/lib/api-client";
 
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
@@ -45,14 +45,15 @@ export async function downloadOriginal(id: string, fileName: string): Promise<vo
 
 type UploadHandle = { promise: Promise<PolicyDraftDetail>; cancel: () => void };
 
-function sendOnce(file: File, token: string | undefined, onProgress: (percent: number) => void, xhr: XMLHttpRequest) {
+function sendOnce(file: File, onProgress: (percent: number) => void, xhr: XMLHttpRequest) {
   return new Promise<{ status: number; body: unknown }>((resolve, reject) => {
-    xhr.open("POST", `${API_BASE_URL}/policy/drafts`);
-    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.open("POST", "/api/policy/drafts"); // same site: the cookies go with it
+    xhr.withCredentials = true;
+    for (const [name, value] of Object.entries(CSRF_HEADER)) xhr.setRequestHeader(name, value);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
     };
-    xhr.onerror = () => reject(new ApiError(`Cannot reach the server at ${API_BASE_URL}. Is the API running?`, 0));
+    xhr.onerror = () => reject(new ApiError("Cannot reach the server. Is the API running?", 0));
     xhr.onabort = () => reject(new ApiError("The upload was cancelled.", 0, "CANCELLED"));
     xhr.onload = () => {
       let body: unknown = null;
@@ -71,17 +72,17 @@ function sendOnce(file: File, token: string | undefined, onProgress: (percent: n
 
 /**
  * Uploads the PDF with progress. `fetch` cannot report upload progress, so this uses XMLHttpRequest. After a 401 it
- * makes one ordinary authenticated call, which lets the shared client refresh the tokens, and then sends the file once more.
+ * makes one ordinary authenticated call, which lets the shared client renew the cookies, and then sends the file once more.
  */
 export function uploadDraft(file: File, onProgress: (percent: number) => void): UploadHandle {
   let xhr = new XMLHttpRequest();
   let cancelled = false;
   const promise = (async () => {
-    let result = await sendOnce(file, getTokens()?.accessToken, onProgress, xhr);
+    let result = await sendOnce(file, onProgress, xhr);
     if (result.status === 401 && !cancelled) {
-      await request("/auth/me"); // refreshes the tokens, or ends the session and throws
+      await request("/auth/me"); // renews the cookies, or ends the session and throws
       xhr = new XMLHttpRequest();
-      result = await sendOnce(file, getTokens()?.accessToken, onProgress, xhr);
+      result = await sendOnce(file, onProgress, xhr);
     }
     if (result.status >= 200 && result.status < 300) return result.body as PolicyDraftDetail;
     const fields = (result.body ?? {}) as { message?: string | string[]; code?: string };

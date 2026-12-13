@@ -1,31 +1,47 @@
 "use client";
 
 // The one place that talks to the NestJS API (docs/web-api-integration.md, section 4).
-// - Adds `Authorization: Bearer <accessToken>` to every protected call.
-// - On a 401 it asks `POST /auth/refresh` for new tokens ONCE and repeats the call. Tabs refresh one at a time.
+// - The browser calls the API through the web app's own /api path (a Next.js rewrite to API_ORIGIN, see next.config.ts), so the
+//   page and the API are one site. No token is kept by this code: the API puts the access and refresh tokens in HttpOnly
+//   cookies, which page scripts cannot read (docs/architecture.md, section 6.1). Requests carry them with `credentials: include`.
+// - Every request adds `X-Requested-With: bs23-web`: the API refuses a state-changing cookie request without it (CSRF).
+// - On a 401 it asks `POST /auth/refresh` (the refresh cookie) for new cookies ONCE and repeats the call. Tabs refresh one at a time.
 // - Throws an ApiError whose message is the API's own message.
-//
-// E01 decision (docs/architecture.md, section 6.1): for local development the tokens are kept in
-// localStorage. Before staging they must move to httpOnly cookies. Only this file reads or writes
-// them, so that change stays in one place.
 
-const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/+$/, "");
-/** The API origin, for a call that cannot use `request` (an upload with progress needs XMLHttpRequest). */
-export const API_BASE_URL = BASE_URL;
-const TOKEN_KEY = "bs23-api-tokens";
+/** Where the browser sends API calls: the web app's own origin, rewritten to the API by the server. */
+const BASE_URL = "/api";
+/**
+ * The API's own public address. The browser does NOT call it. It is only shown to the person who sets up an MCP agent
+ * (an agent is not a browser and calls the API directly with an MCP token).
+ */
+export const PUBLIC_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/+$/, "");
+export const CSRF_HEADER = { "X-Requested-With": "bs23-web" } as const;
 const REFRESH_LOCK = "bs23-api-refresh";
+/** When any tab last renewed the cookies (a time, not a secret). A tab that waited for the lock reads it to skip a second refresh. */
+const REFRESHED_AT_KEY = "bs23-api-refreshed-at";
+/** The old place of the tokens (before the cookies). Removed on load so no token stays readable in the browser. */
+const LEGACY_TOKEN_KEY = "bs23-api-tokens";
 
 if (typeof window !== "undefined") {
-  const { hostname } = new URL(BASE_URL, window.location.href);
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(hostname) && !hostname.endsWith(".localhost")) {
-    console.error(
-      `The API at ${hostname} is not local, but the tokens are kept in localStorage. ` +
-        "Move them to httpOnly cookies first (docs/architecture.md 6.1).",
-    );
+  try {
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+  } catch {
+    /* storage may be blocked: there is nothing to remove then */
   }
 }
 
-export type Tokens = { accessToken: string; refreshToken: string };
+// Whether this tab has seen the API accept the person. The cookies themselves are invisible to scripts, so this is the
+// only "signed in" fact the page has. It is not a secret and it is not kept: after a reload the app asks GET /auth/me.
+let signedIn = false;
+export function hasSession() {
+  return signedIn;
+}
+export function markSignedIn() {
+  signedIn = true;
+}
+export function markSignedOut() {
+  signedIn = false;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -39,28 +55,6 @@ export class ApiError extends Error {
     super(message);
     this.name = "ApiError";
   }
-}
-
-export function getTokens(): Tokens | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(TOKEN_KEY);
-    return raw ? (JSON.parse(raw) as Tokens) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function setTokens(tokens: Tokens) {
-  window.localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens));
-}
-
-export function clearTokens() {
-  if (typeof window !== "undefined") window.localStorage.removeItem(TOKEN_KEY);
-}
-
-export function hasTokens() {
-  return getTokens() !== null;
 }
 
 const SESSION_ENDED = "bs23:session-ended";
@@ -84,18 +78,18 @@ type Options = {
   form?: FormData;
 };
 
-async function send(path: string, options: Options, accessToken?: string) {
-  const headers: Record<string, string> = {};
+async function send(path: string, options: Options) {
+  const headers: Record<string, string> = { ...CSRF_HEADER };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   try {
     return await fetch(`${BASE_URL}${path}`, {
       method: options.method ?? "GET",
       headers,
+      credentials: "include",
       body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
     });
   } catch {
-    throw new ApiError(`Cannot reach the server at ${BASE_URL}. Is the API running?`, 0);
+    throw new ApiError("Cannot reach the server. Is the API running?", 0);
   }
 }
 
@@ -112,25 +106,31 @@ async function withTabLock<T>(task: () => Promise<T>): Promise<T> {
   return navigator.locks.request(REFRESH_LOCK, task);
 }
 
-async function refreshOnce(usedAccessToken?: string): Promise<RefreshResult> {
-  // Read inside the lock: another tab may have refreshed, signed in or signed out while this one waited.
-  const tokens = getTokens();
-  if (!tokens) return "ended";
-  if (tokens.accessToken !== usedAccessToken) return "retry";
+function lastRefreshedAt(): number {
+  try {
+    return Number(window.localStorage.getItem(REFRESHED_AT_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
 
-  const res = await send("/auth/refresh", { method: "POST", body: { refreshToken: tokens.refreshToken } });
-  // A sign-in or sign-out during the request wins over this answer.
-  const current = getTokens();
-  if (current?.refreshToken !== tokens.refreshToken) return current ? "retry" : "ended";
+async function refreshOnce(requestStartedAt: number): Promise<RefreshResult> {
+  // Read inside the lock: another tab may have renewed the cookies while this one waited, and the new cookies are shared.
+  if (lastRefreshedAt() >= requestStartedAt) return "retry";
+
+  const res = await send("/auth/refresh", { method: "POST", body: {} });
   if ([400, 401, 403].includes(res.status)) return "ended";
   if (!res.ok) return "unavailable";
-  const data = (await res.json()) as Tokens;
-  setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+  try {
+    window.localStorage.setItem(REFRESHED_AT_KEY, String(Date.now()));
+  } catch {
+    /* only the other tabs lose the shortcut */
+  }
   return "retry";
 }
 
-function refreshTokens(usedAccessToken?: string): Promise<RefreshResult> {
-  refreshing ??= withTabLock(() => refreshOnce(usedAccessToken))
+function refreshTokens(requestStartedAt: number): Promise<RefreshResult> {
+  refreshing ??= withTabLock(() => refreshOnce(requestStartedAt))
     .catch((): RefreshResult => "unavailable")
     .finally(() => {
       refreshing = null;
@@ -157,24 +157,25 @@ async function toError(res: Response): Promise<ApiError> {
 
 async function call(path: string, options: Options): Promise<Response> {
   const auth = options.auth !== false;
-  const accessToken = auth ? getTokens()?.accessToken : undefined;
-  let res = await send(path, options, accessToken);
+  const startedAt = Date.now();
+  let res = await send(path, options);
   // A 401 can also refuse this one request (e.g. "Current password is incorrect."), so the session
-  // is over only when the API refuses the refresh token too.
+  // is over only when the API refuses the refresh cookie too.
   let sessionOver = false;
 
   if (res.status === 401 && auth) {
-    const result = await refreshTokens(accessToken);
-    if (result === "retry") res = await send(path, options, getTokens()?.accessToken);
+    const result = await refreshTokens(startedAt);
+    if (result === "retry") res = await send(path, options);
     else sessionOver = result === "ended";
   }
   if (!res.ok) {
     if (sessionOver) {
-      clearTokens();
+      markSignedOut();
       window.dispatchEvent(new Event(SESSION_ENDED)); // the shell sends the person to /login
     }
     throw await toError(res);
   }
+  if (auth) markSignedIn();
   return res;
 }
 
@@ -184,7 +185,7 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-/** For a protected file (an <img> cannot send the Authorization header, so the bytes are fetched here). */
+/** For a protected file. The bytes are fetched here with the cookies and shown from an object URL. */
 export async function requestBlob(path: string): Promise<Blob> {
   return (await call(path, {})).blob();
 }

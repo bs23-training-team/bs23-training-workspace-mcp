@@ -78,7 +78,7 @@ pnpm dev
 Web: http://localhost:3000 · API: http://localhost:4000. `pnpm setup:local` is safe to repeat after
 every pull. If something fails, see `docs/setup.md`.
 
-`apps/web/.env.local` needs `NEXT_PUBLIC_API_URL="http://localhost:4000"`.
+`apps/web/.env.local` needs `API_ORIGIN="http://localhost:4000"` (server side: the web app forwards `/api/...` there). `NEXT_PUBLIC_API_URL` is only the address shown on the MCP setup screens.
 
 `pnpm setup:local` does not build `@bs23/contracts`, and the API reads it from `packages/contracts/dist`. After
 every pull that touches `packages/contracts`, and before `pnpm --filter api typecheck` or
@@ -114,9 +114,10 @@ Facts from the code on `develop` (verified by reading it, not by running it):
   refresh token (400, 401 or 403). On a network or server failure the tokens are kept.
 - Tabs refresh one at a time (Web Locks, available on `https` and `localhost`), because a refresh
   token used twice ends every session of the account.
-- For local development the access and refresh tokens are kept in `localStorage`; before staging they
-  move to `httpOnly` cookies (`docs/architecture.md` 6.1). Module owners must not store tokens
-  themselves.
+- The browser calls `/api/...` on the web app's own origin (a Next.js rewrite to `API_ORIGIN`). The tokens
+  are `HttpOnly` cookies set by the API; the client never sees them, sends `credentials: "include"` and
+  `X-Requested-With: bs23-web` (the API's CSRF check), and renews the cookies with `POST /auth/refresh`
+  on a 401 (`docs/architecture.md` 6.1). Module owners must not store tokens or call the API host directly.
 
 Connect protected routes through this client only. Every connected feature, including `reports`, now does.
 
@@ -179,10 +180,9 @@ PR #41.)
 
 - **CORS.** `main.ts` calls `enableCors` with the origins from `WEB_ORIGIN` (default
   `http://localhost:3000`; staging and production must set it). `*` is refused and cookies are not
-  enabled: the token goes in the `Authorization` header. If your `apps/api/.env` is older than
+  enabled. The web app no longer calls the API host from the browser (it uses the `/api` rewrite), so CORS now serves only a direct caller such as a tool on another origin; cookies never cross origins. If your `apps/api/.env` is older than
   `.env.example`, add the `WEB_ORIGIN` line (not required for local work).
-- **Tokens are in `localStorage`** for local development (`lib/api-client.ts`). They must move to `httpOnly`
-  cookies before staging (`docs/architecture.md` 6.1). Module owners must not store tokens themselves.
+- **Tokens are in `HttpOnly` cookies** (`docs/architecture.md` 6.1). Do not read or store tokens in the web code.
 - **The compatibility mirror** in `features/auth/api.ts` is temporary: it is overwritten from the API on
   every sign-in and page load, so mock screens never change who is signed in.
 - **Learning stores.** See section 5.
@@ -213,18 +213,19 @@ pnpm --filter web build
 | Problem | Likely cause |
 |---|---|
 | Browser console: CORS error | The web origin is not in `WEB_ORIGIN` of the API (check scheme, host and port, no trailing slash), or the API was not restarted after changing `.env` |
-| `401` on every call | No `Authorization` header, or the access token expired and was not refreshed |
+| `401` on every call | No cookie (not signed in, or the rewrite is not forwarding `/api`: check `API_ORIGIN`), or the access token expired and was not refreshed |
+| `403` "missing the X-Requested-With header" | A write call that did not go through `lib/api-client.ts` |
 | `403` | The role is not allowed on that route: this is correct behaviour, fix the test user |
 | Screen shows old fake data | The screen still imports `mock-api.ts` |
 | Works for `u1`, not after connecting | The mock accounts do not exist in Postgres; use the API seed |
-| `NEXT_PUBLIC_API_URL` has no effect | Restart `pnpm dev` after editing `.env.local` |
+| `API_ORIGIN` has no effect | Restart `pnpm dev` after editing `.env.local` (rewrites are read at start) |
 | Many type errors in `apps/api`, or tests fail with `... is undefined` right after a pull | `packages/contracts/dist` is old: run `pnpm --filter @bs23/contracts build` |
 
 ## 10. Open decisions
 
 | # | Decision | Owner |
 |---|---|---|
-| 1 | `httpOnly` cookies and the Next.js proxy for staging (local development: `localStorage`, decided 2026-11-26) | E01 |
+| 1 | ~~`httpOnly` cookies and the Next.js proxy~~ done 2026-12-13 | E01 |
 | 2 | `WEB_ORIGIN` values for staging and production (local default is done) | E11 |
 | 3 | A shared data-fetching helper and loading/error pattern (today each feature may bring its own, for example `course-roadmap/useAsyncData.ts`) | E11 |
 | 4 | Whether to add a web test runner: `apps/web/package.json` has no test script yet | E11 |

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy } from "lucide-react";
 import { MCP_TOKEN_LIMITS, type CreateMcpTokenResponse, type McpTokenSummary } from "@bs23/contracts";
-import { API_BASE_URL } from "@/lib/api-client";
+import { PUBLIC_API_URL } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/utils";
 import { Alert, Badge, Button, Card, Field, Input, Table, Td } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
@@ -89,7 +89,7 @@ export function McpTokensCard() {
     }
   }
 
-  const command = created ? mcpAddCommand(API_BASE_URL, created.token) : "";
+  const command = created ? mcpAddCommand(PUBLIC_API_URL, created.token) : "";
 
   return (
     <div className="space-y-6">
