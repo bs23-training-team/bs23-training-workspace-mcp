@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { AssessmentOverview, AssessmentStage } from "@bs23/contracts";
+import type { AssessmentOverview, AssessmentStage, IntegrityLevel } from "@bs23/contracts";
 import { Badge, Card, EmptyState, ErrorState, Input, Loading, Pagination, Select, Table, Td } from "@/components/ui/ui";
 import { api, assessmentError, pmIntakeUrl } from "../api";
-import { formatScore, formatWhen, stageLabel, stageTone, taskStateLabel, TRACKER_STAGES } from "../tracker-stage";
+import { formatScore, formatWhen, INTEGRITY_FILTERS, INTEGRITY_NOTE, integrityBadge, integrityCountsText, stageLabel, stageTone, taskStateLabel, TRACKER_STAGES } from "../tracker-stage";
 
-export type TrackerFilters = { stage: AssessmentStage | ""; search: string; page: number };
+export type TrackerFilters = { stage: AssessmentStage | ""; integrity: Exclude<IntegrityLevel, "CLEAR"> | ""; search: string; page: number };
 export type TrackerData = { loading: true } | { error: string } | { overview: AssessmentOverview };
 
 /** The table and its filters, without any fetching: the container below feeds it. */
@@ -34,12 +34,20 @@ export function TrackerView({ data, filters, onFilters, onRetry }: {
           {TRACKER_STAGES.map(stage => <option key={stage.id} value={stage.id}>{stage.label}</option>)}
         </Select>
       </label>
+      <label className="text-sm">
+        <span className="mr-2 text-muted">Integrity</span>
+        <Select aria-label="Filter by integrity" value={filters.integrity}
+          onChange={event => onFilters({ integrity: event.target.value as TrackerFilters["integrity"], page: 1 })}>
+          <option value="">All</option>
+          {INTEGRITY_FILTERS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </Select>
+      </label>
     </div>
     {"loading" in data && <Loading label="Loading tracker…" />}
     {"error" in data && <ErrorState message={data.error} onRetry={onRetry} />}
     {overview && overview.items.length === 0 && <EmptyState title="No trainees match"
-      description={filters.stage || filters.search ? "Change the stage or the name to see more trainees." : "No trainee has been added yet."} />}
-    {overview && overview.items.length > 0 && <Table head={["Trainee", "Stage", "Questions set at", "Started at", "Submitted at", "Score", "Level"]}>
+      description={filters.stage || filters.integrity || filters.search ? "Change the filters or the name to see more trainees." : "No trainee has been added yet."} />}
+    {overview && overview.items.length > 0 && <Table head={["Trainee", "Stage", "Questions set at", "Started at", "Submitted at", "Score", "Integrity"]}>
       {overview.items.map(row => <tr key={row.userId}>
         <Td>{row.versionId
           ? <Link className="text-brand-700 underline" href={pmIntakeUrl(row.versionId)}>{row.name}</Link>
@@ -50,9 +58,13 @@ export function TrackerView({ data, filters, onFilters, onRetry }: {
         <Td>{formatWhen(row.startedAt)}</Td>
         <Td>{formatWhen(row.submittedAt)}</Td>
         <Td>{formatScore(row.marksObtained, row.totalMarks)}</Td>
-        <Td>{row.level ?? "—"}</Td>
+        <Td>{row.integrity ? <>
+          <Badge tone={integrityBadge(row.integrity.level).tone}>{integrityBadge(row.integrity.level).label}</Badge>
+          {integrityCountsText(row.integrity) && <p className="mt-1 text-xs text-muted">{integrityCountsText(row.integrity)}</p>}
+        </> : "—"}</Td>
       </tr>)}
     </Table>}
+    {overview && overview.items.length > 0 && <p className="mt-2 text-sm text-muted">{INTEGRITY_NOTE}</p>}
     {overview?.capped && <p className="mt-2 text-sm text-muted">Only the first trainees by name are shown. Search by name to find the others.</p>}
     {overview && <Pagination page={overview.page} pages={pages} onChange={page => onFilters({ page })} />}
   </Card>;
@@ -61,12 +73,13 @@ export function TrackerView({ data, filters, onFilters, onRetry }: {
 function query(filters: TrackerFilters) {
   const params = new URLSearchParams({ page: String(filters.page) });
   if (filters.stage) params.set("stage", filters.stage);
+  if (filters.integrity) params.set("integrity", filters.integrity);
   if (filters.search.trim()) params.set("search", filters.search.trim());
   return `assessment/overview?${params}`;
 }
 
 export function AssessmentTracker() {
-  const [filters, setFilters] = useState<TrackerFilters>({ stage: "", search: "", page: 1 });
+  const [filters, setFilters] = useState<TrackerFilters>({ stage: "", integrity: "", search: "", page: 1 });
   const [search, setSearch] = useState(filters.search);
   const [loaded, setLoaded] = useState<{ key: string; data: TrackerData }>();
   const [attempt, setAttempt] = useState(0);

@@ -1,4 +1,4 @@
-import type { AssessmentStage, AssessmentTaskState } from "@bs23/contracts";
+import type { AssessmentIntegrity, AssessmentStage, AssessmentTaskState, IntegrityLevel } from "@bs23/contracts";
 
 export const TRACKER_STAGES: { id: AssessmentStage; label: string }[] = [
   { id: "NO_ASSESSMENT", label: "No assessment yet" },
@@ -34,3 +34,24 @@ export function taskStateLabel(state: AssessmentTaskState | null): string | null
   if (state === "WAITING_FOR_PM") return "Task failed: retry it on the AI tasks page";
   return null;
 }
+
+export const INTEGRITY_FILTERS: { id: Exclude<IntegrityLevel, "CLEAR">; label: string }[] = [
+  { id: "REVIEW", label: "Needs review or higher" },
+  { id: "HIGH", label: "High only" },
+];
+
+const INTEGRITY_BADGE: Record<IntegrityLevel, { label: string; tone: "green" | "amber" | "red" }> = {
+  CLEAR: { label: "Clear", tone: "green" },
+  REVIEW: { label: "Needs review", tone: "amber" },
+  HIGH: { label: "High", tone: "red" },
+};
+
+export const integrityBadge = (level: IntegrityLevel) => INTEGRITY_BADGE[level];
+
+/** "Away 3, Paste 1": only the events that happened; an empty text when there were none. */
+export function integrityCountsText(integrity: AssessmentIntegrity): string {
+  const { AWAY, QUESTION_COPY, ANSWER_PASTE } = integrity.counts;
+  return [AWAY && `Away ${AWAY}`, QUESTION_COPY && `Question copy ${QUESTION_COPY}`, ANSWER_PASTE && `Paste ${ANSWER_PASTE}`].filter(Boolean).join(", ");
+}
+
+export const INTEGRITY_NOTE = "Signals from the browser, not proof. A trainee can use another device.";

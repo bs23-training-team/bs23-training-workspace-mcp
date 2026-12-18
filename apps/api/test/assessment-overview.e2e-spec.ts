@@ -61,6 +61,18 @@ describe.skipIf(!url)('GET /assessment/overview against PostgreSQL', () => {
         { userId: ids.other, workspaceId: otherWorkspaceId, version: 1, status: 'PENDING_CONFIGURATION', startedAt: null, ...common },
       ],
     });
+    const versions = await prisma.expertiseVersion.findMany({ where: { workspaceId: { in: [workspaceId, otherWorkspaceId] } }, select: { id: true, userId: true, version: true } });
+    const idOf = (userId: string, version = 1) => versions.find((row) => row.userId === userId && row.version === version)!.id;
+    const event = (userId: string, rule: 'AWAY' | 'QUESTION_COPY' | 'ANSWER_PASTE' | 'TAB_HIDDEN', n: number, ws = workspaceId) =>
+      Array.from({ length: n }, () => ({ workspaceId: ws, expertiseVersionId: idOf(userId), eventId: randomUUID(), rule, occurredAt: at }));
+    await prisma.proctoringViolation.createMany({
+      data: [
+        ...event(ids.wait, 'AWAY', 2), ...event(ids.wait, 'QUESTION_COPY', 1), ...event(ids.wait, 'TAB_HIDDEN', 9),
+        ...event(ids.ready, 'AWAY', 5),
+        ...event(ids.config, 'ANSWER_PASTE', 1),
+        ...event(ids.other, 'ANSWER_PASTE', 4, otherWorkspaceId),
+      ],
+    });
     const jwt = new JwtService();
     const token = async (owner: { userId: string } | { pmId: string }, ws: string) => {
       const session = await prisma.session.create({
@@ -83,6 +95,7 @@ describe.skipIf(!url)('GET /assessment/overview against PostgreSQL', () => {
     try {
       for (const ws of [workspaceId, otherWorkspaceId].filter(Boolean)) {
         await prisma.session.deleteMany({ where: { workspaceId: ws } });
+        await prisma.proctoringViolation.deleteMany({ where: { workspaceId: ws } });
         await prisma.expertiseVersion.deleteMany({ where: { workspaceId: ws } });
         await prisma.user.deleteMany({ where: { workspaceId: ws } });
         await prisma.pm.deleteMany({ where: { workspaceId: ws } });
@@ -110,6 +123,28 @@ describe.skipIf(!url)('GET /assessment/overview against PostgreSQL', () => {
     expect(body).toMatchObject({ total: 5, capped: false });
     const wait = body.items.find((row: { userId: string }) => row.userId === ids.wait);
     expect(wait).toMatchObject({ durationMin: 15, totalMarks: 20, version: 1, questionsGeneratedAt: null });
+  });
+
+  it('shows the integrity signal with the counts of the three browser rules only', async () => {
+    const { body } = await get(pm).expect(200);
+    const byUser = Object.fromEntries(body.items.map((row: { userId: string; integrity: unknown }) => [row.userId, row.integrity]));
+    expect(byUser[ids.none]).toBeNull();
+    expect(byUser[ids.wait]).toEqual({ level: 'REVIEW', counts: { AWAY: 2, QUESTION_COPY: 1, ANSWER_PASTE: 0 } });
+    expect(byUser[ids.ready]).toEqual({ level: 'HIGH', counts: { AWAY: 5, QUESTION_COPY: 0, ANSWER_PASTE: 0 } });
+    expect(byUser[ids.config]).toEqual({ level: 'HIGH', counts: { AWAY: 0, QUESTION_COPY: 0, ANSWER_PASTE: 1 } });
+    expect(byUser[ids.done]).toEqual({ level: 'CLEAR', counts: { AWAY: 0, QUESTION_COPY: 0, ANSWER_PASTE: 0 } });
+    expect(body.items.every((row: object) => !('level' in row))).toBe(true);
+  });
+
+  it('filters by integrity, refuses an unknown value, and never counts another workspace', async () => {
+    const review = await get(pm, '?integrity=REVIEW').expect(200);
+    expect(review.body.items.map((row: { userId: string }) => row.userId).sort()).toEqual([ids.config, ids.ready, ids.wait].sort());
+    const high = await get(pm, '?integrity=HIGH').expect(200);
+    expect(high.body.items.map((row: { userId: string }) => row.userId).sort()).toEqual([ids.config, ids.ready].sort());
+    await get(pm, '?integrity=CLEAR').expect(400);
+    await get(pm, '?integrity=nope').expect(400);
+    const other = await get(otherPm, '?integrity=HIGH').expect(200);
+    expect(other.body.items.map((row: { userId: string }) => row.userId)).toEqual([ids.other]);
   });
 
   it('shows the latest version of a retaking trainee, not the first', async () => {

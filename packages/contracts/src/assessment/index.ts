@@ -55,6 +55,17 @@ export type SuggestionsReason =
   | 'WAITING_FOR_PM'
   | 'READY';
 
+/**
+ * A signal for the PM to look closer, never a verdict. CLEAR: no browser event was recorded. REVIEW: some were. HIGH: a paste into a
+ * written answer, or many times away from the assessment tab. The browser cannot see another device.
+ */
+export type IntegrityLevel = 'CLEAR' | 'REVIEW' | 'HIGH';
+
+/** How many browser events of each rule were recorded while the attempt was in progress. */
+export type IntegrityCounts = { AWAY: number; QUESTION_COPY: number; ANSWER_PASTE: number };
+
+export type AssessmentIntegrity = { level: IntegrityLevel; counts: IntegrityCounts };
+
 /** One trainee in the PM tracker. Everything except userId, name and stage is null while the step has not happened. */
 export type AssessmentOverviewRow = {
   userId: string;
@@ -68,7 +79,7 @@ export type AssessmentOverviewRow = {
   submittedAt: string | null;
   marksObtained: number | null;
   totalMarks: number | null;
-  level: string | null;
+  integrity: AssessmentIntegrity | null;
   durationMin: number | null;
 };
 
