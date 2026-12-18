@@ -4,7 +4,8 @@ import type { McpTokensService } from '../mcp-tokens/mcp-tokens.service.js';
 import { McpHostGuard } from './mcp-host.guard.js';
 import { allowedMcpHosts, hostProblem } from './mcp-hosts.js';
 import { MCP_RATE_LIMIT, McpTokenGuard, bearerToken, type McpRequest } from './mcp-token.guard.js';
-import { guardTool, identityOf, toolError, toolOk } from './mcp.server.js';
+import { GRADING_INSTRUCTIONS } from '../assessment/expertise-result-instructions.js';
+import { KEEP_GOING_TEXT, createMcpServer, guardTool, identityOf, toolError, toolOk } from './mcp.server.js';
 
 const context = (request: unknown) => ({ switchToHttp: () => ({ getRequest: () => request }) }) as ExecutionContext;
 
@@ -155,5 +156,22 @@ describe('guardTool', () => {
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+describe('keep going until no task is queued', () => {
+  const sentence = 'After saving a result, call list_ai_tasks again and keep going until no task is queued.';
+
+  it('says it in the list and save tool descriptions', () => {
+    expect(KEEP_GOING_TEXT).toBe(sentence);
+    const server = createMcpServer({ authInfo: { token: 't', clientId: 'PM1', scopes: [], extra: { workspaceId: 'W1', pmId: 'PM1', tokenId: 'T1' } } } as never, { supportedKinds: () => [] } as never);
+    const tools = (server as unknown as { _registeredTools: Record<string, { description?: string }> })._registeredTools;
+    expect(tools['list_ai_tasks']?.description).toContain(sentence);
+    expect(tools['save_task_result']?.description).toContain(sentence);
+    expect(tools['save_task_result']?.description).toContain('nextTasks');
+  });
+
+  it('tells the grading agent to look again, because the suggestions may be queued', () => {
+    expect(GRADING_INSTRUCTIONS.join(' ')).toContain('call list_ai_tasks again and keep going until no task is queued');
   });
 });

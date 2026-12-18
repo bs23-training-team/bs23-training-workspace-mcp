@@ -35,7 +35,7 @@ function setup(row: unknown, applied = 1) {
     expertiseAnswer: { updateMany: vi.fn().mockImplementation(async ({ where }) => ({ count: where.questionId.in.length })) },
   };
   const skillResults = { recordGrading: vi.fn().mockResolvedValue({ id: 'V1', marksObtained: 5.5, totalMarks: 10, skills: [] }) };
-  const pipeline = { afterGrading: vi.fn().mockResolvedValue(undefined) };
+  const pipeline = { afterGrading: vi.fn().mockResolvedValue([]) };
   const handler = new AssessmentGradingTaskHandler(new AiTaskHandlerRegistry(), skillResults as never, pipeline as never);
   return { db, tx: db as unknown as AiTaskTx, handler, skillResults, pipeline };
 }
@@ -112,6 +112,18 @@ describe('AssessmentGradingTaskHandler', () => {
     const written = db.expertiseAnswer.updateMany.mock.calls.map(([call]) => [call.where.questionId.in, call.data.marksAwarded.toNumber(), call.data.correct]);
     expect(written).toEqual(expect.arrayContaining([[['Q1'], 2, true], [['Q3'], 0, null], [['Q2'], 3.5, null]]));
     expect(pipeline.afterGrading).toHaveBeenCalledWith(tx, 'V1', 'W1', expect.objectContaining({ marksObtained: 5.5 }));
+  });
+
+  it('adds nextTasks when the save queued the course suggestions, and leaves it out otherwise', async () => {
+    const queued = setup(version());
+    queued.pipeline.afterGrading.mockResolvedValue([{ kind: 'COURSE_SUGGESTIONS', targetId: 'V1' }]);
+    expect(await queued.handler.save(task, validGrades(), queued.tx)).toEqual({
+      marksObtained: 5.5,
+      totalMarks: 10,
+      nextTasks: [{ kind: 'COURSE_SUGGESTIONS', targetId: 'V1' }],
+    });
+    const none = setup(version());
+    expect(await none.handler.save(task, validGrades(), none.tx)).not.toHaveProperty('nextTasks');
   });
 
   it('fails the task when somebody else graded first (conditional write matched nothing)', async () => {

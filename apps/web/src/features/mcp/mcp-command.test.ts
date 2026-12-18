@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mcpAddCommand, parseDays, statusLabel, statusTone } from "./mcp-command";
+import { MCP_KEEP_GOING_TEXT, mcpAddCommand, parseDays, statusLabel, statusTone } from "./mcp-command";
 
 describe("mcpAddCommand", () => {
   it("builds the claude mcp add command with the API URL and the bearer header", () => {
@@ -22,5 +22,11 @@ describe("status labels", () => {
   it("covers every status", () => {
     expect(Object.keys(statusLabel).sort()).toEqual(["active", "expired", "revoked"]);
     expect(statusTone.active).toBe("green");
+  });
+});
+
+describe("MCP_KEEP_GOING_TEXT", () => {
+  it("tells the agent to call list_ai_tasks again until no task is queued", () => {
+    expect(MCP_KEEP_GOING_TEXT).toBe("After saving a result, call list_ai_tasks again and keep going until no task is queued.");
   });
 });

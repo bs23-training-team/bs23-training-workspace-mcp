@@ -496,7 +496,7 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     await call('get', recommendationsPath, otherPm).expect(404);
     await call('post', recommendationsPath, otherTrainee).expect(404);
     expect(await prisma.aiTask.count({ where: { workspaceId, kind: 'COURSE_SUGGESTIONS', targetId: ready.body.id, status: 'QUEUED' } })).toBe(1);
-    expect((await call('post', recommendationsPath, pm).expect(200)).body).toEqual({ status: 'PREPARING' });
+    expect((await call('post', recommendationsPath, pm).expect(200)).body).toEqual({ status: 'PREPARING', suggestionsReason: 'WAITING_FOR_AGENT' });
     const refusedSuggestions = await agentSaves('COURSE_SUGGESTIONS', ready.body.id, () => ({ invalid: true }));
     expect(refusedSuggestions).toMatchObject({ ok: false, code: 'validation_failed' });
     expect(await prisma.recommendation.count({ where: { expertiseVersionId: ready.body.id } })).toBe(0);

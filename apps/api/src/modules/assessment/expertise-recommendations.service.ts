@@ -1,8 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { ResultStateResponse } from '@bs23/contracts';
+import type { ResultState, SuggestionsReason } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuthUserPayload } from '../identity/types.js';
-import { proposalEvidence } from './expertise-course-proposals.js';
+import { proposalEvidence, suggestionsReason } from './expertise-course-proposals.js';
 import { ExpertiseResultsPipeline } from './expertise-results-pipeline.js';
 import { skillResultScope } from './expertise-skill-results.service.js';
 
@@ -29,7 +29,10 @@ export class ExpertiseRecommendationsService {
   }
 
   /** No AI. READY with the suggestions when saved; otherwise PREPARING or WAITING_FOR_PM. Grading and the analysis come first. */
-  async generate(actor: AuthUserPayload, id: string): Promise<ResultStateResponse<Recommendations>> {
+  async generate(actor: AuthUserPayload, id: string): Promise<
+    | { status: 'READY'; data: Recommendations }
+    | { status: 'PREPARING' | 'WAITING_FOR_PM'; suggestionsReason?: SuggestionsReason }
+  > {
     const { workspaceId } = skillResultScope(actor, id);
     const row = await this.prisma.expertiseVersion.findFirst({
       where: skillResultScope(actor, id),
@@ -43,9 +46,16 @@ export class ExpertiseRecommendationsService {
     }
     if (row.analysis === null || row.analysedAt === null) await this.pipeline.ensureAnalysed(workspaceId, id);
     const state = await this.pipeline.ensureSuggested(workspaceId, id);
-    if (state !== 'READY') return { status: state };
+    if (state !== 'READY') return { status: state, suggestionsReason: await this.waitingReason(actor, id, state) };
     const assessment = await this.find(this.prisma, actor, id);
     return { status: 'READY', data: this.response(id, assessment, proposalEvidence(assessment.allocatedQuestions, assessment.expertiseAnswers)) };
+  }
+
+  /** The reason for a suggestions step that is not ready: the agent has not saved it, or a PM must retry the task. */
+  private async waitingReason(actor: AuthUserPayload, id: string, state: Exclude<ResultState, 'READY'>) {
+    const assessment = await this.find(this.prisma, actor, id);
+    const evidence = proposalEvidence(assessment.allocatedQuestions, assessment.expertiseAnswers);
+    return suggestionsReason(assessment.allocatedQuestions, evidence, false, state);
   }
 
   private async find(
@@ -115,14 +125,20 @@ export class ExpertiseRecommendationsService {
         a.id.localeCompare(b.id),
       )
       .map(item => [item.proposedSkill, item]));
-    return {
-      id,
-      recommendations: evidence.flatMap(({ skill, priority }) => {
+    const recommendations = evidence.flatMap(({ skill, priority }) => {
         const saved = bySkill.get(skill);
         if (!saved) return [];
         const { proposedTitle, proposedSkill, ...item } = saved;
         return [{ ...item, priority, title: proposedTitle ?? item.course?.title ?? null, skill: proposedSkill }];
-      }),
+      });
+    return {
+      id,
+      recommendations,
+      suggestionsReason: suggestionsReason(
+        assessment.allocatedQuestions,
+        evidence,
+        recommendations.length === evidence.length,
+      ),
     };
   }
 }

@@ -2,14 +2,14 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import type { AssessmentOverview, AssessmentOverviewRow, AssessmentStage } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuthUserPayload } from '../identity/types.js';
-import { deriveAssessmentStage } from './assessment-stage.js';
+import { deriveAssessmentStage, taskStateFrom, waitingTaskKind } from './assessment-stage.js';
 
 /** The most trainees one request reads. More than this and the answer says `capped`. */
 export const OVERVIEW_USER_CAP = 500;
-export const OVERVIEW_PAGE_SIZE = 25;
-export const OVERVIEW_PAGE_SIZE_MAX = 100;
+const OVERVIEW_PAGE_SIZE = 25;
+const OVERVIEW_PAGE_SIZE_MAX = 100;
 
-export const ASSESSMENT_STAGES: readonly AssessmentStage[] = [
+const ASSESSMENT_STAGES: readonly AssessmentStage[] = [
   'NO_ASSESSMENT',
   'WAITING_FOR_PM_CONFIG',
   'WAITING_FOR_QUESTIONS',
@@ -85,6 +85,7 @@ export class AssessmentOverviewService {
           versionId: version?.id ?? null,
           version: version?.version ?? null,
           stage: deriveAssessmentStage(version),
+          taskState: null,
           questionsGeneratedAt: version?.questionsGeneratedAt?.toISOString() ?? null,
           startedAt: version?.startedAt?.toISOString() ?? null,
           submittedAt: version?.submittedAt?.toISOString() ?? null,
@@ -96,12 +97,33 @@ export class AssessmentOverviewService {
       })
       .filter((row) => stage === undefined || row.stage === stage);
 
+    const items = rows.slice((page - 1) * pageSize, page * pageSize);
+    await this.addTaskStates(workspaceId, items);
     return {
-      items: rows.slice((page - 1) * pageSize, page * pageSize),
+      items,
       page,
       pageSize,
       total: rows.length,
       capped: users.length === OVERVIEW_USER_CAP,
     };
+  }
+
+  /** One query for the tasks of every waiting row on the page. A row waits on the task of its own stage. */
+  private async addTaskStates(workspaceId: string, items: AssessmentOverviewRow[]) {
+    const waiting = items.filter((row) => row.versionId !== null && waitingTaskKind(row.stage) !== null);
+    if (!waiting.length) return;
+    const tasks = await this.prisma.aiTask.findMany({
+      where: {
+        workspaceId,
+        kind: { in: ['QUESTION_SET', 'ASSESSMENT_GRADING', 'COURSE_SUGGESTIONS'] },
+        targetId: { in: waiting.map(({ versionId }) => versionId as string) },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { kind: true, targetId: true, status: true },
+    });
+    for (const row of waiting) {
+      const kind = waitingTaskKind(row.stage);
+      row.taskState = taskStateFrom(tasks.filter((task) => task.kind === kind && task.targetId === row.versionId).map(({ status }) => status));
+    }
   }
 }

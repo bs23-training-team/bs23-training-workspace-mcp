@@ -9,7 +9,7 @@ import { Alert, Badge, Button, Card, Field, Input, Table, Td } from "@/component
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { createMcpToken, errorText, listMcpTokens, revokeMcpToken } from "../api";
-import { mcpAddCommand, parseDays, statusLabel, statusTone } from "../mcp-command";
+import { MCP_KEEP_GOING_TEXT, mcpAddCommand, parseDays, statusLabel, statusTone } from "../mcp-command";
 
 /**
  * Settings > AI agent (MCP) of a PM: create a personal token for the Claude agent, see it once, list and revoke tokens.
@@ -95,7 +95,7 @@ export function McpTokensCard() {
     <div className="space-y-6">
       <Card
         title="Connect a Claude agent"
-        description={`A token lets Claude Code work on AI tasks in your workspace. You can have up to ${MCP_TOKEN_LIMITS.maxActivePerPm} active tokens; each lasts at most ${MCP_TOKEN_LIMITS.maxExpiresInDays} days.`}
+        description={`A token lets Claude Code work on AI tasks in your workspace. You can have up to ${MCP_TOKEN_LIMITS.maxActivePerPm} active tokens; each lasts at most ${MCP_TOKEN_LIMITS.maxExpiresInDays} days. Tell your agent: ${MCP_KEEP_GOING_TEXT}`}
       >
         <form className="grid gap-4 sm:grid-cols-[2fr_1fr_auto] sm:items-end" onSubmit={(event) => void create(event)} noValidate>
           <Field label="Name" htmlFor="mcp-token-name" hint="For example: my laptop">

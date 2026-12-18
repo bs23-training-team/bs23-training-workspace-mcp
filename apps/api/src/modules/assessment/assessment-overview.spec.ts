@@ -17,9 +17,10 @@ function version(userId: string, patch: Record<string, unknown> = {}) {
   };
 }
 
-function setup(users: { userId: string; name: string }[], versions: ReturnType<typeof version>[]) {
+function setup(users: { userId: string; name: string }[], versions: ReturnType<typeof version>[], tasks: { kind: string; targetId: string; status: string }[] = []) {
   const prisma = {
     user: { findMany: vi.fn().mockResolvedValue(users) },
+    aiTask: { findMany: vi.fn().mockResolvedValue(tasks) },
     expertiseVersion: { findMany: vi.fn().mockResolvedValue(versions) },
   };
   return { prisma, service: new AssessmentOverviewService(prisma as never) };
@@ -77,12 +78,38 @@ describe('AssessmentOverviewService', () => {
     expect(result.items).toEqual([
       expect.objectContaining({ userId: 'A', stage: 'NO_ASSESSMENT', versionId: null, marksObtained: null }),
       {
-        userId: 'B', name: 'Bob', versionId: 'v-B', version: 2, stage: 'GRADED_WAITING_FOR_SUGGESTIONS',
+        userId: 'B', name: 'Bob', versionId: 'v-B', version: 2, stage: 'GRADED_WAITING_FOR_SUGGESTIONS', taskState: 'PREPARING',
         questionsGeneratedAt: at.toISOString(), startedAt: at.toISOString(), submittedAt: at.toISOString(),
         marksObtained: 16, totalMarks: 20, level: 'Intermediate', durationMin: 30,
       },
     ]);
     expect(result).toMatchObject({ page: 1, pageSize: 25, total: 2, capped: false });
+  });
+
+  it('shows the state of the course suggestion task for a graded trainee, with one task query for the page', async () => {
+    const graded = { status: 'SUBMITTED', questionsGeneratedAt: at, marksObtained: marks(16), totalMarks: 20 };
+    const users = [{ userId: 'A', name: 'Ann' }, { userId: 'B', name: 'Bob' }, { userId: 'C', name: 'Cy' }];
+    const { prisma, service } = setup(
+      users,
+      [version('A', graded), version('B', graded), version('C', { status: 'IN_PROGRESS', questionsGeneratedAt: at })],
+      [
+        { kind: 'COURSE_SUGGESTIONS', targetId: 'v-A', status: 'QUEUED' },
+        { kind: 'COURSE_SUGGESTIONS', targetId: 'v-B', status: 'FAILED' },
+        { kind: 'ASSESSMENT_GRADING', targetId: 'v-A', status: 'FAILED' },
+      ],
+    );
+    const { items } = await service.overview(pm, {});
+    expect(items.map(({ userId, taskState }) => [userId, taskState])).toEqual([['A', 'PREPARING'], ['B', 'WAITING_FOR_PM'], ['C', null]]);
+    expect(prisma.aiTask.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.aiTask.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ workspaceId: 'ws1', targetId: { in: ['v-A', 'v-B'] } }),
+    }));
+  });
+
+  it('asks for no task at all when no row on the page waits for one', async () => {
+    const { prisma, service } = setup([{ userId: 'A', name: 'Ann' }], [version('A', { status: 'IN_PROGRESS', questionsGeneratedAt: at })]);
+    await service.overview(pm, {});
+    expect(prisma.aiTask.findMany).not.toHaveBeenCalled();
   });
 
   it('filters by stage and counts only the matches', async () => {

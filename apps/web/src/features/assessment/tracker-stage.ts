@@ -1,4 +1,4 @@
-import type { AssessmentStage } from "@bs23/contracts";
+import type { AssessmentStage, AssessmentTaskState } from "@bs23/contracts";
 
 export const TRACKER_STAGES: { id: AssessmentStage; label: string }[] = [
   { id: "NO_ASSESSMENT", label: "No assessment yet" },
@@ -26,4 +26,11 @@ export function formatWhen(value: string | null) {
 
 export function formatScore(marks: number | null, total: number | null) {
   return marks === null || total === null ? "—" : `${marks} / ${total}`;
+}
+
+/** The small line under a stage that waits on an AI task: working on it, or stuck until a PM retries it. */
+export function taskStateLabel(state: AssessmentTaskState | null): string | null {
+  if (state === "PREPARING") return "Agent is preparing this";
+  if (state === "WAITING_FOR_PM") return "Task failed: retry it on the AI tasks page";
+  return null;
 }

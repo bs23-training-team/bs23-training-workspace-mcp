@@ -10,6 +10,9 @@ import {
   type AiTaskFailure,
 } from '../ai-tasks/index.js';
 
+/** Said in the tool descriptions and in the PM connect text: one saved result can queue the next task. */
+export const KEEP_GOING_TEXT = 'After saving a result, call list_ai_tasks again and keep going until no task is queued.';
+
 const STATUSES = ['QUEUED', 'CLAIMED', 'DONE', 'FAILED', 'CANCELLED'] as const;
 const taskId = z.string().min(1).max(100);
 
@@ -83,7 +86,7 @@ export function createMcpServer(ctx: McpRequestContext, tasks: AiTaskService): M
     'list_ai_tasks',
     {
       description:
-        'List AI tasks of your workspace. status defaults to QUEUED (tasks you can claim, including claims that expired). Returns id, kind, status, createdAt, attempts, claimedByMe and a one-line summary.',
+        'List AI tasks of your workspace. status defaults to QUEUED (tasks you can claim, including claims that expired). Returns id, kind, status, createdAt, attempts, claimedByMe and a one-line summary. ' + KEEP_GOING_TEXT,
       inputSchema: z.object({
         status: z.enum(STATUSES).optional(),
         kind: kindSchema.optional(),
@@ -159,7 +162,7 @@ export function createMcpServer(ctx: McpRequestContext, tasks: AiTaskService): M
     'save_task_result',
     {
       description:
-        'Save the result of a task you have claimed. The server validates it. When it is not acceptable you get isError with a code and message; fix it and save again (a task fails on the 3rd rejected save; a claim does not count).',
+        'Save the result of a task you have claimed. The server validates it. When it is not acceptable you get isError with a code and message; fix it and save again (a task fails on the 3rd rejected save; a claim does not count). When a save queues the next task the answer has nextTasks (kind and targetId). ' + KEEP_GOING_TEXT,
       inputSchema: z.object({ taskId, result: z.record(z.string(), z.unknown()) }),
     },
     async (args, toolCtx) => {

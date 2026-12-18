@@ -10,6 +10,9 @@ import { ExpertiseSkillResultsService, type SkillResults } from './expertise-ski
 
 type Enqueue = Pick<AiTaskService, 'enqueue'>;
 
+/** An open task a save made the server queue: what the agent finds next in list_ai_tasks. */
+export type NextTask = { kind: AiTaskKind; targetId: string };
+
 /**
  * What happens to a Skill Assessment after it is handed in: grading, the skill analysis (a server rule) and the course suggestions.
  * The steps that need a person's judgement (written grading, course titles) are MCP tasks; the rest runs here, in the caller's transaction.
@@ -43,14 +46,17 @@ export class ExpertiseResultsPipeline {
     return true;
   }
 
-  /** F4 by rule, then F5: no suggestions to make is final; otherwise one COURSE_SUGGESTIONS task. */
-  async afterGrading(tx: Prisma.TransactionClient, id: string, workspaceId: string, results: Pick<SkillResults, 'marksObtained' | 'totalMarks' | 'skills'>) {
+  /**
+   * F4 by rule, then F5: no suggestions to make is final; otherwise one COURSE_SUGGESTIONS task.
+   * Returns the open task the agent has to do next (empty when none was queued).
+   */
+  async afterGrading(tx: Prisma.TransactionClient, id: string, workspaceId: string, results: Pick<SkillResults, 'marksObtained' | 'totalMarks' | 'skills'>): Promise<NextTask[]> {
     await writeRuleAnalysis(tx, id, workspaceId, results);
-    await this.startSuggestions(tx, id, workspaceId, true);
+    return this.startSuggestions(tx, id, workspaceId, true);
   }
 
   /** Nothing to suggest is final (recorded as done). Otherwise one COURSE_SUGGESTIONS task, unless `enqueue` is false. */
-  private async startSuggestions(tx: Prisma.TransactionClient, id: string, workspaceId: string, enqueue: boolean) {
+  private async startSuggestions(tx: Prisma.TransactionClient, id: string, workspaceId: string, enqueue: boolean): Promise<NextTask[]> {
     const version = await tx.expertiseVersion.findFirst({
       where: { id, workspaceId },
       select: {
@@ -59,15 +65,17 @@ export class ExpertiseResultsPipeline {
         expertiseAnswers: { where: { workspaceId }, select: { questionId: true, marksAwarded: true } },
       },
     });
-    if (!version || version.recommendationsGeneratedAt) return;
+    if (!version || version.recommendationsGeneratedAt) return [];
     if (proposalEvidence(version.allocatedQuestions, version.expertiseAnswers).length === 0) {
       await tx.expertiseVersion.updateMany({
         where: { id, workspaceId, status: 'SUBMITTED', marksObtained: { not: null }, recommendationsGeneratedAt: null },
         data: { recommendationsGeneratedAt: new Date() },
       });
-      return;
+      return [];
     }
-    if (enqueue) await this.aiTasks.enqueue(workspaceId, 'COURSE_SUGGESTIONS', id, tx);
+    if (!enqueue) return [];
+    await this.aiTasks.enqueue(workspaceId, 'COURSE_SUGGESTIONS', id, tx);
+    return [{ kind: 'COURSE_SUGGESTIONS', targetId: id }];
   }
 
   /**

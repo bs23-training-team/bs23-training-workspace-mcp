@@ -1,4 +1,4 @@
-import type { AssessmentStage } from '@bs23/contracts';
+import type { AssessmentStage, AssessmentTaskState } from '@bs23/contracts';
 
 /** The fields of the latest ExpertiseVersion that decide the stage. */
 export type StageInput = {
@@ -25,4 +25,29 @@ export function deriveAssessmentStage(version: StageInput | null): AssessmentSta
       if (version.marksObtained === null || version.marksObtained === undefined) return 'SUBMITTED_WAITING_FOR_GRADING';
       return version.recommendationsGeneratedAt ? 'COMPLETE' : 'GRADED_WAITING_FOR_SUGGESTIONS';
   }
+}
+
+export type WaitingTaskKind = 'QUESTION_SET' | 'ASSESSMENT_GRADING' | 'COURSE_SUGGESTIONS';
+
+/** The AI task a stage is waiting for, or null when the stage does not wait on one. */
+export function waitingTaskKind(stage: AssessmentStage): WaitingTaskKind | null {
+  switch (stage) {
+    case 'WAITING_FOR_QUESTIONS':
+      return 'QUESTION_SET';
+    case 'SUBMITTED_WAITING_FOR_GRADING':
+      return 'ASSESSMENT_GRADING';
+    case 'GRADED_WAITING_FOR_SUGGESTIONS':
+      return 'COURSE_SUGGESTIONS';
+    default:
+      return null;
+  }
+}
+
+/**
+ * The state of the task a stage waits for, from the statuses of that target's tasks of that kind, newest first.
+ * Same rule as the result pages: an open task is PREPARING; when none is open and the latest FAILED or was cancelled a PM must retry it.
+ */
+export function taskStateFrom(statuses: readonly string[]): AssessmentTaskState {
+  if (statuses.some((status) => status === 'QUEUED' || status === 'CLAIMED')) return 'PREPARING';
+  return statuses[0] === 'FAILED' || statuses[0] === 'CANCELLED' ? 'WAITING_FOR_PM' : 'PREPARING';
 }

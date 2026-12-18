@@ -32,4 +32,10 @@ describe("checkResults", () => {
   it("reports PREPARING while grading is not done", async () => {
     expect(await checkResults({ grade: waiting("PREPARING"), analysis: ready("a"), suggestions: ready([]) })).toEqual({ state: "PREPARING" });
   });
+  it("carries the reason when only the course suggestions are not ready", async () => {
+    const suggestions = async () => ({ status: "PREPARING" as const, suggestionsReason: "WAITING_FOR_AGENT" as const });
+    expect(await checkResults({ grade: ready(1), analysis: ready("a"), suggestions })).toEqual({
+      state: "PREPARING", grade: 1, analysis: "a", suggestionsReason: "WAITING_FOR_AGENT",
+    });
+  });
 });

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { AssessmentOverview, AssessmentStage } from "@bs23/contracts";
 import { Badge, Card, EmptyState, ErrorState, Input, Loading, Pagination, Select, Table, Td } from "@/components/ui/ui";
 import { api, assessmentError, pmIntakeUrl } from "../api";
-import { formatScore, formatWhen, stageLabel, stageTone, TRACKER_STAGES } from "../tracker-stage";
+import { formatScore, formatWhen, stageLabel, stageTone, taskStateLabel, TRACKER_STAGES } from "../tracker-stage";
 
 export type TrackerFilters = { stage: AssessmentStage | ""; search: string; page: number };
 export type TrackerData = { loading: true } | { error: string } | { overview: AssessmentOverview };
@@ -44,7 +44,8 @@ export function TrackerView({ data, filters, onFilters, onRetry }: {
         <Td>{row.versionId
           ? <Link className="text-brand-700 underline" href={pmIntakeUrl(row.versionId)}>{row.name}</Link>
           : row.name}</Td>
-        <Td><Badge tone={stageTone(row.stage)}>{stageLabel(row.stage)}</Badge></Td>
+        <Td><Badge tone={stageTone(row.stage)}>{stageLabel(row.stage)}</Badge>
+          {taskStateLabel(row.taskState) && <p className={row.taskState === "WAITING_FOR_PM" ? "mt-1 text-xs text-red-700" : "mt-1 text-xs text-muted"}>{taskStateLabel(row.taskState)}</p>}</Td>
         <Td>{formatWhen(row.questionsGeneratedAt)}</Td>
         <Td>{formatWhen(row.startedAt)}</Td>
         <Td>{formatWhen(row.submittedAt)}</Td>

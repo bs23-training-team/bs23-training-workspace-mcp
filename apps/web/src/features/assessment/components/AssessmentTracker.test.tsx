@@ -9,7 +9,7 @@ const noop = () => undefined;
 
 function row(patch: Partial<AssessmentOverviewRow>): AssessmentOverviewRow {
   return {
-    userId: "BS1", name: "Ann Rahman", versionId: "v1", version: 1, stage: "WAITING_FOR_PM_CONFIG", questionsGeneratedAt: null,
+    userId: "BS1", name: "Ann Rahman", versionId: "v1", version: 1, stage: "WAITING_FOR_PM_CONFIG", taskState: null, questionsGeneratedAt: null,
     startedAt: null, submittedAt: null, marksObtained: null, totalMarks: null, level: null, durationMin: null, ...patch,
   };
 }
@@ -32,6 +32,14 @@ describe("TrackerView", () => {
     expect(html).toContain("16 / 20");
     expect(html).toContain("Intermediate");
     expect(html).toContain('href="/pm/assessment/intakes/v1"');
+  });
+
+  it("shows the state of the course suggestion task for a graded trainee", () => {
+    const preparing = render({ overview: overview([row({ stage: "GRADED_WAITING_FOR_SUGGESTIONS", taskState: "PREPARING", marksObtained: 16, totalMarks: 20 })]) });
+    expect(preparing).toContain("Agent is preparing this");
+    const stuck = render({ overview: overview([row({ stage: "GRADED_WAITING_FOR_SUGGESTIONS", taskState: "WAITING_FOR_PM" })]) });
+    expect(stuck).toContain("Task failed: retry it on the AI tasks page");
+    expect(render({ overview: overview([row({ stage: "COMPLETE" })]) })).not.toContain("Agent is preparing");
   });
 
   it("shows dashes for steps that have not happened and no link without a version", () => {
