@@ -22,11 +22,13 @@ import { ExpertiseTimerService } from './expertise-timer.service.js';
 import { ExpertiseSkillProfileController } from './expertise-skill-profile.controller.js';
 import { ExpertiseSkillProfileService } from './expertise-skill-profile.service.js';
 import { IntakeQuestionsService } from './intake-questions.service.js';
+import { AssessmentOverviewController } from './assessment-overview.controller.js';
+import { AssessmentOverviewService } from './assessment-overview.service.js';
 
 // Owner: E03. Already registered in src/app.module.ts: do not edit app.module.ts.
 @Module({
   imports: [IdentityModule, NotificationsModule, AiTasksModule],
-  controllers: [AssessmentController, ExpertiseSkillProfileController],
+  controllers: [AssessmentController, AssessmentOverviewController, ExpertiseSkillProfileController],
   providers: [
     AssessmentService,
     ExpertiseRecommendationsService,
@@ -49,6 +51,7 @@ import { IntakeQuestionsService } from './intake-questions.service.js';
     ExpertiseTimerService,
     ExpertiseSkillProfileService,
     IntakeQuestionsService,
+    AssessmentOverviewService,
   ],
 })
 export class AssessmentModule {}
