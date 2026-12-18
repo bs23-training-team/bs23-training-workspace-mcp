@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/ui";
-import { fetchCourseDraft } from "../api";
-import { COURSE_POLL_MS, draftNotice, draftStage, type CourseDraftState, type RunningDraft } from "../generate-progress";
+import { ApiError } from "@/lib/api-client";
+import { discardCourseDraft, fetchCourseDraft } from "../api";
+import { errorMessage } from "../errors";
+import { DiscardDraftControl } from "./DiscardDraftControl";
+import { COURSE_POLL_MS, canDiscard, draftNotice, draftStage, type CourseDraftState, type RunningDraft } from "../generate-progress";
 
 /**
  * The progress card of one AI course being written. It asks `GET /courses/drafts/:id` now and then every 15 seconds on its own,
@@ -14,10 +17,13 @@ export function RunningDraftCard({
   draft,
   onProgress,
   onDone,
+  onDiscarded,
 }: {
   draft: RunningDraft;
   onProgress: (draftId: string, state: CourseDraftState) => void;
   onDone: (draft: RunningDraft, state: CourseDraftState) => void;
+  /** The draft was discarded (or was already gone): the page drops the card. */
+  onDiscarded: (draft: RunningDraft) => void;
 }) {
   const { draftId, title, progress } = draft;
   // The page's callbacks change on every render; the polling must not restart for that.
@@ -25,6 +31,27 @@ export function RunningDraftCard({
   useEffect(() => {
     callbacks.current = { onProgress, onDone, title };
   });
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [discardError, setDiscardError] = useState<string | null>(null);
+
+  async function discard() {
+    setBusy(true);
+    setDiscardError(null);
+    try {
+      await discardCourseDraft(draftId);
+      onDiscarded(draft);
+    } catch (error) {
+      // 404: somebody already removed it, so the card has nothing left to show.
+      if (error instanceof ApiError && error.status === 404) onDiscarded(draft);
+      else {
+        setDiscardError(errorMessage(error, "The draft could not be discarded."));
+        setConfirming(false);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -69,6 +96,16 @@ export function RunningDraftCard({
         <div className="h-3 w-full animate-pulse rounded bg-brand-100" />
         <div className="h-3 w-4/5 animate-pulse rounded bg-brand-100" />
       </div>
+      {canDiscard(progress?.status) && (
+        <DiscardDraftControl
+          confirming={confirming}
+          busy={busy}
+          error={discardError}
+          onAsk={() => setConfirming(true)}
+          onConfirm={() => void discard()}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </li>
   );
 }
