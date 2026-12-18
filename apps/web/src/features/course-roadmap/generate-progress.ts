@@ -103,11 +103,3 @@ export function isTitleRunning(list: RunningDraft[], title: string): boolean {
   const wanted = title.trim().toLowerCase();
   return list.some((d) => d.title.trim().toLowerCase() === wanted);
 }
-
-/**
- * The Discard button shows while the draft can still be thrown away: before the first answer, and while it is OUTLINING or WRITING.
- * From ASSEMBLING on a course may exist, and the API refuses.
- */
-export function canDiscard(status: CourseDraftState["status"] | undefined): boolean {
-  return status === undefined || status === "OUTLINING" || status === "WRITING";
-}

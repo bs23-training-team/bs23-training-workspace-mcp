@@ -1,4 +1,4 @@
-import { ConflictException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { lookup } from 'node:dns/promises';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -189,42 +189,6 @@ export class AiCourseService {
       lessonsReady: readyByDraft.get(draft.id) ?? 0,
       lessonsTotal: draft.moduleCount * draft.lessonsPerModule,
     }));
-  }
-
-  /**
-   * Throws a running draft away: only while it is OUTLINING or WRITING, because from ASSEMBLING on a course may already exist.
-   * One transaction: lock the draft row and look at its status again (a lesson save may have just moved it on), cancel its open tasks
-   * with an event each, delete its lesson drafts, then the draft. AiTask and AiTaskEvent rows stay as the history. The lesson files
-   * already uploaded to storage are not removed (the storage service has no delete).
-   */
-  async discardDraft(workspaceId: string, draftId: string, pmId: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "AiCourseDraft" WHERE id = ${draftId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
-      const draft = await tx.aiCourseDraft.findFirst({ where: { id: draftId, workspaceId }, select: { id: true, status: true } });
-      if (!draft) throw new NotFoundException('Draft not found.');
-      if (draft.status !== 'OUTLINING' && draft.status !== 'WRITING') {
-        throw new ConflictException('This draft can no longer be discarded: a course may already exist, so nothing was deleted.');
-      }
-      const lessons = await tx.aiCourseLessonDraft.findMany({ where: { draftId, workspaceId }, select: { id: true } });
-      const open = await tx.aiTask.findMany({
-        where: {
-          workspaceId,
-          kind: { in: ['COURSE_OUTLINE', 'COURSE_LESSON'] },
-          targetId: { in: [draft.id, ...lessons.map((lesson) => lesson.id)] },
-          status: { in: ['QUEUED', 'CLAIMED'] },
-        },
-        select: { id: true },
-      });
-      if (open.length > 0) {
-        const ids = open.map((task) => task.id);
-        await tx.aiTask.updateMany({ where: { workspaceId, id: { in: ids }, status: { in: ['QUEUED', 'CLAIMED'] } }, data: { status: 'CANCELLED' } });
-        await tx.aiTaskEvent.createMany({
-          data: ids.map((taskId) => ({ workspaceId, taskId, pmId, action: 'CANCELLED' as const, detail: { reason: 'draft_discarded' } })),
-        });
-      }
-      await tx.aiCourseLessonDraft.deleteMany({ where: { draftId, workspaceId } });
-      await tx.aiCourseDraft.deleteMany({ where: { id: draftId, workspaceId, status: { in: ['OUTLINING', 'WRITING'] } } });
-    });
   }
 
   /** Runs after the last lesson is saved (never throws: the agent's save already succeeded). */
