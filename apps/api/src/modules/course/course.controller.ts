@@ -125,14 +125,6 @@ export class CourseController {
     return await this.aiCourseService.getDraft(req.user.workspaceId, id);
   }
 
-  /** Discards a running draft (OUTLINING or WRITING): its open tasks are cancelled and its lesson drafts deleted. 204 on success. */
-  @Roles('PM')
-  @Delete('drafts/:id')
-  @HttpCode(204)
-  async discardDraft(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    await this.aiCourseService.discardDraft(req.user.workspaceId, id, req.user.sub);
-  }
-
   /** The content of a lesson: the markdown and the references, nothing else. */
   @Get('lessons/:lessonId')
   async getLesson(

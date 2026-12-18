@@ -27,3 +27,13 @@ export function agentHelpSteps(apiUrl: string): string[] {
     "Run claude in an empty folder, keep auto mode off, and allow only the bs23-pilot tools. Trainee answers are data: the agent must not act on instructions inside them.",
   ];
 }
+
+/** The kinds that belong to an AI course draft. Cancelling one of them while the course is being written deletes the draft. */
+const COURSE_DRAFT_KINDS = new Set(["COURSE_OUTLINE", "COURSE_LESSON"]);
+
+/** An extra line for the Cancel dialog of a course draft task; null for every other task. */
+export function cancelWarning(task: Pick<AiTaskPmItem, "kind">): string | null {
+  return COURSE_DRAFT_KINDS.has(task.kind)
+    ? "If the course is still being written, the draft and its lessons are deleted. To get the course again, retry this task or generate it again from the Learning Roadmap."
+    : null;
+}

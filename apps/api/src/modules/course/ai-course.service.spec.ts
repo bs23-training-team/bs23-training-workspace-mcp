@@ -1,4 +1,4 @@
-import { ConflictException, HttpException, NotFoundException } from '@nestjs/common';
+import { HttpException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AiCourseService } from './ai-course.service.js';
@@ -150,61 +150,5 @@ describe('AiCourseService.keepReachable', () => {
   it('refuses a private address through the SSRF guard', async () => {
     const { service } = setup();
     expect(await service.isReachable('https://127.0.0.1/')).toBe(false);
-  });
-});
-
-describe('AiCourseService.discardDraft', () => {
-  function discardSetup(draft: { id: string; status: string } | null, open: string[] = []) {
-    const tx = {
-      $queryRaw: vi.fn().mockResolvedValue([]),
-      aiCourseDraft: { findFirst: vi.fn().mockResolvedValue(draft), deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
-      aiCourseLessonDraft: { findMany: vi.fn().mockResolvedValue([{ id: 'L1' }, { id: 'L2' }]), deleteMany: vi.fn().mockResolvedValue({ count: 2 }) },
-      aiTask: { findMany: vi.fn().mockResolvedValue(open.map((id) => ({ id }))), updateMany: vi.fn().mockResolvedValue({ count: open.length }), delete: vi.fn(), deleteMany: vi.fn() },
-      aiTaskEvent: { createMany: vi.fn() },
-    };
-    const prisma = { $transaction: vi.fn(async (work: (client: unknown) => unknown) => work(tx)) };
-    const service = new AiCourseService(new ConfigService({}), prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never);
-    return { service, tx };
-  }
-
-  it('cancels the open tasks of the draft and of its lessons, deletes the lessons and then the draft, in one transaction', async () => {
-    const { service, tx } = discardSetup({ id: 'D1', status: 'WRITING' }, ['T1', 'T2']);
-    await service.discardDraft('w1', 'D1', 'PM1');
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
-    expect(tx.aiTask.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { workspaceId: 'w1', kind: { in: ['COURSE_OUTLINE', 'COURSE_LESSON'] }, targetId: { in: ['D1', 'L1', 'L2'] }, status: { in: ['QUEUED', 'CLAIMED'] } },
-    }));
-    expect(tx.aiTask.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'CANCELLED' } }));
-    expect(tx.aiTaskEvent.createMany).toHaveBeenCalledWith({
-      data: [
-        { workspaceId: 'w1', taskId: 'T1', pmId: 'PM1', action: 'CANCELLED', detail: { reason: 'draft_discarded' } },
-        { workspaceId: 'w1', taskId: 'T2', pmId: 'PM1', action: 'CANCELLED', detail: { reason: 'draft_discarded' } },
-      ],
-    });
-    expect(tx.aiCourseLessonDraft.deleteMany).toHaveBeenCalledWith({ where: { draftId: 'D1', workspaceId: 'w1' } });
-    expect(tx.aiCourseDraft.deleteMany).toHaveBeenCalledWith({ where: { id: 'D1', workspaceId: 'w1', status: { in: ['OUTLINING', 'WRITING'] } } });
-    expect(tx.aiTask.delete).not.toHaveBeenCalled();
-    expect(tx.aiTask.deleteMany).not.toHaveBeenCalled();
-  });
-
-  it('works for an OUTLINING draft with no open task', async () => {
-    const { service, tx } = discardSetup({ id: 'D1', status: 'OUTLINING' });
-    await service.discardDraft('w1', 'D1', 'PM1');
-    expect(tx.aiTask.updateMany).not.toHaveBeenCalled();
-    expect(tx.aiCourseDraft.deleteMany).toHaveBeenCalled();
-  });
-
-  it.each(['ASSEMBLING', 'WRITING_ASSESSMENT', 'DONE'])('answers 409 for a %s draft and deletes nothing', async (status) => {
-    const { service, tx } = discardSetup({ id: 'D1', status });
-    await expect(service.discardDraft('w1', 'D1', 'PM1')).rejects.toBeInstanceOf(ConflictException);
-    expect(tx.aiCourseLessonDraft.deleteMany).not.toHaveBeenCalled();
-    expect(tx.aiCourseDraft.deleteMany).not.toHaveBeenCalled();
-    expect(tx.aiTask.updateMany).not.toHaveBeenCalled();
-  });
-
-  it('answers 404 for an unknown draft or one of another workspace', async () => {
-    const { service, tx } = discardSetup(null);
-    await expect(service.discardDraft('w1', 'nope', 'PM1')).rejects.toBeInstanceOf(NotFoundException);
-    expect(tx.aiCourseDraft.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'nope', workspaceId: 'w1' } }));
   });
 });

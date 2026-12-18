@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "@/lib/api-client";
 import {
   COURSE_POLL_MS,
+  isDraftGone,
   addRunningDraft,
   draftNotice,
   draftStage,
@@ -108,5 +110,19 @@ describe("running drafts", () => {
     ]));
     expect(merged.map((d) => d.draftId)).toEqual(["d2", "d1"]);
     expect(merged[0]?.progress?.lessonsReady).toBe(3);
+  });
+});
+
+describe("a card whose draft was cancelled", () => {
+  it("is gone when GET drafts/:id answers 404, and only then", () => {
+    expect(isDraftGone(new ApiError("Draft not found.", 404))).toBe(true);
+    expect(isDraftGone(new ApiError("Server error", 500))).toBe(false);
+    expect(isDraftGone(new ApiError("Cannot reach the server.", 0))).toBe(false);
+    expect(isDraftGone(new Error("boom"))).toBe(false);
+  });
+
+  it("is taken out of the list and the other cards stay", () => {
+    const list = [{ draftId: "a", title: "A", progress: null }, { draftId: "b", title: "B", progress: null }];
+    expect(removeRunningDraft(list, "a")).toEqual([list[1]]);
   });
 });

@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api-client";
 /** The page asks again this often while an AI course is being written (a Claude agent writes it through the MCP task queue). */
 export const COURSE_POLL_MS = 15_000;
 
@@ -87,6 +88,11 @@ export function updateRunningProgress(list: RunningDraft[], draftId: string, pro
   return list.map((d) => (d.draftId === draftId ? { ...d, progress } : d));
 }
 
+/** GET /courses/drafts/:id answers 404 for a draft that does not exist (any more): it was cancelled on the AI tasks page. */
+export function isDraftGone(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
 /** Takes a draft out of the list, for example once it is DONE. */
 export function removeRunningDraft(list: RunningDraft[], draftId: string): RunningDraft[] {
   return list.filter((d) => d.draftId !== draftId);
@@ -96,12 +102,4 @@ export function removeRunningDraft(list: RunningDraft[], draftId: string): Runni
 export function isTitleRunning(list: RunningDraft[], title: string): boolean {
   const wanted = title.trim().toLowerCase();
   return list.some((d) => d.title.trim().toLowerCase() === wanted);
-}
-
-/**
- * The Discard button shows while the draft can still be thrown away: before the first answer, and while it is OUTLINING or WRITING.
- * From ASSEMBLING on a course may exist, and the API refuses.
- */
-export function canDiscard(status: CourseDraftState["status"] | undefined): boolean {
-  return status === undefined || status === "OUTLINING" || status === "WRITING";
 }

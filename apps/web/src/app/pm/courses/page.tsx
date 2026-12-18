@@ -139,10 +139,11 @@ function CoursesList() {
     [changeDrafts],
   );
 
-  const onDraftDiscarded = useCallback(
+  // The draft was deleted because its AI task was cancelled: the card goes away.
+  const onDraftGone = useCallback(
     (draft: RunningDraft) => {
       changeDrafts((list) => removeRunningDraft(list, draft.draftId));
-      toast(`"${draft.title}" was discarded.`);
+      toast(`"${draft.title}" was cancelled and removed.`);
     },
     [changeDrafts, toast],
   );
@@ -241,7 +242,7 @@ function CoursesList() {
           ))}
 
           {drafts.map((draft) => (
-            <RunningDraftCard key={draft.draftId} draft={draft} onProgress={onDraftProgress} onDone={onDraftDone} onDiscarded={onDraftDiscarded} />
+            <RunningDraftCard key={draft.draftId} draft={draft} onProgress={onDraftProgress} onDone={onDraftDone} onGone={onDraftGone} />
           ))}
 
           {courses.map((course) => (

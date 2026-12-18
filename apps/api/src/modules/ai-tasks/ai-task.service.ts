@@ -402,7 +402,16 @@ export class AiTaskService {
       const task = await tx.aiTask.findFirst({ where: scope(actor, taskId) });
       if (!task) return fail('not_found');
       if (count === 0) return fail('not_cancellable');
-      await this.event(tx, task, actor, 'CANCELLED');
+      const effect = await this.handlers.get(task.kind)?.onCancel?.(task, tx);
+      await this.event(tx, task, actor, 'CANCELLED', effect?.detail);
+      const others = effect?.alsoCancel ?? [];
+      if (others.length > 0) {
+        const open = await tx.aiTask.findMany({
+          where: { workspaceId: actor.workspaceId, id: { in: others }, status: { in: ['QUEUED', 'CLAIMED'] } },
+        });
+        await tx.aiTask.updateMany({ where: { id: { in: open.map((row) => row.id) }, status: { in: ['QUEUED', 'CLAIMED'] } }, data: { status: 'CANCELLED' } });
+        for (const row of open) await this.event(tx, row, actor, 'CANCELLED', effect?.detail);
+      }
       return ok(task);
     });
   }
@@ -415,6 +424,14 @@ export class AiTaskService {
         if (!current) return fail('not_found');
         if (!this.handlers.get(current.kind)) return fail('unsupported_kind');
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ai-task:${current.workspaceId}:${current.kind}:${current.targetId}`}))`;
+        if (current.status === 'CANCELLED') {
+          const decision = await this.handlers.get(current.kind)?.beforeRequeue?.(current, tx, actor);
+          if (decision?.action === 'refuse') return fail(decision.code, decision.message);
+          if (decision?.action === 'replaced') {
+            await this.event(tx, current, actor, 'REQUEUED', decision.detail);
+            return ok(decision.task);
+          }
+        }
         const { count } = await tx.aiTask.updateMany({
           where: { ...scope(actor, taskId), status: { in: ['FAILED', 'CANCELLED'] } },
           data: {
