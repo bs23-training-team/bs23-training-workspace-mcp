@@ -8,7 +8,7 @@ import { Alert, Badge, Button, Card, Table, Td } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { cancelAiTask, errorText, fetchAiTasks, requeueAiTask } from "../api";
-import { agentHelpSteps, canCancel, canRetry, stateLabel } from "../task-state";
+import { agentHelpSteps, cancelWarning, canCancel, canRetry, stateLabel } from "../task-state";
 
 /** /pm/ai-tasks: the AI tasks of the workspace. A PM retries a failed or cancelled task, or cancels an open one. */
 export function AiTasksPage() {
@@ -117,6 +117,7 @@ export function AiTasksPage() {
         }
       >
         <p className="text-sm"><strong>{toCancel?.label}</strong> will stop. You can retry it later from this page.</p>
+        {toCancel && cancelWarning(toCancel) && <p className="mt-2 text-sm font-medium text-red-700">{cancelWarning(toCancel)}</p>}
       </Dialog>
     </div>
   );

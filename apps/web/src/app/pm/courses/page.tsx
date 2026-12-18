@@ -147,6 +147,15 @@ function CoursesList() {
     [changeDrafts, toast],
   );
 
+  // The draft was deleted because its AI task was cancelled: the card goes away.
+  const onDraftGone = useCallback(
+    (draft: RunningDraft) => {
+      changeDrafts((list) => removeRunningDraft(list, draft.draftId));
+      toast(`"${draft.title}" was cancelled and removed.`);
+    },
+    [changeDrafts, toast],
+  );
+
   // A draft is DONE: tell the PM and read the courses again. The course opens by itself only when it was the only one being written.
   const onDraftDone = useCallback(
     (draft: RunningDraft, state: CourseDraftState) => {
@@ -241,7 +250,7 @@ function CoursesList() {
           ))}
 
           {drafts.map((draft) => (
-            <RunningDraftCard key={draft.draftId} draft={draft} onProgress={onDraftProgress} onDone={onDraftDone} onDiscarded={onDraftDiscarded} />
+            <RunningDraftCard key={draft.draftId} draft={draft} onProgress={onDraftProgress} onDone={onDraftDone} onDiscarded={onDraftDiscarded} onGone={onDraftGone} />
           ))}
 
           {courses.map((course) => (

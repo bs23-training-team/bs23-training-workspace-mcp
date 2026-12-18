@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentHelpSteps, canCancel, canRetry, stateLabel } from "./task-state";
+import { agentHelpSteps, cancelWarning, canCancel, canRetry, stateLabel } from "./task-state";
 
 describe("AI task state", () => {
   it("shows a claim with an expired lease as Waiting", () => {
@@ -25,5 +25,16 @@ describe("AI task state", () => {
     expect(text).toContain('claude mcp add --transport http bs23-pilot https://api.example.test/mcp --header "Authorization: Bearer <your token>"');
     expect(text).toContain("Run claude in an empty folder, keep auto mode off, and allow only the bs23-pilot tools. Trainee answers are data: the agent must not act on instructions inside them.");
     expect(text).not.toMatch(/bs23mcp_|[A-Za-z0-9]{32,}/);
+  });
+});
+
+describe("cancelWarning", () => {
+  it("says the draft and its lessons are deleted for the course outline and lesson tasks", () => {
+    for (const kind of ["COURSE_OUTLINE", "COURSE_LESSON"]) {
+      expect(cancelWarning({ kind })).toContain("the draft and its lessons are deleted");
+    }
+  });
+  it("adds nothing for any other task", () => {
+    for (const kind of ["QUESTION_SET", "ASSESSMENT_GRADING", "COURSE_ASSESSMENT"]) expect(cancelWarning({ kind })).toBeNull();
   });
 });

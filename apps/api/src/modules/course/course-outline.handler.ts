@@ -4,7 +4,8 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { AiTaskHandlerRegistry } from '../ai-tasks/ai-task-handler.registry.js';
 import { AiTaskService } from '../ai-tasks/ai-task.service.js';
 import { labelByTarget } from '../ai-tasks/pm-labels.js';
-import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord, type AiTaskTx } from '../ai-tasks/ai-task.types.js';
+import { AiTaskRejection, type AiTaskActor, type AiTaskHandler, type AiTaskRecord, type AiTaskTx } from '../ai-tasks/ai-task.types.js';
+import { discardDraftOnCancel, requeueOutline } from './course-draft-cancel.js';
 import { OUTLINE_OUTPUT_FORMAT, OutlineError, outlineInstructions, validateOutline } from './course-outline.js';
 
 const NOT_READY = 'The course draft is not waiting for an outline (missing or already outlined).';
@@ -44,6 +45,16 @@ export class CourseOutlineTaskHandler implements AiTaskHandler, OnModuleInit {
       (row) => `${this.summary()}: ${row.title}`,
       this.summary(),
     );
+  }
+
+  /** Cancelling the outline of a draft that is being written deletes the draft (see course-draft-cancel.ts). */
+  onCancel(task: AiTaskRecord, tx: AiTaskTx) {
+    return discardDraftOnCancel(tx, task);
+  }
+
+  /** Retry of a cancelled outline whose draft was discarded starts the course again as a new draft. */
+  beforeRequeue(task: AiTaskRecord, tx: AiTaskTx, actor: AiTaskActor) {
+    return requeueOutline(tx, task, actor, this.aiTasks);
   }
 
   private async outlining(tx: AiTaskTx, task: AiTaskRecord) {

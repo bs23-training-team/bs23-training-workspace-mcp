@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/api-client";
 import { discardCourseDraft, fetchCourseDraft } from "../api";
 import { errorMessage } from "../errors";
 import { DiscardDraftControl } from "./DiscardDraftControl";
-import { COURSE_POLL_MS, canDiscard, draftNotice, draftStage, type CourseDraftState, type RunningDraft } from "../generate-progress";
+import { COURSE_POLL_MS, canDiscard, draftNotice, draftStage, isDraftGone, type CourseDraftState, type RunningDraft } from "../generate-progress";
 
 /**
  * The progress card of one AI course being written. It asks `GET /courses/drafts/:id` now and then every 15 seconds on its own,
@@ -18,18 +18,21 @@ export function RunningDraftCard({
   onProgress,
   onDone,
   onDiscarded,
+  onGone,
 }: {
   draft: RunningDraft;
   onProgress: (draftId: string, state: CourseDraftState) => void;
   onDone: (draft: RunningDraft, state: CourseDraftState) => void;
   /** The draft was discarded (or was already gone): the page drops the card. */
   onDiscarded: (draft: RunningDraft) => void;
+  /** The draft no longer exists (its AI task was cancelled): the page drops the card. */
+  onGone: (draft: RunningDraft) => void;
 }) {
   const { draftId, title, progress } = draft;
   // The page's callbacks change on every render; the polling must not restart for that.
-  const callbacks = useRef({ onProgress, onDone, title });
+  const callbacks = useRef({ onProgress, onDone, onGone, title });
   useEffect(() => {
-    callbacks.current = { onProgress, onDone, title };
+    callbacks.current = { onProgress, onDone, onGone, title };
   });
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -65,8 +68,13 @@ export function RunningDraftCard({
           return;
         }
         callbacks.current.onProgress(draftId, state);
-      } catch {
-        // A failed check is tried again at the next tick.
+      } catch (error) {
+        if (cancelled) return;
+        if (isDraftGone(error)) {
+          callbacks.current.onGone({ draftId, title: callbacks.current.title, progress: null });
+          return;
+        }
+        // Any other failed check is tried again at the next tick.
       }
       if (!cancelled) timer = setTimeout(() => void check(), COURSE_POLL_MS);
     };

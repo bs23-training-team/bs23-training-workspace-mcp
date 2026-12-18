@@ -4,6 +4,7 @@ import { AiTaskHandlerRegistry } from '../ai-tasks/ai-task-handler.registry.js';
 import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord, type AiTaskTx } from '../ai-tasks/ai-task.types.js';
 import { labelByTarget } from '../ai-tasks/pm-labels.js';
 import { AiCourseService } from './ai-course.service.js';
+import { discardDraftOnCancel, requeueLesson } from './course-draft-cancel.js';
 import { LESSON_OUTPUT_FORMAT, LessonError, lessonInstructions, validateLesson } from './course-lesson.js';
 import { lessonFilePath } from './course.service.js';
 import { SupabaseStorageService } from './supabase-storage.service.js';
@@ -61,6 +62,16 @@ export class CourseLessonTaskHandler implements AiTaskHandler, OnModuleInit {
     const moduleTitle = outline?.modules[lesson.moduleIndex]?.title;
     if (!moduleTitle) throw new AiTaskRejection('target_not_ready', NOT_READY, true);
     return { lesson, draft: lesson.draft, moduleTitle };
+  }
+
+  /** Cancelling a lesson task of a draft that is being written deletes the draft (see course-draft-cancel.ts). */
+  onCancel(task: AiTaskRecord, tx: AiTaskTx) {
+    return discardDraftOnCancel(tx, task);
+  }
+
+  /** Retry of a cancelled lesson task is refused once its draft was discarded. */
+  beforeRequeue(task: AiTaskRecord, tx: AiTaskTx) {
+    return requeueLesson(tx, task);
   }
 
   /** The rules and the three titles (data). No PM name or id, no file path. */

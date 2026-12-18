@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api-client";
 /** The page asks again this often while an AI course is being written (a Claude agent writes it through the MCP task queue). */
 export const COURSE_POLL_MS = 15_000;
 
@@ -85,6 +86,11 @@ export function mergeRunningDrafts(current: RunningDraft[], fromServer: RunningD
 /** Stores the last answer about a draft. Other drafts and an unknown id are left as they are. */
 export function updateRunningProgress(list: RunningDraft[], draftId: string, progress: CourseDraftState): RunningDraft[] {
   return list.map((d) => (d.draftId === draftId ? { ...d, progress } : d));
+}
+
+/** GET /courses/drafts/:id answers 404 for a draft that does not exist (any more): it was cancelled on the AI tasks page. */
+export function isDraftGone(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
 }
 
 /** Takes a draft out of the list, for example once it is DONE. */
