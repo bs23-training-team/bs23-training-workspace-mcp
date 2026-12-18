@@ -111,6 +111,13 @@ export class CourseController {
     }
   }
 
+  /** The running (not DONE) AI course drafts of the workspace, newest first, at most 20. Reads only. */
+  @Roles('PM')
+  @Get('drafts')
+  async listDrafts(@Req() req: AuthenticatedRequest) {
+    return await this.aiCourseService.listOpenDrafts(req.user.workspaceId);
+  }
+
   /** How far an AI course draft is: its status, the lessons ready out of the total, and the course id once DONE. */
   @Roles('PM')
   @Get('drafts/:id')

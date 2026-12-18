@@ -37,6 +37,19 @@ export type DraftState = {
   assessmentFailed: boolean;
 };
 
+/** One open draft in the PM's list: GET /courses/drafts. */
+export type DraftListItem = {
+  draftId: string;
+  title: string;
+  status: Exclude<DraftState['status'], 'DONE'>;
+  createdAt: string;
+  lessonsReady: number;
+  lessonsTotal: number;
+};
+
+/** The list shows at most this many open drafts. */
+export const DRAFT_LIST_MAX = 20;
+
 /**
  * AI course generation (F8). The writing is done by a Claude agent through the MCP task queue (COURSE_OUTLINE, then one COURSE_LESSON per
  * lesson). This service starts a draft, reports its state, and builds the course once every lesson is written: the YouTube lookups and
@@ -148,6 +161,34 @@ export class AiCourseService {
       waitingForPm: draft.status !== 'DONE' && (stuck > 0 || assessmentFailed),
       assessmentFailed,
     };
+  }
+
+  /**
+   * The open drafts (status not DONE) of the PM's workspace, newest first, at most 20. Reads only: unlike `getDraft` it never
+   * builds an ASSEMBLING draft and never calls YouTube, so the page can ask for it as often as it likes.
+   */
+  async listOpenDrafts(workspaceId: string): Promise<DraftListItem[]> {
+    const drafts = await this.prisma.aiCourseDraft.findMany({
+      where: { workspaceId, status: { not: 'DONE' } },
+      orderBy: { createdAt: 'desc' },
+      take: DRAFT_LIST_MAX,
+      select: { id: true, title: true, status: true, createdAt: true, moduleCount: true, lessonsPerModule: true },
+    });
+    if (drafts.length === 0) return [];
+    const ready = await this.prisma.aiCourseLessonDraft.groupBy({
+      by: ['draftId'],
+      where: { workspaceId, draftId: { in: drafts.map((d) => d.id) }, status: 'READY' },
+      _count: { _all: true },
+    });
+    const readyByDraft = new Map(ready.map((row) => [row.draftId, row._count._all]));
+    return drafts.map((draft) => ({
+      draftId: draft.id,
+      title: draft.title,
+      status: draft.status as DraftListItem['status'],
+      createdAt: draft.createdAt.toISOString(),
+      lessonsReady: readyByDraft.get(draft.id) ?? 0,
+      lessonsTotal: draft.moduleCount * draft.lessonsPerModule,
+    }));
   }
 
   /** Runs after the last lesson is saved (never throws: the agent's save already succeeded). */
