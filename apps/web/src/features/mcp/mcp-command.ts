@@ -1,5 +1,8 @@
 import type { McpTokenStatus } from "@bs23/contracts";
 
+/** Shown with the connect command: one saved result can queue the next task, so the agent has to look again. */
+export const MCP_KEEP_GOING_TEXT = "After saving a result, call list_ai_tasks again and keep going until no task is queued.";
+
 /** The command a PM pastes into a terminal to connect Claude Code to this API. */
 export function mcpAddCommand(apiUrl: string, token: string): string {
   const base = apiUrl.replace(/\/+$/, "");

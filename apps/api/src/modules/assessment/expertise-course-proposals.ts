@@ -1,3 +1,5 @@
+import type { SuggestionsReason } from '@bs23/contracts';
+
 type CatalogCourse = { id: string; title: string; targetSkills: string[] };
 function normalized(value: string) {
   return value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -32,6 +34,25 @@ export function proposalEvidence(
       priority: earned < possible * 60 ? 'HIGH' as const : 'MEDIUM' as const,
       reference: index + 1,
     }));
+}
+
+/**
+ * Why the suggestions are what they are, from the same evidence the agent works from (so the 80 percent rule lives only in
+ * proposalEvidence). No skill under 80 percent is final: either every assessed skill is fine, or no question carries a topic.
+ */
+export function suggestionsReason(
+  questions: { topic: string; marks: number }[],
+  evidence: ReturnType<typeof proposalEvidence>,
+  saved: boolean,
+  waiting: 'PREPARING' | 'WAITING_FOR_PM' = 'PREPARING',
+): SuggestionsReason {
+  if (evidence.length === 0) {
+    return questions.some(({ topic, marks }) => normalized(topic) !== '' && marks > 0)
+      ? 'NONE_NEEDED_ALL_SKILLS_AT_OR_ABOVE_80'
+      : 'NO_TOPIC_ON_QUESTIONS';
+  }
+  if (saved) return 'READY';
+  return waiting === 'WAITING_FOR_PM' ? 'WAITING_FOR_PM' : 'WAITING_FOR_AGENT';
 }
 
 /** A course title is at most 64 characters (under 65) and names the skill exactly. */

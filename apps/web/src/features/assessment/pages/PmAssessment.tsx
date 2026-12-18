@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Alert, Button, Card, Field, Input, Loading, PageHeader } from "@/components/ui/ui";
 import { api, assessmentError, assessmentNotices, intakePath, pmIntakeUrl, type Assessment, type AssessmentNotice, type Intake, type Retake } from "../api";
 import { PmAssessmentResults } from "./AssessmentResults";
+import { AssessmentTracker } from "../components/AssessmentTracker";
 
 export function PmAssessmentInbox() {
   const [notices, setNotices] = useState<AssessmentNotice[]>();
@@ -37,6 +38,7 @@ export function PmAssessmentInbox() {
 
   return <div className="space-y-4">
     <PageHeader title="Assessment inbox" />
+    <AssessmentTracker />
     {error && <Alert tone="red">{error}</Alert>}
     {!notices && !retakes && !error && <Loading label="Loading assessment inbox…" />}
     {notices && <Card title="Assessment notifications">

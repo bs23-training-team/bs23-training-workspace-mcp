@@ -20,3 +20,63 @@ export type ResultState = 'READY' | 'PREPARING' | 'WAITING_FOR_PM';
 
 /** The answer to POST /assessment/intakes/:id/grade, /skill-analysis and /recommendations. `data` is the same body the matching GET returns. */
 export type ResultStateResponse<T> = { status: 'READY'; data: T } | { status: 'PREPARING' } | { status: 'WAITING_FOR_PM' };
+
+/**
+ * Where one trainee stands in the Skill Assessment, worked out on the server from the latest ExpertiseVersion (GET /assessment/overview).
+ * The real order is: the trainee sends About you (WAITING_FOR_PM_CONFIG), the PM sets time and marks, which queues the question task
+ * (WAITING_FOR_QUESTIONS), the agent saves the questions (READY_TO_START), the trainee starts (IN_PROGRESS) and hands in
+ * (SUBMITTED_WAITING_FOR_GRADING), grading is saved (GRADED_WAITING_FOR_SUGGESTIONS) and the course suggestions are done (COMPLETE).
+ */
+export type AssessmentStage =
+  | 'NO_ASSESSMENT'
+  | 'WAITING_FOR_PM_CONFIG'
+  | 'WAITING_FOR_QUESTIONS'
+  | 'READY_TO_START'
+  | 'IN_PROGRESS'
+  | 'SUBMITTED_WAITING_FOR_GRADING'
+  | 'GRADED_WAITING_FOR_SUGGESTIONS'
+  | 'COMPLETE';
+
+/**
+ * For a stage that waits on an AI task (questions, grading, course suggestions): PREPARING when the task is open or none failed,
+ * WAITING_FOR_PM when the latest task FAILED or was cancelled and a PM must retry it. null in every other stage.
+ */
+export type AssessmentTaskState = 'PREPARING' | 'WAITING_FOR_PM';
+
+/**
+ * Why the course suggestions of one assessment are what they are (the recommendations answers carry it as `suggestionsReason`).
+ * NONE_NEEDED_ALL_SKILLS_AT_OR_ABOVE_80 and NO_TOPIC_ON_QUESTIONS: the list is final and empty. WAITING_FOR_AGENT and WAITING_FOR_PM:
+ * the COURSE_SUGGESTIONS task is open, or failed. READY: the suggestions are saved.
+ */
+export type SuggestionsReason =
+  | 'NONE_NEEDED_ALL_SKILLS_AT_OR_ABOVE_80'
+  | 'NO_TOPIC_ON_QUESTIONS'
+  | 'WAITING_FOR_AGENT'
+  | 'WAITING_FOR_PM'
+  | 'READY';
+
+/** One trainee in the PM tracker. Everything except userId, name and stage is null while the step has not happened. */
+export type AssessmentOverviewRow = {
+  userId: string;
+  name: string;
+  versionId: string | null;
+  version: number | null;
+  stage: AssessmentStage;
+  taskState: AssessmentTaskState | null;
+  questionsGeneratedAt: string | null;
+  startedAt: string | null;
+  submittedAt: string | null;
+  marksObtained: number | null;
+  totalMarks: number | null;
+  level: string | null;
+  durationMin: number | null;
+};
+
+/** The answer to GET /assessment/overview. `total` counts the rows that match the filters; `capped` is true when more trainees exist than the server reads. */
+export type AssessmentOverview = {
+  items: AssessmentOverviewRow[];
+  page: number;
+  pageSize: number;
+  total: number;
+  capped: boolean;
+};

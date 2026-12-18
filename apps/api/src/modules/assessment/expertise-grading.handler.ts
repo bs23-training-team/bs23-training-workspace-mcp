@@ -77,8 +77,8 @@ export class AssessmentGradingTaskHandler implements AiTaskHandler, OnModuleInit
     }
     const results = await applyGrading(tx, this.skillResults, task.targetId, task.workspaceId, all);
     if (!results) throw new AiTaskRejection('target_not_ready', NOT_READY, true);
-    await this.pipeline.afterGrading(tx, task.targetId, task.workspaceId, results);
-    return { marksObtained: results.marksObtained, totalMarks: results.totalMarks };
+    const nextTasks = await this.pipeline.afterGrading(tx, task.targetId, task.workspaceId, results);
+    return { marksObtained: results.marksObtained, totalMarks: results.totalMarks, ...(nextTasks.length ? { nextTasks } : {}) };
   }
 
   private async ready(task: AiTaskRecord, tx: AiTaskTx): Promise<{ loaded: LoadedGrading; written: WrittenAnswer[] }> {

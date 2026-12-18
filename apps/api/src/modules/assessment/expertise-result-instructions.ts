@@ -10,6 +10,7 @@ export const GRADING_INSTRUCTIONS: readonly string[] = [
   'Award marks between zero and that criterion\'s maximum, with at most two decimal places.',
   'Give a short, evidence-based reason for each criterion.',
   'Do not provide totals.',
+  'After saving, call list_ai_tasks again and keep going until no task is queued: the server may queue the course suggestions for this assessment.',
 ];
 
 export const GRADING_OUTPUT_FORMAT = {

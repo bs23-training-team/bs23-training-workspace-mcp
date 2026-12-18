@@ -52,3 +52,14 @@ Every path that sets a version to `SUBMITTED` (trainee submit, the time-up job a
 - **F5 course suggestions.** Weak skills queue one `COURSE_SUGGESTIONS` task; none to suggest is final at once.
 - `POST intakes/:id/grade`, `/skill-analysis` and `/recommendations` run no AI: they answer `READY` (with `data`), `PREPARING` or
   `WAITING_FOR_PM`, and queue a task only when none is open and the latest did not fail.
+
+## PM tracker (`GET /assessment/overview`)
+
+PM only, filtered by the PM's workspace. One row per active trainee with the latest `ExpertiseVersion`. The stage comes from one pure function, `deriveAssessmentStage` in `assessment-stage.ts`. The real order is: About you (`PENDING_CONFIGURATION`), the PM sets time and marks (`READY_TO_START`, question task queued), the agent saves the questions (`questionsGeneratedAt`), start (`IN_PROGRESS`), hand-in (`SUBMITTED`), grading (`marksObtained`), course suggestions (`recommendationsGeneratedAt`). Three queries however many trainees; at most 500 trainees are read (`capped`); query: `page`, `pageSize` (max 100), `stage`, `search`.
+
+A row that waits on an AI task (questions, grading, course suggestions) also has `taskState`: `PREPARING` (task open) or `WAITING_FOR_PM` (the newest task FAILED or was cancelled).
+
+### Keep going, and why a list can be empty
+
+- Saving an `ASSESSMENT_GRADING` result answers with `nextTasks: [{ kind: 'COURSE_SUGGESTIONS', targetId }]` when the save queued the suggestions task, and without `nextTasks` otherwise. Existing fields are unchanged. The tool descriptions and the grading instructions tell the agent to call `list_ai_tasks` again until no task is queued.
+- The recommendations answers carry `suggestionsReason` (`suggestionsReason()` in `expertise-course-proposals.ts`, built on `proposalEvidence`, so the 80 percent rule exists once): `NONE_NEEDED_ALL_SKILLS_AT_OR_ABOVE_80`, `NO_TOPIC_ON_QUESTIONS`, `WAITING_FOR_AGENT`, `WAITING_FOR_PM`, `READY`.

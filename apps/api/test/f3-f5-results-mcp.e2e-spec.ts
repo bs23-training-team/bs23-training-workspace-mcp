@@ -228,7 +228,8 @@ describe.skipIf(!url)('Skill Assessment grading and course suggestions through M
       taskId: grading[0].id,
       result: { questions: [{ position: 2, grades: [{ criterionIndex: 0, marks: 5, reason: 'Clear.' }, { criterionIndex: 1, marks: 1, reason: 'Example given.' }] }] },
     });
-    expect(saved).toMatchObject({ isError: false, data: { status: 'DONE' } });
+    expect(saved).toMatchObject({ isError: false, data: { status: 'DONE', marksObtained: 6, totalMarks: 15 } });
+    expect(saved.data.nextTasks).toEqual([{ kind: 'COURSE_SUGGESTIONS', targetId: id }]);
     const graded = await stored(id);
     expect(Number(graded.marksObtained)).toBe(6);
     expect(graded.analysedAt).not.toBeNull();
@@ -241,8 +242,10 @@ describe.skipIf(!url)('Skill Assessment grading and course suggestions through M
 
     const suggestions = await tasksOf(id, 'COURSE_SUGGESTIONS');
     expect(suggestions).toHaveLength(1);
-    expect(await state(id, 'recommendations')).toEqual({ status: 'PREPARING' });
+    expect(await state(id, 'recommendations')).toEqual({ status: 'PREPARING', suggestionsReason: 'WAITING_FOR_AGENT' });
     expect(await tasksOf(id, 'COURSE_SUGGESTIONS')).toHaveLength(1);
+    const suggestionList = await tool('list_ai_tasks', { kind: 'COURSE_SUGGESTIONS' });
+    expect(suggestionList.data.tasks.map((t: { id: string }) => t.id)).toContain(suggestions[0].id);
     await http('get', route(id, 'recommendations'), tokens.user).expect(409);
     expect((await tool('claim_ai_task', { taskId: suggestions[0].id })).isError).toBe(false);
     const second = await tool('get_task_context', { taskId: suggestions[0].id });
@@ -275,6 +278,7 @@ describe.skipIf(!url)('Skill Assessment grading and course suggestions through M
       expect.objectContaining({ title: 'Docker Images Basics', skill: 'Docker', priority: 'HIGH' }),
     ]));
     expect(recommendations.body.recommendations).toHaveLength(2);
+    expect(recommendations.body.suggestionsReason).toBe('READY');
     expect(await state(id, 'recommendations', tokens.a1)).toEqual({ status: 'READY', data: recommendations.body });
 
     const ready = await prisma.notification.findMany({ where: { workspaceId: wsA, message: `Skill Assessment results for ${NAME} are ready.` } });
@@ -302,7 +306,7 @@ describe.skipIf(!url)('Skill Assessment grading and course suggestions through M
     expect(Number((await stored(strong)).marksObtained)).toBe(8);
     expect((await stored(strong)).recommendationsGeneratedAt).not.toBeNull();
     expect(await tasksOf(strong)).toHaveLength(0);
-    expect(await state(strong, 'recommendations')).toEqual({ status: 'READY', data: { id: strong, recommendations: [] } });
+    expect(await state(strong, 'recommendations')).toEqual({ status: 'READY', data: { id: strong, recommendations: [], suggestionsReason: 'NONE_NEEDED_ALL_SKILLS_AT_OR_ABOVE_80' } });
     const analysis = (await stored(strong)).analysis as { strengths: { comment: string }[] };
     expect(analysis.strengths.map((s) => s.comment)).toEqual(Array(2).fill('Build on this strength by applying it in a small project.'));
   });
@@ -317,6 +321,9 @@ describe.skipIf(!url)('Skill Assessment grading and course suggestions through M
       result: { questions: [{ position: 1, grades: [{ criterionIndex: 0, marks: 16, reason: 'Good.' }, { criterionIndex: 1, marks: 1, reason: 'Short.' }] }] },
     });
     expect(saved.isError).toBe(false);
+    expect(saved.data).not.toHaveProperty('nextTasks');
+    expect(await tasksOf(id, 'COURSE_SUGGESTIONS')).toHaveLength(0);
+    expect(await state(id, 'recommendations')).toMatchObject({ status: 'READY', data: { recommendations: [], suggestionsReason: 'NONE_NEEDED_ALL_SKILLS_AT_OR_ABOVE_80' } });
     const analysis = (await stored(id)).analysis as { strengths: { percentage: number; comment: string }[] };
     expect(analysis.strengths).toEqual([expect.objectContaining({ percentage: 85, comment: 'Maintain this strength with regular practice.' })]);
   });
