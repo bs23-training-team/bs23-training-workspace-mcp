@@ -63,3 +63,7 @@ A row that waits on an AI task (questions, grading, course suggestions) also has
 
 - Saving an `ASSESSMENT_GRADING` result answers with `nextTasks: [{ kind: 'COURSE_SUGGESTIONS', targetId }]` when the save queued the suggestions task, and without `nextTasks` otherwise. Existing fields are unchanged. The tool descriptions and the grading instructions tell the agent to call `list_ai_tasks` again until no task is queued.
 - The recommendations answers carry `suggestionsReason` (`suggestionsReason()` in `expertise-course-proposals.ts`, built on `proposalEvidence`, so the 80 percent rule exists once): `NONE_NEEDED_ALL_SKILLS_AT_OR_ABOVE_80`, `NO_TOPIC_ON_QUESTIONS`, `WAITING_FOR_AGENT`, `WAITING_FOR_PM`, `READY`.
+
+### Integrity column
+
+`integrity` is `null` without an attempt, else `{ level: 'CLEAR' | 'REVIEW' | 'HIGH', counts: { AWAY, QUESTION_COPY, ANSWER_PASTE } }`. `deriveIntegrity` (`assessment-integrity.ts`) decides the level and keeps its thresholds in `HIGH_ANSWER_PASTE_AT` and `HIGH_AWAY_AT`: CLEAR with no events, HIGH from one paste into an answer or five AWAY events, REVIEW otherwise. The counts come from one `groupBy` on `ProctoringViolation` for the fetched attempts. `?integrity=REVIEW|HIGH` keeps that level or higher (400 for anything else). It is a signal for the PM to look closer, not proof: the browser cannot see another device.

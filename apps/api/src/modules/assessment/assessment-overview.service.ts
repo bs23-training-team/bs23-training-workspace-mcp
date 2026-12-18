@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { AssessmentOverview, AssessmentOverviewRow, AssessmentStage } from '@bs23/contracts';
+import type { AssessmentOverview, AssessmentOverviewRow, AssessmentStage, IntegrityCounts, IntegrityLevel } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuthUserPayload } from '../identity/types.js';
+import { INTEGRITY_RULES, deriveIntegrity, meetsIntegrity, noIntegrityCounts } from './assessment-integrity.js';
 import { deriveAssessmentStage, taskStateFrom, waitingTaskKind } from './assessment-stage.js';
 
 /** The most trainees one request reads. More than this and the answer says `capped`. */
@@ -20,7 +21,7 @@ const ASSESSMENT_STAGES: readonly AssessmentStage[] = [
   'COMPLETE',
 ];
 
-export type OverviewQuery = { page?: string; pageSize?: string; stage?: string; search?: string };
+export type OverviewQuery = { page?: string; pageSize?: string; stage?: string; integrity?: string; search?: string };
 
 function whole(value: string | undefined, name: string, min: number, max: number, fallback: number) {
   if (value === undefined || value === '') return fallback;
@@ -43,6 +44,11 @@ export class AssessmentOverviewService {
     if (stage !== undefined && !ASSESSMENT_STAGES.includes(stage as AssessmentStage)) {
       throw new BadRequestException('stage is not a known assessment stage.');
     }
+    const integrity = query.integrity === undefined || query.integrity === '' ? undefined : query.integrity;
+    if (integrity !== undefined && integrity !== 'REVIEW' && integrity !== 'HIGH') {
+      throw new BadRequestException('integrity must be REVIEW or HIGH.');
+    }
+    const atLeast = integrity as Exclude<IntegrityLevel, 'CLEAR'> | undefined;
     const search = (query.search ?? '').trim();
     if (search.length > 100) throw new BadRequestException('search must be at most 100 characters.');
 
@@ -69,12 +75,12 @@ export class AssessmentOverviewService {
             recommendationsGeneratedAt: true,
             marksObtained: true,
             totalMarks: true,
-            level: true,
             durationMin: true,
           },
         })
       : [];
     const latest = new Map(versions.map((version) => [version.userId, version]));
+    const counts = await this.proctoringCounts(workspaceId, versions.map(({ id }) => id));
 
     const rows = users
       .map(({ userId, name }): AssessmentOverviewRow => {
@@ -91,11 +97,12 @@ export class AssessmentOverviewService {
           submittedAt: version?.submittedAt?.toISOString() ?? null,
           marksObtained: version?.marksObtained?.toNumber() ?? null,
           totalMarks: version?.totalMarks ?? null,
-          level: version?.level ?? null,
+          integrity: version ? deriveIntegrity(counts.get(version.id) ?? noIntegrityCounts()) : null,
           durationMin: version?.durationMin ?? null,
         };
       })
-      .filter((row) => stage === undefined || row.stage === stage);
+      .filter((row) => stage === undefined || row.stage === stage)
+      .filter((row) => atLeast === undefined || (row.integrity !== null && meetsIntegrity(row.integrity.level, atLeast)));
 
     const items = rows.slice((page - 1) * pageSize, page * pageSize);
     await this.addTaskStates(workspaceId, items);
@@ -125,5 +132,22 @@ export class AssessmentOverviewService {
       const kind = waitingTaskKind(row.stage);
       row.taskState = taskStateFrom(tasks.filter((task) => task.kind === kind && task.targetId === row.versionId).map(({ status }) => status));
     }
+  }
+
+  /** The three browser rules counted for every fetched attempt with one query. */
+  private async proctoringCounts(workspaceId: string, versionIds: string[]) {
+    const byVersion = new Map<string, IntegrityCounts>();
+    if (!versionIds.length) return byVersion;
+    const groups = await this.prisma.proctoringViolation.groupBy({
+      by: ['expertiseVersionId', 'rule'],
+      where: { workspaceId, expertiseVersionId: { in: versionIds }, rule: { in: [...INTEGRITY_RULES] } },
+      _count: { _all: true },
+    });
+    for (const group of groups) {
+      const counts = byVersion.get(group.expertiseVersionId) ?? noIntegrityCounts();
+      counts[group.rule as keyof IntegrityCounts] = group._count._all;
+      byVersion.set(group.expertiseVersionId, counts);
+    }
+    return byVersion;
   }
 }

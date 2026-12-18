@@ -12,15 +12,16 @@ const marks = (value: number) => ({ toNumber: () => value });
 function version(userId: string, patch: Record<string, unknown> = {}) {
   return {
     id: `v-${userId}`, userId, version: 1, status: 'PENDING_CONFIGURATION', questionsGeneratedAt: null, startedAt: null,
-    submittedAt: null, recommendationsGeneratedAt: null, marksObtained: null, totalMarks: null, level: null, durationMin: null,
+    submittedAt: null, recommendationsGeneratedAt: null, marksObtained: null, totalMarks: null, durationMin: null,
     ...patch,
   };
 }
 
-function setup(users: { userId: string; name: string }[], versions: ReturnType<typeof version>[], tasks: { kind: string; targetId: string; status: string }[] = []) {
+function setup(users: { userId: string; name: string }[], versions: ReturnType<typeof version>[], tasks: { kind: string; targetId: string; status: string }[] = [], groups: { expertiseVersionId: string; rule: string; _count: { _all: number } }[] = []) {
   const prisma = {
     user: { findMany: vi.fn().mockResolvedValue(users) },
     aiTask: { findMany: vi.fn().mockResolvedValue(tasks) },
+    proctoringViolation: { groupBy: vi.fn().mockResolvedValue(groups) },
     expertiseVersion: { findMany: vi.fn().mockResolvedValue(versions) },
   };
   return { prisma, service: new AssessmentOverviewService(prisma as never) };
@@ -71,7 +72,7 @@ describe('AssessmentOverviewService', () => {
   it('maps one row per trainee, with NO_ASSESSMENT for a trainee without a version', async () => {
     const graded = version('B', {
       status: 'SUBMITTED', questionsGeneratedAt: at, startedAt: at, submittedAt: at, marksObtained: marks(16), totalMarks: 20,
-      level: 'Intermediate', durationMin: 30, version: 2,
+      durationMin: 30, version: 2,
     });
     const { service } = setup([{ userId: 'A', name: 'Ann' }, { userId: 'B', name: 'Bob' }], [graded]);
     const result = await service.overview(pm, {});
@@ -80,7 +81,7 @@ describe('AssessmentOverviewService', () => {
       {
         userId: 'B', name: 'Bob', versionId: 'v-B', version: 2, stage: 'GRADED_WAITING_FOR_SUGGESTIONS', taskState: 'PREPARING',
         questionsGeneratedAt: at.toISOString(), startedAt: at.toISOString(), submittedAt: at.toISOString(),
-        marksObtained: 16, totalMarks: 20, level: 'Intermediate', durationMin: 30,
+        marksObtained: 16, totalMarks: 20, integrity: { level: 'CLEAR', counts: { AWAY: 0, QUESTION_COPY: 0, ANSWER_PASTE: 0 } }, durationMin: 30,
       },
     ]);
     expect(result).toMatchObject({ page: 1, pageSize: 25, total: 2, capped: false });
@@ -110,6 +111,34 @@ describe('AssessmentOverviewService', () => {
     const { prisma, service } = setup([{ userId: 'A', name: 'Ann' }], [version('A', { status: 'IN_PROGRESS', questionsGeneratedAt: at })]);
     await service.overview(pm, {});
     expect(prisma.aiTask.findMany).not.toHaveBeenCalled();
+  });
+
+  it('counts the browser events of all fetched attempts with one grouped query that carries the workspace', async () => {
+    const users = [{ userId: 'A', name: 'Ann' }, { userId: 'B', name: 'Bob' }, { userId: 'C', name: 'Cy' }];
+    const group = (id: string, rule: string, n: number) => ({ expertiseVersionId: id, rule, _count: { _all: n } });
+    const { prisma, service } = setup(users, [version('A'), version('B')], [], [group('v-A', 'AWAY', 3), group('v-A', 'QUESTION_COPY', 1), group('v-B', 'ANSWER_PASTE', 1)]);
+    const { items } = await service.overview(pm, {});
+    expect(prisma.proctoringViolation.groupBy).toHaveBeenCalledTimes(1);
+    expect(prisma.proctoringViolation.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+      by: ['expertiseVersionId', 'rule'],
+      where: { workspaceId: 'ws1', expertiseVersionId: { in: ['v-A', 'v-B'] }, rule: { in: ['AWAY', 'QUESTION_COPY', 'ANSWER_PASTE'] } },
+    }));
+    expect(items.map(({ userId, integrity }) => [userId, integrity])).toEqual([
+      ['A', { level: 'REVIEW', counts: { AWAY: 3, QUESTION_COPY: 1, ANSWER_PASTE: 0 } }],
+      ['B', { level: 'HIGH', counts: { AWAY: 0, QUESTION_COPY: 0, ANSWER_PASTE: 1 } }],
+      ['C', null],
+    ]);
+  });
+
+  it('keeps REVIEW and HIGH for integrity=REVIEW, only HIGH for integrity=HIGH', async () => {
+    const users = ['A', 'B', 'C'].map((id) => ({ userId: id, name: `User ${id}` }));
+    const group = (id: string, rule: string, n: number) => ({ expertiseVersionId: id, rule, _count: { _all: n } });
+    const groups = [group('v-A', 'AWAY', 1), group('v-B', 'ANSWER_PASTE', 2)];
+    const review = await setup(users, [version('A'), version('B'), version('C')], [], groups).service.overview(pm, { integrity: 'REVIEW' });
+    expect(review.items.map(({ userId }) => userId)).toEqual(['A', 'B']);
+    expect(review.total).toBe(2);
+    const high = await setup(users, [version('A'), version('B'), version('C')], [], groups).service.overview(pm, { integrity: 'HIGH' });
+    expect(high.items.map(({ userId }) => userId)).toEqual(['B']);
   });
 
   it('filters by stage and counts only the matches', async () => {
@@ -144,6 +173,8 @@ describe('AssessmentOverviewService', () => {
 
   it.each([
     { stage: 'DONE' },
+    { integrity: 'CLEAR' },
+    { integrity: 'worst' },
     { page: '0' },
     { page: 'x' },
     { pageSize: '101' },
