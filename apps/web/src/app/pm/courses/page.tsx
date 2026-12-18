@@ -139,6 +139,14 @@ function CoursesList() {
     [changeDrafts],
   );
 
+  const onDraftDiscarded = useCallback(
+    (draft: RunningDraft) => {
+      changeDrafts((list) => removeRunningDraft(list, draft.draftId));
+      toast(`"${draft.title}" was discarded.`);
+    },
+    [changeDrafts, toast],
+  );
+
   // A draft is DONE: tell the PM and read the courses again. The course opens by itself only when it was the only one being written.
   const onDraftDone = useCallback(
     (draft: RunningDraft, state: CourseDraftState) => {
@@ -233,7 +241,7 @@ function CoursesList() {
           ))}
 
           {drafts.map((draft) => (
-            <RunningDraftCard key={draft.draftId} draft={draft} onProgress={onDraftProgress} onDone={onDraftDone} />
+            <RunningDraftCard key={draft.draftId} draft={draft} onProgress={onDraftProgress} onDone={onDraftDone} onDiscarded={onDraftDiscarded} />
           ))}
 
           {courses.map((course) => (

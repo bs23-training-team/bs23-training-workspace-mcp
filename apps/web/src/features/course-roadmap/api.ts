@@ -46,6 +46,11 @@ export async function fetchCourseDrafts(): Promise<CourseDraftListItem[]> {
   return request<CourseDraftListItem[]>("/courses/drafts");
 }
 
+/** DELETE /courses/drafts/:id - throws away a running draft (OUTLINING or WRITING). The API answers 409 once a course may exist. */
+export async function discardCourseDraft(draftId: string): Promise<void> {
+  await request<void>(`/courses/drafts/${encodeURIComponent(draftId)}`, { method: "DELETE" });
+}
+
 /** One trainee a course is assigned to. */
 export type CourseAssignee = {
   userId: string;

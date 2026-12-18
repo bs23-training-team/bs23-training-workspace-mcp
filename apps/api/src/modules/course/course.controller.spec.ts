@@ -20,7 +20,7 @@ function setup() {
     createCourse: vi.fn(),
     findBySlug: vi.fn(),
   };
-  const aiCourseService = { start: vi.fn(), listOpenDrafts: vi.fn() };
+  const aiCourseService = { start: vi.fn(), listOpenDrafts: vi.fn(), discardDraft: vi.fn() };
   const storageService = { downloadLessonMarkdown: vi.fn() };
   const assessments = { requestForNewCourse: vi.fn().mockResolvedValue(undefined), stateForPm: vi.fn() };
   const controller = new CourseController(
@@ -49,6 +49,22 @@ describe('CourseController', () => {
     await expect(controller.listDrafts(req)).resolves.toEqual([]);
 
     expect(aiCourseService.listOpenDrafts).toHaveBeenCalledWith('w1');
+  });
+
+  it('discardDraft takes the workspace and the PM from req.user, never from the request', async () => {
+    const { controller, aiCourseService } = setup();
+    aiCourseService.discardDraft.mockResolvedValue(undefined);
+    await expect(controller.discardDraft(req, 'D1')).resolves.toBeUndefined();
+    expect(aiCourseService.discardDraft).toHaveBeenCalledWith('w1', 'D1', 'PM001');
+  });
+
+  it('discardDraft is a PM-only DELETE on drafts/:id, declared apart from the GET routes', () => {
+    const handler = CourseController.prototype.discardDraft;
+    expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual(['PM']);
+    expect(Reflect.getMetadata('path', handler)).toBe('drafts/:id');
+    expect(Reflect.getMetadata('method', handler)).toBe(3);
+    expect(Reflect.getMetadata('path', CourseController.prototype.getDraft)).toBe('drafts/:id');
+    expect(Reflect.getMetadata('method', CourseController.prototype.getDraft)).toBe(0);
   });
 
   it('generateCourse throws a ConflictException on a duplicate (P2002)', async () => {
