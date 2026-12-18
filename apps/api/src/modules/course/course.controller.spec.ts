@@ -20,7 +20,7 @@ function setup() {
     createCourse: vi.fn(),
     findBySlug: vi.fn(),
   };
-  const aiCourseService = { start: vi.fn() };
+  const aiCourseService = { start: vi.fn(), listOpenDrafts: vi.fn() };
   const storageService = { downloadLessonMarkdown: vi.fn() };
   const assessments = { requestForNewCourse: vi.fn().mockResolvedValue(undefined), stateForPm: vi.fn() };
   const controller = new CourseController(
@@ -40,6 +40,15 @@ describe('CourseController', () => {
     await controller.findAll(req);
 
     expect(courseService.findAll).toHaveBeenCalledWith('w1');
+  });
+
+  it('listDrafts asks for the open drafts of the caller\'s workspace only', async () => {
+    const { controller, aiCourseService } = setup();
+    aiCourseService.listOpenDrafts.mockResolvedValue([]);
+
+    await expect(controller.listDrafts(req)).resolves.toEqual([]);
+
+    expect(aiCourseService.listOpenDrafts).toHaveBeenCalledWith('w1');
   });
 
   it('generateCourse throws a ConflictException on a duplicate (P2002)', async () => {
@@ -211,6 +220,12 @@ describe('CourseController roles', () => {
     expect(Reflect.getMetadata(ROLES_KEY, handlerOf('generateCourse'))).toEqual(
       ['PM'],
     );
+  });
+
+  it('the drafts list is PM only, and a USER is refused', () => {
+    expect(Reflect.getMetadata(ROLES_KEY, handlerOf('listDrafts'))).toEqual(['PM']);
+    expect(() => guardFor(handlerOf('listDrafts'))(userReq)).toThrow();
+    expect(guardFor(handlerOf('listDrafts'))(req)).toBe(true);
   });
 
   it('the controller is behind the login guard', () => {

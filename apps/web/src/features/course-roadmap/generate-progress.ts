@@ -40,3 +40,60 @@ export function draftStage(status: DraftStatus | undefined): string {
   if (status === "ASSEMBLING") return "Building the course";
   return status === "WRITING_ASSESSMENT" ? "Writing the final assessment" : "Writing lessons";
 }
+
+/** One item of GET /courses/drafts: a draft that is not DONE yet. */
+export type CourseDraftListItem = {
+  draftId: string;
+  title: string;
+  status: Exclude<DraftStatus, "DONE">;
+  createdAt: string;
+  lessonsReady: number;
+  lessonsTotal: number;
+};
+
+/** A draft the page follows: its title and the last answer about how far it is (null until the first one). */
+export type RunningDraft = { draftId: string; title: string; progress: CourseDraftState | null };
+
+/** The page's list of running drafts, from GET /courses/drafts (newest first). It has no answer about failed tasks yet: the first poll adds it. */
+export function runningFromList(items: CourseDraftListItem[]): RunningDraft[] {
+  return items.map((item) => ({
+    draftId: item.draftId,
+    title: item.title,
+    progress: {
+      draftId: item.draftId,
+      status: item.status,
+      lessonsReady: item.lessonsReady,
+      lessonsTotal: item.lessonsTotal,
+      courseId: null,
+      waitingForPm: false,
+      assessmentFailed: false,
+    },
+  }));
+}
+
+/** Adds a draft in front. A draft already in the list (the API answers the same id for the same title) is kept once, as it was. */
+export function addRunningDraft(list: RunningDraft[], draft: RunningDraft): RunningDraft[] {
+  return list.some((d) => d.draftId === draft.draftId) ? list : [draft, ...list];
+}
+
+/** Keeps the drafts of the list, and adds the ones only the server knows, without losing a card the page already follows. */
+export function mergeRunningDrafts(current: RunningDraft[], fromServer: RunningDraft[]): RunningDraft[] {
+  const known = new Set(current.map((d) => d.draftId));
+  return [...current, ...fromServer.filter((d) => !known.has(d.draftId))];
+}
+
+/** Stores the last answer about a draft. Other drafts and an unknown id are left as they are. */
+export function updateRunningProgress(list: RunningDraft[], draftId: string, progress: CourseDraftState): RunningDraft[] {
+  return list.map((d) => (d.draftId === draftId ? { ...d, progress } : d));
+}
+
+/** Takes a draft out of the list, for example once it is DONE. */
+export function removeRunningDraft(list: RunningDraft[], draftId: string): RunningDraft[] {
+  return list.filter((d) => d.draftId !== draftId);
+}
+
+/** Whether a draft with this title is already followed (letter case and surrounding spaces do not count, like the API). */
+export function isTitleRunning(list: RunningDraft[], title: string): boolean {
+  const wanted = title.trim().toLowerCase();
+  return list.some((d) => d.title.trim().toLowerCase() === wanted);
+}

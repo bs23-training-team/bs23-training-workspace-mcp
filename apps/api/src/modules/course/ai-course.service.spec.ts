@@ -66,6 +66,61 @@ describe('AiCourseService.start', () => {
   });
 });
 
+describe('AiCourseService.listOpenDrafts', () => {
+  function listSetup() {
+    const prisma = {
+      aiCourseDraft: { findMany: vi.fn() },
+      aiCourseLessonDraft: { groupBy: vi.fn().mockResolvedValue([]) },
+    };
+    const assemble = vi.fn();
+    const youtube = { findBestVideos: vi.fn(), getByUrls: vi.fn() };
+    const service = new AiCourseService(new ConfigService({}), prisma as never, {} as never, {} as never, youtube as never, {} as never, {} as never);
+    (service as unknown as { assemble: unknown }).assemble = assemble;
+    return { service, prisma, assemble, youtube };
+  }
+  const row = (id: string, status: string, at: string) => ({
+    id, title: `Course ${id}`, status, createdAt: new Date(at), moduleCount: 2, lessonsPerModule: 2,
+  });
+
+  it('asks only for the open drafts of the workspace, newest first, at most 20', async () => {
+    const { service, prisma } = listSetup();
+    prisma.aiCourseDraft.findMany.mockResolvedValue([]);
+    expect(await service.listOpenDrafts('w1')).toEqual([]);
+    expect(prisma.aiCourseDraft.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { workspaceId: 'w1', status: { not: 'DONE' } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+    );
+    expect(prisma.aiCourseLessonDraft.groupBy).not.toHaveBeenCalled();
+  });
+
+  it('counts the lessons ready of each draft with one query that carries the workspace', async () => {
+    const { service, prisma } = listSetup();
+    prisma.aiCourseDraft.findMany.mockResolvedValue([row('d2', 'WRITING', '2026-12-02T10:00:00Z'), row('d1', 'OUTLINING', '2026-12-01T10:00:00Z')]);
+    prisma.aiCourseLessonDraft.groupBy.mockResolvedValue([{ draftId: 'd2', _count: { _all: 3 } }]);
+    expect(await service.listOpenDrafts('w1')).toEqual([
+      { draftId: 'd2', title: 'Course d2', status: 'WRITING', createdAt: '2026-12-02T10:00:00.000Z', lessonsReady: 3, lessonsTotal: 4 },
+      { draftId: 'd1', title: 'Course d1', status: 'OUTLINING', createdAt: '2026-12-01T10:00:00.000Z', lessonsReady: 0, lessonsTotal: 4 },
+    ]);
+    expect(prisma.aiCourseLessonDraft.groupBy).toHaveBeenCalledTimes(1);
+    expect(prisma.aiCourseLessonDraft.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { workspaceId: 'w1', draftId: { in: ['d2', 'd1'] }, status: 'READY' } }),
+    );
+  });
+
+  it('never builds an ASSEMBLING draft and never calls YouTube', async () => {
+    const { service, prisma, assemble, youtube } = listSetup();
+    prisma.aiCourseDraft.findMany.mockResolvedValue([row('d3', 'ASSEMBLING', '2026-12-03T10:00:00Z')]);
+    const items = await service.listOpenDrafts('w1');
+    expect(items[0]?.status).toBe('ASSEMBLING');
+    expect(assemble).not.toHaveBeenCalled();
+    expect(youtube.findBestVideos).not.toHaveBeenCalled();
+    expect(youtube.getByUrls).not.toHaveBeenCalled();
+  });
+});
+
 describe('AiCourseService.keepReachable', () => {
   afterEach(() => vi.restoreAllMocks());
 

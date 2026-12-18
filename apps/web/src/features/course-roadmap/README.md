@@ -28,7 +28,7 @@ course-roadmap/
 ```
 
 API routes used (`api.ts`): `GET /courses`, `GET /courses/:id`, `GET /courses/lessons/:lessonId`,
-`POST /courses/generate` (the AI writes a course from a title), `GET|POST /courses/:id/assignments`,
+`POST /courses/generate` (the AI writes a course from a title), `GET /courses/drafts` (the courses still being written) and `GET /courses/drafts/:id` (how far one is), `GET|POST /courses/:id/assignments`,
 `DELETE /courses/:id/assignments/:userId`, `GET /courses/assigned/ids`.
 
 ## Rules

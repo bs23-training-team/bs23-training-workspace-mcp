@@ -1,6 +1,6 @@
 import type { PmCourseFinalAssessment } from "@bs23/contracts";
 import { request } from "@/lib/api-client";
-import type { CourseDraftState, DraftStart } from "./generate-progress";
+import type { CourseDraftListItem, CourseDraftState, DraftStart } from "./generate-progress";
 import type { Course, CourseWithModules, Lesson } from "./types";
 
 /** GET /courses - the PM's courses, newest first. The workspace comes from the signed-in user. */
@@ -39,6 +39,11 @@ export async function generateCourse(title: string): Promise<CourseWithModules |
 /** GET /courses/drafts/:id - how far an AI course is: the status, the lessons ready out of the total, the course id once DONE. */
 export async function fetchCourseDraft(draftId: string): Promise<CourseDraftState> {
   return request<CourseDraftState>(`/courses/drafts/${encodeURIComponent(draftId)}`);
+}
+
+/** GET /courses/drafts - the AI courses that are still being written (not DONE), newest first, at most 20. It only reads. */
+export async function fetchCourseDrafts(): Promise<CourseDraftListItem[]> {
+  return request<CourseDraftListItem[]>("/courses/drafts");
 }
 
 /** One trainee a course is assigned to. */
