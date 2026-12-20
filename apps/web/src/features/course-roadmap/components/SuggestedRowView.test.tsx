@@ -18,7 +18,7 @@ const render = (course: SuggestedCourse, patch: Partial<SuggestedRowProps> = {})
       <tbody>
         <SuggestedRowView
           item={course} expanded={false} selected={["U1", "U2"]} dueDate="" assigning={false} starting={false}
-          onGenerate={noop} onToggle={noop} onToggleTrainee={noop} onDueDate={noop} onAssign={noop} {...patch}
+          onGenerate={noop} onToggle={noop} onToggleTrainee={noop} onDueDate={noop} onAssign={noop} onDismiss={noop} {...patch}
         />
       </tbody>
     </table>,
@@ -90,5 +90,12 @@ describe("SuggestedRowView", () => {
     const html = render(item({ state: "ASSIGNED", courseId: "c1" }), { message: "Assigned to 2 trainees." });
     expect(html).toContain("Assigned to 2 trainees.");
     expect(html).toContain('role="status"');
+  });
+
+  it("a proposal and a ready course can be dismissed; one being written or already assigned cannot", () => {
+    expect(render(item({}))).toContain("Dismiss");
+    expect(render(item({ state: "READY", canAssign: true, courseId: "c1" }))).toContain("Dismiss");
+    expect(render(item({ state: "WRITING", draftId: "d1", progress: { lessonsReady: 1, lessonsTotal: 4, draftStatus: "WRITING" } }))).not.toContain("Dismiss");
+    expect(render(item({ state: "ASSIGNED", courseId: "c1" }))).not.toContain("Dismiss");
   });
 });

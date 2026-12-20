@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SuggestedCourse } from "@bs23/contracts";
-import { SUGGESTED_EMPTY, assignBody, assignedMessage, defaultSelection, markAssigned, mergeKept, selectedCount, statusLabel, toggleSelection } from "./suggested-courses";
+import { SUGGESTED_EMPTY, assignBody, assignedMessage, canDismiss, defaultSelection, dismissQuestion, markAssigned, mergeKept, selectedCount, statusLabel, toggleSelection } from "./suggested-courses";
 
 const item = (key: string, assigned: boolean[]): SuggestedCourse => ({
   key, title: key, skill: "S", priority: "LOW", state: "READY", canAssign: true, courseId: `c-${key}`,
@@ -46,5 +46,21 @@ describe("suggested course helpers", () => {
     const previous = [item("a", [false]), item("b", [false])];
     const merged = mergeKept([item("b", [false])], { a: ["a-0"] }, previous);
     expect(merged.map((row) => [row.key, row.state])).toEqual([["b", "READY"], ["a", "ASSIGNED"]]);
+  });
+});
+
+describe("dismiss", () => {
+  it("is offered for a proposal and a ready course only", () => {
+    const base = item("react", [false]);
+    expect(canDismiss({ ...base, state: "PROPOSAL" })).toBe(true);
+    expect(canDismiss(base)).toBe(true);
+    expect(canDismiss({ ...base, state: "WRITING" })).toBe(false);
+    expect(canDismiss({ ...base, state: "ASSIGNED" })).toBe(false);
+  });
+  it("the confirm names the course and the number of trainees, and says nothing is deleted", () => {
+    expect(dismissQuestion(item("react", [false]))).toContain('"react"');
+    expect(dismissQuestion(item("react", [false]))).toContain("1 trainee.");
+    expect(dismissQuestion(item("react", [false, false]))).toContain("2 trainees");
+    expect(dismissQuestion(item("react", [false]))).toContain("not deleted");
   });
 });

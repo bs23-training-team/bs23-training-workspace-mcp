@@ -80,3 +80,14 @@ export function mergeKept(fetched: SuggestedCourse[], kept: Record<string, strin
   const missing = previous.filter((item) => !have.has(item.key) && kept[item.key]).map((item) => markAssigned(item, kept[item.key]!));
   return [...merged, ...missing];
 }
+
+/** A card can be dismissed before it is assigned: as a proposal, or once its course is ready. Not while it is being written. */
+export function canDismiss(item: SuggestedCourse): boolean {
+  return item.state === "PROPOSAL" || item.state === "READY";
+}
+
+/** The sentence of the confirm before a dismiss. */
+export function dismissQuestion(item: SuggestedCourse): string {
+  const who = item.trainees.length === 1 ? "1 trainee" : `${item.trainees.length} trainees`;
+  return `Dismiss "${item.title}"? It leaves this board for ${who}. Their own suggestions are not deleted, and a course that already exists stays.`;
+}

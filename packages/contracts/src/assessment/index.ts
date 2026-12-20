@@ -126,3 +126,5 @@ export type AssignSuggestedCourseRequest = { courseId: string; userIds: string[]
 
 /** `skipped` counts trainees who were already assigned when the request was read; it is approximate when two assigns race. */
 export type AssignSuggestedCourseResponse = { assigned: number; skipped: number };
+export type DismissSuggestedCourseRequest = { key: string };
+export type DismissSuggestedCourseResponse = { dismissed: number };

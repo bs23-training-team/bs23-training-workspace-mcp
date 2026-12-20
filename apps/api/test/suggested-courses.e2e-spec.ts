@@ -193,4 +193,35 @@ describe.skipIf(!url)('suggested courses board against PostgreSQL', () => {
     item = ((await get(pm).expect(200)).body as { items: Item[] }).items.find((i) => i.key === 'card assigned');
     expect(item).toBeUndefined();
   });
+  const dismiss = (token: string, body: object) =>
+    request(app.getHttpServer()).post('/assessment/suggestions/dismiss').set('Authorization', `Bearer ${token}`).send(body);
+  const boardKeys = async (token: string) => ((await get(token).expect(200)).body as { items: Item[] }).items.map((i) => i.key);
+
+  it('dismiss is PM only, 404 for an unknown title or another workspace, and 400 for a bad body', async () => {
+    const row = await suggest(workspaceId, userId, 'Dismiss Me');
+    await dismiss(trainee, { key: 'dismiss me' }).expect(403);
+    await dismiss(pm, { key: 'nothing here' }).expect(404);
+    await dismiss(otherPm, { key: 'dismiss me' }).expect(404);
+    await dismiss(pm, {}).expect(400);
+    await dismiss(pm, { key: 'dismiss me', extra: 1 }).expect(400);
+    expect((await prisma.recommendation.findUniqueOrThrow({ where: { id: row.id } })).status).toBe('SUGGESTED');
+  });
+
+  it('dismisses every suggestion of the title, keeps the rows, and the title does not come back on the board', async () => {
+    const second = await suggest(workspaceId, trainee2, ' dismiss  me');
+    expect(await boardKeys(pm)).toContain('dismiss me');
+    const res = await dismiss(pm, { key: 'dismiss me' }).expect(200);
+    expect(res.body).toEqual({ dismissed: 2 });
+    expect(await boardKeys(pm)).not.toContain('dismiss me');
+    expect(await prisma.recommendation.count({ where: { workspaceId, proposedTitle: { contains: 'dismiss', mode: 'insensitive' }, status: 'DISMISSED' } })).toBe(2);
+    expect((await prisma.recommendation.findUniqueOrThrow({ where: { id: second.id } })).userId).toBe(trainee2);
+    await dismiss(pm, { key: 'dismiss me' }).expect(404);
+  });
+
+  it('refuses with 409 while a draft of the title is open, and changes nothing', async () => {
+    await suggest(workspaceId, userId, 'Being Written');
+    await prisma.aiCourseDraft.create({ data: { workspaceId, requestedByPmId: pmId, title: 'being written', status: 'WRITING', moduleCount: 1, lessonsPerModule: 2 } });
+    await dismiss(pm, { key: 'being written' }).expect(409);
+    expect(await boardKeys(pm)).toContain('being written');
+  });
 });

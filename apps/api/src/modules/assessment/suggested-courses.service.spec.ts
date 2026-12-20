@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { ROLES_KEY } from '../identity/decorators/access.decorators.js';
 import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../identity/guards/roles.guard.js';
@@ -19,7 +19,7 @@ const rec = (id: string, userId: string, proposedTitle = 'React Basics', status 
 function setup() {
   const tx = { recommendation: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) } };
   const prisma = {
-    recommendation: { findMany: vi.fn().mockResolvedValue([]) },
+    recommendation: { findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
   };
   const courses = {
@@ -151,5 +151,39 @@ describe('SuggestedCoursesController', () => {
     expect(service.list).toHaveBeenCalledWith(pm);
     expect(service.assign).toHaveBeenCalledWith(pm, { courseId: 'c1', userIds: ['U1'] });
     expect(() => controller.list({})).toThrow();
+  });
+});
+
+describe('SuggestedCoursesService.dismiss', () => {
+  it('turns every SUGGESTED row of the normalized title in this workspace into DISMISSED, and only those', async () => {
+    const { service, prisma } = setup();
+    prisma.recommendation.findMany.mockResolvedValue([rec('r1', 'U1', 'React  Basics'), rec('r2', 'U2', ' react basics'), rec('r3', 'U3', 'Other')]);
+    prisma.recommendation.updateMany.mockResolvedValue({ count: 2 });
+    await expect(service.dismiss(pm, 'react basics')).resolves.toEqual({ dismissed: 2 });
+    expect(prisma.recommendation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ workspaceId: 'w1', status: 'SUGGESTED' }) }));
+    expect(prisma.recommendation.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['r1', 'r2'] }, workspaceId: 'w1', status: 'SUGGESTED' },
+      data: { status: 'DISMISSED' },
+    });
+  });
+
+  it('is a 404 for a title that is not on the board (and for an empty key), and writes nothing', async () => {
+    const { service, prisma } = setup();
+    prisma.recommendation.findMany.mockResolvedValue([rec('r1', 'U1', 'React Basics')]);
+    await expect(service.dismiss(pm, 'unknown')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.dismiss(pm, '')).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.recommendation.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('is a 409 while a draft of the title is open, and writes nothing', async () => {
+    const { service, prisma, drafts } = setup();
+    prisma.recommendation.findMany.mockResolvedValue([rec('r1', 'U1', 'React Basics')]);
+    drafts.openDraftsByKeys.mockResolvedValue(new Map([['react basics', { draftId: 'd1' }]]));
+    await expect(service.dismiss(pm, 'react basics')).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.recommendation.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('is PM only', () => {
+    expect(Reflect.getMetadata(ROLES_KEY, SuggestedCoursesController)).toEqual(['PM']);
   });
 });
