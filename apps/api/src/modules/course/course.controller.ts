@@ -45,6 +45,8 @@ export class CourseController {
     private readonly assessments: CourseAssessmentService,
   ) {}
 
+  /** The whole catalog of the workspace. PM only: a trainee reads the courses assigned to them, one by one. */
+  @Roles('PM')
   @Get()
   async findAll(@Req() req: AuthenticatedRequest) {
     return await this.courseService.findAll(req.user.workspaceId);
@@ -135,6 +137,12 @@ export class CourseController {
       req.user.workspaceId,
       lessonId,
     );
+    // A learner reads a lesson only of a course assigned to them (404 otherwise), then only of a module they have unlocked.
+    if (req.user.role === 'USER') {
+      const courseId = await this.courseService.courseIdOfModule(req.user.workspaceId, lesson.moduleId);
+      if (!courseId) throw new NotFoundException('Lesson not found');
+      await this.courseService.assertAssignedTo(req.user.workspaceId, req.user.sub, courseId);
+    }
     // A learner reads a lesson of a module they have unlocked. PM views are never locked.
     if (req.user.role === 'USER') {
       await this.courseService.assertModuleUnlockedFor(
@@ -161,6 +169,7 @@ export class CourseController {
     @Param('slug') slug: string,
   ) {
     const course = await this.courseService.findBySlug(req.user.workspaceId, slug);
+    if (req.user.role === 'USER') await this.courseService.assertAssignedTo(req.user.workspaceId, req.user.sub, course.id);
     return req.user.role === 'USER' ? await this.learnerView(req.user.workspaceId, req.user.sub, course) : course;
   }
 
@@ -216,6 +225,7 @@ export class CourseController {
   /** The roadmap of a course: the course, its modules and their lessons. */
   @Get(':id')
   async findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    if (req.user.role === 'USER') await this.courseService.assertAssignedTo(req.user.workspaceId, req.user.sub, id);
     const course = await this.courseService.findOne(req.user.workspaceId, id);
     return req.user.role === 'USER' ? await this.learnerView(req.user.workspaceId, req.user.sub, course) : course;
   }

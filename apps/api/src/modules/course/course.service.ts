@@ -132,6 +132,24 @@ export class CourseService {
     return this.withVideos(course);
   }
 
+  /**
+   * A trainee reads a course (and its lessons) only when it is assigned to them: 404 otherwise, the same answer as for a course that
+   * does not exist, so the answer does not say which ids are real. PM views never call this.
+   */
+  async assertAssignedTo(workspaceId: string, userId: string, courseId: string): Promise<void> {
+    const assignment = await this.prisma.courseAssignment.findFirst({
+      where: { workspaceId, userId, courseId },
+      select: { id: true },
+    });
+    if (!assignment) throw new NotFoundException('Course not found');
+  }
+
+  /** The course a module belongs to, in this workspace; null when there is no such module. */
+  async courseIdOfModule(workspaceId: string, moduleId: string): Promise<string | null> {
+    const module = await this.prisma.courseModule.findFirst({ where: { id: moduleId, workspaceId }, select: { courseId: true } });
+    return module?.courseId ?? null;
+  }
+
   /** Refuses (403) a learner who asks for a module they have not unlocked yet. PM views never call this. */
   async assertModuleUnlockedFor(workspaceId: string, userId: string, moduleId: string) {
     await assertModuleUnlocked(this.prisma, workspaceId, userId, moduleId);

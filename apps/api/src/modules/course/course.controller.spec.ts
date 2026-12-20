@@ -19,10 +19,14 @@ function setup() {
     findLesson: vi.fn(),
     createCourse: vi.fn(),
     findBySlug: vi.fn(),
+    assertAssignedTo: vi.fn().mockResolvedValue(undefined),
+    courseIdOfModule: vi.fn().mockResolvedValue('c1'),
+    assertModuleUnlockedFor: vi.fn().mockResolvedValue(undefined),
+    withLocks: vi.fn(async (_w: string, _u: string, course: object) => course),
   };
   const aiCourseService = { start: vi.fn(), listOpenDrafts: vi.fn() };
   const storageService = { downloadLessonMarkdown: vi.fn() };
-  const assessments = { requestForNewCourse: vi.fn().mockResolvedValue(undefined), stateForPm: vi.fn() };
+  const assessments = { requestForNewCourse: vi.fn().mockResolvedValue(undefined), stateForPm: vi.fn(), viewsFor: vi.fn().mockResolvedValue(new Map([['c1', { state: 'LOCKED' }]])) };
   const controller = new CourseController(
     courseService as never,
     aiCourseService as never,
@@ -228,6 +232,12 @@ describe('CourseController roles', () => {
     expect(guardFor(handlerOf('listDrafts'))(req)).toBe(true);
   });
 
+  it('the course list is PM only, and a USER is refused', () => {
+    expect(Reflect.getMetadata(ROLES_KEY, handlerOf('findAll'))).toEqual(['PM']);
+    expect(() => guardFor(handlerOf('findAll'))(userReq)).toThrow();
+    expect(guardFor(handlerOf('findAll'))(req)).toBe(true);
+  });
+
   it('the controller is behind the login guard', () => {
     expect(Reflect.getMetadata('__guards__', CourseController)).toEqual([
       JwtAuthGuard,
@@ -258,5 +268,54 @@ describe('CourseController roles', () => {
     await expect(controller.finalAssessment(req, 'c1')).resolves.toEqual({ state: 'READY', questionCount: 12, durationMin: 48 });
     expect(assessments.stateForPm).toHaveBeenCalledWith('w1', 'c1');
     await expect(controller.finalAssessment(req, 'other')).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('CourseController: a trainee reads only the courses assigned to them', () => {
+  const course = { id: 'c1', modules: [], slug: 'react' };
+
+  it('GET /courses/:id: a USER without an assignment gets 404 and the course is never read', async () => {
+    const { controller, courseService } = setup();
+    courseService.assertAssignedTo.mockRejectedValue(new NotFoundException('Course not found'));
+    await expect(controller.findOne(userReq, 'c1')).rejects.toBeInstanceOf(NotFoundException);
+    expect(courseService.assertAssignedTo).toHaveBeenCalledWith('w1', 'BS23001', 'c1');
+    expect(courseService.findOne).not.toHaveBeenCalled();
+  });
+
+  it('GET /courses/:id: a USER with an assignment reads the course; a PM is not checked', async () => {
+    const { controller, courseService } = setup();
+    courseService.findOne.mockResolvedValue(course);
+    await expect(controller.findOne(userReq, 'c1')).resolves.toMatchObject({ id: 'c1' });
+    await controller.findOne(req, 'c1');
+    expect(courseService.assertAssignedTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('GET /courses/slug/:slug: a USER without an assignment gets 404; a PM is not checked', async () => {
+    const { controller, courseService } = setup();
+    courseService.findBySlug.mockResolvedValue(course);
+    courseService.assertAssignedTo.mockRejectedValue(new NotFoundException('Course not found'));
+    await expect(controller.findBySlug(userReq, 'react')).rejects.toBeInstanceOf(NotFoundException);
+    expect(courseService.assertAssignedTo).toHaveBeenCalledWith('w1', 'BS23001', 'c1');
+    await expect(controller.findBySlug(req, 'react')).resolves.toMatchObject({ id: 'c1' });
+  });
+
+  it('GET /courses/lessons/:id: a USER without an assignment gets 404 before any unlock check or file read', async () => {
+    const { controller, courseService, storageService } = setup();
+    courseService.findLesson.mockResolvedValue({ id: 'l1', moduleId: 'm1', filePath: 'p', workspaceId: 'w1' });
+    courseService.assertAssignedTo.mockRejectedValue(new NotFoundException('Course not found'));
+    await expect(controller.getLesson(userReq, 'l1')).rejects.toBeInstanceOf(NotFoundException);
+    expect(courseService.courseIdOfModule).toHaveBeenCalledWith('w1', 'm1');
+    expect(courseService.assertModuleUnlockedFor).not.toHaveBeenCalled();
+    expect(storageService.downloadLessonMarkdown).not.toHaveBeenCalled();
+  });
+
+  it('GET /courses/lessons/:id: a USER with an assignment reads it; a PM is not checked', async () => {
+    const { controller, courseService, storageService } = setup();
+    courseService.findLesson.mockResolvedValue({ id: 'l1', moduleId: 'm1', filePath: 'p', workspaceId: 'w1' });
+    storageService.downloadLessonMarkdown.mockResolvedValue('# x');
+    await expect(controller.getLesson(userReq, 'l1')).resolves.toMatchObject({ markdown: '# x' });
+    await controller.getLesson(req, 'l1');
+    expect(courseService.assertAssignedTo).toHaveBeenCalledTimes(1);
+    expect(courseService.courseIdOfModule).toHaveBeenCalledTimes(1);
   });
 });
