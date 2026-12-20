@@ -1,4 +1,4 @@
-import { deriveSuggestionState, groupSuggestions, type CourseFact, type DraftFact, type SuggestionRow } from './suggested-courses.js';
+import { deriveSuggestionState, groupSuggestions, withoutAssigned, type CourseFact, type DraftFact, type SuggestionRow } from './suggested-courses.js';
 
 const row = (userId: string, proposedTitle: string, priority: SuggestionRow['priority'] = 'MEDIUM', skill = 'React'): SuggestionRow => ({
   userId,
@@ -66,5 +66,31 @@ describe('groupSuggestions', () => {
 describe('deriveSuggestionState', () => {
   it('prefers an open draft over an existing course', () => {
     expect(deriveSuggestionState({ course: course('c1'), draft, assignedCount: 0, traineeCount: 1 }).state).toBe('WRITING');
+  });
+});
+
+describe('withoutAssigned', () => {
+  const courses = new Map([['a', course('c1')]]);
+
+  it('leaves out the trainees who already have the matching course, and keeps the rest', () => {
+    const rows = [row('U1', 'A'), row('U2', 'A'), row('U3', 'B')];
+    const shown = withoutAssigned(rows, courses, new Map([['c1', new Set(['U1'])]]));
+    expect(shown.map((r) => r.userId)).toEqual(['U2', 'U3']);
+  });
+
+  it('matches the title in another case or spacing', () => {
+    expect(withoutAssigned([row('U1', ' a ')], courses, new Map([['c1', new Set(['U1'])]]))).toEqual([]);
+  });
+
+  it('keeps everyone when the course is not assigned to them, or there is no course', () => {
+    expect(withoutAssigned([row('U1', 'A')], courses, new Map([['c1', new Set()]]))).toHaveLength(1);
+    expect(withoutAssigned([row('U1', 'Z')], courses, new Map())).toHaveLength(1);
+  });
+
+  it('a board item built from the rest keeps only the unassigned trainees, so a retake never lists a trainee twice', () => {
+    const rows = [row('U1', 'A'), row('U1', 'a'), row('U2', 'A')];
+    const [item] = groupSuggestions({ rows: withoutAssigned(rows, courses, new Map([['c1', new Set(['U2'])]])), courses, drafts: new Map(), assigned: new Map() });
+    expect(item?.trainees.map((t) => t.userId)).toEqual(['U1']);
+    expect(group(rows)[0]?.trainees).toHaveLength(2);
   });
 });

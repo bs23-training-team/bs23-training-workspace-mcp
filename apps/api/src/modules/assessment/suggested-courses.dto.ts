@@ -11,7 +11,7 @@ export class AssignSuggestedCourseDto {
 
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(200)
+  @ArrayMaxSize(50)
   @ArrayUnique()
   @IsString({ each: true })
   @Matches(/^[A-Za-z0-9_-]+$/, { each: true, message: 'userIds must contain only letters, digits, dashes and underscores.' })

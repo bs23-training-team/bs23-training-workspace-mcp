@@ -108,7 +108,7 @@ export default function TraineeRoadmapPage() {
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {courses.map((course) => (
             <li key={course.id}>
-              <CourseCard course={course} basePath="/trainee/roadmap" showApproval={false} />
+              <CourseCard course={course} basePath="/trainee/roadmap" />
             </li>
           ))}
         </ul>

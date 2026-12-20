@@ -17,14 +17,14 @@ const ASSIGN_BLOCKED = "The final assessment is not written yet, so this course 
  *
  * `assignable` adds the PM's "assign to user" control to the card. It is off for a trainee.
  *
- * `showApproval` shows the Approved / Awaiting approval badge. The PM catalog shows it; a trainee's roadmap does not,
- * because the courses there are already assigned to the trainee.
+ * `showApproval` shows the Approved / Awaiting approval badge. It is off by default: nothing in the app sets a course to approved, so
+ * the badge would say "Awaiting approval" on every course.
  */
 export function CourseCard({
   course,
   basePath,
   assignable = false,
-  showApproval = true,
+  showApproval = false,
   onAssigneeCountChange,
 }: {
   course: Course;

@@ -318,4 +318,27 @@ describe('CourseController: a trainee reads only the courses assigned to them', 
     expect(courseService.assertAssignedTo).toHaveBeenCalledTimes(1);
     expect(courseService.courseIdOfModule).toHaveBeenCalledTimes(1);
   });
+
+  it('GET /courses/lessons/:id: an unassigned real lesson and a made-up id give the same 404 message', async () => {
+    const { controller, courseService } = setup();
+    courseService.findLesson.mockResolvedValueOnce({ id: 'l1', moduleId: 'm1', filePath: 'p', workspaceId: 'w1' });
+    courseService.assertAssignedTo.mockRejectedValue(new NotFoundException('Course not found'));
+    const unassigned = await controller.getLesson(userReq, 'l1').catch((e: unknown) => e);
+    courseService.findLesson.mockRejectedValueOnce(new NotFoundException('Lesson not found'));
+    const madeUp = await controller.getLesson(userReq, 'nope').catch((e: unknown) => e);
+    expect(unassigned).toBeInstanceOf(NotFoundException);
+    expect(madeUp).toBeInstanceOf(NotFoundException);
+    expect((unassigned as NotFoundException).message).toBe((madeUp as NotFoundException).message);
+    expect((unassigned as NotFoundException).getResponse()).toEqual((madeUp as NotFoundException).getResponse());
+  });
+
+  it('GET /courses/lessons/:id: a module with no course gives the same 404, and a locked module is still refused after the assignment check', async () => {
+    const { controller, courseService } = setup();
+    courseService.findLesson.mockResolvedValue({ id: 'l1', moduleId: 'm1', filePath: 'p', workspaceId: 'w1' });
+    courseService.courseIdOfModule.mockResolvedValueOnce(null);
+    await expect(controller.getLesson(userReq, 'l1')).rejects.toMatchObject({ message: 'Lesson not found' });
+    courseService.assertModuleUnlockedFor.mockRejectedValue(new Error('locked'));
+    await expect(controller.getLesson(userReq, 'l1')).rejects.toThrow('locked');
+    expect(courseService.assertAssignedTo).toHaveBeenCalled();
+  });
 });

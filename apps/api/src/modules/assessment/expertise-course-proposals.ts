@@ -1,7 +1,7 @@
 import type { SuggestionsReason } from '@bs23/contracts';
 
 type CatalogCourse = { id: string; title: string; targetSkills: string[] };
-function normalized(value: string) {
+export function normalized(value: string) {
   return value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
@@ -110,4 +110,43 @@ export function matchCatalogCourse(
   );
   const exact = matches.find((course) => course.title === title);
   return exact?.id ?? (matches.length === 1 ? matches[0].id : null);
+}
+
+/** What the workspace already knows about a skill: the titles of earlier suggestions, and the courses that target it. */
+export type TitleHistory = {
+  suggestions: { userId: string; proposedTitle: string | null; proposedSkill: string | null; createdAt: Date }[];
+  courses: { title: string; targetSkills: string[]; createdAt: Date }[];
+};
+
+/**
+ * The title this workspace already uses for a skill, so trainees with the same weak skill land in one board row. The most common title
+ * among earlier suggestions of that skill wins (each trainee counts once, so a retake does not vote twice), then the newest. With no
+ * suggestion, the newest course that targets the skill. A title is reused only when it is non-empty, at most 64 characters and still
+ * contains the skill name (the rule an agent's title has to meet); otherwise null, and the agent's own title stays.
+ */
+export function reusedTitle(skill: string, history: TitleHistory): string | null {
+  const skillKey = normalized(skill);
+  if (!skillKey) return null;
+  const usable = (title: string | null): title is string =>
+    title !== null && title.trim() !== '' && title.trim().length <= MAX_TITLE && normalized(title).includes(skillKey);
+
+  const votes = new Map<string, { title: string; users: Set<string>; newest: number }>();
+  for (const row of history.suggestions) {
+    if (row.proposedSkill === null || normalized(row.proposedSkill) !== skillKey || !usable(row.proposedTitle)) continue;
+    const key = normalized(row.proposedTitle);
+    const entry = votes.get(key) ?? { title: row.proposedTitle.trim(), users: new Set<string>(), newest: 0 };
+    entry.users.add(row.userId);
+    if (row.createdAt.getTime() >= entry.newest) {
+      entry.newest = row.createdAt.getTime();
+      entry.title = row.proposedTitle.trim();
+    }
+    votes.set(key, entry);
+  }
+  const best = [...votes.values()].sort((a, b) => b.users.size - a.users.size || b.newest - a.newest)[0];
+  if (best) return best.title;
+
+  const course = history.courses
+    .filter((candidate) => candidate.targetSkills.some((target) => normalized(target) === skillKey) && usable(candidate.title))
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+  return course ? course.title.trim() : null;
 }

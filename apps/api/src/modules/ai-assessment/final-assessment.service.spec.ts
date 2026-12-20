@@ -30,6 +30,7 @@ function row(over: Record<string, unknown> = {}) {
 describe('FinalAssessmentService', () => {
   const prisma = {
     user: { findFirst: vi.fn() },
+    courseAssignment: { findFirst: vi.fn(), findMany: vi.fn() },
     finalAssessment: { findFirst: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     finalAssessmentEvent: { findMany: vi.fn(), count: vi.fn(), createMany: vi.fn(), groupBy: vi.fn() },
     aiTask: { findMany: vi.fn() },
@@ -46,6 +47,8 @@ describe('FinalAssessmentService', () => {
     vi.clearAllMocks();
     prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(prisma));
     prisma.finalAssessment.findMany.mockResolvedValue([]);
+    prisma.courseAssignment.findMany.mockResolvedValue([]);
+    prisma.courseAssignment.findFirst.mockResolvedValue(null);
     prisma.finalAssessmentEvent.findMany.mockResolvedValue([]);
     prisma.aiTask.findMany.mockResolvedValue([]);
   });
@@ -177,6 +180,49 @@ describe('FinalAssessmentService', () => {
       prisma.finalAssessment.findFirst.mockResolvedValue(null);
       await expect(service.getMine(user, 'fa-1')).rejects.toBeInstanceOf(NotFoundException);
       expect(prisma.finalAssessment.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'fa-1', userId: 'BS23001', workspaceId: 'ws-1' } }));
+    });
+
+    describe('the final assessment of a course belongs to the trainee only while the course is assigned', () => {
+      const course = (over: Record<string, unknown> = {}) => row({ courseId: 'c1', course: { title: 'React' }, ...over });
+
+      it('is not found without an assignment, on every route that reads the row', async () => {
+        prisma.finalAssessment.findFirst.mockResolvedValue(course({ status: 'IN_PROGRESS', startedAt: new Date() }));
+        for (const call of [
+          () => service.getMine(user, 'fa-1'),
+          () => service.start(user, 'fa-1'),
+          () => service.saveAnswers(user, 'fa-1', { answers: [] }),
+          () => service.recordEvent(user, 'fa-1', { type: 'AWAY' }),
+          () => service.submit(user, 'fa-1'),
+        ]) {
+          await expect(call()).rejects.toBeInstanceOf(NotFoundException);
+        }
+        expect(prisma.courseAssignment.findFirst).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { workspaceId: 'ws-1', userId: 'BS23001', courseId: 'c1' } }),
+        );
+        expect(prisma.finalAssessment.updateMany).not.toHaveBeenCalled();
+      });
+
+      it('is read when the course is assigned', async () => {
+        prisma.finalAssessment.findFirst.mockResolvedValue(course());
+        prisma.courseAssignment.findFirst.mockResolvedValue({ id: 'a1' });
+        await expect(service.getMine(user, 'fa-1')).resolves.toMatchObject({ status: 'ASSIGNED' });
+      });
+
+      it('does not ask for an assignment for a Progress Check (no course)', async () => {
+        prisma.finalAssessment.findFirst.mockResolvedValue(row());
+        await service.getMine(user, 'fa-1');
+        expect(prisma.courseAssignment.findFirst).not.toHaveBeenCalled();
+      });
+
+      it('lists a Progress Check and the courses assigned to the trainee, nothing else', async () => {
+        prisma.courseAssignment.findMany.mockResolvedValue([{ courseId: 'c1' }]);
+        await service.listMine(user);
+        expect(prisma.finalAssessment.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { workspaceId: 'ws-1', userId: 'BS23001', OR: [{ courseId: null }, { courseId: { in: ['c1'] } }] },
+          }),
+        );
+      });
     });
 
     it('shows no question before it starts', async () => {

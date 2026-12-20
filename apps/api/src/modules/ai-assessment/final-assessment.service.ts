@@ -264,8 +264,18 @@ export class FinalAssessmentService {
   // ---------------------------------------------------------------------------------------------- the user
 
   async listMine(user: { userId: string; workspaceId: string }): Promise<UserFinalAssessmentItem[]> {
-    const rows = await this.prisma.finalAssessment.findMany({
+    // The final assessment of a course is the trainee's only while the course is assigned to them (nothing is deleted on unassign:
+    // assigning it again brings the row back). A Progress Check has no course and is always theirs.
+    const assignments = await this.prisma.courseAssignment.findMany({
       where: { workspaceId: user.workspaceId, userId: user.userId },
+      select: { courseId: true },
+    });
+    const rows = await this.prisma.finalAssessment.findMany({
+      where: {
+        workspaceId: user.workspaceId,
+        userId: user.userId,
+        OR: [{ courseId: null }, { courseId: { in: assignments.map((a) => a.courseId) } }],
+      },
       include: WITH_NAMES,
       orderBy: { createdAt: 'desc' },
       take: 50,
@@ -407,6 +417,14 @@ export class FinalAssessmentService {
       include: WITH_NAMES,
     });
     if (!row) throw new NotFoundException('Assessment not found.');
+    // A course's final assessment is readable only while the course is assigned: the same 404 as a row that does not exist.
+    if (row.courseId !== null) {
+      const assigned = await this.prisma.courseAssignment.findFirst({
+        where: { workspaceId: user.workspaceId, userId: user.userId, courseId: row.courseId },
+        select: { id: true },
+      });
+      if (!assigned) throw new NotFoundException('Assessment not found.');
+    }
     return row;
   }
 

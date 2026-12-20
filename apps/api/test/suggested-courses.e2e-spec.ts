@@ -178,4 +178,19 @@ describe.skipIf(!url)('suggested courses board against PostgreSQL', () => {
   it('no longer lists approved suggestions', async () => {
     expect(((await get(pm).expect(200)).body as { items: Item[] }).items).toEqual([]);
   });
+
+  it('leaves out a trainee who was assigned from the course card, and the item once nobody is left', async () => {
+    const course = await prisma.course.create({
+      data: { workspaceId, title: 'Card Assigned', slug: `card-${run}`, description: 'd', finalAssessmentDurationMin: 30 },
+    });
+    await suggest(workspaceId, userId, 'Card Assigned');
+    await suggest(workspaceId, trainee2, 'Card Assigned');
+    await prisma.courseAssignment.create({ data: { workspaceId, courseId: course.id, userId, assignedById: pmId } });
+    let item = ((await get(pm).expect(200)).body as { items: Item[] }).items.find((i) => i.key === 'card assigned');
+    expect(item?.trainees.map((t) => t.userId)).toEqual([trainee2]);
+    expect(item?.state).toBe('READY');
+    await prisma.courseAssignment.create({ data: { workspaceId, courseId: course.id, userId: trainee2, assignedById: pmId } });
+    item = ((await get(pm).expect(200)).body as { items: Item[] }).items.find((i) => i.key === 'card assigned');
+    expect(item).toBeUndefined();
+  });
 });

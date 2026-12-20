@@ -72,6 +72,8 @@ describe.skipIf(!url)('PM confirms the grades of a course final against PostgreS
       });
     }
     courseId = (await prisma.course.create({ data: { workspaceId: wsA, title: `Git for Beginners ${run.slice(0, 6)}`, slug: `git-${run.slice(0, 8)}`, description: 'd', targetSkills: [], isApproved: true } })).id;
+    // The trainee reads the final assessment of a course only while the course is assigned to them.
+    await prisma.courseAssignment.create({ data: { workspaceId: wsA, courseId, userId: trainee, assignedById: pmA } });
     const jwt = new JwtService();
     const sign = async (owner: { userId: string } | { pmId: string }, workspaceId: string) => {
       const session = await prisma.session.create({ data: { ...owner, workspaceId, tokenHash: randomUUID(), device: 'review e2e', expiresAt: new Date(Date.now() + 600_000) } });
@@ -103,6 +105,7 @@ describe.skipIf(!url)('PM confirms the grades of a course final against PostgreS
         await prisma.finalAssessment.deleteMany({ where });
         await prisma.session.deleteMany({ where });
         await prisma.notification.deleteMany({ where });
+        await prisma.courseAssignment.deleteMany({ where });
         await prisma.course.deleteMany({ where });
         await prisma.user.deleteMany({ where });
         await prisma.pm.deleteMany({ where });
@@ -237,8 +240,10 @@ describe.skipIf(!url)('PM confirms the grades of a course final against PostgreS
   });
 
   it('the migration backfill turns a reported course final into one waiting for review', async () => {
+    const oldCourse = await prisma.course.create({ data: { workspaceId: wsA, title: 'Old course', slug: `old-${run.slice(0, 8)}`, description: 'd', targetSkills: [], isApproved: true } });
+    await prisma.courseAssignment.create({ data: { workspaceId: wsA, courseId: oldCourse.id, userId: trainee, assignedById: pmA } });
     const stale = await submitted('COURSE', trainee, {
-      courseId: (await prisma.course.create({ data: { workspaceId: wsA, title: 'Old course', slug: `old-${run.slice(0, 8)}`, description: 'd', targetSkills: [], isApproved: true } })).id,
+      courseId: oldCourse.id,
       report: { score: 66, verdict: 'NEED_IMPROVEMENT', transcript: [{ questionId: 1, type: 'MCQ', topic: 'Git', question: 'Q', options: [], correctOption: null, answer: '', score: 66, comment: 'c' }], aiUse: { likelihood: 'LOW', signals: [], protections: [], disclaimer: '' }, gaps: [], lessonPlan: [], summary: '' },
     });
     const sql = readFileSync(join(process.cwd(), 'prisma/migrations/20261218090000_course_final_pm_review/migration.sql'), 'utf8');
