@@ -1,4 +1,9 @@
-import type { PmCourseFinalAssessment } from "@bs23/contracts";
+import type {
+  AssignSuggestedCourseRequest,
+  AssignSuggestedCourseResponse,
+  PmCourseFinalAssessment,
+  SuggestedCoursesResponse,
+} from "@bs23/contracts";
 import { request } from "@/lib/api-client";
 import type { CourseDraftListItem, CourseDraftState, DraftStart } from "./generate-progress";
 import type { Course, CourseWithModules, Lesson } from "./types";
@@ -77,4 +82,14 @@ export async function unassignCourseFromUser(courseId: string, userId: string): 
 /** GET /courses/assigned/ids - the ids of the courses assigned to the signed-in trainee. */
 export async function fetchMyAssignedCourseIds(): Promise<string[]> {
   return request<string[]>("/courses/assigned/ids");
+}
+
+/** GET /assessment/suggestions - one item per suggested course, grouped across trainees. PM only; the workspace comes from the signed-in PM. */
+export async function fetchSuggestedCourses(): Promise<SuggestedCoursesResponse> {
+  return request<SuggestedCoursesResponse>("/assessment/suggestions");
+}
+
+/** POST /assessment/suggestions/assign - assigns the course to the chosen trainees in one go. Safe to repeat. */
+export async function assignSuggestedCourse(body: AssignSuggestedCourseRequest): Promise<AssignSuggestedCourseResponse> {
+  return request<AssignSuggestedCourseResponse>("/assessment/suggestions/assign", { method: "POST", body });
 }

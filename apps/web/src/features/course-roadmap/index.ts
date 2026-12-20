@@ -30,6 +30,7 @@ export {
   type CourseDraftState,
   type RunningDraft,
 } from "./generate-progress";
+export { SuggestedCoursesSection } from "./components/SuggestedCoursesSection";
 export { RunningDraftCard } from "./components/RunningDraftCard";
 export { errorMessage } from "./errors";
 export type { Course, CourseWithModules } from "./types";
