@@ -91,3 +91,38 @@ export type AssessmentOverview = {
   total: number;
   capped: boolean;
 };
+
+/**
+ * Where one suggested course stands on the PM's Learning Roadmap (GET /assessment/suggestions), worked out on the server, never stored.
+ * PROPOSAL: no course and no open draft with that title. WRITING: an open draft (the final assessment counts as writing).
+ * READY: a course exists and at least one trainee is not assigned yet. ASSIGNED: a course exists and every trainee is assigned.
+ */
+export type SuggestedCourseState = 'PROPOSAL' | 'WRITING' | 'READY' | 'ASSIGNED';
+
+export type SuggestedCoursePriority = 'HIGH' | 'MEDIUM' | 'LOW';
+
+export type SuggestedCourseTrainee = { userId: string; name: string; assigned: boolean };
+
+/** One suggested course: every trainee whose suggestion has the same title (case, spacing and Unicode form ignored). */
+export type SuggestedCourse = {
+  key: string;
+  title: string;
+  skill: string;
+  /** The highest priority among the trainees. */
+  priority: SuggestedCoursePriority;
+  trainees: SuggestedCourseTrainee[];
+  state: SuggestedCourseState;
+  /** False while the course has no final assessment: the assign endpoint would refuse it, so the page shows no Assign button. */
+  canAssign: boolean;
+  courseId?: string;
+  draftId?: string;
+  progress?: { lessonsReady: number; lessonsTotal: number; draftStatus: 'OUTLINING' | 'WRITING' | 'ASSEMBLING' | 'WRITING_ASSESSMENT' };
+};
+
+export type SuggestedCoursesResponse = { items: SuggestedCourse[] };
+
+/** The body of POST /assessment/suggestions/assign. `dueDate` is YYYY-MM-DD and optional. */
+export type AssignSuggestedCourseRequest = { courseId: string; userIds: string[]; dueDate?: string };
+
+/** `skipped` counts trainees who were already assigned when the request was read; it is approximate when two assigns race. */
+export type AssignSuggestedCourseResponse = { assigned: number; skipped: number };
