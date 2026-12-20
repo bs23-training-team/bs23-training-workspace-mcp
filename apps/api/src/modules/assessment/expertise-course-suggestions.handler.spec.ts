@@ -41,7 +41,7 @@ function setup(row: unknown, updated = 1) {
   const db = {
     expertiseVersion: { findFirst: vi.fn().mockResolvedValue(row), findMany: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: updated }) },
     course: { findMany: vi.fn().mockResolvedValue([{ id: 'C1', title: 'SQL Joins in Practice', targetSkills: ['SQL'] }]) },
-    recommendation: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
+    recommendation: { createMany: vi.fn().mockResolvedValue({ count: 2 }), findMany: vi.fn().mockResolvedValue([]) },
   };
   const notifications = { notifyUser: vi.fn().mockResolvedValue(undefined), notifyAllPms: vi.fn().mockResolvedValue(2) };
   const handler = new CourseSuggestionsTaskHandler(new AiTaskHandlerRegistry(), notifications as never);
@@ -136,5 +136,52 @@ describe('CourseSuggestionsTaskHandler', () => {
     await expect(handler.save(task, valid(), tx)).rejects.toMatchObject({ code: 'target_not_ready', fatal: true });
     expect(db.recommendation.createMany).not.toHaveBeenCalled();
     expect(notifications.notifyAllPms).not.toHaveBeenCalled();
+  });
+
+  describe('title reuse', () => {
+    const earlier = (userId: string, proposedTitle: string, proposedSkill = 'SQL', createdAt = '2026-12-01T00:00:00Z') =>
+      ({ userId, proposedTitle, proposedSkill, createdAt: new Date(createdAt) });
+    const titles = (db: ReturnType<typeof setup>['db']) => db.recommendation.createMany.mock.calls[0][0].data.map((row: { proposedTitle: string }) => row.proposedTitle);
+
+    it('uses the title the workspace already has for the skill, whatever the case or spacing of the skill', async () => {
+      const { handler, tx, db } = setup(version());
+      db.recommendation.findMany.mockResolvedValue([earlier('U1', 'Mastering SQL for Reports', '  sql ')]);
+      await handler.save(task, valid(), tx);
+      expect(titles(db)).toEqual(['Mastering SQL for Reports', 'Docker Networking Basics']);
+    });
+
+    it('prefers the most common title, then the newest, and counts a trainee once even after a retake', async () => {
+      const { handler, tx, db } = setup(version());
+      db.recommendation.findMany.mockResolvedValue([
+        earlier('U1', 'SQL Basics', 'SQL', '2026-12-05T00:00:00Z'),
+        earlier('U2', 'SQL Deep Dive', 'SQL', '2026-12-02T00:00:00Z'),
+        earlier('U3', 'sql  deep dive', 'SQL', '2026-12-03T00:00:00Z'),
+        earlier('U1', 'SQL Basics', 'SQL', '2026-12-04T00:00:00Z'),
+      ]);
+      await handler.save(task, valid(), tx);
+      expect(titles(db)[0]).toBe('sql  deep dive'.trim());
+    });
+
+    it('falls back to the agent title when the workspace has nothing, or the old title is too long or lacks the skill', async () => {
+      const { handler, tx, db } = setup(version());
+      db.recommendation.findMany.mockResolvedValue([earlier('U1', `SQL ${'x'.repeat(61)}`), earlier('U2', 'Database Fundamentals')]);
+      await handler.save(task, valid(), tx);
+      expect(titles(db)).toEqual(['SQL Joins in Practice', 'Docker Networking Basics']);
+    });
+
+    it('uses the newest course that targets the skill when there is no earlier suggestion', async () => {
+      const { handler, tx, db } = setup(version());
+      db.course.findMany.mockImplementation(async (args: { where: { isApproved?: boolean } }) =>
+        args.where.isApproved ? [] : [{ title: 'SQL Mastery', targetSkills: ['sql'], createdAt: new Date('2026-12-01T00:00:00Z') }]);
+      await handler.save(task, valid(), tx);
+      expect(titles(db)[0]).toBe('SQL Mastery');
+    });
+
+    it('gives the second choice of one save its own title when both would get the same reused title', async () => {
+      const { handler, tx, db } = setup(version());
+      db.recommendation.findMany.mockResolvedValue([earlier('U1', 'SQL and Docker Together', 'SQL'), earlier('U1', 'SQL and Docker Together', 'Docker')]);
+      await handler.save(task, valid(), tx);
+      expect(titles(db)).toEqual(['SQL and Docker Together', 'Docker Networking Basics']);
+    });
   });
 });

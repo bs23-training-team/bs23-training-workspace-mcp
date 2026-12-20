@@ -4,7 +4,7 @@ import { AiTaskRejection, type AiTaskHandler, type AiTaskRecord, type AiTaskTx }
 import { labelByTarget } from '../ai-tasks/pm-labels.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import { matchCatalogCourse, proposalEvidence, validateCourseSuggestions } from './expertise-course-proposals.js';
+import { matchCatalogCourse, normalized, proposalEvidence, reusedTitle, validateCourseSuggestions } from './expertise-course-proposals.js';
 import { COURSE_SUGGESTIONS_INSTRUCTIONS, COURSE_SUGGESTIONS_OUTPUT_FORMAT } from './expertise-result-instructions.js';
 import { parseIntakeContext } from './intake-input.js';
 
@@ -14,6 +14,9 @@ const NOT_READY = 'The Skill Assessment is not ready for course suggestions (mis
  * AI task handler for COURSE_SUGGESTIONS (F5): a Claude agent proposes one course per weak skill of a graded Skill Assessment through MCP.
  * `task.targetId` is the ExpertiseVersion id. Every query is scoped by `task.workspaceId`.
  */
+/** The most earlier suggestions read to find a title to reuse. */
+const HISTORY_MAX = 2000;
+
 @Injectable()
 export class CourseSuggestionsTaskHandler implements AiTaskHandler, OnModuleInit {
   readonly kind = 'COURSE_SUGGESTIONS' as const;
@@ -85,12 +88,24 @@ export class CourseSuggestionsTaskHandler implements AiTaskHandler, OnModuleInit
       where: { workspaceId, isApproved: true },
       select: { id: true, title: true, targetSkills: true },
     });
-    const titles = new Set<string>();
+    // The titles this workspace already uses for these skills: trainees with the same weak skill then land in one board row.
+    const [suggestions, courses] = await Promise.all([
+      tx.recommendation.findMany({
+        where: { workspaceId, status: { in: ['SUGGESTED', 'APPROVED'] }, proposedTitle: { not: null }, proposedSkill: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        take: HISTORY_MAX,
+        select: { userId: true, proposedTitle: true, proposedSkill: true, createdAt: true },
+      }),
+      tx.course.findMany({ where: { workspaceId }, select: { title: true, targetSkills: true, createdAt: true } }),
+    ]);
+    const used = new Set<string>();
     await tx.recommendation.createMany({
       data: choices.map((choice) => {
-        let proposedTitle = choice.proposedTitle;
-        while (titles.has(proposedTitle)) proposedTitle += ' · ' + choice.proposedSkill;
-        titles.add(proposedTitle);
+        // Two choices of one save never share a title: the second keeps the agent's own (then the suffix loop, if still needed).
+        const reused = reusedTitle(choice.proposedSkill, { suggestions, courses });
+        let proposedTitle = reused !== null && !used.has(normalized(reused)) ? reused : choice.proposedTitle;
+        while (used.has(normalized(proposedTitle))) proposedTitle += ' · ' + choice.proposedSkill;
+        used.add(normalized(proposedTitle));
         return {
           ...choice,
           proposedTitle,
