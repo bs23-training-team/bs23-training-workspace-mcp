@@ -137,19 +137,19 @@ export class CourseController {
       req.user.workspaceId,
       lessonId,
     );
-    // A learner reads a lesson only of a course assigned to them (404 otherwise), then only of a module they have unlocked.
+    // A learner reads a lesson only of a course assigned to them, then only of a module they have unlocked. Every refusal before the
+    // unlock check is the same 404 as for an id that does not exist, so the answer does not say which lessons are real. PM views are
+    // never locked.
     if (req.user.role === 'USER') {
-      const courseId = await this.courseService.courseIdOfModule(req.user.workspaceId, lesson.moduleId);
-      if (!courseId) throw new NotFoundException('Lesson not found');
-      await this.courseService.assertAssignedTo(req.user.workspaceId, req.user.sub, courseId);
-    }
-    // A learner reads a lesson of a module they have unlocked. PM views are never locked.
-    if (req.user.role === 'USER') {
-      await this.courseService.assertModuleUnlockedFor(
-        req.user.workspaceId,
-        req.user.sub,
-        lesson.moduleId,
-      );
+      try {
+        const courseId = await this.courseService.courseIdOfModule(req.user.workspaceId, lesson.moduleId);
+        if (!courseId) throw new NotFoundException();
+        await this.courseService.assertAssignedTo(req.user.workspaceId, req.user.sub, courseId);
+      } catch (error) {
+        if (error instanceof NotFoundException) throw new NotFoundException('Lesson not found');
+        throw error;
+      }
+      await this.courseService.assertModuleUnlockedFor(req.user.workspaceId, req.user.sub, lesson.moduleId);
     }
     if (!lesson.filePath)
       throw new NotFoundException('Lesson has no content file');
