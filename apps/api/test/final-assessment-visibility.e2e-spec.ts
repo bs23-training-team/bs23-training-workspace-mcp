@@ -139,6 +139,7 @@ describe.skipIf(!url)('final assessment of a course follows the assignment again
   });
 
   it('refuses a PM on the trainee routes (403)', async () => {
+    await call('get', `/${courseRow}`, pm).expect(403);
     await call('get', `/${courseRow}`, otherPm).expect(403);
   });
 });
