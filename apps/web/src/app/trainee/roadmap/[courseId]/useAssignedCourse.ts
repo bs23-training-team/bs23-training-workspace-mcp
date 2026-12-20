@@ -10,9 +10,8 @@ import { fetchMyAssignedCourseIds } from "@/features/course-roadmap";
  * answers with the courses of the signed-in trainee. There is no user id to pass: the API knows
  * who is asking.
  *
- * This is a UI check only, NOT access control: `GET /courses/:id` returns any course of the workspace,
- * including the ones that were never approved, so a trainee who knows the id can open the course
- * regardless of this answer.
+ * This decides what the page shows ("Not assigned to you" instead of the roadmap, with no content flashed first). It is not the
+ * access rule: the API enforces it too, and answers 404 to a trainee for a course, or a lesson of a course, that is not assigned.
  */
 export function useAssignedCourse(courseId: string) {
   const [assigned, setAssigned] = useState(false);
