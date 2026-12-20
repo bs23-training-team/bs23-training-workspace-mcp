@@ -56,6 +56,11 @@ export type McpIdentity = { tokenId: string; pmId: string; workspaceId: string }
 export class McpTokensService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Expired tokens are deleted when their PM lists or creates tokens: nothing else needs a row that can no longer be used. */
+  private purgeExpired(client: Pick<PrismaService, 'mcpToken'>, actor: AuthUserPayload, now: Date) {
+    return client.mcpToken.deleteMany({ where: { pmId: actor.sub, workspaceId: actor.workspaceId, expiresAt: { lte: now } } });
+  }
+
   async create(actor: AuthUserPayload, raw: unknown): Promise<CreateMcpTokenResponse> {
     const { name, expiresInDays } = parseCreateMcpToken(raw);
     const now = new Date();
@@ -63,6 +68,7 @@ export class McpTokensService {
     const row = await this.prisma.$transaction(async (tx) => {
       // One PM creating two tokens at once must not get past the limit: serialise per PM.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'mcp-token:' + actor.sub}))`;
+      await this.purgeExpired(tx, actor, now);
       const active = await tx.mcpToken.count({
         where: { pmId: actor.sub, workspaceId: actor.workspaceId, revokedAt: null, expiresAt: { gt: now } },
       });
@@ -88,6 +94,7 @@ export class McpTokensService {
 
   async list(actor: AuthUserPayload): Promise<McpTokenSummary[]> {
     const now = new Date();
+    await this.purgeExpired(this.prisma, actor, now);
     const rows = await this.prisma.mcpToken.findMany({
       where: { pmId: actor.sub, workspaceId: actor.workspaceId },
       orderBy: { createdAt: 'desc' },
@@ -96,17 +103,20 @@ export class McpTokensService {
     return rows.map((row) => summary(row, now));
   }
 
-  /** Revokes the caller's own token. Anyone else's (or an unknown id) answers 404. Revoking twice is fine. */
+  /**
+   * Revokes the caller's own token by deleting it: a revoked token can never be used again and nothing else reads the row (task events
+   * keep the token id as plain text). The answer is the token as it was, with status "revoked". Anyone else's token, an unknown id and
+   * a token that was already revoked answer 404.
+   */
   async revoke(actor: AuthUserPayload, id: string): Promise<McpTokenSummary> {
     const now = new Date();
     const own = { id, pmId: actor.sub, workspaceId: actor.workspaceId };
-    await this.prisma.mcpToken.updateMany({
-      where: { ...own, revokedAt: null },
-      data: { revokedAt: now },
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.mcpToken.findFirst({ where: own, select: summaryFields });
+      if (!row) throw new NotFoundException('Token not found.');
+      await tx.mcpToken.deleteMany({ where: own });
+      return summary({ ...row, revokedAt: row.revokedAt ?? now }, now);
     });
-    const row = await this.prisma.mcpToken.findFirst({ where: own, select: summaryFields });
-    if (!row) throw new NotFoundException('Token not found.');
-    return summary(row, now);
   }
 
   /**

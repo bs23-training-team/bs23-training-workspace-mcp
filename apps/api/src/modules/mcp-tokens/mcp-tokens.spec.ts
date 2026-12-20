@@ -80,6 +80,7 @@ function makeService() {
     findFirst: vi.fn(),
     findUnique: vi.fn(),
     updateMany: vi.fn(),
+    deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
   };
   const tx = { mcpToken, $executeRaw: vi.fn().mockResolvedValue(1) };
   const prisma = {
@@ -162,23 +163,35 @@ describe('McpTokensService.list and revoke', () => {
     expect(JSON.stringify(list)).not.toMatch(/tokenHash|"token"/);
   });
 
-  it('revokes only with pmId and workspaceId in the where', async () => {
+  it('revoke deletes the row, only with pmId and workspaceId in the where, and answers the token as revoked', async () => {
     const { mcpToken, service } = makeService();
-    mcpToken.updateMany.mockResolvedValue({ count: 1 });
-    mcpToken.findFirst.mockResolvedValue(row({ revokedAt: new Date() }));
+    mcpToken.findFirst.mockResolvedValue(row());
     const result = await service.revoke(actor, 'T1');
-    expect(mcpToken.updateMany.mock.calls[0][0].where).toEqual({
-      id: 'T1', pmId: 'PM1', workspaceId: 'W1', revokedAt: null,
-    });
+    expect(mcpToken.deleteMany).toHaveBeenCalledWith({ where: { id: 'T1', pmId: 'PM1', workspaceId: 'W1' } });
     expect(result.status).toBe('revoked');
+    expect(result.revokedAt).not.toBeNull();
   });
 
-  it('answers not found for a token that is not the caller\'s', async () => {
+  it('answers not found for a token that is not the caller\'s, or that is already gone, and deletes nothing', async () => {
     const { mcpToken, service } = makeService();
-    mcpToken.updateMany.mockResolvedValue({ count: 0 });
     mcpToken.findFirst.mockResolvedValue(null);
     await expect(service.revoke(actor, 'OTHERS')).rejects.toThrow(NotFoundException);
     expect(mcpToken.findFirst.mock.calls[0][0].where).toEqual({ id: 'OTHERS', pmId: 'PM1', workspaceId: 'W1' });
+    expect(mcpToken.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('list and create delete the caller\'s expired tokens first, and nobody else\'s', async () => {
+    const { mcpToken, service } = makeService();
+    mcpToken.findMany.mockResolvedValue([]);
+    await service.list(actor);
+    mcpToken.count.mockResolvedValue(0);
+    mcpToken.create.mockResolvedValue(row());
+    await service.create(actor, { name: 'a' });
+    expect(mcpToken.deleteMany).toHaveBeenCalledTimes(2);
+    for (const [call] of mcpToken.deleteMany.mock.calls) {
+      expect(call.where).toMatchObject({ pmId: 'PM1', workspaceId: 'W1' });
+      expect(call.where.expiresAt.lte).toBeInstanceOf(Date);
+    }
   });
 });
 
