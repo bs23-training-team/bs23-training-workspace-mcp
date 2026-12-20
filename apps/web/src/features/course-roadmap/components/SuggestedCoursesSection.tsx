@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { SuggestedCourse } from "@bs23/contracts";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { EmptyState, ErrorState, Loading, Table } from "@/components/ui/ui";
-import { assignSuggestedCourse, fetchSuggestedCourses } from "../api";
+import { assignSuggestedCourse, dismissSuggestedCourse, fetchSuggestedCourses } from "../api";
 import { errorMessage } from "../errors";
 import { isTitleRunning, type RunningDraft } from "../generate-progress";
-import { SUGGESTED_EMPTY, assignBody, assignedMessage, defaultSelection, mergeKept, toggleSelection } from "../suggested-courses";
+import { SUGGESTED_EMPTY, assignBody, assignedMessage, defaultSelection, dismissQuestion, mergeKept, toggleSelection } from "../suggested-courses";
 import { SuggestedRowView } from "./SuggestedRowView";
 
 type Props = {
@@ -30,6 +31,8 @@ export function SuggestedCoursesSection({ drafts, courseCount, onGenerate }: Pro
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Trainees the PM assigned here: the API stops listing a suggestion once it is approved, so the row stays as Assigned until reload.
   const [kept, setKept] = useState<Record<string, string[]>>({});
+
+  const [dismissing, setDismissing] = useState<SuggestedCourse | null>(null);
 
   const refreshKey = `${courseCount}:${drafts.map((draft) => draft.draftId).join(",")}`;
 
@@ -72,6 +75,16 @@ export function SuggestedCoursesSection({ drafts, courseCount, onGenerate }: Pro
     }
   };
 
+  const dismiss = async (item: SuggestedCourse) => {
+    try {
+      await dismissSuggestedCourse(item.key);
+      setItems((current) => (current ?? []).filter((candidate) => candidate.key !== item.key));
+    } catch (e) {
+      setErrors((current) => ({ ...current, [item.key]: errorMessage(e, "Could not dismiss the course.") }));
+      void load();
+    }
+  };
+
   return (
     <section className="mb-8" aria-labelledby="suggested-courses-heading">
       <h2 id="suggested-courses-heading" className="mb-3 text-base font-semibold text-ink">
@@ -101,10 +114,19 @@ export function SuggestedCoursesSection({ drafts, courseCount, onGenerate }: Pro
               onToggleTrainee={(key, userId) => setSelection((current) => ({ ...current, [key]: toggleSelection(item, current[key] ?? [], userId) }))}
               onDueDate={(key, value) => setDueDates((current) => ({ ...current, [key]: value }))}
               onAssign={(row) => void assign(row)}
+              onDismiss={setDismissing}
             />
           ))}
         </Table>
       )}
+      <ConfirmDialog
+        open={dismissing !== null}
+        title="Dismiss this suggested course?"
+        message={dismissing ? dismissQuestion(dismissing) : ""}
+        confirmLabel="Dismiss"
+        onConfirm={() => dismissing && void dismiss(dismissing)}
+        onClose={() => setDismissing(null)}
+      />
     </section>
   );
 }

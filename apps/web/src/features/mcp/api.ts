@@ -18,6 +18,15 @@ export function createMcpToken(body: CreateMcpTokenRequest): Promise<CreateMcpTo
   return request<CreateMcpTokenResponse>("/mcp-tokens", { method: "POST", body });
 }
 
-export function revokeMcpToken(id: string): Promise<McpTokenSummary> {
-  return request<McpTokenSummary>(`/mcp-tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
+/** A revoked token is deleted. The same token revoked again (a second tab, a double click) answers 404: that is the same result. */
+export function isTokenAlreadyGone(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+export async function revokeMcpToken(id: string): Promise<void> {
+  try {
+    await request<McpTokenSummary>(`/mcp-tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
+  } catch (error) {
+    if (!isTokenAlreadyGone(error)) throw error;
+  }
 }

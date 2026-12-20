@@ -184,4 +184,11 @@ describe('CourseSuggestionsTaskHandler', () => {
       expect(titles(db)).toEqual(['SQL and Docker Together', 'Docker Networking Basics']);
     });
   });
+  it('reuses titles only from suggestions that are still SUGGESTED or APPROVED, never a DISMISSED one', async () => {
+    const { handler, tx, db } = setup(version());
+    await handler.save(task, valid(), tx);
+    const where = db.recommendation.findMany.mock.calls[0]?.[0]?.where as { status: { in: string[] } };
+    expect(where.status.in).toEqual(['SUGGESTED', 'APPROVED']);
+    expect(where.status.in).not.toContain('DISMISSED');
+  });
 });

@@ -9,6 +9,7 @@ import { AiTasksModule } from '../ai-tasks/ai-tasks.module.js';
 import { CourseOutlineTaskHandler } from './course-outline.handler.js';
 import { CourseLessonTaskHandler } from './course-lesson.handler.js';
 import { CourseAssessmentService } from './course-assessment.service.js';
+import { CourseDeletionService } from './course-deletion.service.js';
 import { CourseAssessmentTaskHandler } from './course-assessment.handler.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 
@@ -16,6 +17,7 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
   controllers: [CourseController],
   providers: [
     CourseService,
+    CourseDeletionService,
     SupabaseStorageService,
     AiCourseService,
     YoutubeService,

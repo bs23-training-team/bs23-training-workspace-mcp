@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { SuggestedCourse } from "@bs23/contracts";
 import { Avatar, Badge, Button, Td, type Tone } from "@/components/ui/ui";
-import { PRIORITY_LABEL, assignLabel, progressText, selectedCount, statusLabel, traineesLabel } from "../suggested-courses";
+import { PRIORITY_LABEL, assignLabel, canDismiss, progressText, selectedCount, statusLabel, traineesLabel } from "../suggested-courses";
 
 const STATUS_TONE: Record<string, Tone> = { Proposal: "gray", Writing: "amber", Ready: "green", "In catalog": "blue", Assigned: "purple" };
 const PRIORITY_DOT: Record<SuggestedCourse["priority"], string> = { HIGH: "bg-red-500", MEDIUM: "bg-amber-500", LOW: "bg-emerald-500" };
@@ -21,6 +21,7 @@ export type SuggestedRowProps = {
   onToggleTrainee: (key: string, userId: string) => void;
   onDueDate: (key: string, value: string) => void;
   onAssign: (item: SuggestedCourse) => void;
+  onDismiss: (item: SuggestedCourse) => void;
 };
 
 /** One row of the table (and, for a READY course that is open, the panel under it). It holds no state: the section passes everything in. */
@@ -73,6 +74,11 @@ export function SuggestedRowView(props: SuggestedRowProps) {
             {item.state === "READY" && item.canAssign && (
               <Button size="sm" aria-expanded={expanded} onClick={() => props.onToggle(item.key)}>
                 {assignLabel(expanded ? count : unassigned)}
+              </Button>
+            )}
+            {canDismiss(item) && (
+              <Button size="sm" variant="ghost" onClick={() => props.onDismiss(item)}>
+                Dismiss
               </Button>
             )}
             {courseHref && (item.state === "READY" || item.state === "ASSIGNED") && (

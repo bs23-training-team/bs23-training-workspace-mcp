@@ -163,7 +163,7 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     expect(await prisma.aiTask.count({ where: { workspaceId } })).toBe(1);
 
     expect((await api('get', `/drafts/${draftId}`, pm).expect(200)).body).toEqual({
-      draftId, status: 'OUTLINING', lessonsReady: 0, lessonsTotal: 4, courseId: null, waitingForPm: false, assessmentFailed: false,
+      draftId, status: 'OUTLINING', lessonsReady: 0, lessonsTotal: 4, courseId: null, waitingForPm: false, assessmentFailed: false, waitingLong: false,
     });
   });
 
@@ -248,7 +248,7 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     const waiting = await prisma.aiCourseDraft.findUniqueOrThrow({ where: { id: draftId } });
     expect(waiting.status).toBe('WRITING_ASSESSMENT');
     expect((await api('get', `/drafts/${draftId}`, pm).expect(200)).body).toEqual({
-      draftId, status: 'WRITING_ASSESSMENT', lessonsReady: 4, lessonsTotal: 4, courseId: null, waitingForPm: false, assessmentFailed: false,
+      draftId, status: 'WRITING_ASSESSMENT', lessonsReady: 4, lessonsTotal: 4, courseId: null, waitingForPm: false, assessmentFailed: false, waitingLong: false,
     });
     expect(await prisma.course.count({ where: { id: waiting.courseId } })).toBe(1);
     expect(await prisma.notification.count({ where: { workspaceId, pmId, message: `The course ${title} is ready to review.` } })).toBe(0);
@@ -261,7 +261,7 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     const draft = await prisma.aiCourseDraft.findUniqueOrThrow({ where: { id: draftId } });
     expect(draft.status).toBe('DONE');
     const state = (await api('get', `/drafts/${draftId}`, pm).expect(200)).body;
-    expect(state).toEqual({ draftId, status: 'DONE', lessonsReady: 4, lessonsTotal: 4, courseId: draft.courseId, waitingForPm: false, assessmentFailed: false });
+    expect(state).toEqual({ draftId, status: 'DONE', lessonsReady: 4, lessonsTotal: 4, courseId: draft.courseId, waitingForPm: false, assessmentFailed: false, waitingLong: false });
 
     const course = await prisma.course.findUniqueOrThrow({
       where: { id: draft.courseId },
@@ -329,7 +329,7 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
 
     // The PM retries it on the AI tasks page: the task is open again, the draft no longer shows a failure.
     await prisma.aiTask.update({ where: { id: task.id }, data: { status: 'QUEUED' } });
-    expect((await api('get', `/drafts/${draft.id}`, pm).expect(200)).body).toMatchObject({ waitingForPm: false, assessmentFailed: false });
+    expect((await api('get', `/drafts/${draft.id}`, pm).expect(200)).body).toMatchObject({ waitingForPm: false, assessmentFailed: false, waitingLong: false });
     expect((await tool('claim_ai_task', { taskId: task.id })).isError).toBe(false);
     expect((await tool('save_task_result', { taskId: task.id, result: validAssessmentResult(['M']) })).isError).toBe(false);
     expect((await api('get', `/drafts/${draft.id}`, pm).expect(200)).body).toMatchObject({ status: 'DONE', courseId, assessmentFailed: false });
@@ -342,5 +342,17 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     const task = await prisma.aiTask.findFirstOrThrow({ where: { workspaceId, targetId: started.draftId } });
     await prisma.aiTask.update({ where: { id: task.id }, data: { status: 'CANCELLED' } });
     expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ status: 'OUTLINING', waitingForPm: true });
+  });
+  it('waitingLong is true only when a QUEUED task of the draft has waited more than 10 minutes', async () => {
+    const title = `Long wait ${run.slice(0, 8)}`;
+    const started = (await api('post', '/generate', pm).send({ title }).expect(201)).body as { draftId: string };
+    const task = await prisma.aiTask.findFirstOrThrow({ where: { workspaceId, targetId: started.draftId } });
+    expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ waitingLong: false });
+    await prisma.aiTask.update({ where: { id: task.id }, data: { updatedAt: new Date(Date.now() - 9 * 60_000) } });
+    expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ waitingLong: false });
+    await prisma.aiTask.update({ where: { id: task.id }, data: { updatedAt: new Date(Date.now() - 11 * 60_000) } });
+    expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ waitingLong: true });
+    await prisma.aiTask.update({ where: { id: task.id }, data: { status: 'CLAIMED', updatedAt: new Date(Date.now() - 11 * 60_000) } });
+    expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ waitingLong: false });
   });
 });

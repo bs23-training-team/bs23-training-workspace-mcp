@@ -16,6 +16,8 @@ import {
 
 /** A claim older than this is abandoned: another PM's agent may claim the task again. */
 export const AI_TASK_LEASE_MS = 30 * 60_000;
+/** A QUEUED task that nobody claimed for this long means the PM's Claude agent is probably not running. */
+export const AGENT_WAIT_MS = 10 * 60_000;
 /** `attempts` counts rejected saves only (a claim or a reclaim does not count). The task is FAILED on the rejection that brings it to this number. */
 export const AI_TASK_MAX_ATTEMPTS = 3;
 export const AI_TASK_LAST_ERROR_MAX = 500;
@@ -403,12 +405,21 @@ export class AiTaskService {
       if (!task) return fail('not_found');
       if (count === 0) return fail('not_cancellable');
       const effect = await this.handlers.get(task.kind)?.onCancel?.(task, tx);
-      await this.event(tx, task, actor, 'CANCELLED', effect?.detail);
       const others = effect?.alsoCancel ?? [];
-      if (others.length > 0) {
-        const open = await tx.aiTask.findMany({
-          where: { workspaceId: actor.workspaceId, id: { in: others }, status: { in: ['QUEUED', 'CLAIMED'] } },
-        });
+      const open = others.length
+        ? await tx.aiTask.findMany({
+            where: { workspaceId: actor.workspaceId, id: { in: others }, status: { in: ['QUEUED', 'CLAIMED'] } },
+          })
+        : [];
+      if (effect?.discarded) {
+        // The work was thrown away: nothing is left to retry, so the tasks go with their events (events first: the foreign key restricts).
+        const ids = [task.id, ...open.map((row) => row.id)];
+        await tx.aiTaskEvent.deleteMany({ where: { workspaceId: actor.workspaceId, taskId: { in: ids } } });
+        await tx.aiTask.deleteMany({ where: { workspaceId: actor.workspaceId, id: { in: ids } } });
+        return ok(task);
+      }
+      await this.event(tx, task, actor, 'CANCELLED', effect?.detail);
+      if (open.length > 0) {
         await tx.aiTask.updateMany({ where: { id: { in: open.map((row) => row.id) }, status: { in: ['QUEUED', 'CLAIMED'] } }, data: { status: 'CANCELLED' } });
         for (const row of open) await this.event(tx, row, actor, 'CANCELLED', effect?.detail);
       }
@@ -424,14 +435,6 @@ export class AiTaskService {
         if (!current) return fail('not_found');
         if (!this.handlers.get(current.kind)) return fail('unsupported_kind');
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ai-task:${current.workspaceId}:${current.kind}:${current.targetId}`}))`;
-        if (current.status === 'CANCELLED') {
-          const decision = await this.handlers.get(current.kind)?.beforeRequeue?.(current, tx, actor);
-          if (decision?.action === 'refuse') return fail(decision.code, decision.message);
-          if (decision?.action === 'replaced') {
-            await this.event(tx, current, actor, 'REQUEUED', decision.detail);
-            return ok(decision.task);
-          }
-        }
         const { count } = await tx.aiTask.updateMany({
           where: { ...scope(actor, taskId), status: { in: ['FAILED', 'CANCELLED'] } },
           data: {

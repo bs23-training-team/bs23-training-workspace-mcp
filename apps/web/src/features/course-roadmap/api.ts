@@ -1,5 +1,7 @@
 import type {
   AssignSuggestedCourseRequest,
+  CourseDeleteImpact,
+  DismissSuggestedCourseResponse,
   AssignSuggestedCourseResponse,
   PmCourseFinalAssessment,
   SuggestedCoursesResponse,
@@ -92,4 +94,19 @@ export async function fetchSuggestedCourses(): Promise<SuggestedCoursesResponse>
 /** POST /assessment/suggestions/assign - assigns the course to the chosen trainees in one go. Safe to repeat. */
 export async function assignSuggestedCourse(body: AssignSuggestedCourseRequest): Promise<AssignSuggestedCourseResponse> {
   return request<AssignSuggestedCourseResponse>("/assessment/suggestions/assign", { method: "POST", body });
+}
+
+/** POST /assessment/suggestions/dismiss - takes one suggested course (by its key) off the board. */
+export async function dismissSuggestedCourse(key: string): Promise<DismissSuggestedCourseResponse> {
+  return request<DismissSuggestedCourseResponse>("/assessment/suggestions/dismiss", { method: "POST", body: { key } });
+}
+
+/** GET /courses/:id/delete-impact - what deleting the course removes, in numbers. */
+export async function fetchCourseDeleteImpact(courseId: string): Promise<CourseDeleteImpact> {
+  return request<CourseDeleteImpact>(`/courses/${encodeURIComponent(courseId)}/delete-impact`);
+}
+
+/** DELETE /courses/:id - deletes the course with its progress and final assessment results. */
+export async function deleteCourse(courseId: string): Promise<void> {
+  await request(`/courses/${encodeURIComponent(courseId)}`, { method: "DELETE" });
 }

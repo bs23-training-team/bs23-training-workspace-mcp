@@ -16,6 +16,8 @@ export type CourseDraftState = {
   waitingForPm: boolean;
   /** The final assessment task failed or was cancelled: retry it on the AI tasks page. */
   assessmentFailed: boolean;
+  /** A task of the draft has waited more than 10 minutes with nobody claiming it. Absent in older answers. */
+  waitingLong?: boolean;
 };
 
 /** POST /courses/generate answers a draft to follow, or the course itself when one with the title already exists. */

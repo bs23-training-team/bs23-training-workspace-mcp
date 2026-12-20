@@ -588,6 +588,7 @@ enum AppealStatus {
 enum RecommendationStatus {
   SUGGESTED
   APPROVED
+  DISMISSED
 }
 
 enum RetakeStatus {

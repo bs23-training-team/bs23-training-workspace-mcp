@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { lookup } from 'node:dns/promises';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { AiTaskService } from '../ai-tasks/ai-task.service.js';
+import { AGENT_WAIT_MS, AiTaskService } from '../ai-tasks/ai-task.service.js';
 import type { AiTaskRecord } from '../ai-tasks/ai-task.types.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { CourseAssessmentService } from './course-assessment.service.js';
@@ -36,6 +36,8 @@ export type DraftState = {
   waitingForPm: boolean;
   /** True when the COURSE_ASSESSMENT task failed or was cancelled: the PM retries it on the AI tasks page. */
   assessmentFailed: boolean;
+  /** True when a task of the draft has waited more than 10 minutes with nobody claiming it: the Claude agent is probably not running. */
+  waitingLong: boolean;
 };
 
 /** One open draft in the PM's list: GET /courses/drafts. */
@@ -153,6 +155,18 @@ export class AiCourseService {
       assessmentTasks.some((t) => t.status === 'FAILED' || t.status === 'CANCELLED') &&
       !assessmentTasks.some((t) => t.status === 'QUEUED' || t.status === 'CLAIMED');
 
+    const waitingLong =
+      draft.status !== 'DONE' &&
+      (await this.prisma.aiTask.count({
+        where: {
+          workspaceId,
+          kind: { in: ['COURSE_OUTLINE', 'COURSE_LESSON', 'COURSE_ASSESSMENT'] },
+          targetId: { in: [...targets, draft.courseId] },
+          status: 'QUEUED',
+          updatedAt: { lt: new Date(Date.now() - AGENT_WAIT_MS) },
+        },
+      })) > 0;
+
     return {
       draftId: draft.id,
       status: draft.status,
@@ -161,6 +175,7 @@ export class AiCourseService {
       courseId: draft.status === 'DONE' ? draft.courseId : null,
       waitingForPm: draft.status !== 'DONE' && (stuck > 0 || assessmentFailed),
       assessmentFailed,
+      waitingLong,
     };
   }
 

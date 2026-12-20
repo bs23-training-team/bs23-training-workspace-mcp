@@ -30,17 +30,12 @@ export class AiTaskRejection extends Error {
   }
 }
 
-/** What a handler's `onCancel` did in the cancel transaction: extra event detail, and other open tasks of the same work to cancel too. */
-export type AiTaskCancelEffect = { detail?: Prisma.InputJsonObject; alsoCancel?: string[] };
-
 /**
- * What a handler's `beforeRequeue` decides for a CANCELLED task. `proceed`: requeue it as usual. `refuse`: answer a conflict with this
- * message. `replaced`: the work was started again as another task, which is returned; `detail` goes on the REQUEUED event.
+ * What a handler's `onCancel` did in the cancel transaction: extra event detail, and other open tasks of the same work to cancel too.
+ * `discarded` means the handler threw the work away (its draft): the cancelled task and the `alsoCancel` ones are then deleted with
+ * their events, in the same transaction, and no CANCELLED event is written for them. Without it the tasks stay CANCELLED, with Retry.
  */
-export type AiTaskRequeueDecision =
-  | { action: 'proceed' }
-  | { action: 'refuse'; code: string; message: string }
-  | { action: 'replaced'; task: AiTaskRecord; detail: Prisma.InputJsonObject };
+export type AiTaskCancelEffect = { detail?: Prisma.InputJsonObject; alsoCancel?: string[]; discarded?: boolean };
 
 /**
  * One handler per `AiTaskKind` (the next PR adds QUESTION_SET). The service is generic and holds no feature logic.
@@ -71,9 +66,8 @@ export interface AiTaskHandler {
   afterCommit?(task: AiTaskRecord, output: unknown): Promise<void>;
   /**
    * Optional. Runs inside the cancel transaction, once the task is CANCELLED. The handler may change its own feature's rows and says
-   * which other open tasks to cancel and what to record on the CANCELLED events. The queue never deletes AiTask or AiTaskEvent rows.
+   * which other open tasks to cancel and what to record on the CANCELLED events. The queue deletes AiTask and AiTaskEvent rows only
+   * when the handler reports `discarded`.
    */
   onCancel?(task: AiTaskRecord, tx: AiTaskTx): Promise<AiTaskCancelEffect | void>;
-  /** Optional. Runs inside the requeue transaction for a CANCELLED task, before it is set back to QUEUED. */
-  beforeRequeue?(task: AiTaskRecord, tx: AiTaskTx, actor: AiTaskActor): Promise<AiTaskRequeueDecision>;
 }

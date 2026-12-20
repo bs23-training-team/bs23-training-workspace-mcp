@@ -1,5 +1,5 @@
 /**
- * Cancel and Retry of the AI tasks of a course draft on /pm/ai-tasks. REAL PostgreSQL.
+ * Cancel of the AI tasks of a course draft on /pm/ai-tasks: the draft, the task and its events are deleted while the draft is being written; other kinds keep Retry. REAL PostgreSQL.
  *
  * NOT RUN BY DEFAULT. TEST_DATABASE_URL must name a database containing "test" and E2E_CONFIRM_TEST_DB must be "yes".
  */
@@ -99,34 +99,39 @@ describe.skipIf(!url)('cancelling a course draft task deletes the draft', () => 
   const lessons = (draftId: string, n: number) => Promise.all(Array.from({ length: n }, (_, i) =>
     prisma.aiCourseLessonDraft.create({ data: { draftId, workspaceId, moduleIndex: 0, lessonIndex: i, title: `L${i}`, status: 'WRITING' } })));
 
-  it('cancelling the outline at OUTLINING deletes the draft and keeps the task and its event with the saved request', async () => {
+  const taskRows = (ids: string[]) => prisma.aiTask.count({ where: { id: { in: ids } } });
+  const eventRows = (ids: string[]) => prisma.aiTaskEvent.count({ where: { taskId: { in: ids } } });
+
+  it('cancelling the outline at OUTLINING deletes the draft, the task and its events', async () => {
     const d = await draft('Docker', 'OUTLINING');
     const t = await task('COURSE_OUTLINE', d.id);
+    await prisma.aiTaskEvent.create({ data: { workspaceId, taskId: t.id, action: 'CREATED' } });
     await cancel(t.id, pm).expect(201);
     expect(await prisma.aiCourseDraft.count({ where: { id: d.id } })).toBe(0);
-    expect((await prisma.aiTask.findUniqueOrThrow({ where: { id: t.id } })).status).toBe('CANCELLED');
-    const event = await prisma.aiTaskEvent.findFirstOrThrow({ where: { taskId: t.id, action: 'CANCELLED' } });
-    expect(event.detail).toEqual({ draftDiscarded: true, request: { title: 'Docker', moduleCount: 2, lessonsPerModule: 3 } });
+    expect(await taskRows([t.id])).toBe(0);
+    expect(await eventRows([t.id])).toBe(0);
     await request(app.getHttpServer()).get(`/courses/drafts/${d.id}`).set('Authorization', `Bearer ${pm}`).expect(404);
     expect((await request(app.getHttpServer()).get('/courses/drafts').set('Authorization', `Bearer ${pm}`).expect(200)).body).toEqual([]);
+    await retry(t.id, pm).expect(404);
   });
 
-  it('cancelling a lesson task at WRITING deletes the draft and its lesson drafts and cancels every open task of the draft', async () => {
+  it('cancelling a lesson task at WRITING deletes the draft, its lesson drafts, and this and every open task of the draft with their events', async () => {
     const d = await draft('React', 'WRITING');
     const [l1, l2, l3] = await lessons(d.id, 3);
     const outline = await task('COURSE_OUTLINE', d.id, 'DONE');
     const t1 = await task('COURSE_LESSON', l1.id);
     const t2 = await task('COURSE_LESSON', l2.id, 'CLAIMED');
     const t3 = await task('COURSE_LESSON', l3.id);
+    for (const t of [t1, t2, t3]) await prisma.aiTaskEvent.create({ data: { workspaceId, taskId: t.id, action: 'CREATED' } });
     await cancel(t1.id, pm).expect(201);
     expect(await prisma.aiCourseDraft.count({ where: { id: d.id } })).toBe(0);
     expect(await prisma.aiCourseLessonDraft.count({ where: { draftId: d.id } })).toBe(0);
-    const rows = await prisma.aiTask.findMany({ where: { id: { in: [outline.id, t1.id, t2.id, t3.id] } } });
-    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({ [outline.id]: 'DONE', [t1.id]: 'CANCELLED', [t2.id]: 'CANCELLED', [t3.id]: 'CANCELLED' });
-    expect(await prisma.aiTaskEvent.count({ where: { taskId: { in: [t1.id, t2.id, t3.id] }, action: 'CANCELLED' } })).toBe(3);
+    expect(await taskRows([t1.id, t2.id, t3.id])).toBe(0);
+    expect(await eventRows([t1.id, t2.id, t3.id])).toBe(0);
+    expect(await taskRows([outline.id])).toBe(1);
   });
 
-  it.each(['ASSEMBLING', 'WRITING_ASSESSMENT'] as const)('cancelling at %s deletes nothing', async (status) => {
+  it.each(['ASSEMBLING', 'WRITING_ASSESSMENT'] as const)('cancelling at %s keeps the task cancelled, with its event and its Retry', async (status) => {
     const d = await draft(`Keep ${status}`, status);
     const [l] = await lessons(d.id, 1);
     const t = await task('COURSE_LESSON', l.id);
@@ -136,36 +141,15 @@ describe.skipIf(!url)('cancelling a course draft task deletes the draft', () => 
     expect(await prisma.aiCourseLessonDraft.count({ where: { draftId: d.id } })).toBe(1);
     const event = await prisma.aiTaskEvent.findFirstOrThrow({ where: { taskId: t.id, action: 'CANCELLED' } });
     expect(event.detail).toBeNull();
+    expect((await retry(t.id, pm).expect(201)).body).toEqual({ id: t.id, status: 'QUEUED' });
   });
 
-  it('retry of the cancelled outline makes a new draft with the same title and counts and a queued outline; twice makes only one', async () => {
-    const d = await draft('Kubernetes', 'OUTLINING');
-    const t = await task('COURSE_OUTLINE', d.id);
+  it('cancelling a COURSE_ASSESSMENT task only changes its status, and Retry stays', async () => {
+    const t = await prisma.aiTask.create({ data: { workspaceId, kind: 'COURSE_ASSESSMENT', targetId: randomUUID(), status: 'QUEUED' } });
     await cancel(t.id, pm).expect(201);
-    const first = (await retry(t.id, pm).expect(201)).body as { id: string; status: string };
-    expect(first.status).toBe('QUEUED');
-    expect(first.id).not.toBe(t.id);
-    const fresh = await prisma.aiTask.findUniqueOrThrow({ where: { id: first.id } });
-    expect(fresh).toMatchObject({ kind: 'COURSE_OUTLINE', status: 'QUEUED' });
-    expect(fresh.targetId).not.toBe(d.id);
-    expect(await prisma.aiCourseDraft.findUniqueOrThrow({ where: { id: fresh.targetId } })).toMatchObject({
-      title: 'Kubernetes', moduleCount: 2, lessonsPerModule: 3, status: 'OUTLINING', requestedByPmId: pmId,
-    });
-    const second = (await retry(t.id, pm).expect(201)).body as { id: string };
-    expect(second.id).toBe(first.id);
-    expect(await prisma.aiCourseDraft.count({ where: { workspaceId, title: 'Kubernetes' } })).toBe(1);
     expect((await prisma.aiTask.findUniqueOrThrow({ where: { id: t.id } })).status).toBe('CANCELLED');
-    expect(await prisma.aiTaskEvent.count({ where: { taskId: t.id, action: 'REQUEUED' } })).toBe(2);
-  });
-
-  it('retry of a cancelled lesson task of a deleted draft is refused with the plain message', async () => {
-    const d = await draft('Vue', 'WRITING');
-    const [l] = await lessons(d.id, 1);
-    const t = await task('COURSE_LESSON', l.id);
-    await cancel(t.id, pm).expect(201);
-    const response = await retry(t.id, pm).expect(409);
-    expect(response.body.message).toBe('This draft was discarded. Generate the course again from the Learning Roadmap.');
-    expect((await prisma.aiTask.findUniqueOrThrow({ where: { id: t.id } })).status).toBe('CANCELLED');
+    expect(await prisma.aiTaskEvent.count({ where: { taskId: t.id, action: 'CANCELLED' } })).toBe(1);
+    expect((await retry(t.id, pm).expect(201)).body).toEqual({ id: t.id, status: 'QUEUED' });
   });
 
   it('retry of a FAILED outline behaves as before: the same task is queued again', async () => {
@@ -173,14 +157,6 @@ describe.skipIf(!url)('cancelling a course draft task deletes the draft', () => 
     const t = await prisma.aiTask.create({ data: { workspaceId, kind: 'COURSE_OUTLINE', targetId: d.id, status: 'FAILED', attempts: 3 } });
     const body = (await retry(t.id, pm).expect(201)).body as { id: string; status: string };
     expect(body).toEqual({ id: t.id, status: 'QUEUED' });
-  });
-
-  it('retry is refused while a draft with the same title is already running', async () => {
-    const d = await draft('Angular', 'OUTLINING');
-    const t = await task('COURSE_OUTLINE', d.id);
-    await cancel(t.id, pm).expect(201);
-    await draft('angular', 'OUTLINING');
-    await retry(t.id, pm).expect(409);
   });
 
   it('is PM only and keeps workspaces apart', async () => {

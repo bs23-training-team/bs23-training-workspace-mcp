@@ -10,6 +10,8 @@ export function errorText(error: unknown): string {
 }
 
 export const fetchAiTaskSummary = () => request<AiTaskPmSummary>("/pm/ai-tasks/summary");
-export const fetchAiTasks = () => request<AiTaskPmItem[]>("/pm/ai-tasks");
+export type AiTaskGroup = "open" | "finished";
+/** The Open tab (waiting, running, failed) or the Finished tab (done, cancelled). */
+export const fetchAiTasks = (group: AiTaskGroup = "open") => request<AiTaskPmItem[]>(`/pm/ai-tasks?group=${group}`);
 export const requeueAiTask = (id: string) => request<{ id: string; status: string }>(`/pm/ai-tasks/${encodeURIComponent(id)}/requeue`, { method: "POST" });
 export const cancelAiTask = (id: string) => request<{ id: string; status: string }>(`/pm/ai-tasks/${encodeURIComponent(id)}/cancel`, { method: "POST" });

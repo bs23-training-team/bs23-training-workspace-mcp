@@ -21,9 +21,9 @@ export class AiTaskPmController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  list(@Req() request: Partial<AuthenticatedRequest>, @Query('status') status?: string, @Query('limit') limit?: string) {
+  list(@Req() request: Partial<AuthenticatedRequest>, @Query('status') status?: string, @Query('limit') limit?: string, @Query('group') group?: string) {
     if (!request.user) throw new UnauthorizedException();
-    return this.service.list(request.user, status, limit);
+    return this.service.list(request.user, status, limit, group);
   }
 
   @Post(':id/requeue')

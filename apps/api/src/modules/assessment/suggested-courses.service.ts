@@ -1,5 +1,5 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
-import type { AssignSuggestedCourseResponse, SuggestedCoursesResponse } from '@bs23/contracts';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import type { AssignSuggestedCourseResponse, DismissSuggestedCourseResponse, SuggestedCoursesResponse } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AiCourseService } from '../course/ai-course.service.js';
 import { titleKey } from '../course/course-title.js';
@@ -108,5 +108,29 @@ export class SuggestedCoursesService {
       });
     });
     return { assigned: toAssign.length, skipped: input.userIds.length - toAssign.length };
+  }
+
+  /**
+   * Takes one suggested course (a card of the board, named by its normalized title) off the board: every SUGGESTED row of that title in
+   * the workspace becomes DISMISSED. Nothing else changes: the trainees still see their suggestions, and a course that exists stays.
+   * 404 for a title that is not on the board, 409 while an agent is writing the course.
+   */
+  async dismiss(actor: AuthUserPayload, key: string): Promise<DismissSuggestedCourseResponse> {
+    const { workspaceId } = actor;
+    const rows = await this.prisma.recommendation.findMany({
+      where: { workspaceId, status: 'SUGGESTED', proposedTitle: { not: null } },
+      take: SUGGESTION_ROWS_MAX,
+      select: { id: true, proposedTitle: true },
+    });
+    const ids = rows.filter((row) => titleKey(row.proposedTitle ?? '') === key).map((row) => row.id);
+    if (key === '' || ids.length === 0) throw new NotFoundException('This suggested course is not on the board.');
+    if ((await this.drafts.openDraftsByKeys(workspaceId, [key])).has(key)) {
+      throw new ConflictException('This course is being written. Cancel it first, then dismiss it.');
+    }
+    const { count } = await this.prisma.recommendation.updateMany({
+      where: { id: { in: ids }, workspaceId, status: 'SUGGESTED' },
+      data: { status: 'DISMISSED' },
+    });
+    return { dismissed: count };
   }
 }

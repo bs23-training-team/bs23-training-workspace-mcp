@@ -4,15 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 import type { AiTaskPmItem } from "@bs23/contracts";
 import { PUBLIC_API_URL } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/utils";
-import { Alert, Badge, Button, Card, Table, Td } from "@/components/ui/ui";
+import { Alert, Badge, Button, Card, Table, Tabs, Td } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
-import { cancelAiTask, errorText, fetchAiTasks, requeueAiTask } from "../api";
-import { agentHelpSteps, cancelWarning, canCancel, canRetry, stateLabel } from "../task-state";
+import { cancelAiTask, errorText, fetchAiTasks, requeueAiTask, type AiTaskGroup } from "../api";
+import { TAB_EMPTY, agentHelpSteps, cancelWarning, canCancel, canRetry, stateLabel, waitingHint } from "../task-state";
 
 /** /pm/ai-tasks: the AI tasks of the workspace. A PM retries a failed or cancelled task, or cancels an open one. */
 export function AiTasksPage() {
   const toast = useToast();
+  const [group, setGroup] = useState<AiTaskGroup>("open");
   const [tasks, setTasks] = useState<AiTaskPmItem[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [toCancel, setToCancel] = useState<AiTaskPmItem | null>(null);
@@ -20,12 +21,12 @@ export function AiTasksPage() {
 
   const load = useCallback(async () => {
     try {
-      setTasks(await fetchAiTasks());
+      setTasks(await fetchAiTasks(group));
       setLoadError("");
     } catch (cause) {
       setLoadError(errorText(cause));
     }
-  }, []);
+  }, [group]);
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   async function retry(task: AiTaskPmItem) {
@@ -71,6 +72,12 @@ export function AiTasksPage() {
       </Alert>
 
       <Card title="Tasks">
+        <Tabs
+          label="AI task list"
+          value={group}
+          onChange={(next) => { setTasks(null); setGroup(next); }}
+          tabs={[{ id: "open", label: "Open" }, { id: "finished", label: "Finished" }]}
+        />
         {loadError ? (
           <div className="space-y-3 py-2">
             <p role="alert" className="text-sm text-red-700">{loadError}</p>
@@ -79,7 +86,7 @@ export function AiTasksPage() {
         ) : !tasks ? (
           <p className="py-4 text-sm text-muted">Loading AI tasks…</p>
         ) : tasks.length === 0 ? (
-          <p className="py-4 text-sm text-muted">There are no AI tasks to show.</p>
+          <p className="py-4 text-sm text-muted">{TAB_EMPTY[group]}</p>
         ) : (
           <Table head={["Task", "State", "Tries", "Claimed by", "Created", "Last error", ""]}>
             {tasks.map((task) => {
@@ -87,7 +94,10 @@ export function AiTasksPage() {
               return (
                 <tr key={task.id}>
                   <Td className="max-w-xs whitespace-normal break-words"><span title={task.label}>{task.label}</span></Td>
-                  <Td><Badge tone={state.tone}>{state.text}</Badge></Td>
+                  <Td>
+                    <Badge tone={state.tone}>{state.text}</Badge>
+                    {waitingHint(task) && <p className="mt-1 max-w-48 whitespace-normal text-xs text-amber-800">{waitingHint(task)}</p>}
+                  </Td>
                   <Td>{task.attempts}</Td>
                   <Td>{task.claimedBy ?? "–"}</Td>
                   <Td>{formatDateTime(task.createdAt)}</Td>
@@ -116,7 +126,7 @@ export function AiTasksPage() {
           </>
         }
       >
-        <p className="text-sm"><strong>{toCancel?.label}</strong> will stop. You can retry it later from this page.</p>
+        <p className="text-sm"><strong>{toCancel?.label}</strong> will stop.{toCancel && !cancelWarning(toCancel) ? " You can retry it later from this page." : ""}</p>
         {toCancel && cancelWarning(toCancel) && <p className="mt-2 text-sm font-medium text-red-700">{cancelWarning(toCancel)}</p>}
       </Dialog>
     </div>

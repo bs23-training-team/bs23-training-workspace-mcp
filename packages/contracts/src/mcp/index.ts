@@ -51,6 +51,8 @@ export type AiTaskPmItem = {
   updatedAt: string;
   claimedBy: string | null;
   leaseExpired: boolean;
+  /** True for a QUEUED task that nobody claimed for more than 10 minutes: the PM's Claude agent is probably not running. */
+  waitingLong: boolean;
   /** False when no handler exists for this kind any more, so Retry is not offered. */
   requeueable: boolean;
   label: string;

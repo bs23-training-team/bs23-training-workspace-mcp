@@ -27,13 +27,15 @@ function setup() {
   const aiCourseService = { start: vi.fn(), listOpenDrafts: vi.fn() };
   const storageService = { downloadLessonMarkdown: vi.fn() };
   const assessments = { requestForNewCourse: vi.fn().mockResolvedValue(undefined), stateForPm: vi.fn(), viewsFor: vi.fn().mockResolvedValue(new Map([['c1', { state: 'LOCKED' }]])) };
+  const deletion = { impact: vi.fn(), delete: vi.fn() };
   const controller = new CourseController(
     courseService as never,
     aiCourseService as never,
     storageService as never,
     assessments as never,
+    deletion as never,
   );
-  return { courseService, aiCourseService, storageService, assessments, controller };
+  return { courseService, aiCourseService, storageService, assessments, deletion, controller };
 }
 
 describe('CourseController', () => {
@@ -340,5 +342,16 @@ describe('CourseController: a trainee reads only the courses assigned to them', 
     courseService.assertModuleUnlockedFor.mockRejectedValue(new Error('locked'));
     await expect(controller.getLesson(userReq, 'l1')).rejects.toThrow('locked');
     expect(courseService.assertAssignedTo).toHaveBeenCalled();
+  });
+  it('DELETE /courses/:id and GET /courses/:id/delete-impact are PM only and use the workspace of the caller', async () => {
+    const { controller, deletion } = setup();
+    deletion.impact.mockResolvedValue({ assignees: 1, traineesStarted: 0, finalAssessmentAttempts: 0 });
+    await expect(controller.deleteImpact(req, 'c1')).resolves.toEqual({ assignees: 1, traineesStarted: 0, finalAssessmentAttempts: 0 });
+    await controller.deleteCourse(req, 'c1');
+    expect(deletion.impact).toHaveBeenCalledWith('w1', 'c1');
+    expect(deletion.delete).toHaveBeenCalledWith('w1', 'c1');
+    for (const name of ['deleteImpact', 'deleteCourse'] as const) {
+      expect(Reflect.getMetadata(ROLES_KEY, CourseController.prototype[name])).toEqual(['PM']);
+    }
   });
 });

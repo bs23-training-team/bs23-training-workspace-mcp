@@ -148,8 +148,23 @@ describe.skipIf(!url)('MCP tokens and AI task schema against PostgreSQL', () => 
 
     const revoked = await http('delete', `/${id}`, jwtA).expect(200);
     expect(revoked.body).toMatchObject({ id, status: 'revoked' });
-    await http('delete', `/${id}`, jwtA).expect(200);
+    expect(await prisma.mcpToken.count({ where: { id } })).toBe(0);
+    await http('delete', `/${id}`, jwtA).expect(404);
     await http('delete', `/${randomUUID()}`, jwtA).expect(404);
+  });
+
+  it('deletes the caller\'s expired tokens when they list or create, and only theirs', async () => {
+    const mine = await http('post', '', jwtA).send({ name: 'old one' }).expect(201);
+    const theirs = await http('post', '', jwtC).send({ name: 'old other' }).expect(201);
+    const past = { expiresAt: new Date(Date.now() - 1000) };
+    await prisma.mcpToken.updateMany({ where: { id: { in: [mine.body.id, theirs.body.id] } }, data: past });
+    const list = await http('get', '', jwtA).expect(200);
+    expect(list.body.map((item: { id: string }) => item.id)).not.toContain(mine.body.id);
+    expect(await prisma.mcpToken.count({ where: { id: mine.body.id } })).toBe(0);
+    expect(await prisma.mcpToken.count({ where: { id: theirs.body.id } })).toBe(1);
+    const fresh = await http('post', '', jwtC).send({ name: 'new' }).expect(201);
+    expect(await prisma.mcpToken.count({ where: { id: theirs.body.id } })).toBe(0);
+    await http('delete', `/${fresh.body.id}`, jwtC).expect(200);
   });
 
   it('answers 403 to a USER-role JWT on every route', async () => {

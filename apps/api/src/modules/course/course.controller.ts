@@ -20,6 +20,7 @@ import { GenerateCourseDto } from './dto/generate-course.dto.js';
 import { AssignCourseDto } from './dto/assign-course.dto.js';
 import { AiCourseService } from './ai-course.service.js';
 import { CourseAssessmentService } from './course-assessment.service.js';
+import { CourseDeletionService } from './course-deletion.service.js';
 import { SupabaseStorageService } from './supabase-storage.service.js';
 import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../identity/guards/roles.guard.js';
@@ -43,6 +44,7 @@ export class CourseController {
     private readonly aiCourseService: AiCourseService,
     private readonly storageService: SupabaseStorageService,
     private readonly assessments: CourseAssessmentService,
+    private readonly deletion: CourseDeletionService,
   ) {}
 
   /** The whole catalog of the workspace. PM only: a trainee reads the courses assigned to them, one by one. */
@@ -220,6 +222,21 @@ export class CourseController {
     @Param('userId') userId: string,
   ): Promise<void> {
     await this.courseService.unassignCourse(req.user.workspaceId, id, userId);
+  }
+
+  /** What deleting the course would remove, in numbers: the delete dialog shows them. PM only. */
+  @Roles('PM')
+  @Get(':id/delete-impact')
+  async deleteImpact(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return await this.deletion.impact(req.user.workspaceId, id);
+  }
+
+  /** Deletes the course with its progress, final assessments and AI task history. PM only; 409 while an agent is still building it. */
+  @Roles('PM')
+  @Delete(':id')
+  @HttpCode(204)
+  async deleteCourse(@Req() req: AuthenticatedRequest, @Param('id') id: string): Promise<void> {
+    await this.deletion.delete(req.user.workspaceId, id);
   }
 
   /** The roadmap of a course: the course, its modules and their lessons. */
