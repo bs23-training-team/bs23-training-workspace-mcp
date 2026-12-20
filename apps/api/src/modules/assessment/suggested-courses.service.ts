@@ -5,7 +5,7 @@ import { AiCourseService } from '../course/ai-course.service.js';
 import { titleKey } from '../course/course-title.js';
 import { CourseService } from '../course/course.service.js';
 import type { AuthUserPayload } from '../identity/types.js';
-import { groupSuggestions } from './suggested-courses.js';
+import { groupSuggestions, withoutAssigned } from './suggested-courses.js';
 
 /** The most suggestions one request reads. */
 const SUGGESTION_ROWS_MAX = 2000;
@@ -54,14 +54,19 @@ export class SuggestedCoursesService {
       this.drafts.openDraftsByKeys(workspaceId, keys),
     ]);
     const assigned = await this.courses.assignedUserIds(workspaceId, [...courses.values()].map((course) => course.id));
-    const items = groupSuggestions({
-      rows: rows.map((row) => ({
+    const shown = withoutAssigned(
+      rows.map((row) => ({
         userId: row.userId,
         name: row.user.name,
         proposedTitle: row.proposedTitle ?? '',
         proposedSkill: row.proposedSkill,
         priority: row.priority,
       })),
+      courses,
+      assigned,
+    );
+    const items = groupSuggestions({
+      rows: shown,
       courses,
       drafts,
       assigned,

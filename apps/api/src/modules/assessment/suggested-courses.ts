@@ -12,6 +12,17 @@ export type SuggestionRow = {
 export type CourseFact = { id: string; finalAssessmentDurationMin: number | null };
 export type DraftFact = { draftId: string; status: NonNullable<SuggestedCourse['progress']>['draftStatus']; lessonsReady: number; lessonsTotal: number };
 
+/**
+ * Leaves out the suggestions of trainees who already have the matching course (however they got it, for example from the course
+ * card). Nothing is written: the suggestion stays SUGGESTED, it is just not worth showing.
+ */
+export function withoutAssigned(rows: SuggestionRow[], courses: Map<string, CourseFact>, assigned: Map<string, Set<string>>): SuggestionRow[] {
+  return rows.filter((row) => {
+    const course = courses.get(titleKey(row.proposedTitle));
+    return !(course && assigned.get(course.id)?.has(row.userId));
+  });
+}
+
 const RANK: Record<SuggestedCoursePriority, number> = { LOW: 0, MEDIUM: 1, HIGH: 2 };
 
 /** The most frequent value, the first one seen winning a tie. */

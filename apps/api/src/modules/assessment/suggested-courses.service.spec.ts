@@ -58,6 +58,17 @@ describe('SuggestedCoursesService.list', () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ state: 'READY', courseId: 'c1', priority: 'HIGH' });
   });
+
+  it('leaves out a trainee who already has the matching course (assigned from the course card), and the item when nobody is left', async () => {
+    const { service, prisma, courses } = setup();
+    prisma.recommendation.findMany.mockResolvedValue([rec('r1', 'U1'), rec('r2', 'U2')]);
+    courses.findByNormalizedTitles.mockResolvedValue(new Map([['react basics', { id: 'c1', title: 'React Basics', finalAssessmentDurationMin: 20 }]]));
+    courses.assignedUserIds.mockResolvedValue(new Map([['c1', new Set(['U1'])]]));
+    const { items } = await service.list(pm);
+    expect(items[0]?.trainees).toEqual([{ userId: 'U2', name: 'Name U2', assigned: false }]);
+    courses.assignedUserIds.mockResolvedValue(new Map([['c1', new Set(['U1', 'U2'])]]));
+    expect((await service.list(pm)).items).toEqual([]);
+  });
 });
 
 describe('SuggestedCoursesService.assign', () => {
