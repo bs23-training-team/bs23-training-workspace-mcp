@@ -16,12 +16,14 @@ function setup(storage?: unknown) {
     },
     courseAssignment: {
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
       create: vi.fn(),
       deleteMany: vi.fn(),
       groupBy: vi.fn(),
     },
     user: { findFirst: vi.fn() },
+    courseModule: { findFirst: vi.fn() },
     lessonContent: { findUnique: vi.fn(), findFirst: vi.fn() },
     // The fake runs the transaction body against itself, so a thrown error still rejects the call.
     $transaction: vi.fn(),
@@ -712,5 +714,30 @@ describe('CourseService suggested-course helpers', () => {
     expect(tx.courseAssignment.create).toHaveBeenCalledTimes(1);
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.courseAssignment.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('CourseService.assertAssignedTo', () => {
+  it('lets a trainee through when the course is assigned to them', async () => {
+    const { prisma, service } = setup();
+    prisma.courseAssignment.findFirst.mockResolvedValue({ id: 'a1' });
+    await expect(service.assertAssignedTo('w1', 'U1', 'c1')).resolves.toBeUndefined();
+    expect(prisma.courseAssignment.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: 'w1', userId: 'U1', courseId: 'c1' } }));
+  });
+
+  it('answers 404 without an assignment, and for a user of another workspace (the query carries the workspace)', async () => {
+    const { prisma, service } = setup();
+    prisma.courseAssignment.findFirst.mockResolvedValue(null);
+    await expect(service.assertAssignedTo('w1', 'U1', 'c1')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.assertAssignedTo('w2', 'U1', 'c1')).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.courseAssignment.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { workspaceId: 'w2', userId: 'U1', courseId: 'c1' } }));
+  });
+
+  it('finds the course of a module in the workspace, or null', async () => {
+    const { prisma, service } = setup();
+    prisma.courseModule.findFirst.mockResolvedValueOnce({ courseId: 'c1' }).mockResolvedValueOnce(null);
+    expect(await service.courseIdOfModule('w1', 'm1')).toBe('c1');
+    expect(await service.courseIdOfModule('w1', 'm2')).toBeNull();
+    expect(prisma.courseModule.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'm1', workspaceId: 'w1' } }));
   });
 });
