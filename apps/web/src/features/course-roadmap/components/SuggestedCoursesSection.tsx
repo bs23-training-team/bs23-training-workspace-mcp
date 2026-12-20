@@ -76,6 +76,7 @@ export function SuggestedCoursesSection({ drafts, courseCount, onGenerate }: Pro
   };
 
   const dismiss = async (item: SuggestedCourse) => {
+    setErrors((current) => ({ ...current, [item.key]: "" }));
     try {
       await dismissSuggestedCourse(item.key);
       setItems((current) => (current ?? []).filter((candidate) => candidate.key !== item.key));

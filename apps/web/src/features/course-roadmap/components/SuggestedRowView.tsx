@@ -87,6 +87,11 @@ export function SuggestedRowView(props: SuggestedRowProps) {
               </Link>
             )}
           </div>
+          {error && !showPanel && (
+            <p className="mt-2 text-sm text-red-700" role="alert">
+              {error}
+            </p>
+          )}
           {message && (
             <p className="mt-2 text-sm text-emerald-700" role="status">
               {message}

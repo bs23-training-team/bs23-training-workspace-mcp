@@ -98,4 +98,16 @@ describe("SuggestedRowView", () => {
     expect(render(item({ state: "WRITING", draftId: "d1", progress: { lessonsReady: 1, lessonsTotal: 4, draftStatus: "WRITING" } }))).not.toContain("Dismiss");
     expect(render(item({ state: "ASSIGNED", courseId: "c1" }))).not.toContain("Dismiss");
   });
+
+  it("shows the error of a failed action in the Action cell of a proposal, and nothing without one", () => {
+    expect(render(item({}), { error: "Could not dismiss the course." })).toContain("Could not dismiss the course.");
+    expect(render(item({}), { error: "Could not dismiss the course." })).toContain('role="alert"');
+    expect(render(item({}))).not.toContain('role="alert"');
+    expect(render(item({}), { error: "" })).not.toContain('role="alert"');
+  });
+
+  it("shows the error once when the assign panel is open", () => {
+    const html = render(item({ state: "READY", canAssign: true, courseId: "c1" }), { expanded: true, error: "Could not assign." });
+    expect(html.split("Could not assign.").length - 1).toBe(1);
+  });
 });
