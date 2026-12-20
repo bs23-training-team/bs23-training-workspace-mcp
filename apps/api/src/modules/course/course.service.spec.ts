@@ -668,3 +668,49 @@ describe('CourseService.getLessonContent', () => {
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });
+
+describe('CourseService suggested-course helpers', () => {
+  it('finds courses by normalized title, the newest one winning, only in the workspace', async () => {
+    const { prisma, service } = setup();
+    prisma.course.findMany.mockResolvedValue([
+      { id: 'new', title: 'React  Basics', finalAssessmentDurationMin: 20 },
+      { id: 'old', title: 'react basics', finalAssessmentDurationMin: null },
+      { id: 'other', title: 'Docker', finalAssessmentDurationMin: 10 },
+    ]);
+    const found = await service.findByNormalizedTitles('w1', ['react basics']);
+    expect([...found.keys()]).toEqual(['react basics']);
+    expect(found.get('react basics')?.id).toBe('new');
+    expect(prisma.course.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: 'w1' } }));
+  });
+
+  it('lists the assigned user ids per course with one query, and none for an empty list', async () => {
+    const { prisma, service } = setup();
+    prisma.courseAssignment.findMany.mockResolvedValue([
+      { courseId: 'c1', userId: 'U1' },
+      { courseId: 'c1', userId: 'U2' },
+    ]);
+    const byCourse = await service.assignedUserIds('w1', ['c1', 'c2']);
+    expect([...(byCourse.get('c1') ?? [])]).toEqual(['U1', 'U2']);
+    expect(byCourse.get('c2')?.size).toBe(0);
+    expect(prisma.courseAssignment.findMany).toHaveBeenCalledTimes(1);
+    expect((await service.assignedUserIds('w1', [])).size).toBe(0);
+    expect(prisma.courseAssignment.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('assigns inside the transaction it is given and opens no transaction of its own', async () => {
+    const { prisma, service } = setup();
+    prisma.course.findFirst.mockResolvedValue({ id: 'c1', title: 'T', finalAssessmentDurationMin: 20 });
+    const tx = {
+      course: { findFirst: vi.fn().mockResolvedValue({ finalAssessmentDurationMin: 20 }) },
+      user: { findFirst: vi.fn().mockResolvedValue({ userId: 'U1', archivedAt: null }) },
+      courseAssignment: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'a1', userId: 'U1', courseId: 'c1', dueDate: null, assignedAt: new Date() }),
+      },
+    };
+    await service.assignCourse('w1', 'c1', 'U1', 'PM001', undefined, tx as never);
+    expect(tx.courseAssignment.create).toHaveBeenCalledTimes(1);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.courseAssignment.create).not.toHaveBeenCalled();
+  });
+});

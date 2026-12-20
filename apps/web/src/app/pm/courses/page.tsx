@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import {
   CourseCard,
   RunningDraftCard,
+  SuggestedCoursesSection,
   addRunningDraft,
   errorMessage,
   fetchCourseDrafts,
@@ -211,6 +212,8 @@ function CoursesList() {
           </Button>
         </div>
       )}
+
+      <SuggestedCoursesSection drafts={drafts} courseCount={courses.length} onGenerate={(title) => void runGenerate(title)} />
 
       {loading ? (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy>

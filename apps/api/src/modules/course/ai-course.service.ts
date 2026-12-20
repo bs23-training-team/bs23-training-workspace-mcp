@@ -10,6 +10,7 @@ import { CourseAssessmentService } from './course-assessment.service.js';
 import { CourseService } from './course.service.js';
 import { YoutubeService } from './youtube.service.js';
 import { httpsReferences, type CodeExample, type LessonReference } from './course-lesson.js';
+import { titleKey } from './course-title.js';
 import { isSafeUrl } from './url-address.js';
 
 /** How many generations one PM may start in an hour. Per API instance, in memory. */
@@ -189,6 +190,35 @@ export class AiCourseService {
       lessonsReady: readyByDraft.get(draft.id) ?? 0,
       lessonsTotal: draft.moduleCount * draft.lessonsPerModule,
     }));
+  }
+
+  /**
+   * The open drafts (status not DONE) whose title has one of these keys (see `titleKey`), by key, with the lessons written out of the
+   * total. Reads only, never builds a draft. The newest draft wins a key.
+   */
+  async openDraftsByKeys(workspaceId: string, keys: string[]) {
+    const wanted = new Set(keys);
+    const drafts = await this.prisma.aiCourseDraft.findMany({
+      where: { workspaceId, status: { not: 'DONE' } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, title: true, status: true, moduleCount: true, lessonsPerModule: true },
+    });
+    const found = new Map<string, { draftId: string; status: DraftListItem['status']; lessonsReady: number; lessonsTotal: number }>();
+    const chosen = drafts.filter((draft) => {
+      const key = titleKey(draft.title);
+      if (!wanted.has(key) || found.has(key)) return false;
+      found.set(key, { draftId: draft.id, status: draft.status as DraftListItem['status'], lessonsReady: 0, lessonsTotal: draft.moduleCount * draft.lessonsPerModule });
+      return true;
+    });
+    if (chosen.length === 0) return found;
+    const ready = await this.prisma.aiCourseLessonDraft.groupBy({
+      by: ['draftId'],
+      where: { workspaceId, draftId: { in: chosen.map((draft) => draft.id) }, status: 'READY' },
+      _count: { _all: true },
+    });
+    const readyByDraft = new Map(ready.map((row) => [row.draftId, row._count._all]));
+    for (const entry of found.values()) entry.lessonsReady = readyByDraft.get(entry.draftId) ?? 0;
+    return found;
   }
 
   /** Runs after the last lesson is saved (never throws: the agent's save already succeeded). */

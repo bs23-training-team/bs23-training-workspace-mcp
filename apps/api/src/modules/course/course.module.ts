@@ -28,6 +28,6 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
   imports: [IdentityModule, NotificationsModule, AiTasksModule],
   // CourseService is the way in for the other modules: it keeps the database tables
   // and the storage bucket private to E04.
-  exports: [CourseService, CourseAssessmentService],
+  exports: [CourseService, CourseAssessmentService, AiCourseService],
 })
 export class CourseModule {}

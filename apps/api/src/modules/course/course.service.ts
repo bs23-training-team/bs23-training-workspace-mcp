@@ -7,7 +7,9 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { titleKey } from './course-title.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { assertModuleUnlocked, learnerModuleLocks } from './module-unlock.js';
 import { SupabaseStorageService } from './supabase-storage.service.js';
@@ -280,6 +282,34 @@ export class CourseService {
     });
   }
 
+  /** The courses of the workspace whose title has one of these keys (see `titleKey`). One query, matched in memory; the newest course wins a key. */
+  async findByNormalizedTitles(workspaceId: string, keys: string[]) {
+    const wanted = new Set(keys);
+    const courses = await this.prisma.course.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, title: true, finalAssessmentDurationMin: true },
+    });
+    const found = new Map<string, (typeof courses)[number]>();
+    for (const course of courses) {
+      const key = titleKey(course.title);
+      if (wanted.has(key) && !found.has(key)) found.set(key, course);
+    }
+    return found;
+  }
+
+  /** For each of these courses, the User ids it is assigned to. One query. */
+  async assignedUserIds(workspaceId: string, courseIds: string[]) {
+    const byCourse = new Map<string, Set<string>>(courseIds.map((id) => [id, new Set<string>()]));
+    if (courseIds.length === 0) return byCourse;
+    const rows = await this.prisma.courseAssignment.findMany({
+      where: { workspaceId, courseId: { in: courseIds } },
+      select: { courseId: true, userId: true },
+    });
+    for (const row of rows) byCourse.get(row.courseId)?.add(row.userId);
+    return byCourse;
+  }
+
   /**
    * The trainees a course is assigned to: the User id and the name of each one.
    * Only the courses of the caller's workspace are read.
@@ -319,10 +349,12 @@ export class CourseService {
     userId: string,
     assignedById: string,
     dueDate?: string,
+    tx?: Prisma.TransactionClient,
   ) {
+    const db = tx ?? this.prisma;
     const course = await this.requireCourse(workspaceId, courseId);
 
-    const user = await this.prisma.user.findFirst({
+    const user = await db.user.findFirst({
       where: { userId, workspaceId },
       select: { userId: true, archivedAt: true },
     });
@@ -332,14 +364,14 @@ export class CourseService {
 
     const due = dueDate ? parseDueDate(dueDate) : null;
 
-    const existing = await this.prisma.courseAssignment.findUnique({
+    const existing = await db.courseAssignment.findUnique({
       where: { userId_courseId: { userId, courseId } },
       select: assignmentSelect,
     });
     if (existing) return existing;
 
     // A course is complete only with its final assessment: until the agent has written it, nobody can be assigned.
-    const written = await this.prisma.course.findFirst({
+    const written = await db.course.findFirst({
       where: { id: courseId, workspaceId },
       select: { finalAssessmentDurationMin: true },
     });
@@ -347,31 +379,35 @@ export class CourseService {
       throw new ConflictException("This course's final assessment is not written yet.");
     }
 
+    const create = async (client: Prisma.TransactionClient) => {
+      const created = await client.courseAssignment.create({
+        data: {
+          workspaceId,
+          courseId,
+          userId,
+          assignedById,
+          source: 'DIRECT',
+          ...(due ? { dueDate: due } : {}),
+        },
+        select: assignmentSelect,
+      });
+      await this.notifications.notifyUser(client, {
+        workspaceId,
+        userId,
+        category: 'Course assigned',
+        title: 'New course assigned',
+        message: `You were assigned the course "${course.title}".${dueDate ? ` Due ${dueDate}.` : ''}`,
+        link: `/trainee/roadmap/${courseId}`,
+      });
+      return created;
+    };
+    // Inside the caller's transaction a unique-index race cannot be answered here (the transaction would be aborted): it rolls back.
+    if (tx) return await create(tx);
+
     try {
       // The assignment and the user's notice are ONE transaction: no notice for an assignment that failed, and no
       // assignment the user is never told about. A repeat assign returned above, so it sends no second notice.
-      return await this.prisma.$transaction(async (tx) => {
-        const created = await tx.courseAssignment.create({
-          data: {
-            workspaceId,
-            courseId,
-            userId,
-            assignedById,
-            source: 'DIRECT',
-            ...(due ? { dueDate: due } : {}),
-          },
-          select: assignmentSelect,
-        });
-        await this.notifications.notifyUser(tx, {
-          workspaceId,
-          userId,
-          category: 'Course assigned',
-          title: 'New course assigned',
-          message: `You were assigned the course "${course.title}".${dueDate ? ` Due ${dueDate}.` : ''}`,
-          link: `/trainee/roadmap/${courseId}`,
-        });
-        return created;
-      });
+      return await this.prisma.$transaction(create);
     } catch (e: unknown) {
       // Two PMs assigned the same pair at the same time: the unique index caught the second one.
       // The assignment exists, so the existing row is the right answer.
