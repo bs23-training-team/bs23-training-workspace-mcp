@@ -180,7 +180,7 @@ describe('McpTokensService.list and revoke', () => {
     expect(mcpToken.deleteMany).not.toHaveBeenCalled();
   });
 
-  it('list and create delete the caller\'s expired tokens first, and nobody else\'s', async () => {
+  it('list and create delete the caller\'s expired tokens and tokens revoked by the old code, first, and nobody else\'s', async () => {
     const { mcpToken, service } = makeService();
     mcpToken.findMany.mockResolvedValue([]);
     await service.list(actor);
@@ -190,7 +190,7 @@ describe('McpTokensService.list and revoke', () => {
     expect(mcpToken.deleteMany).toHaveBeenCalledTimes(2);
     for (const [call] of mcpToken.deleteMany.mock.calls) {
       expect(call.where).toMatchObject({ pmId: 'PM1', workspaceId: 'W1' });
-      expect(call.where.expiresAt.lte).toBeInstanceOf(Date);
+      expect(call.where.OR).toEqual([{ expiresAt: { lte: expect.any(Date) } }, { revokedAt: { not: null } }]);
     }
   });
 });

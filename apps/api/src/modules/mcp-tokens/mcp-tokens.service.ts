@@ -56,9 +56,14 @@ export type McpIdentity = { tokenId: string; pmId: string; workspaceId: string }
 export class McpTokensService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Expired tokens are deleted when their PM lists or creates tokens: nothing else needs a row that can no longer be used. */
-  private purgeExpired(client: Pick<PrismaService, 'mcpToken'>, actor: AuthUserPayload, now: Date) {
-    return client.mcpToken.deleteMany({ where: { pmId: actor.sub, workspaceId: actor.workspaceId, expiresAt: { lte: now } } });
+  /**
+   * Tokens that can no longer be used are deleted when their PM lists or creates tokens: the expired ones, and the ones the old revoke
+   * code only marked as revoked. Nothing else needs such a row. Only this PM's rows, in this workspace.
+   */
+  private purgeUnusable(client: Pick<PrismaService, 'mcpToken'>, actor: AuthUserPayload, now: Date) {
+    return client.mcpToken.deleteMany({
+      where: { pmId: actor.sub, workspaceId: actor.workspaceId, OR: [{ expiresAt: { lte: now } }, { revokedAt: { not: null } }] },
+    });
   }
 
   async create(actor: AuthUserPayload, raw: unknown): Promise<CreateMcpTokenResponse> {
@@ -68,7 +73,7 @@ export class McpTokensService {
     const row = await this.prisma.$transaction(async (tx) => {
       // One PM creating two tokens at once must not get past the limit: serialise per PM.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'mcp-token:' + actor.sub}))`;
-      await this.purgeExpired(tx, actor, now);
+      await this.purgeUnusable(tx, actor, now);
       const active = await tx.mcpToken.count({
         where: { pmId: actor.sub, workspaceId: actor.workspaceId, revokedAt: null, expiresAt: { gt: now } },
       });
@@ -94,7 +99,7 @@ export class McpTokensService {
 
   async list(actor: AuthUserPayload): Promise<McpTokenSummary[]> {
     const now = new Date();
-    await this.purgeExpired(this.prisma, actor, now);
+    await this.purgeUnusable(this.prisma, actor, now);
     const rows = await this.prisma.mcpToken.findMany({
       where: { pmId: actor.sub, workspaceId: actor.workspaceId },
       orderBy: { createdAt: 'desc' },
