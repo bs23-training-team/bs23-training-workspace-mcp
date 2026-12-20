@@ -167,6 +167,33 @@ describe.skipIf(!url)('MCP tokens and AI task schema against PostgreSQL', () => 
     await http('delete', `/${fresh.body.id}`, jwtC).expect(200);
   });
 
+  it('deletes tokens revoked by the old code when the caller lists or creates, keeps active tokens, and leaves another PM\'s revoked row', async () => {
+    const mineList = await http('post', '', jwtA).send({ name: 'old revoked (list)' }).expect(201);
+    const mineCreate = await http('post', '', jwtC).send({ name: 'old revoked (create)' }).expect(201);
+    const active = await http('post', '', jwtA).send({ name: 'still active' }).expect(201);
+    const theirs = await http('post', '', jwtB).send({ name: 'other pm revoked' }).expect(201);
+    const revoked = { revokedAt: new Date(Date.now() - 86_400_000) };
+    await prisma.mcpToken.updateMany({ where: { id: { in: [mineList.body.id, mineCreate.body.id, theirs.body.id] } }, data: revoked });
+    expect((await prisma.mcpToken.findUniqueOrThrow({ where: { id: mineList.body.id } })).expiresAt.getTime()).toBeGreaterThan(Date.now());
+
+    const list = await http('get', '', jwtA).expect(200);
+    const ids = list.body.map((item: { id: string }) => item.id);
+    expect(ids).not.toContain(mineList.body.id);
+    expect(ids).toContain(active.body.id);
+    expect(await prisma.mcpToken.count({ where: { id: mineList.body.id } })).toBe(0);
+    expect(await prisma.mcpToken.count({ where: { id: active.body.id } })).toBe(1);
+    expect(await prisma.mcpToken.count({ where: { id: theirs.body.id } })).toBe(1);
+    expect(await prisma.mcpToken.count({ where: { id: mineCreate.body.id } })).toBe(1);
+
+    const fresh = await http('post', '', jwtC).send({ name: 'new' }).expect(201);
+    expect(await prisma.mcpToken.count({ where: { id: mineCreate.body.id } })).toBe(0);
+    expect(await prisma.mcpToken.count({ where: { id: theirs.body.id } })).toBe(1);
+
+    await http('delete', `/${fresh.body.id}`, jwtC).expect(200);
+    await http('delete', `/${active.body.id}`, jwtA).expect(200);
+    await prisma.mcpToken.deleteMany({ where: { id: theirs.body.id } });
+  });
+
   it('answers 403 to a USER-role JWT on every route', async () => {
     await http('get', '', jwtUser).expect(403);
     await http('post', '', jwtUser).send({ name: 'x' }).expect(403);
