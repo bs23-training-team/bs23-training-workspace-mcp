@@ -99,6 +99,13 @@ export interface CourseFinalAssessmentView {
 }
 
 /** For the PM's course page: how the course's final assessment is coming. Counts only, never a question or an answer. */
+/** GET /courses/:id/delete-impact: what deleting the course removes, in numbers (PM only). */
+export interface CourseDeleteImpact {
+  assignees: number;
+  traineesStarted: number;
+  finalAssessmentAttempts: number;
+}
+
 export interface PmCourseFinalAssessment {
     /** WRITING: an agent has the task. READY: the set is saved. FAILED: the last task failed or was cancelled. NONE: nothing was requested. */
     state: 'WRITING' | 'READY' | 'FAILED' | 'NONE';

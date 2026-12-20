@@ -25,6 +25,26 @@ describe('SupabaseStorageService: local storage switch', () => {
   const start = (values: Record<string, string>) => new SupabaseStorageService(config(values)).onModuleInit();
   const supabase = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service-key-value' };
 
+  it('deletes lesson files from the disk, treats a missing file as deleted, and returns no failure', async () => {
+    const storage = new SupabaseStorageService(config({ LESSON_STORAGE: 'local' }));
+    await storage.uploadLessonMarkdown('w/c/a.md', '# a');
+    await expect(storage.deleteLessonFiles(['w/c/a.md', 'w/c/a.md', 'w/c/never-there.md', ''])).resolves.toEqual([]);
+    await expect(storage.downloadLessonMarkdown('w/c/a.md')).resolves.toBeNull();
+    await expect(storage.deleteLessonFiles([])).resolves.toEqual([]);
+  });
+
+  it('on Supabase, removes in chunks and returns the paths of a chunk that failed, never throwing', async () => {
+    const storage = new SupabaseStorageService(config(supabase));
+    const remove = vi.fn().mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: { message: 'x' } });
+    (storage as unknown as { client: unknown }).client = { storage: { from: () => ({ remove }) } };
+    const paths = Array.from({ length: 150 }, (_, n) => `p${n}.md`);
+    const failed = await storage.deleteLessonFiles(paths);
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(failed).toEqual(paths.slice(100));
+    remove.mockRejectedValueOnce(new Error('network'));
+    await expect(storage.deleteLessonFiles(['a.md'])).resolves.toEqual(['a.md']);
+  });
+
   it('uses the disk only with LESSON_STORAGE=local', () => {
     expect(new SupabaseStorageService(config({ LESSON_STORAGE: 'local' })).usesLocalStorage()).toBe(true);
     for (const values of [{} as Record<string, string>, { NODE_ENV: 'test' }, { NODE_ENV: 'development' }, supabase, { LESSON_STORAGE: 'supabase' }]) {

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 
 /** Where lesson files go with LESSON_STORAGE=local (development, CI and the e2e tests only). Ignored by git. */
@@ -114,6 +114,36 @@ export class SupabaseStorageService implements OnModuleInit {
     }
 
     return data.path;
+  }
+
+  /**
+   * Deletes lesson files. Never throws: a file that cannot be deleted is returned in the list of failures,
+   * so the caller can log it. A file that is not there is not a failure.
+   */
+  async deleteLessonFiles(filePaths: string[]): Promise<string[]> {
+    const paths = [...new Set(filePaths.filter((p) => p))];
+    if (paths.length === 0) return [];
+    const failed: string[] = [];
+    if (this.usesLocalStorage()) {
+      for (const p of paths) {
+        try {
+          await rm(this.localPath(p), { force: true });
+        } catch {
+          failed.push(p);
+        }
+      }
+      return failed;
+    }
+    for (let i = 0; i < paths.length; i += 100) {
+      const chunk = paths.slice(i, i + 100);
+      try {
+        const { error } = await this.supabase.storage.from(this.bucketName).remove(chunk);
+        if (error) failed.push(...chunk);
+      } catch {
+        failed.push(...chunk);
+      }
+    }
+    return failed;
   }
 
   /**

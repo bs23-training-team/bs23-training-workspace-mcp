@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { Badge, ErrorState, Loading } from "@/components/ui/ui";
+import { Badge, Button, ErrorState, Loading } from "@/components/ui/ui";
 import { fetchCourse } from "../api";
 import type { CourseMode, CourseWithModules } from "../types";
 import { useAsyncData } from "../useAsyncData";
@@ -13,6 +13,7 @@ import { RoadmapNode } from "./RoadmapNode";
 import { RoadmapPill } from "./RoadmapPill";
 import { RoadmapSpine } from "./RoadmapSpine";
 import { CourseFinalAssessments } from "./CourseFinalAssessments";
+import { DeleteCourseDialog } from "./DeleteCourseDialog";
 
 /**
  * The roadmap of one course: the modules as steps on a spine, in order.
@@ -85,6 +86,8 @@ function CourseRoadmapBody({
 
         {headerExtra}
 
+        {mode === "pm" && <DeleteCourseControl courseId={course.id} title={course.title} />}
+
         <p className="mt-4 text-xs text-muted">Follow the steps from top to bottom. Click a step to open its lessons.</p>
       </header>
 
@@ -138,6 +141,19 @@ function CourseRoadmapBody({
       )}
 
       {mode === "pm" && <CourseFinalAssessments courseId={course.id} />}
+    </div>
+  );
+}
+
+/** The PM's Delete course button, with its dialog. */
+function DeleteCourseControl({ courseId, title }: { courseId: string; title: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-4">
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+        Delete course
+      </Button>
+      <DeleteCourseDialog courseId={courseId} title={title} open={open} onClose={() => setOpen(false)} />
     </div>
   );
 }
