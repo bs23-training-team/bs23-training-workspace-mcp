@@ -38,15 +38,16 @@ function setup() {
     update: vi.fn(),
     updateMany: vi.fn(),
     updateManyAndReturn: vi.fn(),
+    deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
   };
-  const aiTaskEvent = { create: vi.fn().mockResolvedValue({}) };
+  const aiTaskEvent = { create: vi.fn().mockResolvedValue({}), deleteMany: vi.fn().mockResolvedValue({ count: 0 }) };
   const tx = { aiTask, aiTaskEvent, $executeRaw: vi.fn().mockResolvedValue(1) };
   const prisma = { aiTask, $transaction: vi.fn(async (work: (client: typeof tx) => unknown) => work(tx)) };
   const registry = new AiTaskHandlerRegistry();
   const notifications = { notifyAllPms: vi.fn().mockResolvedValue(1) };
   const service = new AiTaskService(prisma as unknown as PrismaService, registry, notifications as unknown as NotificationsService);
   const events = () => aiTaskEvent.create.mock.calls.map(([call]) => call.data);
-  return { aiTask, tx, registry, service, events, prisma, notifications };
+  return { aiTask, aiTaskEvent, tx, registry, service, events, prisma, notifications };
 }
 
 const handler = (changes: Partial<AiTaskHandler> = {}): AiTaskHandler => ({
@@ -424,7 +425,7 @@ describe('AiTaskService.list, enqueue, cancel and requeue', () => {
 describe('AiTaskService handler hooks on cancel and requeue', () => {
   it('cancel runs onCancel in the same transaction, records its detail and cancels the other open tasks with an event each', async () => {
     const { aiTask, service, events, registry, prisma } = setup();
-    const onCancel = vi.fn().mockResolvedValue({ detail: { request: { title: 'Docker' } }, alsoCancel: ['B1', 'B2'] });
+    const onCancel = vi.fn().mockResolvedValue({ detail: { reason: 'kept' }, alsoCancel: ['B1', 'B2'] });
     registry.register(handler({ onCancel }));
     aiTask.updateMany.mockResolvedValue({ count: 1 });
     aiTask.findFirst.mockResolvedValue(task({ status: 'CANCELLED' }));
@@ -433,9 +434,9 @@ describe('AiTaskService handler hooks on cancel and requeue', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(events().map((e) => [e.taskId, e.action, e.detail])).toEqual([
-      ['A1', 'CANCELLED', { request: { title: 'Docker' } }],
-      ['B1', 'CANCELLED', { request: { title: 'Docker' } }],
-      ['B2', 'CANCELLED', { request: { title: 'Docker' } }],
+      ['A1', 'CANCELLED', { reason: 'kept' }],
+      ['B1', 'CANCELLED', { reason: 'kept' }],
+      ['B2', 'CANCELLED', { reason: 'kept' }],
     ]);
     expect(aiTask.updateMany.mock.calls[1][0]).toMatchObject({ where: { id: { in: ['B1', 'B2'] } }, data: { status: 'CANCELLED' } });
   });
@@ -450,34 +451,40 @@ describe('AiTaskService handler hooks on cancel and requeue', () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
-  it('requeue of a CANCELLED task asks the handler; a refusal changes nothing', async () => {
-    const { aiTask, service, registry, events } = setup();
-    registry.register(handler({ beforeRequeue: async () => ({ action: 'refuse', code: 'draft_discarded', message: 'gone' }) }));
+  it('cancel deletes the task, the other open tasks and their events, and writes no CANCELLED event, when the handler discarded the work', async () => {
+    const { aiTask, aiTaskEvent, service, events, registry, prisma } = setup();
+    const onCancel = vi.fn().mockResolvedValue({ alsoCancel: ['B1', 'B2'], discarded: true });
+    registry.register(handler({ onCancel }));
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
     aiTask.findFirst.mockResolvedValue(task({ status: 'CANCELLED' }));
-    expect(await service.requeue(actor, 'A1')).toEqual({ ok: false, code: 'draft_discarded', message: 'gone' });
-    expect(aiTask.updateMany).not.toHaveBeenCalled();
+    aiTask.findMany.mockResolvedValue([task({ id: 'B1' }), task({ id: 'B2' })]);
+    expect(await service.cancel(actor, 'A1')).toMatchObject({ ok: true });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(events()).toEqual([]);
+    const ids = { in: ['A1', 'B1', 'B2'] };
+    expect(aiTaskEvent.deleteMany).toHaveBeenCalledWith({ where: { workspaceId: 'W1', taskId: ids } });
+    expect(aiTask.deleteMany).toHaveBeenCalledWith({ where: { workspaceId: 'W1', id: ids } });
+    expect(aiTaskEvent.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(aiTask.deleteMany.mock.invocationCallOrder[0]!);
   });
 
-  it('requeue answers with the replacing task and writes a REQUEUED event with the detail', async () => {
-    const { aiTask, service, registry, events } = setup();
-    const fresh = task({ id: 'N1', targetId: 'newDraft' });
-    registry.register(handler({ beforeRequeue: async () => ({ action: 'replaced', task: fresh, detail: { newDraftId: 'newDraft' } }) }));
+  it('cancel keeps the task and writes the CANCELLED event when the handler did not discard anything', async () => {
+    const { aiTask, aiTaskEvent, service, events, registry } = setup();
+    registry.register(handler({ onCancel: vi.fn().mockResolvedValue(undefined) }));
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
     aiTask.findFirst.mockResolvedValue(task({ status: 'CANCELLED' }));
-    expect(await service.requeue(actor, 'A1')).toEqual({ ok: true, value: fresh });
-    expect(aiTask.updateMany).not.toHaveBeenCalled();
-    expect(events().map((e) => [e.taskId, e.action, e.detail])).toEqual([['A1', 'REQUEUED', { newDraftId: 'newDraft' }]]);
+    expect(await service.cancel(actor, 'A1')).toMatchObject({ ok: true });
+    expect(events().map((e) => e.action)).toEqual(['CANCELLED']);
+    expect(aiTask.deleteMany).not.toHaveBeenCalled();
+    expect(aiTaskEvent.deleteMany).not.toHaveBeenCalled();
   });
 
-  it('requeue of a FAILED task never asks the handler', async () => {
+  it('requeue of a CANCELLED task puts it back to QUEUED, with no handler hook in between', async () => {
     const { aiTask, service, registry } = setup();
-    const beforeRequeue = vi.fn();
-    registry.register(handler({ beforeRequeue }));
-    aiTask.findFirst.mockResolvedValue(task({ status: 'FAILED' }));
+    registry.register(handler());
+    aiTask.findFirst.mockResolvedValue(task({ status: 'CANCELLED' }));
     aiTask.updateMany.mockResolvedValue({ count: 1 });
     aiTask.findFirstOrThrow.mockResolvedValue(task());
     expect(await service.requeue(actor, 'A1')).toMatchObject({ ok: true });
-    expect(beforeRequeue).not.toHaveBeenCalled();
   });
 });
 

@@ -116,7 +116,7 @@ export function AiTasksPage() {
           </>
         }
       >
-        <p className="text-sm"><strong>{toCancel?.label}</strong> will stop. You can retry it later from this page.</p>
+        <p className="text-sm"><strong>{toCancel?.label}</strong> will stop.{toCancel && !cancelWarning(toCancel) ? " You can retry it later from this page." : ""}</p>
         {toCancel && cancelWarning(toCancel) && <p className="mt-2 text-sm font-medium text-red-700">{cancelWarning(toCancel)}</p>}
       </Dialog>
     </div>

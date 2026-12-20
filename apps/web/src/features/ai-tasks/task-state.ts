@@ -34,6 +34,6 @@ const COURSE_DRAFT_KINDS = new Set(["COURSE_OUTLINE", "COURSE_LESSON"]);
 /** An extra line for the Cancel dialog of a course draft task; null for every other task. */
 export function cancelWarning(task: Pick<AiTaskPmItem, "kind">): string | null {
   return COURSE_DRAFT_KINDS.has(task.kind)
-    ? "If the course is still being written, the draft and its lessons are deleted. To get the course again, retry this task or generate it again from the Learning Roadmap."
+    ? "If the course is still being written, this task, the draft and its lessons are deleted for good and cannot be retried. To get the course again, generate it from the Suggested courses board or the Learning Roadmap."
     : null;
 }

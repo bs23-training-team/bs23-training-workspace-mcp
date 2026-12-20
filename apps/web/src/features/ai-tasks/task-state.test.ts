@@ -31,7 +31,7 @@ describe("AI task state", () => {
 describe("cancelWarning", () => {
   it("says the draft and its lessons are deleted for the course outline and lesson tasks", () => {
     for (const kind of ["COURSE_OUTLINE", "COURSE_LESSON"]) {
-      expect(cancelWarning({ kind })).toContain("the draft and its lessons are deleted");
+      expect(cancelWarning({ kind })).toContain("the draft and its lessons are deleted for good and cannot be retried");
     }
   });
   it("adds nothing for any other task", () => {
