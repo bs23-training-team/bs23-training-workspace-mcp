@@ -2,13 +2,16 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { AiTaskStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuthUserPayload } from '../identity/types.js';
-import { AI_TASK_LEASE_MS, AiTaskService } from './ai-task.service.js';
+import { AGENT_WAIT_MS, AI_TASK_LEASE_MS, AiTaskService } from './ai-task.service.js';
 import type { AiTaskFailure, AiTaskRecord } from './ai-task.types.js';
 
 const STATUSES: readonly AiTaskStatus[] = ['QUEUED', 'CLAIMED', 'DONE', 'FAILED', 'CANCELLED'];
 const LIST_MAX = 50;
-/** The default list: what needs a PM first, then what is open, then what was cancelled. Done tasks are listed on request only. */
-const DEFAULT_ORDER: readonly AiTaskStatus[] = ['FAILED', 'QUEUED', 'CLAIMED', 'CANCELLED'];
+/** The Open tab (and the default list): what needs a PM first, then what is waiting, then what is running. */
+const OPEN_ORDER: readonly AiTaskStatus[] = ['FAILED', 'QUEUED', 'CLAIMED'];
+/** The Finished tab: what is over, newest first. */
+const FINISHED: readonly AiTaskStatus[] = ['DONE', 'CANCELLED'];
+const GROUPS = ['open', 'finished'] as const;
 
 export type AiTaskPmSummary = { waiting: number; inProgress: number; failed: number };
 export type AiTaskPmItem = {
@@ -23,6 +26,8 @@ export type AiTaskPmItem = {
   claimedBy: string | null;
   /** True for a CLAIMED task whose 30-minute lease ran out: it counts as waiting. */
   leaseExpired: boolean;
+  /** True for a QUEUED task that has waited more than 10 minutes: the PM's Claude agent is probably not running. */
+  waitingLong: boolean;
   /** False when no handler exists for this kind any more: Retry must not be offered. */
   requeueable: boolean;
   /** For the PM page only. May name a trainee. */
@@ -58,23 +63,33 @@ export class AiTaskPmService {
     return { waiting: queued + expired, inProgress, failed };
   }
 
-  async list(actor: AuthUserPayload, status?: string, limit?: string): Promise<AiTaskPmItem[]> {
+  async list(actor: AuthUserPayload, status?: string, limit?: string, group?: string): Promise<AiTaskPmItem[]> {
     const { workspaceId } = actor;
     if (status !== undefined && !STATUSES.includes(status as AiTaskStatus)) throw new BadRequestException('Unknown status.');
+    if (group !== undefined && !(GROUPS as readonly string[]).includes(group)) throw new BadRequestException('Unknown group.');
+    if (status !== undefined && group !== undefined) throw new BadRequestException('Give a status or a group, not both.');
     const parsed = limit === undefined ? LIST_MAX : Number(limit);
     if (!Number.isFinite(parsed)) throw new BadRequestException('limit must be a number.');
     const take = Math.min(Math.max(Math.trunc(parsed), 1), LIST_MAX);
 
     let rows: AiTaskRecord[] = [];
-    for (const wanted of status ? [status as AiTaskStatus] : DEFAULT_ORDER) {
-      if (rows.length >= take) break;
-      rows = rows.concat(
-        await this.prisma.aiTask.findMany({
-          where: { workspaceId, status: wanted },
-          orderBy: { createdAt: 'desc' },
-          take: take - rows.length,
-        }),
-      );
+    if (group === 'finished') {
+      rows = await this.prisma.aiTask.findMany({
+        where: { workspaceId, status: { in: [...FINISHED] } },
+        orderBy: { updatedAt: 'desc' },
+        take,
+      });
+    } else {
+      for (const wanted of status ? [status as AiTaskStatus] : OPEN_ORDER) {
+        if (rows.length >= take) break;
+        rows = rows.concat(
+          await this.prisma.aiTask.findMany({
+            where: { workspaceId, status: wanted },
+            orderBy: { createdAt: 'desc' },
+            take: take - rows.length,
+          }),
+        );
+      }
     }
     const pmIds = [...new Set(rows.flatMap((row) => (row.claimedByPmId ? [row.claimedByPmId] : [])))];
     const pms = pmIds.length
@@ -82,6 +97,7 @@ export class AiTaskPmService {
       : [];
     const names = new Map(pms.map((pm) => [pm.pmId, pm.name]));
     const cutoff = Date.now() - AI_TASK_LEASE_MS;
+    const waitCutoff = Date.now() - AGENT_WAIT_MS;
     return this.prisma.$transaction(async (tx) => {
       const labels = await this.tasks.labelsFor(rows, tx);
       return rows.map((row) => ({
@@ -94,6 +110,7 @@ export class AiTaskPmService {
           updatedAt: row.updatedAt,
           claimedBy: row.claimedByPmId ? (names.get(row.claimedByPmId) ?? null) : null,
           leaseExpired: row.status === 'CLAIMED' && row.claimedAt !== null && row.claimedAt.getTime() < cutoff,
+          waitingLong: row.status === 'QUEUED' && row.updatedAt.getTime() < waitCutoff,
           requeueable: this.tasks.supports(row.kind),
           label: labels.get(row.id) ?? row.kind,
       }));

@@ -50,12 +50,39 @@ describe('AiTaskPmService.list', () => {
     expect(item).not.toHaveProperty('workspaceId');
   });
 
-  it('lists FAILED first, then QUEUED, CLAIMED and CANCELLED, newest first, scoped by workspace, at most 50', async () => {
+  it('lists the open tasks by default (FAILED first, then QUEUED, CLAIMED), newest first, scoped by workspace, at most 50', async () => {
     const { service, aiTask } = setup();
     await service.list(actor, undefined, '500');
     const calls = aiTask.findMany.mock.calls.map(([call]) => call);
-    expect(calls.map((call) => call.where.status)).toEqual(['FAILED', 'QUEUED', 'CLAIMED', 'CANCELLED']);
+    expect(calls.map((call) => call.where.status)).toEqual(['FAILED', 'QUEUED', 'CLAIMED']);
     expect(calls.every((call) => call.where.workspaceId === 'W1' && call.orderBy.createdAt === 'desc' && call.take === 50)).toBe(true);
+  });
+
+  it('group=finished lists DONE and CANCELLED in one query, newest change first, scoped by workspace; group=open is the default', async () => {
+    const { service, aiTask } = setup();
+    await service.list(actor, undefined, undefined, 'finished');
+    expect(aiTask.findMany).toHaveBeenCalledTimes(1);
+    expect(aiTask.findMany.mock.calls[0]?.[0]).toMatchObject({ where: { workspaceId: 'W1', status: { in: ['DONE', 'CANCELLED'] } }, orderBy: { updatedAt: 'desc' }, take: 50 });
+    aiTask.findMany.mockClear();
+    await service.list(actor, undefined, undefined, 'open');
+    expect(aiTask.findMany.mock.calls.map(([call]) => call.where.status)).toEqual(['FAILED', 'QUEUED', 'CLAIMED']);
+  });
+
+  it('refuses an unknown group, and a status together with a group', async () => {
+    const { service } = setup();
+    await expect(service.list(actor, undefined, undefined, 'all')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.list(actor, 'DONE', undefined, 'finished')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('marks a QUEUED task that has waited more than 10 minutes as waitingLong, and nothing else', async () => {
+    const { service, aiTask } = setup();
+    const old = new Date(Date.now() - 11 * 60_000);
+    const fresh = new Date(Date.now() - 9 * 60_000);
+    aiTask.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      row({ id: 'Q1', status: 'QUEUED', updatedAt: old }), row({ id: 'Q2', status: 'QUEUED', updatedAt: fresh }),
+    ]).mockResolvedValueOnce([row({ id: 'C1', status: 'CLAIMED', updatedAt: old })]);
+    const items = await service.list(actor);
+    expect(items.map((item) => [item.id, item.waitingLong])).toEqual([['Q1', true], ['Q2', false], ['C1', false]]);
   });
 
   it('stops asking once the limit is filled, and rejects an unknown status', async () => {

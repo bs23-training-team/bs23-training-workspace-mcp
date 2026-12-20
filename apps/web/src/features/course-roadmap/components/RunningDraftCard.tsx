@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/ui";
+import { AGENT_NOT_RUNNING } from "@/features/ai-tasks/task-state";
 import { fetchCourseDraft } from "../api";
 import { COURSE_POLL_MS, draftNotice, draftStage, isDraftGone, type CourseDraftState, type RunningDraft } from "../generate-progress";
 
@@ -68,6 +69,14 @@ export function RunningDraftCard({
       <p className="mt-1 text-sm text-muted">
         {draftNotice(progress ?? { lessonsReady: 0, lessonsTotal: 0, waitingForPm: false })}
       </p>
+      {progress?.waitingLong && !progress.waitingForPm && (
+        <p className="mt-1 text-sm font-medium text-amber-800">
+          {AGENT_NOT_RUNNING}{" "}
+          <Link href="/pm/ai-tasks" className="text-brand-700 hover:underline">
+            See how to start it
+          </Link>
+        </p>
+      )}
       {progress?.waitingForPm && (
         <Link href="/pm/ai-tasks" className="mt-1 text-sm font-medium text-brand-700 hover:underline">
           Open the AI tasks page

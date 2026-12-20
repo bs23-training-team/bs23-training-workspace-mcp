@@ -37,3 +37,14 @@ export function cancelWarning(task: Pick<AiTaskPmItem, "kind">): string | null {
     ? "If the course is still being written, this task, the draft and its lessons are deleted for good and cannot be retried. To get the course again, generate it from the Suggested courses board or the Learning Roadmap."
     : null;
 }
+
+/** Said under a task (and on a course being written) that has waited more than 10 minutes with nobody claiming it. */
+export const AGENT_NOT_RUNNING = "Your Claude agent is not running.";
+
+/** The hint under the state of a task: only a QUEUED task that waited long gets one. */
+export const waitingHint = (task: Pick<AiTaskPmItem, "waitingLong">): string | null => (task.waitingLong ? AGENT_NOT_RUNNING : null);
+
+export const TAB_EMPTY = {
+  open: "No open AI tasks. Waiting, running and failed tasks are listed here.",
+  finished: "No finished AI tasks yet. Done and cancelled tasks are listed here.",
+} as const;

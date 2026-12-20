@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentHelpSteps, cancelWarning, canCancel, canRetry, stateLabel } from "./task-state";
+import { AGENT_NOT_RUNNING, TAB_EMPTY, agentHelpSteps, cancelWarning, canCancel, canRetry, stateLabel, waitingHint } from "./task-state";
 
 describe("AI task state", () => {
   it("shows a claim with an expired lease as Waiting", () => {
@@ -36,5 +36,17 @@ describe("cancelWarning", () => {
   });
   it("adds nothing for any other task", () => {
     for (const kind of ["QUESTION_SET", "ASSESSMENT_GRADING", "COURSE_ASSESSMENT"]) expect(cancelWarning({ kind })).toBeNull();
+  });
+});
+
+describe("waiting too long", () => {
+  it("says the agent is not running only for a task that waited long", () => {
+    expect(waitingHint({ waitingLong: true })).toBe(AGENT_NOT_RUNNING);
+    expect(waitingHint({ waitingLong: false })).toBeNull();
+    expect(AGENT_NOT_RUNNING).toBe("Your Claude agent is not running.");
+  });
+  it("has a sentence for an empty Open tab and an empty Finished tab", () => {
+    expect(TAB_EMPTY.open).toContain("Waiting, running and failed");
+    expect(TAB_EMPTY.finished).toContain("Done and cancelled");
   });
 });

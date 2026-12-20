@@ -165,11 +165,25 @@ describe.skipIf(!url)('AI task PM controls against PostgreSQL', () => {
     // Cancel a QUEUED task: the trainee waits for the PM. A second cancel and a requeue of an open task are conflicts.
     await http('post', `/pm/ai-tasks/${task.id}/cancel`, tokens.a2).expect(201);
     await http('post', `/pm/ai-tasks/${task.id}/cancel`, tokens.a2).expect(409);
+    // A cancelled task is on the Finished tab, not on the Open one (the default).
+    expect((await http('get', '/pm/ai-tasks', tokens.a2).expect(200)).body).toEqual([]);
+    expect((await http('get', '/pm/ai-tasks?group=open', tokens.a2).expect(200)).body).toEqual([]);
+    const finished = (await http('get', '/pm/ai-tasks?group=finished', tokens.a2).expect(200)).body as { id: string; status: string }[];
+    expect(finished.map((item) => [item.id, item.status])).toEqual([[task.id, 'CANCELLED']]);
+    await http('get', '/pm/ai-tasks?group=nope', tokens.a2).expect(400);
+    await http('get', '/pm/ai-tasks?group=open&status=DONE', tokens.a2).expect(400);
+    expect((await http('get', '/pm/ai-tasks?group=finished', tokens.b).expect(200)).body).toEqual([]);
     expect((await question().expect(200)).body).toEqual({ status: 'WAITING_FOR_PM' });
     expect(await prisma.aiTask.count({ where: { workspaceId: wsA } })).toBe(1);
     await http('post', `/pm/ai-tasks/${task.id}/requeue`, tokens.a2).expect(201);
     await http('post', `/pm/ai-tasks/${task.id}/requeue`, tokens.a2).expect(409);
     expect((await question().expect(200)).body).toEqual({ status: 'PREPARING' });
+    // A QUEUED task that waited 11 minutes says so; a fresh one does not.
+    const waiting = async () => ((await http('get', '/pm/ai-tasks', tokens.a2).expect(200)).body as { waitingLong: boolean }[])[0]?.waitingLong;
+    expect(await waiting()).toBe(false);
+    await prisma.aiTask.update({ where: { id: task.id }, data: { updatedAt: new Date(Date.now() - 11 * 60_000) } });
+    expect(await waiting()).toBe(true);
+    await prisma.aiTask.update({ where: { id: task.id }, data: { updatedAt: new Date() } });
 
     // The agent claims it and sends three invalid sets: the task FAILS.
     expect((await tool('list_ai_tasks')).isError).toBe(false);
@@ -262,7 +276,7 @@ describe.skipIf(!url)('AI task PM controls against PostgreSQL', () => {
     expect(claimed).toMatchObject({ isError: true, data: { code: 'unsupported_kind' } });
     expect(await prisma.aiTask.findUniqueOrThrow({ where: { id: queued.id } })).toMatchObject({ status: 'QUEUED', claimedByPmId: null });
 
-    const rows = (await http('get', '/pm/ai-tasks', tokens.a1).expect(200)).body as { id: string; requeueable: boolean }[];
+    const rows = (await http('get', '/pm/ai-tasks?group=finished', tokens.a1).expect(200)).body as { id: string; requeueable: boolean }[];
     expect(rows.find((row) => row.id === cancelled.id)?.requeueable).toBe(false);
   });
 });

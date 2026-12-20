@@ -16,6 +16,8 @@ import {
 
 /** A claim older than this is abandoned: another PM's agent may claim the task again. */
 export const AI_TASK_LEASE_MS = 30 * 60_000;
+/** A QUEUED task that nobody claimed for this long means the PM's Claude agent is probably not running. */
+export const AGENT_WAIT_MS = 10 * 60_000;
 /** `attempts` counts rejected saves only (a claim or a reclaim does not count). The task is FAILED on the rejection that brings it to this number. */
 export const AI_TASK_MAX_ATTEMPTS = 3;
 export const AI_TASK_LAST_ERROR_MAX = 500;
