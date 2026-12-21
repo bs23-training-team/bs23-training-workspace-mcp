@@ -52,7 +52,7 @@ describe('a typed name that equals a predefined skill', () => {
   });
 
   it('is dropped as a repeat when the predefined skill is ticked', () => {
-    expect(names(intakeOf('react, Rust', ['SQL', 'React']))).toEqual(['React', 'SQL', 'Rust']);
+    expect(names(intakeOf('react, Rust', ['SQL', 'React']))).toEqual(['React', 'Rust', 'SQL']);
     expect(names(intakeOf('REACT', ['React']))).toEqual(['React']);
   });
 
