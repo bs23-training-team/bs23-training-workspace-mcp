@@ -125,7 +125,7 @@ export class QuestionSetTaskHandler implements AiTaskHandler, OnModuleInit {
    * Runs once every batch is staged (or at once for a set of 10 questions or fewer). Rebuilds the plan on the server, checks the whole set once
    * (count, marks, minutes, no repeated question) and writes it in the caller's transaction, then deletes the staged batches.
    */
-  async save(task: AiTaskRecord, _result: unknown, tx: AiTaskTx) {
+  async save(task: AiTaskRecord, _result: unknown, tx: AiTaskTx, _options?: AiTaskRequestOptions) {
     const assessment = await loadReadyAssessment(tx, task.workspaceId, task.targetId);
     if (!assessment) throw new AiTaskRejection('target_not_ready', NOT_READY_MESSAGE, true);
     const plan = planFor(assessment);

@@ -44,7 +44,7 @@ function setup(row: unknown, claimed = 1) {
         if (at >= 0) staged[at] = { taskId: create.taskId, batch: create.batch, questions: create.questions };
         else staged.push({ taskId: create.taskId, batch: create.batch, questions: create.questions });
       }),
-      deleteMany: vi.fn(async () => { staged.length = 0; }),
+      deleteMany: vi.fn(async (_args?: unknown) => { staged.length = 0; }),
     },
     expertiseVersion: {
       findFirst: vi.fn().mockResolvedValue(row),
@@ -258,7 +258,7 @@ describe('QuestionSetTaskHandler', () => {
       await handler.stage(task, batchBody(1), tx, { batch: 1 });
       await handler.onCancel(task, tx);
       expect(staged).toHaveLength(0);
-      expect(db.aiQuestionBatch.deleteMany.mock.calls[0][0].where).toEqual({ workspaceId: 'W1', taskId: 'T1' });
+      expect((db.aiQuestionBatch.deleteMany.mock.calls[0][0] as { where: unknown }).where).toEqual({ workspaceId: 'W1', taskId: 'T1' });
     });
   });
 });
