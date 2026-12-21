@@ -134,3 +134,29 @@ behind, which is a replay once the window has passed.
 owner's next refresh falls into the grace path too). A replay of anything older, or after the window, is detected as before. Logout, a password change, a
 password reset and a PM reset end the sessions, and an ended session is refused before any hash is looked at, so the stored previous hash is useless after them.
 The grace window is the constant `REFRESH_GRACE_MS` in `identity.service.ts`.
+
+## Rate limits (`rate-limit.ts`, `guards/rate-limit.guard.ts`)
+
+Counters are fixed windows kept in this process's memory. A key is one of three kinds: **per IP** (`ip`), **per IP and submitted identifier** (`ip+identifier`), or **per submitted identifier** (`identifier`, no IP in the key). The identifier is the `identifier`, `email` or `workEmail` field of the body, lower-cased and hashed; it is never logged.
+
+| Policy | Route | Counted by | Default | Environment variables |
+| --- | --- | --- | --- | --- |
+| `login` | login | IP + identifier | 10 per 900 s | `AUTH_RATE_LIMIT_LOGIN_MAX`, `..._WINDOW_SECONDS` |
+| `login-ip` | login | IP | 50 per 900 s | `AUTH_RATE_LIMIT_LOGIN_IP_MAX`, `..._WINDOW_SECONDS` |
+| `login-account` | login | identifier | 10 per 900 s | `AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX`, `..._WINDOW_SECONDS` |
+| `password-forgot` | forgot-password | IP + identifier | 5 per 3600 s | `AUTH_RATE_LIMIT_PASSWORD_FORGOT_MAX`, `..._WINDOW_SECONDS` |
+| `password-forgot-ip` | forgot-password | IP | 20 per 3600 s | `AUTH_RATE_LIMIT_PASSWORD_FORGOT_IP_MAX`, `..._WINDOW_SECONDS` |
+| `password-forgot-account` | forgot-password | identifier | 10 per 3600 s | `AUTH_RATE_LIMIT_PASSWORD_FORGOT_ACCOUNT_MAX`, `..._WINDOW_SECONDS` |
+| `refresh` | refresh | IP | 60 per 900 s | `AUTH_RATE_LIMIT_REFRESH_MAX`, `..._WINDOW_SECONDS` |
+| `password-reset` | reset with an emailed link | IP | 10 per 3600 s | `AUTH_RATE_LIMIT_PASSWORD_RESET_MAX`, `..._WINDOW_SECONDS` |
+| `account-provision` | create accounts | IP | 60 per 3600 s | `AUTH_RATE_LIMIT_ACCOUNT_PROVISION_MAX`, `..._WINDOW_SECONDS` |
+| `account-password-reset` | PM resets a trainee's password | IP | 30 per 3600 s | `AUTH_RATE_LIMIT_ACCOUNT_PASSWORD_RESET_MAX`, `..._WINDOW_SECONDS` |
+
+A refused request answers `429` with `Retry-After` and logs `security_event=rate_limited policy=<name> ip=<ip>` (no identifier, no hash). A request without an identifier is not counted by the per-identifier policies, so an anonymous burst cannot fill a shared bucket.
+
+**Why the identifier limits exist:** the IP the API sees is `request.ip`. Behind Vercel and Render that is a CDN edge address that can differ between requests, so the per-IP counters are weak per account. The per-identifier counters do not depend on the IP.
+
+**Trade-offs:**
+- A person who tries 10 wrong passwords for one account is stopped for up to 15 minutes, and anyone can do the same to a victim by sending 10 attempts for that identifier. This is a temporary throttle, not a lockout. A PM resetting a trainee's password is not affected (it has its own policy and does not use the login counters).
+- One account can be addressed by two identifiers (Trainee ID and email), and each has its own bucket.
+- The counters are in memory and reset when the API restarts; with more than one instance each counts alone (review item R16).
