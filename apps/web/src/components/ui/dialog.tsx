@@ -5,13 +5,23 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** Accessible dialog: focus trap, Escape to close, focus restore (SRS §4 accessibility). */
-export function Dialog({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+/** A normal dialog closes on Escape and on a click outside it. A persistent one (opt-in) closes only from its own buttons. */
+export const closesOnEscape = (key: string, persistent?: boolean) => key === "Escape" && !persistent;
+export const closesOnBackdropClick = (persistent?: boolean) => !persistent;
+
+/**
+ * Accessible dialog: focus trap, Escape to close, focus restore (SRS §4 accessibility).
+ * `persistent` is for a dialog that holds something shown only once (a temporary password): Escape, a click outside and the
+ * corner X do nothing, so only the buttons in the dialog close it. Default: off, every other dialog is unchanged.
+ */
+export function Dialog({ open, onClose, title, children, footer, wide, persistent }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean; persistent?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
+  const persistentRef = useRef(persistent);
   useEffect(() => {
     onCloseRef.current = onClose;
+    persistentRef.current = persistent;
   });
 
   useEffect(() => {
@@ -21,7 +31,7 @@ export function Dialog({ open, onClose, title, children, footer, wide }: { open:
     const focusables = () => Array.from(node?.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])') ?? []);
     (focusables()[1] ?? focusables()[0])?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (closesOnEscape(e.key, persistentRef.current)) {
         e.preventDefault();
         onCloseRef.current();
       }
@@ -51,15 +61,17 @@ export function Dialog({ open, onClose, title, children, footer, wide }: { open:
   if (!open || typeof document === "undefined") return null;
   // Rendered in <body>: inside the sticky, blurred top bar a fixed overlay would be clipped to the bar.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && closesOnBackdropClick(persistent) && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white shadow-xl sm:rounded-2xl", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white px-5 py-4">
           <h2 id={titleId} className="text-base font-semibold">
             {title}
           </h2>
-          <button onClick={onClose} aria-label="Close dialog" className="rounded-md p-1 text-muted hover:bg-slate-100">
-            <X className="h-5 w-5" />
-          </button>
+          {!persistent && (
+            <button onClick={onClose} aria-label="Close dialog" className="rounded-md p-1 text-muted hover:bg-slate-100">
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
         <div className="space-y-4 px-5 py-4">{children}</div>
         {footer && <div className="sticky bottom-0 flex justify-end gap-2 border-t border-line bg-white px-5 py-3">{footer}</div>}
