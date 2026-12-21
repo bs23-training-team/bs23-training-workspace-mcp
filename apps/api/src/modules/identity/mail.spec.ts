@@ -135,6 +135,28 @@ describe('mail providers', () => {
         });
     });
 
+    it('the brevo provider logs the HTTP status and a short error code, never the message, body or address', async () => {
+        const body = JSON.stringify({ code: 'unauthorized', message: 'Key test-key is not allowed for jane.doe@example.com from this IP' });
+        const refused = vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status: 401 }));
+        const noCode = vi.fn<typeof fetch>().mockResolvedValue(new Response('<html>oops test-key</html>', { status: 502 }));
+        const longCode = vi.fn<typeof fetch>().mockResolvedValue(
+            new Response(JSON.stringify({ code: 'x'.repeat(200) + ' jane.doe@example.com' }), { status: 400 }),
+        );
+
+        const output = await capture(async () => {
+            expect(await brevo(refused).send(message)).toBe(false);
+            expect(await brevo(noCode).send(message)).toBe(false);
+            expect(await brevo(longCode).send(message)).toBe(false);
+        });
+
+        expect(output).toContain('HTTP 401 code=unauthorized');
+        expect(output).toMatch(/HTTP 502\)/);
+        expect(output).toMatch(/HTTP 400\)/);
+        for (const secret of ['test-key', 'jane.doe', 'not allowed', 'oops', 'SECRETTOKEN123']) {
+            expect(output).not.toContain(secret);
+        }
+    });
+
     it('the brevo provider reports a refusal or a network failure as not sent, without logging secrets', async () => {
         const refused = vi.fn<typeof fetch>().mockResolvedValue(new Response('bad key test-key', { status: 401 }));
         const offline = vi.fn<typeof fetch>().mockRejectedValue(new Error('offline'));
