@@ -31,6 +31,32 @@ describe("draftNotice", () => {
   });
 });
 
+describe("a draft that waits for its outline", () => {
+  it("says it waits for the agent to write the outline and shows no lesson count", () => {
+    const notice = draftNotice({ status: "OUTLINING", lessonsReady: 0, lessonsTotal: 20, waitingForPm: false });
+    expect(notice).toBe("Waiting for the agent to write the outline. This page checks every 15 seconds.");
+    expect(notice).not.toMatch(/\d+ of \d+/);
+    expect(draftStage("OUTLINING")).toBe("Writing the outline");
+  });
+
+  it("still shows the lesson count once the lessons are being written", () => {
+    expect(draftNotice({ status: "WRITING", lessonsReady: 0, lessonsTotal: 20, waitingForPm: false })).toContain("0 of 20 lessons ready");
+  });
+
+  it("a failed task is still reported first", () => {
+    expect(draftNotice({ status: "OUTLINING", lessonsReady: 0, lessonsTotal: 20, waitingForPm: true })).toContain("failed or was cancelled");
+  });
+
+  it("takes waitingLong from the list, so the first card is already right", () => {
+    const [first, second] = runningFromList([
+      { draftId: "d1", title: "Docker", status: "OUTLINING", createdAt: "2026-12-01T10:00:00.000Z", lessonsReady: 0, lessonsTotal: 4, waitingLong: true },
+      { draftId: "d2", title: "Git", status: "OUTLINING", createdAt: "2026-12-01T10:00:00.000Z", lessonsReady: 0, lessonsTotal: 4 },
+    ]);
+    expect(first?.progress?.waitingLong).toBe(true);
+    expect(second?.progress).not.toHaveProperty("waitingLong");
+  });
+});
+
 describe("draft stages", () => {
   it("says the final assessment is being written once the lessons are built", () => {
     expect(draftNotice({ status: "WRITING_ASSESSMENT", lessonsReady: 4, lessonsTotal: 4, waitingForPm: false })).toContain("writing the final assessment");

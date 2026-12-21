@@ -16,7 +16,7 @@ export type CourseDraftState = {
   waitingForPm: boolean;
   /** The final assessment task failed or was cancelled: retry it on the AI tasks page. */
   assessmentFailed: boolean;
-  /** A task of the draft has waited more than 10 minutes with nobody claiming it. Absent in older answers. */
+  /** A task of the draft has shown no sign of an agent for more than 10 minutes (queued and unclaimed, or claimed and silent). Absent in older answers. */
   waitingLong?: boolean;
 };
 
@@ -31,6 +31,8 @@ export function isDraftStart(response: unknown): response is DraftStart {
 export function draftNotice(state: Pick<CourseDraftState, "lessonsReady" | "lessonsTotal" | "waitingForPm"> & Partial<Pick<CourseDraftState, "status" | "assessmentFailed">>): string {
   if (state.assessmentFailed) return "The final assessment failed. Retry it on the AI tasks page.";
   if (state.waitingForPm) return "An AI task failed or was cancelled. Retry it on the AI tasks page.";
+  // No lesson exists before the outline is written, so there is no count to show yet.
+  if (state.status === "OUTLINING") return "Waiting for the agent to write the outline. This page checks every 15 seconds.";
   if (state.status === "ASSEMBLING") return "The lessons are ready. The course is being built. This page checks every 15 seconds.";
   if (state.status === "WRITING_ASSESSMENT") {
     return "The lessons are ready. The AI agent is now writing the final assessment. This page checks every 15 seconds.";
@@ -38,8 +40,9 @@ export function draftNotice(state: Pick<CourseDraftState, "lessonsReady" | "less
   return `The course is being written by the AI agent: ${state.lessonsReady} of ${state.lessonsTotal} lessons ready. This page checks every 15 seconds.`;
 }
 
-/** The stage of an AI course, as a short badge: writing lessons / building the course / writing the final assessment. */
+/** The stage of an AI course, as a short badge: writing the outline / writing lessons / building the course / writing the final assessment. */
 export function draftStage(status: DraftStatus | undefined): string {
+  if (status === "OUTLINING") return "Writing the outline";
   if (status === "ASSEMBLING") return "Building the course";
   return status === "WRITING_ASSESSMENT" ? "Writing the final assessment" : "Writing lessons";
 }
@@ -52,6 +55,8 @@ export type CourseDraftListItem = {
   createdAt: string;
   lessonsReady: number;
   lessonsTotal: number;
+  /** Same meaning as in the state of one draft. Absent in older answers. */
+  waitingLong?: boolean;
 };
 
 /** A draft the page follows: its title and the last answer about how far it is (null until the first one). */
@@ -70,6 +75,7 @@ export function runningFromList(items: CourseDraftListItem[]): RunningDraft[] {
       courseId: null,
       waitingForPm: false,
       assessmentFailed: false,
+      ...(item.waitingLong === undefined ? {} : { waitingLong: item.waitingLong }),
     },
   }));
 }
