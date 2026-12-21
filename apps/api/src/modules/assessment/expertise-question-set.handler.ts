@@ -13,6 +13,8 @@ import {
 import { labelByTarget } from '../ai-tasks/pm-labels.js';
 import { normalizedQuestionText, validateExpertiseQuestions } from './expertise-question-output.js';
 import { BATCH_SIZE, batchCount, batchSlice } from './expertise-question-batches.js';
+import { candidateContextFor } from './expertise-intake-topics.js';
+import { parseIntake } from './intake-input.js';
 import type { PlannedQuestion } from './expertise-question-plan.js';
 import { QUESTION_SET_INSTRUCTIONS, QUESTION_SET_OUTPUT_FORMAT } from './expertise-question-instructions.js';
 import { NOT_READY_MESSAGE, loadReadyAssessment, persistExpertiseQuestionSet, planFor } from './expertise-question-set.js';
@@ -53,7 +55,8 @@ export class QuestionSetTaskHandler implements AiTaskHandler, OnModuleInit {
   }
 
   /**
-   * The rules, this batch's slice of the plan and the answer format. The plan holds topics, categories, levels, marks and minutes only.
+   * The rules, this batch's slice of the plan and the answer format. The plan holds topics, categories, levels, kinds, marks and minutes.
+   * candidateContext adds cleaned names from the intake (skills, interests, roles, project skills) as untrusted data; it never goes into the instructions.
    * `batch` is 1-based and defaults to 1; a set of 10 questions or fewer is batch 1 of 1.
    */
   async getContext(task: AiTaskRecord, tx: AiTaskTx, options?: AiTaskRequestOptions) {
@@ -69,6 +72,7 @@ export class QuestionSetTaskHandler implements AiTaskHandler, OnModuleInit {
       totalBatches,
       batchSize: BATCH_SIZE,
       plan: batchSlice(plan, batch),
+      candidateContext: candidateContextFor(parseIntake(assessment.intake, 'stored')),
       outputFormat: QUESTION_SET_OUTPUT_FORMAT,
     };
   }
