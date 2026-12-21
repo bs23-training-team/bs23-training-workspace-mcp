@@ -20,7 +20,7 @@ import { IdentityService } from '../modules/identity/identity.service.js';
 import { configureApp, trustProxyHops } from './configure-app.js';
 
 async function makeApp(trustProxy: string | undefined) {
-  const h = await makeHarness({ AUTH_RATE_LIMIT_LOGIN_MAX: '1000', AUTH_RATE_LIMIT_LOGIN_IP_MAX: '2' });
+  const h = await makeHarness({ AUTH_RATE_LIMIT_LOGIN_MAX: '1000', AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '1000', AUTH_RATE_LIMIT_LOGIN_IP_MAX: '2' });
   await seedAccounts(h);
   const moduleRef = await Test.createTestingModule({
     controllers: [IdentityController],

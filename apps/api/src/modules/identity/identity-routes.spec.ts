@@ -111,6 +111,7 @@ describe('auth routes through the real controller and guards', () => {
     beforeAll(async () => {
         ctx = await makeApp({
             AUTH_RATE_LIMIT_LOGIN_MAX: '1000',
+            AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '1000',
             AUTH_RATE_LIMIT_LOGIN_IP_MAX: '1000',
             AUTH_RATE_LIMIT_ACCOUNT_PROVISION_MAX: '1000',
         });
@@ -413,7 +414,8 @@ describe('auth routes through the real controller and guards', () => {
 
 describe('rate limiting through the real RateLimitGuard', () => {
     it('login: the 11th attempt for one identifier is 429 with Retry-After; another IP and identifier are unaffected', async () => {
-        const ctx = await makeApp();
+        // The per-account limit is raised here so this test keeps checking the per-IP and per-IP+identifier policies on their own.
+        const ctx = await makeApp({ AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '1000' });
         const ip = nextIp();
         const attempt = (identifier = 'pm001@bs23.test', from = ip) =>
             ctx.send('post', '/auth/login', { ip: from, body: { identifier, password: 'Wrong-Passw0rd' } });
@@ -435,10 +437,43 @@ describe('rate limiting through the real RateLimitGuard', () => {
         await ctx.app.close();
     });
 
+    it('login: the 11th attempt for one identifier is 429 even when every attempt comes from another IP', async () => {
+        const ctx = await makeApp();
+        const attempt = (identifier: string) =>
+            ctx.send('post', '/auth/login', { ip: nextIp(), body: { identifier, password: 'Wrong-Passw0rd' } });
+
+        for (let i = 0; i < 10; i++) {
+            expect((await attempt('acct-limit@bs23.test')).status).toBe(401);
+        }
+        const blocked = await attempt('acct-limit@bs23.test');
+        expect(blocked.status).toBe(429);
+        expect(blocked.headers['retry-after']).toBeDefined();
+        expect(blocked.body).toMatchObject({ statusCode: 429, message: 'Too many attempts. Try again later.' });
+
+        // Another identifier from a fresh IP is not affected.
+        expect((await attempt('acct-limit-other@bs23.test')).status).toBe(401);
+        await ctx.app.close();
+    });
+
+    it('forgot-password: the 11th request for one identifier is 429 even when every request comes from another IP', async () => {
+        const ctx = await makeApp();
+        const ask = (workEmail: string) => ctx.send('post', '/auth/password/forgot', { ip: nextIp(), body: { workEmail } });
+
+        for (let i = 0; i < 10; i++) {
+            expect((await ask('forgot-limit@bs23.test')).status).toBe(200);
+        }
+        const blocked = await ask('forgot-limit@bs23.test');
+        expect(blocked.status).toBe(429);
+        expect(blocked.headers['retry-after']).toBeDefined();
+        expect((await ask('forgot-other@bs23.test')).status).toBe(200);
+        await ctx.app.close();
+    });
+
     it('password reset and forgot-password are throttled too', async () => {
         const ctx = await makeApp({
             AUTH_RATE_LIMIT_PASSWORD_RESET_MAX: '2',
             AUTH_RATE_LIMIT_PASSWORD_FORGOT_MAX: '2',
+            AUTH_RATE_LIMIT_PASSWORD_FORGOT_ACCOUNT_MAX: '2',
         });
         const ip = nextIp();
 

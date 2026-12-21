@@ -51,6 +51,7 @@ describe.skipIf(!url)('refresh grace against PostgreSQL', () => {
       WEB_APP_URL: 'http://localhost:3000',
       MAIL_PROVIDER: 'console',
       AUTH_RATE_LIMIT_LOGIN_MAX: '1000',
+      AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '1000',
       AUTH_RATE_LIMIT_LOGIN_IP_MAX: '1000',
       AUTH_RATE_LIMIT_REFRESH_MAX: '1000',
     });

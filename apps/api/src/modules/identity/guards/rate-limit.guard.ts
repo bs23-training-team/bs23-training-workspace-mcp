@@ -27,8 +27,8 @@ const hashShort = (value: string) =>
     createHash('sha256').update(value).digest('hex').slice(0, 16);
 
 /**
- * Counts requests per client IP (and per submitted identifier for the
- * credential routes) and answers 429 with a Retry-After header when a limit is
+ * Counts requests per client IP, per IP and submitted identifier, and per
+ * submitted identifier alone (login and forgot-password) and answers 429 with a Retry-After header when a limit is
  * exceeded. Runs BEFORE validation, so it reads the raw body defensively.
  *
  * The client IP is `request.ip`. Behind a reverse proxy Express only reports
@@ -68,10 +68,20 @@ export class RateLimitGuard implements CanActivate {
 
         for (const name of names) {
             const policy = policies[name];
+
+            // Per-identifier policies ignore the IP. Without an identifier there
+            // is no account to protect, so they do not count (otherwise an
+            // anonymous burst would fill one shared bucket for everybody).
+            if (policy.by === 'identifier' && identifier === 'none') {
+                continue;
+            }
+
             const key =
-                policy.by === 'ip+identifier'
-                    ? `${name}|${ip}|${identifier}`
-                    : `${name}|${ip}`;
+                policy.by === 'identifier'
+                    ? `${name}|${identifier}`
+                    : policy.by === 'ip+identifier'
+                        ? `${name}|${ip}|${identifier}`
+                        : `${name}|${ip}`;
             const result = this.store.hit(key, policy.limit, policy.windowSeconds * 1000);
 
             if (!result.allowed && !blockedBy) {
