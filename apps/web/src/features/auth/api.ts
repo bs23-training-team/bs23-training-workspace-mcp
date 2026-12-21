@@ -8,7 +8,7 @@
 // nothing about it is written to the browser's storage.
 
 import { useEffect, useSyncExternalStore } from "react";
-import { ApiError, hasSession, markSignedIn, markSignedOut, onSessionEnded, request } from "@/lib/api-client";
+import { ApiError, hasSession, isServerUnavailable, markSignedIn, markSignedOut, onSessionEnded, request, SESSION_CHECK_TIMEOUT_MS } from "@/lib/api-client";
 import { fail, ok, type Result } from "@/lib/result";
 import type { Resource, Role } from "@/lib/types";
 
@@ -39,7 +39,15 @@ export type SessionUser = {
 
 type LoginResponse = { accessToken: string; refreshToken: string; user: ApiUser };
 
-export type SessionState = "checking" | "signed-in" | "signed-out";
+/** "unavailable": the API did not answer the session check (slow, starting or down). The person is NOT signed out. */
+export type SessionState = "checking" | "signed-in" | "signed-out" | "unavailable";
+
+/** While the API is unavailable, the session check is repeated this often, at most SESSION_RETRY_LIMIT times (about a minute). */
+export const SESSION_RETRY_MS = 4_000;
+export const SESSION_RETRY_LIMIT = 15;
+
+/** What the person sees (and the sign-in page says) while the server is not answering. */
+export const SERVER_STARTING_TEXT = "The server is starting. This can take up to a minute.";
 
 // The answer to "is someone signed in?" is ONE value for the whole app. It must not live in a component's state:
 // Next.js keeps visited pages (with their state) and shows them again, so a stale "signed-out" would survive.
@@ -76,7 +84,7 @@ function forgetAccount() {
 
 /** Asks the API for the signed-in account and keeps it. A changed name or a forced password change shows at once. */
 async function refreshMe() {
-  const { user } = await request<{ user: ApiUser }>("/auth/me");
+  const { user } = await request<{ user: ApiUser }>("/auth/me", { timeoutMs: SESSION_CHECK_TIMEOUT_MS });
   if (hasSession()) setMe(user); // not if the person signed out while we waited
 }
 
@@ -87,11 +95,13 @@ export async function login(identifier: string, password: string, remember: bool
   try {
     const r = await request<LoginResponse>("/auth/login", { method: "POST", auth: false, body: { identifier: identifier.trim(), password, rememberMe: remember } });
     markSignedIn(); // the API has put the tokens in HttpOnly cookies: the page never sees them
+    stopRetrying();
+    retries = 0;
     setMe(r.user);
     setSession("signed-in");
     return ok({ user: me! });
   } catch (e) {
-    return fail(errorText(e));
+    return fail(isServerUnavailable(e) ? `${SERVER_STARTING_TEXT} Wait a moment, then press Sign in again.` : errorText(e));
   }
 }
 
@@ -119,33 +129,76 @@ export async function logout() {
 /**
  * Asks the API who the browser's cookies belong to (the page cannot see the cookies, so it always asks).
  * - "signed-in": the API knows them (the account is read again, so a changed name or forced password change shows).
- * - "signed-out": no valid cookies, or the API ended the session (it was revoked or the account was archived).
- * - "unavailable": the API could not answer. The person is NOT signed out for that.
+ * - "signed-out": the API CLEARLY refused: 401 or 403 (the cookies are not accepted, the session was revoked or the account archived).
+ * - "unavailable": the API could not answer (network failure, timeout, 5xx, a 502/504 from the proxy), or a 401 whose cookie renewal
+ *   could not be answered. The person is NOT signed out for that.
  */
 async function askApi(): Promise<"signed-in" | "signed-out" | "unavailable"> {
   try {
     await refreshMe();
     return hasSession() ? "signed-in" : "signed-out";
   } catch (e) {
-    // The API client marks the session over only when the API refuses to renew the cookies. A 401 with the session
-    // still marked means the renewal could not be answered.
-    return e instanceof ApiError && e.status === 401 && !hasSession() ? "signed-out" : "unavailable";
+    const refused = e instanceof ApiError && (e.status === 401 || e.status === 403) && !e.renewalFailed;
+    return refused ? "signed-out" : "unavailable";
   }
 }
 
 let asking: Promise<void> | null = null;
+let retries = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function stopRetrying() {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+/** One more check after SESSION_RETRY_MS, until SESSION_RETRY_LIMIT is used up. Never an endless loop. */
+function scheduleRetry() {
+  if (retryTimer || retries >= SESSION_RETRY_LIMIT) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    retries += 1;
+    void restoreSession();
+  }, SESSION_RETRY_MS);
+}
 
 /** Asks once, however many components wait. "unavailable" does NOT sign the person out. */
-function restoreSession() {
+export function restoreSession() {
   asking ??= askApi()
     .then((answer) => {
       if (answer === "signed-out") forgetAccount();
-      setSession(answer === "signed-out" ? "signed-out" : "signed-in");
+      // A person this tab already knows keeps the page they are on while the API is away.
+      const keepsAccount = answer === "unavailable" && me !== null && hasSession();
+      if (answer === "unavailable" && !keepsAccount) scheduleRetry();
+      else {
+        stopRetrying();
+        retries = 0;
+      }
+      setSession(answer === "unavailable" && !keepsAccount ? "unavailable" : answer === "signed-out" ? "signed-out" : "signed-in");
+      notifyWatchers(); // the retry count changed
     })
     .finally(() => {
       asking = null;
     });
   return asking;
+}
+
+/** The "Try again" button: starts a fresh round of checks. */
+export function retrySession() {
+  stopRetrying();
+  retries = 0;
+  notifyWatchers();
+  return restoreSession();
+}
+
+/** The current answer outside React (the shell reads it through `useApiSession`). */
+export function getSessionState(): SessionState {
+  return session;
+}
+
+/** True when the automatic checks are used up and the person has to press "Try again". */
+export function useSessionRetriesUsedUp() {
+  return useSyncExternalStore(watchSession, () => session === "unavailable" && retries >= SESSION_RETRY_LIMIT, () => false);
 }
 
 // The API ended the session while the person was on a page.
@@ -157,13 +210,15 @@ if (typeof window !== "undefined") {
 }
 
 /**
- * The shell's answer to "is someone signed in?". It starts as "checking" (show a loading screen, never a guess), and becomes "signed-out" as soon as the API ends the session. When the API cannot be reached, the person
- * keeps the account it already has.
+ * The shell's answer to "is someone signed in?". It starts as "checking" (show a loading screen, never a guess), and becomes "signed-out" only when the API clearly refuses the cookies.
+ * When the API cannot be reached it becomes "unavailable" (the shell says the server is starting and the check repeats); a person this tab already knows keeps the account it has.
  */
 export function useApiSession(): SessionState {
   const state = useSyncExternalStore(watchSession, () => session, () => "checking" as const);
   useEffect(() => {
     // Ask unless we already know: the first load, or this tab has not yet seen the API accept the cookies.
+    // While "unavailable" the timer in restoreSession repeats the check, so it is not asked again from here.
+    if (state === "unavailable") return;
     if (session !== "signed-in" || !hasSession()) void restoreSession();
   }, [state]);
   return state;

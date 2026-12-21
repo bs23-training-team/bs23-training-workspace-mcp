@@ -50,6 +50,23 @@ export class ApiError extends Error {
     super(message);
     this.name = "ApiError";
   }
+
+  /** True when the call got a 401 and the cookies could not be renewed because the server did not answer (not because they were refused). */
+  renewalFailed = false;
+
+  /** True when the answer had no JSON body. The API always answers with JSON, so this is the proxy's own error page (it cannot reach the API). */
+  plainBody = false;
+}
+
+/** How long the session check waits for the API before it counts as "not answering". A GET, so giving up is safe. */
+export const SESSION_CHECK_TIMEOUT_MS = 10_000;
+
+/** The answers that mean "the server is slow or down" (a failed fetch is status 0, the proxy answers 502 or 504). */
+const SERVER_UNAVAILABLE_STATUSES = [0, 502, 503, 504];
+export function isServerUnavailable(e: unknown): boolean {
+  if (!(e instanceof ApiError)) return false;
+  // The Next.js proxy answers a plain 500 ("Internal Server Error") when the API hangs up or is paused.
+  return SERVER_UNAVAILABLE_STATUSES.includes(e.status) || (e.status === 500 && e.plainBody);
 }
 
 const SESSION_ENDED = "bs23:session-ended";
@@ -71,20 +88,27 @@ type Options = {
   auth?: boolean;
   /** A multipart upload (e.g. the profile photo). The browser sets the Content-Type boundary itself. */
   form?: FormData;
+  /** Give up waiting after this many ms (counts as "cannot reach the server"). Only for safe GET calls: never for a refresh or a write. */
+  timeoutMs?: number;
 };
 
 async function send(path: string, options: Options) {
   const headers: Record<string, string> = { ...CSRF_HEADER };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  const controller = options.timeoutMs ? new AbortController() : undefined;
+  const timer = controller && setTimeout(() => controller.abort(), options.timeoutMs);
   try {
     return await fetch(`${BASE_URL}${path}`, {
       method: options.method ?? "GET",
       headers,
       credentials: "include",
       body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
+      signal: controller?.signal,
     });
   } catch {
     throw new ApiError("Cannot reach the server. Is the API running?", 0);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -138,6 +162,7 @@ type ErrorFields = { message?: string | string[]; code?: string; details?: Recor
 async function toError(res: Response): Promise<ApiError> {
   let message = `Request failed (${res.status}).`;
   let fields: ErrorFields = {};
+  let plainBody = false;
   try {
     const body = (await res.json()) as ErrorFields & { error?: ErrorFields | string };
     // Two shapes: Nest's { message, code } and some modules' { error: { code, message, details } }.
@@ -145,9 +170,11 @@ async function toError(res: Response): Promise<ApiError> {
     if (Array.isArray(fields.message)) message = fields.message.join(" ");
     else if (fields.message) message = fields.message;
   } catch {
-    /* the body was not JSON: keep the generic message */
+    plainBody = true; // the body was not JSON: keep the generic message
   }
-  return new ApiError(message, res.status, fields.code, fields.details);
+  const error = new ApiError(message, res.status, fields.code, fields.details);
+  error.plainBody = plainBody;
+  return error;
 }
 
 async function call(path: string, options: Options): Promise<Response> {
@@ -157,18 +184,24 @@ async function call(path: string, options: Options): Promise<Response> {
   // A 401 can also refuse this one request (e.g. "Current password is incorrect."), so the session
   // is over only when the API refuses the refresh cookie too.
   let sessionOver = false;
+  let renewalFailed = false;
 
   if (res.status === 401 && auth) {
     const result = await refreshTokens(startedAt);
     if (result === "retry") res = await send(path, options);
-    else sessionOver = result === "ended";
+    else {
+      sessionOver = result === "ended";
+      renewalFailed = result === "unavailable";
+    }
   }
   if (!res.ok) {
     if (sessionOver) {
       markSignedOut();
       window.dispatchEvent(new Event(SESSION_ENDED)); // the shell sends the person to /login
     }
-    throw await toError(res);
+    const error = await toError(res);
+    error.renewalFailed = renewalFailed;
+    throw error;
   }
   if (auth) markSignedIn();
   return res;
