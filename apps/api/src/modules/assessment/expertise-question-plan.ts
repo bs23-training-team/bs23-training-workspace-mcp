@@ -39,7 +39,7 @@ function pick(index: number, count: number): number {
 }
 
 function directTopics(skills: IntakeSkill[], count: number): Topic[] {
-  const seen = new Array<number>(skills.length).fill(0);
+  const seen = Array.from({ length: skills.length }, () => 0);
   return Array.from({ length: count }, (_, index) => {
     const place = pick(index, skills.length);
     const skill = skills[place];
@@ -49,7 +49,7 @@ function directTopics(skills: IntakeSkill[], count: number): Topic[] {
 }
 
 function relatedTopics(areas: string[], profile: Profile, count: number, level?: QuestionLevel): Topic[] {
-  const seen = new Array<number>(areas.length).fill(0);
+  const seen = Array.from({ length: areas.length }, () => 0);
   return Array.from({ length: count }, (_, index) => {
     const place = pick(index, areas.length);
     const occurrence = seen[place]++;
