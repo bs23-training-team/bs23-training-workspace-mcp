@@ -67,6 +67,8 @@ export type CourseWithModules = Course & {
   modules: CourseModule[];
   /** Only in a trainee's answer: where the course's final assessment stands for this learner. */
   finalAssessment?: CourseFinalAssessmentView;
+  /** Only in a trainee's answer: the due date of their assignment as YYYY-MM-DD, or null. A PM's answer never has it. */
+  dueDate?: string | null;
 };
 
 /** A lesson with its content, as `GET /courses/lessons/:lessonId` returns it. */
