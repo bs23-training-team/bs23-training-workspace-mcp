@@ -11,10 +11,9 @@ function Inner() {
   const fromAddress = useSearchParams().get("token") ?? "";
   // The token is read once into state, then taken out of the address bar and the history entry (see reset-token.ts).
   const [token, setToken] = useState(fromAddress);
+  if (rememberResetToken(token, fromAddress) !== token) setToken(rememberResetToken(token, fromAddress)); // a new link replaces the held token
   useEffect(() => {
-    if (!fromAddress) return;
-    setToken((held) => rememberResetToken(held, fromAddress));
-    window.history.replaceState(window.history.state, "", withoutResetToken(window.location.href));
+    if (fromAddress) window.history.replaceState(window.history.state, "", withoutResetToken(window.location.href));
   }, [fromAddress]);
   const [pw, setPw] = useState("");
   const [confirm, setConfirm] = useState("");

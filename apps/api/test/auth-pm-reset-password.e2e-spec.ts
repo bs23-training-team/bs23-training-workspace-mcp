@@ -8,6 +8,7 @@ import type { INestApplication } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { resetLockKey } from '../src/modules/identity/account-provisioning.service.js';
 import { IdentityModule } from '../src/modules/identity/identity.module.js';
 import { hashPassword } from '../src/modules/identity/password.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
@@ -19,7 +20,7 @@ if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST
   throw new Error('The PM password reset e2e requires a throwaway test database and E2E_CONFIRM_TEST_DB=yes.');
 }
 
-const RATE_LIMIT = 12;
+const RATE_LIMIT = 20;
 const OLD_PASSWORD = `Old-${randomBytes(6).toString('hex')}-Pw1`;
 const NEW_PASSWORD = `New-${randomBytes(6).toString('hex')}-Pw2`;
 
@@ -153,6 +154,32 @@ describe.skipIf(!url)('PM resets a trainee password against PostgreSQL', () => {
     await reset(archivedId, pm.accessToken).expect(409);
     const other = await prisma.credential.findFirstOrThrow({ where: { userId: otherTraineeId } });
     expect(other.passwordChangedAt).toBeNull();
+  });
+
+  it('serializes resets of one trainee with the advisory lock: 409 while another reset holds it, 200 once it is free', async () => {
+    const pm = (await login(pmEmail, OLD_PASSWORD).expect(200)).body as { accessToken: string };
+
+    await prisma.$transaction(async (tx) => {
+      // Stands in for a reset of the same trainee that is still running in another connection.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${resetLockKey(traineeId)}))`;
+      const busy = await reset(traineeId, pm.accessToken);
+      expect(busy.status).toBe(409);
+      expect(busy.body).toMatchObject({ message: 'A reset for this trainee is already in progress.' });
+      expect(busy.headers['cache-control']).toBe('no-store');
+    });
+
+    const again = await reset(traineeId, pm.accessToken);
+    expect(again.status).toBe(200);
+    expect(typeof again.body.temporaryPassword).toBe('string');
+  });
+
+  it('two simultaneous resets never both fail and never end in a server error', async () => {
+    const pm = (await login(pmEmail, OLD_PASSWORD).expect(200)).body as { accessToken: string };
+    const answers = await Promise.all([reset(traineeId, pm.accessToken), reset(traineeId, pm.accessToken)]);
+    const statuses = answers.map((answer) => answer.status).sort((a, b) => a - b);
+
+    expect(statuses.every((status) => status === 200 || status === 409)).toBe(true);
+    expect(statuses).toContain(200);
   });
 
   it('answers 429 with Retry-After once the limit of the route is used', async () => {

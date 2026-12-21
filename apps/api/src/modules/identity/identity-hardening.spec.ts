@@ -488,10 +488,10 @@ describe('R10: a password change never undoes a reset that happened meanwhile', 
 });
 
 describe('R11: two resets of the same trainee do not run at once', () => {
-    const actor = (pm: { pmId: string; workspaceId: string }) => ({
-        sub: pm.pmId,
+    const actor = (pm: Record<string, any>) => ({
+        sub: pm.pmId as string,
         role: 'PM' as const,
-        workspaceId: pm.workspaceId,
+        workspaceId: pm.workspaceId as string,
     });
 
     it('answers the second request 409 while the first is running, and the first one wins', async () => {
