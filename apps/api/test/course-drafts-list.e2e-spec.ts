@@ -112,11 +112,11 @@ describe.skipIf(!url)('GET /courses/drafts against PostgreSQL', () => {
       ],
     });
 
-    const body = (await list(pm).expect(200)).body as { draftId: string; title: string; status: string; createdAt: string; lessonsReady: number; lessonsTotal: number }[];
+    const body = (await list(pm).expect(200)).body as { draftId: string; title: string; status: string; createdAt: string; lessonsReady: number; lessonsTotal: number; waitingLong: boolean }[];
     expect(body).toEqual([
-      { draftId: assembling.id, title: 'Node', status: 'ASSEMBLING', createdAt: '2026-12-03T10:00:00.000Z', lessonsReady: 0, lessonsTotal: 4 },
-      { draftId: writing.id, title: 'React', status: 'WRITING', createdAt: '2026-12-02T10:00:00.000Z', lessonsReady: 2, lessonsTotal: 4 },
-      { draftId: oldest.id, title: 'Docker', status: 'OUTLINING', createdAt: '2026-12-01T10:00:00.000Z', lessonsReady: 0, lessonsTotal: 4 },
+      { draftId: assembling.id, title: 'Node', status: 'ASSEMBLING', createdAt: '2026-12-03T10:00:00.000Z', lessonsReady: 0, lessonsTotal: 4, waitingLong: false },
+      { draftId: writing.id, title: 'React', status: 'WRITING', createdAt: '2026-12-02T10:00:00.000Z', lessonsReady: 2, lessonsTotal: 4, waitingLong: false },
+      { draftId: oldest.id, title: 'Docker', status: 'OUTLINING', createdAt: '2026-12-01T10:00:00.000Z', lessonsReady: 0, lessonsTotal: 4, waitingLong: false },
     ]);
   });
 

@@ -343,7 +343,7 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     await prisma.aiTask.update({ where: { id: task.id }, data: { status: 'CANCELLED' } });
     expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ status: 'OUTLINING', waitingForPm: true });
   });
-  it('waitingLong is true only when a QUEUED task of the draft has waited more than 10 minutes', async () => {
+  it('waitingLong is true when a QUEUED task has waited, or a CLAIMED task has been silent, for more than 10 minutes (the draft and the list agree)', async () => {
     const title = `Long wait ${run.slice(0, 8)}`;
     const started = (await api('post', '/generate', pm).send({ title }).expect(201)).body as { draftId: string };
     const task = await prisma.aiTask.findFirstOrThrow({ where: { workspaceId, targetId: started.draftId } });
@@ -352,7 +352,15 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
     expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ waitingLong: false });
     await prisma.aiTask.update({ where: { id: task.id }, data: { updatedAt: new Date(Date.now() - 11 * 60_000) } });
     expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ waitingLong: true });
+    const listed = async () => ((await api('get', '/drafts', pm).expect(200)).body as { draftId: string; waitingLong: boolean }[]).find((d) => d.draftId === started.draftId);
+    expect(await listed()).toMatchObject({ waitingLong: true }); // the first answer of the list is already right
+    await prisma.aiTask.update({ where: { id: task.id }, data: { status: 'CLAIMED', updatedAt: new Date(Date.now() - 9 * 60_000) } });
+    expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ waitingLong: false });
+    expect(await listed()).toMatchObject({ waitingLong: false });
     await prisma.aiTask.update({ where: { id: task.id }, data: { status: 'CLAIMED', updatedAt: new Date(Date.now() - 11 * 60_000) } });
+    expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ waitingLong: true });
+    expect(await listed()).toMatchObject({ waitingLong: true });
+    await prisma.aiTask.update({ where: { id: task.id }, data: { status: 'DONE' } });
     expect((await api('get', `/drafts/${started.draftId}`, pm).expect(200)).body).toMatchObject({ waitingLong: false });
   });
 });

@@ -19,6 +19,14 @@ import {
 export const AI_TASK_LEASE_MS = 30 * 60_000;
 /** A QUEUED task that nobody claimed for this long means the PM's Claude agent is probably not running. */
 export const AGENT_WAIT_MS = 10 * 60_000;
+
+/**
+ * Whether a task has had no sign of an agent for AGENT_WAIT_MS: it is QUEUED and nobody claimed it, or it is CLAIMED and nothing happened
+ * since (a dead agent keeps its claim until the 30-minute lease ends). `updatedAt` changes on a claim, a reclaim and a rejected save.
+ */
+export function isAgentSilent(task: { status: string; updatedAt: Date }, now = Date.now()): boolean {
+  return (task.status === 'QUEUED' || task.status === 'CLAIMED') && task.updatedAt.getTime() < now - AGENT_WAIT_MS;
+}
 /** `attempts` counts rejected saves only (a claim or a reclaim does not count). The task is FAILED on the rejection that brings it to this number. */
 export const AI_TASK_MAX_ATTEMPTS = 3;
 export const AI_TASK_LAST_ERROR_MAX = 500;

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { lookup } from 'node:dns/promises';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { AGENT_WAIT_MS, AiTaskService } from '../ai-tasks/ai-task.service.js';
+import { AGENT_WAIT_MS, isAgentSilent, AiTaskService } from '../ai-tasks/ai-task.service.js';
 import type { AiTaskRecord } from '../ai-tasks/ai-task.types.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { CourseAssessmentService } from './course-assessment.service.js';
@@ -36,7 +36,7 @@ export type DraftState = {
   waitingForPm: boolean;
   /** True when the COURSE_ASSESSMENT task failed or was cancelled: the PM retries it on the AI tasks page. */
   assessmentFailed: boolean;
-  /** True when a task of the draft has waited more than 10 minutes with nobody claiming it: the Claude agent is probably not running. */
+  /** True when a task of the draft has shown no sign of an agent for more than 10 minutes (queued and unclaimed, or claimed and silent): the Claude agent is probably not running. */
   waitingLong: boolean;
 };
 
@@ -48,6 +48,8 @@ export type DraftListItem = {
   createdAt: string;
   lessonsReady: number;
   lessonsTotal: number;
+  /** Same meaning as in DraftState, so the first answer of the list is already right. */
+  waitingLong: boolean;
 };
 
 /** The list shows at most this many open drafts. */
@@ -155,17 +157,7 @@ export class AiCourseService {
       assessmentTasks.some((t) => t.status === 'FAILED' || t.status === 'CANCELLED') &&
       !assessmentTasks.some((t) => t.status === 'QUEUED' || t.status === 'CLAIMED');
 
-    const waitingLong =
-      draft.status !== 'DONE' &&
-      (await this.prisma.aiTask.count({
-        where: {
-          workspaceId,
-          kind: { in: ['COURSE_OUTLINE', 'COURSE_LESSON', 'COURSE_ASSESSMENT'] },
-          targetId: { in: [...targets, draft.courseId] },
-          status: 'QUEUED',
-          updatedAt: { lt: new Date(Date.now() - AGENT_WAIT_MS) },
-        },
-      })) > 0;
+    const waitingLong = draft.status !== 'DONE' && (await this.draftIdsWithSilentAgent(workspaceId, [draft])).has(draft.id);
 
     return {
       draftId: draft.id,
@@ -180,6 +172,40 @@ export class AiCourseService {
   }
 
   /**
+   * Which of these drafts have a task (outline, lesson or final assessment) with no sign of an agent for AGENT_WAIT_MS (see `isAgentSilent`).
+   * One lesson query and one task query for all the drafts.
+   */
+  private async draftIdsWithSilentAgent(workspaceId: string, drafts: { id: string; courseId: string | null }[]): Promise<Set<string>> {
+    if (drafts.length === 0) return new Set();
+    const lessons = await this.prisma.aiCourseLessonDraft.findMany({
+      where: { workspaceId, draftId: { in: drafts.map((d) => d.id) } },
+      select: { id: true, draftId: true },
+    });
+    const draftOfTarget = new Map<string, string>();
+    for (const draft of drafts) {
+      draftOfTarget.set(draft.id, draft.id);
+      if (draft.courseId) draftOfTarget.set(draft.courseId, draft.id);
+    }
+    for (const lesson of lessons) draftOfTarget.set(lesson.id, lesson.draftId);
+    const tasks = await this.prisma.aiTask.findMany({
+      where: {
+        workspaceId,
+        kind: { in: ['COURSE_OUTLINE', 'COURSE_LESSON', 'COURSE_ASSESSMENT'] },
+        targetId: { in: [...draftOfTarget.keys()] },
+        status: { in: ['QUEUED', 'CLAIMED'] },
+        updatedAt: { lt: new Date(Date.now() - AGENT_WAIT_MS) },
+      },
+      select: { targetId: true, status: true, updatedAt: true },
+    });
+    const silent = new Set<string>();
+    for (const task of tasks) {
+      const draftId = draftOfTarget.get(task.targetId);
+      if (draftId && isAgentSilent(task)) silent.add(draftId);
+    }
+    return silent;
+  }
+
+  /**
    * The open drafts (status not DONE) of the PM's workspace, newest first, at most 20. Reads only: unlike `getDraft` it never
    * builds an ASSEMBLING draft and never calls YouTube, so the page can ask for it as often as it likes.
    */
@@ -188,7 +214,7 @@ export class AiCourseService {
       where: { workspaceId, status: { not: 'DONE' } },
       orderBy: { createdAt: 'desc' },
       take: DRAFT_LIST_MAX,
-      select: { id: true, title: true, status: true, createdAt: true, moduleCount: true, lessonsPerModule: true },
+      select: { id: true, title: true, status: true, createdAt: true, moduleCount: true, lessonsPerModule: true, courseId: true },
     });
     if (drafts.length === 0) return [];
     const ready = await this.prisma.aiCourseLessonDraft.groupBy({
@@ -197,6 +223,7 @@ export class AiCourseService {
       _count: { _all: true },
     });
     const readyByDraft = new Map(ready.map((row) => [row.draftId, row._count._all]));
+    const silent = await this.draftIdsWithSilentAgent(workspaceId, drafts);
     return drafts.map((draft) => ({
       draftId: draft.id,
       title: draft.title,
@@ -204,6 +231,7 @@ export class AiCourseService {
       createdAt: draft.createdAt.toISOString(),
       lessonsReady: readyByDraft.get(draft.id) ?? 0,
       lessonsTotal: draft.moduleCount * draft.lessonsPerModule,
+      waitingLong: silent.has(draft.id),
     }));
   }
 

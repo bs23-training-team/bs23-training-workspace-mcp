@@ -2,10 +2,12 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { AiTaskHandlerRegistry } from './ai-task-handler.registry.js';
 import {
+  AGENT_WAIT_MS,
   AI_TASK_LAST_ERROR_MAX,
   AI_TASK_LEASE_MS,
   AI_TASK_MAX_ATTEMPTS,
   AiTaskService,
+  isAgentSilent,
   leaseExpiresAt,
 } from './ai-task.service.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
@@ -564,3 +566,23 @@ describe('AiTaskService for a kind with no handler', () => {
   });
 });
 
+
+describe('isAgentSilent', () => {
+  const now = Date.parse('2026-12-21T12:00:00Z');
+  const at = (msAgo: number) => new Date(now - msAgo);
+
+  it('is true for a QUEUED or CLAIMED task untouched for longer than AGENT_WAIT_MS (the 10 minute constant, not the 30 minute lease)', () => {
+    expect(AGENT_WAIT_MS).toBe(10 * 60_000);
+    expect(isAgentSilent({ status: 'QUEUED', updatedAt: at(AGENT_WAIT_MS + 1) }, now)).toBe(true);
+    expect(isAgentSilent({ status: 'CLAIMED', updatedAt: at(AGENT_WAIT_MS + 1) }, now)).toBe(true);
+    expect(isAgentSilent({ status: 'CLAIMED', updatedAt: at(AI_TASK_LEASE_MS - 1) }, now)).toBe(true);
+  });
+
+  it('is false up to the limit, and for a task that is not waiting for an agent', () => {
+    expect(isAgentSilent({ status: 'QUEUED', updatedAt: at(AGENT_WAIT_MS) }, now)).toBe(false);
+    expect(isAgentSilent({ status: 'CLAIMED', updatedAt: at(60_000) }, now)).toBe(false);
+    for (const status of ['DONE', 'FAILED', 'CANCELLED']) {
+      expect(isAgentSilent({ status, updatedAt: at(AI_TASK_LEASE_MS * 2) }, now)).toBe(false);
+    }
+  });
+});
