@@ -8,7 +8,7 @@
     },
     "build": {
       "dependsOn": ["^build", "db:generate"],
-      "env": ["NEXT_PUBLIC_*"],
+      "env": ["NEXT_PUBLIC_*", "API_ORIGIN"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
     "typecheck": {
