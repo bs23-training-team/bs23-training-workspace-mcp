@@ -23,6 +23,13 @@ const roleTopics: Record<string, string[]> = {
 
 const other = 'Other';
 
+/** The predefined skills of Q4, by the form their names are compared in. */
+const predefinedSpelling = new Map(
+  intakeFormOptions.q4
+    .filter((skill) => skill !== other && skill !== intakeFormOptions.noSkills)
+    .map((skill) => [itemKey(skill), skill]),
+);
+
 /** Names without repeats (case-insensitive, first spelling kept), none of them in `taken`. */
 function distinct(names: string[], taken: Iterable<string>): string[] {
   const seen = new Set<string>(Array.from(taken, itemKey));
@@ -53,8 +60,10 @@ function interleave<T>(first: T[], second: T[]): T[] {
 export function intakeTopics(intake: Intake) {
   const { q1, q8 } = intake;
   const answered = intake.q4.filter((skill) => skill !== other && intake.skillAnswers[skill]);
+  // A typed name that equals a predefined skill (ignoring case, width and extra spaces) takes the predefined spelling, so its questions
+  // find the Skill row of that name. When that skill is ticked as well, the typed name is a repeat and cleanIntakeList has dropped it.
   const typed = intake.q4.includes(other) && intake.skillAnswers[other]
-    ? cleanIntakeList(intake.q4Other, answered)
+    ? cleanIntakeList(intake.q4Other, answered).map((name) => predefinedSpelling.get(itemKey(name)) ?? name)
     : [];
   const lessConfident = typeof intake.q10 === 'string' ? [] : intake.q10.skills;
 

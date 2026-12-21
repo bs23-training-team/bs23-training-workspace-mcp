@@ -71,6 +71,7 @@ describe.skipIf(!url)('F2 question set through MCP against PostgreSQL', () => {
       },
     });
     await prisma.skill.create({ data: { workspaceId, name: 'SQL' } });
+    await prisma.skill.create({ data: { workspaceId, name: 'React' } });
     const jwt = new JwtService();
     const token = async (owner: { userId: string } | { pmId: string }) => {
       const session = await prisma.session.create({
@@ -304,6 +305,36 @@ describe.skipIf(!url)('F2 question set through MCP against PostgreSQL', () => {
       expect(rows.filter((row) => row.topic === 'Rust').every((row) => row.question.skillId === null)).toBe(true);
       expect(rows.filter((row) => row.topic === 'SQL').every((row) => row.question.skillId !== null)).toBe(true);
       expect(await staged(taskId)).toBe(0);
+    }, 30_000);
+
+    it('gives a typed name that equals a predefined skill the Skill row of that skill, and a custom name none', async () => {
+      const typed = {
+        ...form,
+        q4: ['SQL', 'Other'],
+        q4Other: 'react, Rust',
+        skillAnswers: { SQL: form.skillAnswers.SQL, Other: form.skillAnswers.SQL },
+      };
+      const { intakeId, taskId } = await bigTask(typed, { durationMin: 60, totalMarks: 50 });
+      const first = await planOf(taskId, 1);
+      const second = await planOf(taskId, 2);
+      const plan = [...first.plan, ...second.plan];
+      expect(new Set(plan.filter((item) => item.kind === 'direct').map((item) => item.topic))).toEqual(new Set(['SQL', 'React', 'Rust']));
+      expect(plan.some((item) => item.topic === 'react')).toBe(false);
+
+      expect((await tool('save_task_result', { taskId, batch: 1, result: batchResult(first.plan, 'Matched skill question') })).isError).toBe(false);
+      expect((await tool('save_task_result', { taskId, batch: 2, result: batchResult(second.plan, 'Matched skill question') })).isError).toBe(false);
+
+      const react = await prisma.skill.findFirstOrThrow({ where: { workspaceId, name: 'React' }, select: { id: true } });
+      const rows = await prisma.expertiseQuestion.findMany({
+        where: { expertiseVersionId: intakeId },
+        select: { topic: true, question: { select: { skillId: true } } },
+      });
+      const reactRows = rows.filter((row) => row.topic === 'React');
+      expect(reactRows.length).toBeGreaterThan(0);
+      expect(reactRows.every((row) => row.question.skillId === react.id)).toBe(true);
+      const rustRows = rows.filter((row) => row.topic === 'Rust');
+      expect(rustRows.length).toBeGreaterThan(0);
+      expect(rustRows.every((row) => row.question.skillId === null)).toBe(true);
     }, 30_000);
 
     it('three rejected saves in a row fail the task, write nothing and remove the staged batches', async () => {
