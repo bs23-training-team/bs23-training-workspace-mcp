@@ -52,6 +52,9 @@ const RESOURCE_LABEL: Record<UserResource, string> = {
     SBU: 'SBU',
 };
 
+/** Advisory-lock key that serializes PM resets of one trainee (also used by the e2e test). */
+export const resetLockKey = (userId: string) => `pm-password-reset:${userId}`;
+
 /** `request.user` as JwtAuthGuard sets it. Re-checked against the database. */
 export type ProvisioningActor = {
     sub: string;
@@ -548,7 +551,16 @@ export class AccountProvisioningService {
         const passwordHash = await hashPassword(temporaryPassword);
         const now = new Date();
 
-        await this.prisma.$transaction(async (tx) => {
+        const outcome = await this.prisma.$transaction(async (tx) => {
+            // One reset per trainee at a time. A second PM (or a double click)
+            // that arrives while one is running is told so instead of silently
+            // replacing the password the first PM was just shown.
+            const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext(${resetLockKey(user.userId)})) AS locked`;
+
+            if (!locked) {
+                return 'busy' as const;
+            }
+
             await tx.credential.upsert({
                 where: { userId: user.userId },
                 create: { workspaceId, userId: user.userId, passwordHash, passwordChangedAt: now },
@@ -572,7 +584,13 @@ export class AccountProvisioningService {
                     link: '/change-password',
                 },
             });
+
+            return 'done' as const;
         });
+
+        if (outcome === 'busy') {
+            throw new ConflictException('A reset for this trainee is already in progress.');
+        }
 
         this.logger.log(`security_event=password_reset_by_pm user=${user.userId} by=${actorPm.pmId} workspace=${workspaceId}`);
 

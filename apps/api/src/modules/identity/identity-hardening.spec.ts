@@ -486,3 +486,70 @@ describe('R10: a password change never undoes a reset that happened meanwhile', 
         ).resolves.toEqual({ message: 'Password changed successfully.' });
     });
 });
+
+describe('R11: two resets of the same trainee do not run at once', () => {
+    const actor = (pm: { pmId: string; workspaceId: string }) => ({
+        sub: pm.pmId,
+        role: 'PM' as const,
+        workspaceId: pm.workspaceId,
+    });
+
+    it('answers the second request 409 while the first is running, and the first one wins', async () => {
+        const h = await makeHarness();
+        const { pm } = await seedAccounts(h);
+
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        const credential = h.db.credential as unknown as { upsert: (...args: unknown[]) => Promise<unknown> };
+        const original = credential.upsert.bind(credential);
+        let first = true;
+        credential.upsert = async (...args: unknown[]) => {
+            if (first) {
+                first = false;
+                await gate;
+            }
+            return original(...args);
+        };
+
+        const one = h.provisioning.resetTraineePassword(actor(pm), 'BS23001');
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        await expect(h.provisioning.resetTraineePassword(actor(pm), 'BS23001')).rejects.toMatchObject({
+            status: 409,
+            message: 'A reset for this trainee is already in progress.',
+        });
+
+        release();
+        const { temporaryPassword } = await one;
+
+        const stored = h.db.rows('credential').find((row) => row.userId === 'BS23001')!.passwordHash;
+        expect(await h.service.verifyPassword(temporaryPassword, stored)).toBe(true);
+        expect(h.db.rows('outboxEvent').filter((row) => row.type === 'auth.password_reset_by_pm')).toHaveLength(1);
+        expect(h.db.rows('notification').filter((row) => row.title === 'Your PM reset your password')).toHaveLength(1);
+    });
+
+    it('sequential resets both work and the lock is released after each', async () => {
+        const h = await makeHarness();
+        const { pm } = await seedAccounts(h);
+
+        const first = await h.provisioning.resetTraineePassword(actor(pm), 'BS23001');
+        const second = await h.provisioning.resetTraineePassword(actor(pm), 'BS23001');
+
+        const stored = h.db.rows('credential').find((row) => row.userId === 'BS23001')!.passwordHash;
+        expect(await h.service.verifyPassword(second.temporaryPassword, stored)).toBe(true);
+        expect(await h.service.verifyPassword(first.temporaryPassword, stored)).toBe(false);
+    });
+
+    it('does not block a reset of a different trainee', async () => {
+        const h = await makeHarness();
+        const { pm, workspace } = await seedAccounts(h);
+        h.db.addUser(h.passwordHash, { userId: 'BS23002', email: 'bs23002@bs23.test', workspaceId: workspace.id });
+
+        await expect(
+            Promise.all([
+                h.provisioning.resetTraineePassword(actor(pm), 'BS23001'),
+                h.provisioning.resetTraineePassword(actor(pm), 'BS23002'),
+            ]),
+        ).resolves.toHaveLength(2);
+    });
+});
