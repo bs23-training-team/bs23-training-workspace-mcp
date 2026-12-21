@@ -137,6 +137,17 @@ export function updateUser(userId: string, input: UpdateUserRequest): Promise<Re
   return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}`, { method: "PUT", body: input }));
 }
 
+/**
+ * A PM sets a temporary password for a trainee (POST /auth/accounts/trainees/:userId/reset-password). The server makes the password
+ * and answers it ONCE; the caller must not keep it anywhere but the dialog that shows it.
+ */
+export function resetTraineePassword(userId: string): Promise<Result<{ temporaryPassword: string }>> {
+  return run(async () => {
+    const r = await request<{ temporaryPassword: string }>(`/auth/accounts/trainees/${encodeURIComponent(userId)}/reset-password`, { method: "POST" });
+    return { temporaryPassword: r.temporaryPassword };
+  });
+}
+
 /** Archive a user by hand with a reason and a note. Only the PM who manages the user may do it. */
 export function archiveUser(userId: string, input: ArchiveUserRequest): Promise<Result<UserProfileResponse>> {
   return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}/archive`, { method: "POST", body: input }));

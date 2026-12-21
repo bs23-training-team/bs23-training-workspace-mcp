@@ -17,6 +17,7 @@ Sign-in, sign-out, the session check and the three password flows call the API (
 | `resetPassword` | `POST /auth/password/reset` |
 | `changePassword` | `POST /auth/password/change` (also finishes the forced first-login change) |
 
+- The forgot-password page tells the person to ask their PM when no email arrives. A PM sets a temporary password from the trainee's profile (directory feature, `reset-password-dialog.tsx`).
 - The API decides who is signed in (`useApiSession`). Tokens are handled only by `lib/api-client.ts`.
 - The signed-in account (`useSessionUser`) is the one `POST /auth/login` and `GET /auth/me` return. It is kept in
   memory only: nothing about it is written to the browser's storage. `homeFor` (the page an account starts on)
