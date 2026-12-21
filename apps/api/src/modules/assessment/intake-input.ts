@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { MAX_INTAKE_TEXT_LENGTH } from './intake-text.js';
 
 const unsure = 'Not sure yet';
 const noSkills = 'I have not learned any of these yet';
@@ -130,11 +131,16 @@ function choices(
   return options.filter((option) => selected.includes(option));
 }
 
-function text(value: unknown, field: string): string {
+/** `strict` is for a new answer (it also has a length limit). A stored record is read leniently: an old, longer text still reads. */
+function text(value: unknown, field: string, strict = true): string {
   if (typeof value !== 'string' || !value.trim()) {
     invalid(field, 'Provide a non-empty answer.');
   }
-  return value.trim();
+  const trimmed = value.trim();
+  if (strict && trimmed.length > MAX_INTAKE_TEXT_LENGTH) {
+    invalid(field, `Use at most ${MAX_INTAKE_TEXT_LENGTH} characters.`);
+  }
+  return trimmed;
 }
 
 export function parseIntakeContext(raw: unknown) {
@@ -147,7 +153,12 @@ export function parseIntakeContext(raw: unknown) {
   return { q1, q2, q3, q4, selectedSkills };
 }
 
-export function parseIntake(raw: unknown) {
+/**
+ * `mode` is 'submit' for a new answer (free text is limited to 500 characters) and 'stored' for a record that is read back
+ * (no length limit, so a record saved before the limit existed still reads).
+ */
+export function parseIntake(raw: unknown, mode: 'submit' | 'stored' = 'submit') {
+  const strict = mode === 'submit';
   const { q1, q2, q3, q4, selectedSkills } = parseIntakeContext(raw);
   const body = object(raw, 'body');
   const skillAnswers =
@@ -155,7 +166,7 @@ export function parseIntake(raw: unknown) {
   const otherDetails = Object.fromEntries(
     ([['q2Other', q2], ['q3Other', q3], ['q4Other', selectedSkills]] as const)
       .filter(([field, selected]) => selected.includes('Other') && body[field] !== undefined)
-      .map(([field]) => [field, text(body[field], field)]),
+      .map(([field]) => [field, text(body[field], field, strict)]),
   ) as Partial<Record<'q2Other' | 'q3Other' | 'q4Other', string>>;
   for (const skill of Object.keys(skillAnswers)) {
     if (!selectedSkills.includes(skill)) {
@@ -183,13 +194,19 @@ export function parseIntake(raw: unknown) {
   // The form spec leaves Q8 cardinality open. Normalize either input shape to a list.
   const projectInput = typeof body.q8 === 'string' ? [body.q8] : body.q8;
   const q8 = choices(projectInput, projects, 'q8', { exclusive: noProjects });
-  const q9 = q8.includes(noProjects) ? {} : { q9: text(body.q9, 'q9') };
+  // q9Other holds the skills typed under "Other" for Q9, apart from the q9 text. Old records do not have it.
+  const q9 = q8.includes(noProjects)
+    ? {}
+    : {
+        q9: text(body.q9, 'q9', strict),
+        ...(body.q9Other === undefined ? {} : { q9Other: text(body.q9Other, 'q9Other', strict) }),
+      };
   let q10: typeof unsure | { skills: string[]; details?: string } = unsure;
   if (body.q10 !== unsure) {
     const answer = object(body.q10, 'q10');
     const details = answer.details === undefined
       ? undefined
-      : text(answer.details, 'q10.details');
+      : text(answer.details, 'q10.details', strict);
     q10 = {
       skills: details && Array.isArray(answer.skills) && answer.skills.length === 0
         ? []
