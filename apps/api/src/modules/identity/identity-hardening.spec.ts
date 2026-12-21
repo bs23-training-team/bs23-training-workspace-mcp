@@ -411,3 +411,78 @@ describe('R9: an emailed link does not work for an account that cannot sign in',
         await expect(attempt(h, token)).resolves.toEqual({ message: 'Password reset successfully.' });
     });
 });
+
+describe('R10: a password change never undoes a reset that happened meanwhile', () => {
+    it('answers 409 and keeps the PM temporary password when a reset finished during the change', async () => {
+        const h = await makeHarness();
+        const { pm } = await seedAccounts(h);
+        const login = await h.service.login({ identifier: 'BS23001', password: PASSWORD });
+        const sid = h.db.rows('session')[0].id as string;
+        const real = h.service.verifyPassword.bind(h.service);
+        let done = false;
+        vi.spyOn(h.service, 'verifyPassword').mockImplementation(async (password, hash) => {
+            const ok = await real(password, hash);
+            if (ok && !done) {
+                done = true;
+                await h.provisioning.resetTraineePassword(
+                    { sub: pm.pmId, role: 'PM', workspaceId: pm.workspaceId },
+                    'BS23001',
+                );
+            }
+            return ok;
+        });
+        const resetHash = () => h.db.rows('credential').find((row) => row.userId === 'BS23001')!.passwordHash;
+
+        await expect(
+            h.service.changePassword('USER', 'BS23001', login.user.workspaceId, sid, {
+                currentPassword: PASSWORD,
+                newPassword: 'Br4nd-new-pass!',
+                confirmPassword: 'Br4nd-new-pass!',
+            }),
+        ).rejects.toMatchObject({
+            status: 409,
+            message: 'Your password was changed meanwhile. Sign in again.',
+        });
+
+        const afterConflict = resetHash();
+        expect(await h.service.verifyPassword('Br4nd-new-pass!', afterConflict)).toBe(false);
+        expect(h.db.rows('user')[0].mustChangePassword).toBe(true);
+        expect(h.db.rows('outboxEvent').filter((row) => row.type === 'auth.password_changed')).toHaveLength(0);
+    });
+
+    it('a successful change spends the unused reset links of the account', async () => {
+        const h = await makeHarness({ IDENTITY_EXPOSE_DEV_TOKENS: 'true' });
+        const { user } = await seedAccounts(h);
+        const { resetToken } = (await h.service.forgotPassword({ workEmail: 'bs23001@bs23.test' })) as {
+            resetToken: string;
+        };
+        const login = await h.service.login({ identifier: 'BS23001', password: PASSWORD });
+        const sid = h.db.rows('session')[0].id as string;
+
+        await h.service.changePassword('USER', 'BS23001', user.workspaceId, sid, {
+            currentPassword: PASSWORD,
+            newPassword: 'Br4nd-new-pass!',
+            confirmPassword: 'Br4nd-new-pass!',
+        });
+
+        expect(login.user.id).toBe('BS23001');
+        await expect(
+            h.service.resetPassword({ token: resetToken, newPassword: 'An0ther-pass!!', confirmPassword: 'An0ther-pass!!' }),
+        ).rejects.toThrow('Invalid or already used reset token.');
+    });
+
+    it('a normal change still works', async () => {
+        const h = await makeHarness();
+        const { user } = await seedAccounts(h);
+        await h.service.login({ identifier: 'BS23001', password: PASSWORD });
+        const sid = h.db.rows('session')[0].id as string;
+
+        await expect(
+            h.service.changePassword('USER', 'BS23001', user.workspaceId, sid, {
+                currentPassword: PASSWORD,
+                newPassword: 'Br4nd-new-pass!',
+                confirmPassword: 'Br4nd-new-pass!',
+            }),
+        ).resolves.toEqual({ message: 'Password changed successfully.' });
+    });
+});

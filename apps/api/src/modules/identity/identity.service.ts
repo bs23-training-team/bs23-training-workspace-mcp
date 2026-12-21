@@ -2,6 +2,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import {
     BadRequestException,
+    ConflictException,
     Injectable,
     Logger,
     NotFoundException,
@@ -589,12 +590,27 @@ export class IdentityService {
         const newPasswordHash = await this.hashPassword(dto.newPassword);
 
         await this.prisma.$transaction(async (tx) => {
-            await tx.credential.update({
-                where: { id: credential.id },
+            // Only overwrite the password that was verified above. If a PM reset
+            // or an emailed link changed it meanwhile, nothing matches and the
+            // whole change is rolled back instead of undoing that reset.
+            const updated = await tx.credential.updateMany({
+                where: { id: credential.id, passwordHash: credential.passwordHash },
                 data: {
                     passwordHash: newPasswordHash,
                     passwordChangedAt: new Date(),
                 },
+            });
+
+            if (updated.count === 0) {
+                throw new ConflictException(
+                    'Your password was changed meanwhile. Sign in again.',
+                );
+            }
+
+            // An emailed link requested before this change must not work after it.
+            await tx.authToken.updateMany({
+                where: { ...ownerData(role, id), type: 'PASSWORD_RESET', usedAt: null },
+                data: { usedAt: new Date() },
             });
 
             if (role === 'PM') {
