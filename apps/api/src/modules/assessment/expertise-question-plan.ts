@@ -3,9 +3,12 @@ import type {
   QuestionLevel,
   QuestionType,
 } from '../../generated/prisma/enums.js';
-import { abilities, parseIntake } from './intake-input.js';
+import { intakeTopics, type Intake, type IntakeSkill } from './expertise-intake-topics.js';
+import { levelFor, type Profile } from './expertise-levels.js';
 
-type Topic = { topic: string; level: QuestionLevel };
+type Topic = { topic: string; level: QuestionLevel; kind: QuestionKind };
+/** 'direct': about the person's own skills. 'related': about an area around them (roles, interests, project skills). */
+export type QuestionKind = 'direct' | 'related';
 type Section = {
   category: ExpertiseQuestionCategory;
   estimatedMinutes: number;
@@ -25,62 +28,64 @@ const sections: Section[] = [
   { category: 'PSEUDOCODE', estimatedMinutes: 5, formats: ['MCQ', 'SHORT'] },
 ];
 
-const roleTopics: Record<string, string[]> = {
-  Frontend: ['Web accessibility', 'Browser events'],
-  Backend: ['HTTP APIs', 'Data validation'],
-  'Full Stack': ['HTTP APIs', 'Browser events'],
-  'Software Engineer': ['Algorithms', 'Debugging'],
-  QA: ['Test design', 'Boundary cases'],
-  DevOps: ['CI/CD', 'Deployment troubleshooting'],
-};
+const DIRECT_SHARE_TENTHS = 7;
+const fallbackTopic = 'Programming fundamentals';
 
-function assessmentTopics(intake: ReturnType<typeof parseIntake>): Topic[] {
-  const skills = intake.q4.filter(
-    (skill) => skill !== 'Other' && intake.skillAnswers[skill],
-  );
-  const lowConfidence = intake.q10 === 'Not sure yet' ? [] : intake.q10.skills;
-  const weak = skills.filter(
-    (skill) =>
-      lowConfidence.includes(skill) ||
-      intake.skillAnswers[skill].q5 === abilities[0],
-  );
-  const familiar = skills.filter((skill) => !weak.includes(skill));
-  const selectedSkills = new Set(skills);
-  const adjacent = [
-    ...new Set(intake.q3.flatMap((role) => roleTopics[role] ?? [])),
-  ].filter((topic) => !selectedSkills.has(topic));
-  const topics: Topic[] = [];
-  for (
-    let index = 0;
-    index < Math.max(weak.length, familiar.length, adjacent.length);
-    index++
-  ) {
-    const weakSkill = weak[index];
-    const familiarSkill = familiar[index];
-    const adjacentTopic = adjacent[index];
-    if (weakSkill) topics.push({ topic: weakSkill, level: 'BEGINNER' });
-    if (familiarSkill) {
-      topics.push({
-        topic: familiarSkill,
-        level:
-          intake.skillAnswers[familiarSkill].q5 === abilities[3]
-            ? 'ADVANCED'
-            : 'INTERMEDIATE',
-      });
-    }
-    if (adjacentTopic) topics.push({ topic: adjacentTopic, level: 'BEGINNER' });
+/** The i-th pick of `count` things in a stable round robin. Every block of `count` picks uses each thing once; from 3 things on the order
+ *  turns by one step in each block, so a thing does not always meet the same category of the cycle. */
+function pick(index: number, count: number): number {
+  const block = Math.floor(index / count);
+  return (index + (count >= 3 ? block : 0)) % count;
+}
+
+function directTopics(skills: IntakeSkill[], count: number): Topic[] {
+  const seen = new Array<number>(skills.length).fill(0);
+  return Array.from({ length: count }, (_, index) => {
+    const place = pick(index, skills.length);
+    const skill = skills[place];
+    const occurrence = seen[place]++;
+    return { topic: skill.name, kind: 'direct', level: levelFor(skill.profile, occurrence, skill.diagnostic, place) };
+  });
+}
+
+function relatedTopics(areas: string[], profile: Profile, count: number, level?: QuestionLevel): Topic[] {
+  const seen = new Array<number>(areas.length).fill(0);
+  return Array.from({ length: count }, (_, index) => {
+    const place = pick(index, areas.length);
+    const occurrence = seen[place]++;
+    return { topic: areas[place], kind: 'related', level: level ?? levelFor(profile, occurrence, false, place) };
+  });
+}
+
+/**
+ * The topic, level and kind of each of the n questions. About 70 percent are direct (round(0.7 x n)) and the rest are related, so n is kept.
+ * Related questions are spread evenly between the direct ones, so every batch of the plan has both.
+ */
+function topicsFor(intake: Intake, count: number): Topic[] {
+  const { skills, related, overall } = intakeTopics(intake);
+  if (!skills.length) {
+    if (!related.length) return Array.from({ length: count }, () => ({ topic: fallbackTopic, kind: 'direct', level: 'BEGINNER' }));
+    return relatedTopics(related, overall, count, 'BEGINNER');
   }
-  return topics.length
-    ? topics
-    : [{ topic: 'Programming fundamentals', level: 'BEGINNER' }];
+  const directCount = related.length ? Math.floor((DIRECT_SHARE_TENTHS * count + 5) / 10) : count;
+  const direct = directTopics(skills, directCount);
+  const around = relatedTopics(related, overall, count - directCount);
+  const topics: Topic[] = [];
+  let nextDirect = 0;
+  let nextRelated = 0;
+  for (let index = 0; index < count; index++) {
+    const placed = Math.floor((index * around.length) / count);
+    const placedAfter = Math.floor(((index + 1) * around.length) / count);
+    topics.push(placedAfter > placed ? around[nextRelated++] : direct[nextDirect++]);
+  }
+  return topics;
 }
 
 export function planExpertiseQuestions(
-  intake: ReturnType<typeof parseIntake>,
+  intake: Intake,
   durationMin: number,
   totalMarks: number,
 ): PlannedQuestion[] {
-  const topics = assessmentTopics(intake);
   const slots: Section[] = [];
   let remainingMinutes = durationMin;
   // No fixed count: the question count comes from the minutes through the category cycle (1+2+4+5 = 12 minutes for 4 questions,
@@ -101,9 +106,10 @@ export function planExpertiseQuestions(
 
   const marksPerQuestion = Math.floor(totalMarks / slots.length);
   const remainder = totalMarks % slots.length;
+  const topics = topicsFor(intake, slots.length);
   return slots.map((section, index) => ({
     ...section,
-    ...topics[index % topics.length],
+    ...topics[index],
     position: index + 1,
     marks: marksPerQuestion + (index < remainder ? 1 : 0),
   }));
