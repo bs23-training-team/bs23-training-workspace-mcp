@@ -1,4 +1,18 @@
-import { Logger, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Logger, UnauthorizedException, type INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { configureApp } from '../../config/configure-app.js';
+import { AccountProvisioningService } from './account-provisioning.service.js';
+import { IdentityController } from './identity.controller.js';
+import { IdentityService } from './identity.service.js';
+import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { NoStoreGuard } from './guards/no-store.guard.js';
+import { RateLimitGuard } from './guards/rate-limit.guard.js';
+import { RolesGuard } from './guards/roles.guard.js';
 
 import {
     PASSWORD,
@@ -277,5 +291,76 @@ describe('R4: a login cannot outlive a password change that happened while it ra
 
         expect(result.user.id).toBe('BS23001');
         expect(h.db.rows('session').filter((row) => !row.endedAt)).toHaveLength(1);
+    });
+});
+
+describe('R7: the PM reset route is never cacheable, whatever the status', () => {
+    let app: INestApplication;
+    let h: Harness;
+
+    beforeAll(async () => {
+        h = await makeHarness({ AUTH_RATE_LIMIT_ACCOUNT_PASSWORD_RESET_MAX: '3' });
+        await seedAccounts(h);
+        const moduleRef = await Test.createTestingModule({
+            controllers: [IdentityController],
+            providers: [
+                { provide: IdentityService, useValue: h.service },
+                { provide: AccountProvisioningService, useValue: h.provisioning },
+                { provide: JwtService, useValue: h.jwt },
+                { provide: ConfigService, useValue: h.config },
+                { provide: PrismaService, useValue: h.db },
+                JwtAuthGuard,
+                RolesGuard,
+                RateLimitGuard,
+                NoStoreGuard,
+            ],
+        }).compile();
+        app = moduleRef.createNestApplication();
+        configureApp(app);
+        (app.getHttpAdapter().getInstance() as { set: (k: string, v: unknown) => void }).set('trust proxy', true);
+        await app.init();
+    });
+    afterAll(async () => {
+        await app.close();
+    });
+
+    const reset = (ip: string, token?: string) => {
+        let req = request(app.getHttpServer())
+            .post('/auth/accounts/trainees/BS23001/reset-password')
+            .set('X-Forwarded-For', ip);
+        if (token) req = req.set('Authorization', `Bearer ${token}`);
+        return req;
+    };
+    const signIn = async (identifier: string, ip: string) =>
+        (await request(app.getHttpServer()).post('/auth/login').set('X-Forwarded-For', ip).send({ identifier, password: PASSWORD }))
+            .body.accessToken as string;
+
+    it('sends Cache-Control: no-store on 401, 403, 200 and 429', async () => {
+        const pmToken = await signIn('pm001@bs23.test', '10.9.0.1');
+        const traineeToken = await signIn('BS23001', '10.9.0.2');
+
+        const unauthenticated = await reset('10.9.1.1');
+        expect(unauthenticated.status).toBe(401);
+        expect(unauthenticated.headers['cache-control']).toBe('no-store');
+
+        const forbidden = await reset('10.9.1.2', traineeToken);
+        expect(forbidden.status).toBe(403);
+        expect(forbidden.headers['cache-control']).toBe('no-store');
+
+        const ok = await reset('10.9.1.3', pmToken);
+        expect(ok.status).toBe(200);
+        expect(ok.headers['cache-control']).toBe('no-store');
+
+        const limitedIp = '10.9.1.4';
+        const tokenForLimit = await signIn('pm001@bs23.test', '10.9.0.3');
+        const statuses: number[] = [];
+        let last = await reset(limitedIp, tokenForLimit);
+        statuses.push(last.status);
+        for (let i = 0; i < 3; i++) {
+            last = await reset(limitedIp, tokenForLimit);
+            statuses.push(last.status);
+        }
+        expect(statuses.at(-1)).toBe(429);
+        expect(last.headers['cache-control']).toBe('no-store');
     });
 });

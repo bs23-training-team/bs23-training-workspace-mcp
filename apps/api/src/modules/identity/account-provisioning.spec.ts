@@ -770,7 +770,7 @@ describe('the public API surface', () => {
 
         const reset = source.slice(source.indexOf("@Post('accounts/trainees/:userId/reset-password')"));
         const resetBlock = reset.slice(0, reset.indexOf('resetTraineePassword('));
-        expect(resetBlock).toMatch(/@UseGuards\(RateLimitGuard, JwtAuthGuard, RolesGuard\)/);
+        expect(resetBlock).toMatch(/@UseGuards\(NoStoreGuard, RateLimitGuard, JwtAuthGuard, RolesGuard\)/);
         expect(resetBlock).toMatch(/@Roles\('PM'\)/);
         expect(resetBlock).toMatch(/@RateLimit\('account-password-reset'\)/);
         expect(resetBlock).toMatch(/@Header\('Cache-Control', 'no-store'\)/);
