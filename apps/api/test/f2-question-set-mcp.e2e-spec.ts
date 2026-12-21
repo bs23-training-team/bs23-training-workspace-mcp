@@ -185,7 +185,7 @@ describe.skipIf(!url)('F2 question set through MCP against PostgreSQL', () => {
     let seq = 0;
     const big = { durationMin: 180, totalMarks: 100 };
 
-    async function bigTask() {
+    async function bigTask(intakeForm: Record<string, unknown> = form, settings = big) {
       seq += 1;
       const id = `BS-${run}-b${seq}`;
       await prisma.user.create({
@@ -198,8 +198,8 @@ describe.skipIf(!url)('F2 question set through MCP against PostgreSQL', () => {
         data: { userId: id, workspaceId, tokenHash: randomUUID(), device: 'F2 e2e', expiresAt: new Date(Date.now() + 600_000) },
       });
       const token = new JwtService().sign({ sub: id, sid: session.id }, { secret: app.get(ConfigService).get('JWT_ACCESS_SECRET') as string });
-      const intake = (await api('post', '/intake', token).send(form).expect(200)).body as { id: string };
-      await api('patch', `/intakes/${intake.id}/configuration`, pm).send(big).expect(200);
+      const intake = (await api('post', '/intake', token).send(intakeForm).expect(200)).body as { id: string };
+      await api('patch', `/intakes/${intake.id}/configuration`, pm).send(settings).expect(200);
       const task = await prisma.aiTask.findFirstOrThrow({ where: { workspaceId, targetId: intake.id } });
       expect((await tool('claim_ai_task', { taskId: task.id })).isError).toBe(false);
       return { intakeId: intake.id, taskId: task.id };
@@ -260,6 +260,49 @@ describe.skipIf(!url)('F2 question set through MCP against PostgreSQL', () => {
       const rows = await prisma.expertiseQuestion.findMany({ where: { expertiseVersionId: intakeId }, select: { marks: true, estimatedMinutes: true } });
       expect(rows.reduce((sum, row) => sum + row.marks, 0)).toBe(100);
       expect(rows.reduce((sum, row) => sum + row.estimatedMinutes, 0)).toBeLessThanOrEqual(180);
+      expect(await staged(taskId)).toBe(0);
+    }, 30_000);
+
+    it('plans the skills typed under Other as direct topics, never Other, and saves the set in batches', async () => {
+      const typed = {
+        ...form,
+        q4: ['SQL', 'Other'],
+        q4Other: 'Rust, Zig; Terraform',
+        skillAnswers: { SQL: form.skillAnswers.SQL, Other: form.skillAnswers.SQL },
+      };
+      const { intakeId, taskId } = await bigTask(typed, { durationMin: 60, totalMarks: 50 });
+      const first = await planOf(taskId, 1);
+      expect(first.totalBatches).toBe(2);
+      const second = await planOf(taskId, 2);
+      const plan = [...first.plan, ...second.plan];
+      expect(plan).toHaveLength(20);
+
+      const context = (await tool('get_task_context', { taskId, batch: 1 })).data.context as {
+        candidateContext: { skills: string[] };
+        instructions: string[];
+      };
+      expect(context.candidateContext.skills).toEqual(['SQL', 'Rust', 'Zig', 'Terraform']);
+      expect(JSON.stringify(context.instructions)).not.toMatch(/Rust|Zig|Terraform/);
+
+      const direct = new Set(plan.filter((item) => item.kind === 'direct').map((item) => item.topic));
+      expect(direct).toEqual(new Set(['SQL', 'Rust', 'Zig', 'Terraform']));
+      expect(plan.some((item) => item.topic === 'Other')).toBe(false);
+      expect(plan.filter((item) => item.kind === 'direct')).toHaveLength(14);
+
+      expect((await tool('save_task_result', { taskId, batch: 1, result: batchResult(first.plan, 'Typed skill question') })).isError).toBe(false);
+      const done = await tool('save_task_result', { taskId, batch: 2, result: batchResult(second.plan, 'Typed skill question') });
+      expect(done).toMatchObject({ isError: false, data: { status: 'DONE', questionCount: 20 } });
+
+      const rows = await prisma.expertiseQuestion.findMany({
+        where: { expertiseVersionId: intakeId },
+        select: { topic: true, question: { select: { skillId: true } } },
+      });
+      expect(rows).toHaveLength(20);
+      expect(new Set(rows.map((row) => row.topic))).toEqual(new Set(plan.map((item) => item.topic)));
+      expect(rows.some((row) => row.topic === 'Other')).toBe(false);
+      // A typed skill has no Skill row: its questions have no skillId. SQL is in the catalogue.
+      expect(rows.filter((row) => row.topic === 'Rust').every((row) => row.question.skillId === null)).toBe(true);
+      expect(rows.filter((row) => row.topic === 'SQL').every((row) => row.question.skillId !== null)).toBe(true);
       expect(await staged(taskId)).toBe(0);
     }, 30_000);
 

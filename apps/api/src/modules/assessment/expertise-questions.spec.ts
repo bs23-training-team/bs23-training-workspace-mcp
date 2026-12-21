@@ -105,11 +105,12 @@ describe('planExpertiseQuestions', () => {
     expect(marks).toHaveLength(80);
   });
 
-  it('reuses the topics round and round when there are more questions than topics', () => {
+  it('reuses the topics when there are more questions than topics, and never invents one', () => {
     const plan = planExpertiseQuestions(intake, 240, 100);
-    const topics = [...new Set(plan.map((item) => item.topic))];
-    expect(topics.length).toBeLessThan(plan.length);
-    plan.forEach((item, index) => expect(item.topic).toBe(plan[index % topics.length]!.topic));
+    const topics = new Set(plan.map((item) => item.topic));
+    expect(topics.size).toBeLessThan(plan.length);
+    // The skill (SQL), the areas of the Backend role and of the Web Development interest, and nothing else.
+    expect([...topics].sort()).toEqual(['Data validation', 'HTTP APIs', 'SQL', 'Web Development']);
   });
 
   it('is deterministic and plans the largest case at once', () => {

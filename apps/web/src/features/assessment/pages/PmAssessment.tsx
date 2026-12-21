@@ -92,7 +92,7 @@ function IntakeReview({ intake }: { intake: Intake }) {
       "Q5–Q7. " + skill, [answer.q5, answer.q6, answer.q7].join(" / "),
     ]),
     ["Q8. Project experience", intake.q8.join(", ")],
-    ["Q9. Contribution", intake.q9 ?? "Not applicable"],
+    ["Q9. Contribution", intake.q9 ? [intake.q9, intake.q9Other ? `Other skills: ${intake.q9Other}` : ""].filter(Boolean).join("\n") : "Not applicable"],
     ["Q10. Practice areas", typeof intake.q10 === "string"
       ? intake.q10 : [...intake.q10.skills, intake.q10.details].filter(Boolean).join(", ")],
   ];

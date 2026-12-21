@@ -70,7 +70,7 @@ export class AssessmentService {
       ...current,
       intake: needsRetakeIntake(attempt) ? null :
         intake && typeof intake === 'object' && 'retakeIntakeSubmitted' in intake
-          ? parseIntake(intake)
+          ? parseIntake(intake, 'stored')
           : intake,
     };
   }

@@ -70,7 +70,7 @@ export async function loadReadyAssessment(db: Pick<Db, 'expertiseVersion'>, work
 
 /** The plan only: topics, categories, levels, marks and minutes. Nothing about the person. */
 export function planFor(assessment: ReadyAssessment): PlannedQuestion[] {
-  return planExpertiseQuestions(parseIntake(assessment.intake), assessment.durationMin, assessment.totalMarks);
+  return planExpertiseQuestions(parseIntake(assessment.intake, 'stored'), assessment.durationMin, assessment.totalMarks);
 }
 
 /**
