@@ -176,8 +176,9 @@ export class IdentityService {
             });
 
             if (matches.length > 1) {
+                // Ids only (never the email) so an operator can find and fix the rows.
                 this.logger.warn(
-                    'Sign-in refused: one email matches more than one PM account (email is unique per workspace only). Needs an E10/E11 decision.',
+                    `Sign-in refused: one email matches more than one PM account (old data from before the global email rule). Needs an E10/E11 decision. accounts=${matches.map((pm) => pm.pmId).join(',')}`,
                 );
                 return null;
             }
@@ -711,8 +712,9 @@ export class IdentityService {
         if (candidates.length > 1) {
             // Same email in more than one account (e.g. two workspaces): do not
             // guess whose password to reset. Needs an E10/E11 decision.
+            // Ids only (never the email) so an operator can find and fix the rows.
             this.logger.warn(
-                'Password reset skipped: one email matches more than one account. Needs an E10/E11 decision.',
+                `Password reset skipped: one email matches more than one account (old data from before the global email rule). Needs an E10/E11 decision. accounts=${candidates.map((candidate) => candidate.account.id).join(',')}`,
             );
         }
 

@@ -609,3 +609,39 @@ describe('R12: the trainee gets an email notice after a PM reset', () => {
         );
     });
 });
+
+describe('R15: an email shared by more than one account is logged with ids only', () => {
+    it('forgot-password: warns with both ids, no email, and still sends nothing', async () => {
+        const h = await makeHarness();
+        h.db.enforceEmailTriggers = false;
+        const { workspace } = await seedAccounts(h);
+        h.db.addUser(h.passwordHash, { userId: 'BS23002', email: 'pm001@bs23.test', workspaceId: workspace.id });
+        const lines = captureLogs();
+
+        const result = await h.service.forgotPassword({ workEmail: 'PM001@bs23.test' });
+
+        expect(result.message).toContain('If the account exists');
+        expect(h.mail.send).not.toHaveBeenCalled();
+        const line = lines.find((entry) => entry.includes('Password reset skipped'));
+        expect(line).toMatch(/accounts=(PM001,BS23002|BS23002,PM001)$/);
+        expect(line).not.toContain('@');
+    });
+
+    it('login: warns with both PM ids, no email, and refuses with the generic 401', async () => {
+        const h = await makeHarness();
+        h.db.enforceEmailTriggers = false;
+        const { workspace } = await seedAccounts(h);
+        const other = h.db.addWorkspace({ slug: 'second' });
+        h.db.addPm(h.passwordHash, { pmId: 'PM002', email: 'pm001@bs23.test', workspaceId: other.id });
+        expect(workspace.id).not.toBe(other.id);
+        const lines = captureLogs();
+
+        await expect(
+            h.service.login({ identifier: 'pm001@bs23.test', password: PASSWORD }),
+        ).rejects.toThrow('Invalid credentials.');
+
+        const line = lines.find((entry) => entry.includes('Sign-in refused'));
+        expect(line).toMatch(/accounts=PM001,PM002$/);
+        expect(line).not.toContain('@');
+    });
+});
