@@ -3,7 +3,9 @@
  * the `instructions` an agent reads in get_task_context. validateExpertiseQuestions enforces them when the result is saved.
  */
 export const QUESTION_SET_INSTRUCTIONS: readonly string[] = [
-  'Write one skill-assessment question per plan item, in order. Follow its topic, category, difficulty (level) and allowed formats.',
+  'The plan you get is one batch of the whole set (batch and totalBatches say which). Write only the questions of that batch and save them with save_task_result using the same batch number. Read and save the batches one by one, 1 to totalBatches, in any order; a batch can be sent again to replace it.',
+  'Do not repeat the topics or wording of other batches. A question that repeats a question of another batch is rejected.',
+  'Write one skill-assessment question per plan item of the batch, in order. Follow its topic, category, difficulty (level) and allowed formats.',
   'Every item must contain position, marks and estimatedMinutes exactly as planned, plus type and text.',
   'For MCQ provide options (exactly four distinct plausible strings) and correctIndex (one zero-based integer). Only one option may be correct.',
   'For SHORT provide rubric as an array of distinct {"criterion":"observable grading rule","marks":1} items with positive integer marks adding up to the question marks.',
@@ -14,7 +16,7 @@ export const QUESTION_SET_INSTRUCTIONS: readonly string[] = [
 /** The JSON shape validateExpertiseQuestions accepts, in words. */
 export const QUESTION_SET_OUTPUT_FORMAT = {
   description:
-    'Call save_task_result with result = { "questions": [ ... ] }: one object per plan item, in plan order, same number of items as the plan.',
+    'Call save_task_result with result = { "questions": [ ... ] }: one object per plan item of the batch you read, in plan order, same number of items as that plan. Send it with the same batch number: save_task_result({ taskId, batch, result }). The task is complete when every batch from 1 to totalBatches is accepted.',
   mcq: {
     position: 'number from the plan',
     marks: 'number from the plan',

@@ -37,6 +37,12 @@ export class AiTaskRejection extends Error {
  */
 export type AiTaskCancelEffect = { detail?: Prisma.InputJsonObject; alsoCancel?: string[]; discarded?: boolean };
 
+/** What the agent asked for besides the result: a task written in batches names the batch (1-based). */
+export type AiTaskRequestOptions = { batch?: number };
+
+/** What `stage` returns when a result is kept for later and the task is not complete yet. */
+export type AiTaskStaged = { output: unknown };
+
 /**
  * One handler per `AiTaskKind` (the next PR adds QUESTION_SET). The service is generic and holds no feature logic.
  * `getContext` and `save` run inside the caller's transaction.
@@ -56,9 +62,18 @@ export interface AiTaskHandler {
    */
   pmLabels?(tasks: AiTaskRecord[], tx: AiTaskTx): Promise<Map<string, string>>;
   /** What the agent needs to do the work. */
-  getContext(task: AiTaskRecord, tx: AiTaskTx): Promise<unknown>;
+  getContext(task: AiTaskRecord, tx: AiTaskTx, options?: AiTaskRequestOptions): Promise<unknown>;
+  /**
+   * Optional, for a result that arrives in parts. Runs before `save`, inside the same transaction, on a live claim. It validates the part and keeps
+   * it (nothing of the real feature is written). It returns `{ output }` while parts are missing: the task then stays CLAIMED, its lease is
+   * renewed and its rejected-save counter goes back to 0. It returns nothing when the result is complete: `save` then runs as usual.
+   * Throws AiTaskRejection when the part is not acceptable.
+   */
+  stage?(task: AiTaskRecord, result: unknown, tx: AiTaskTx, options?: AiTaskRequestOptions): Promise<AiTaskStaged | undefined>;
   /** Validates and stores the agent's result. Throws AiTaskRejection when the result is not acceptable. */
-  save(task: AiTaskRecord, result: unknown, tx: AiTaskTx): Promise<unknown>;
+  save(task: AiTaskRecord, result: unknown, tx: AiTaskTx, options?: AiTaskRequestOptions): Promise<unknown>;
+  /** Optional. Runs inside the transaction that FAILS the task, so the handler can delete what it kept for it. */
+  onFail?(task: AiTaskRecord, tx: AiTaskTx): Promise<void>;
   /**
    * Optional. Runs after `save` has committed, outside the transaction (for slow or external work). A failure is logged and never
    * reaches the agent: the save already succeeded, so the handler must be able to finish this work later on its own.

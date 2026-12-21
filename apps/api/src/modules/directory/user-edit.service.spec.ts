@@ -101,9 +101,12 @@ describe('UserEditService.updateUser', () => {
       [{ onboardDate: '' }, 'Fill in every required field.'],
       [{ email: 'not-an-email' }, 'Enter a valid email address.'],
       [{ teamIds: [] }, 'Choose a team.'],
-      [{ skillAssessmentMinutes: 0 }, 'Time allowed must be a whole number from 1 to 180 minutes.'],
-      [{ skillAssessmentMinutes: 181 }, 'Time allowed must be a whole number from 1 to 180 minutes.'],
-      [{ skillAssessmentMinutes: 20.5 }, 'Time allowed must be a whole number from 1 to 180 minutes.'],
+      [{ skillAssessmentMinutes: 0 }, 'Time allowed: Time must be a whole number of minutes, 1 or more.'],
+      [{ skillAssessmentMinutes: -1 }, 'Time allowed: Time must be a whole number of minutes, 1 or more.'],
+      [{ skillAssessmentMinutes: 20.5 }, 'Time allowed: Time must be a whole number of minutes, 1 or more.'],
+      [{ skillAssessmentMinutes: Number.NaN }, 'Time allowed: Time must be a whole number of minutes, 1 or more.'],
+      [{ skillAssessmentMinutes: 'abc' }, 'Time allowed: Time must be a whole number of minutes, 1 or more.'],
+      [{ skillAssessmentMinutes: 2147483648 }, 'Time allowed: Time must be a whole number of minutes, 1 or more.'],
       [{ skillAssessmentMarks: 0 }, 'Total marks must be a whole number from 1 to 1000.'],
       [{ skillAssessmentMarks: 1001 }, 'Total marks must be a whole number from 1 to 1000.'],
       [{ onboardDate: '01/11/2026' }, 'Enter dates as YYYY-MM-DD.'],
@@ -114,10 +117,15 @@ describe('UserEditService.updateUser', () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
-    it('accepts the limits 1/180 minutes and 1/1000 marks', async () => {
+    it('accepts the limits 1/1000 marks', async () => {
       await run({ skillAssessmentMinutes: 180, skillAssessmentMarks: 1 });
       await run({ skillAssessmentMinutes: 1, skillAssessmentMarks: 1000 });
       expect(prisma.user.update).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([1, 30, 180, 181, 240, 300, 600, 2147483647])('accepts %i minutes', async (minutes) => {
+      await run({ skillAssessmentMinutes: minutes });
+      expect(prisma.user.update).toHaveBeenCalledTimes(1);
     });
   });
 

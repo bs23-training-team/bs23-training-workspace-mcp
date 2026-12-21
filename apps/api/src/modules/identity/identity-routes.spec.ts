@@ -297,7 +297,10 @@ describe('auth routes through the real controller and guards', () => {
         await bad({ attendanceMode: 'HYBRID' }, 400);
         await bad({ onboardDate: '2026-13-01' }, 400);
         await bad({ departureDate: undefined }, 400);
-        await bad({ skillAssessmentMinutes: 500 }, 400);
+        await bad({ skillAssessmentMinutes: 0 }, 400);
+        await bad({ skillAssessmentMinutes: 1.5 }, 400);
+        await bad({ skillAssessmentMinutes: 'abc' }, 400);
+        await bad({ skillAssessmentMinutes: 2147483648 }, 400);
         await bad({ skillAssessmentMarks: 1001 }, 400);
         await bad({ temporaryPassword: 'short' }, 400);
         await bad({ temporaryPassword: undefined }, 400);

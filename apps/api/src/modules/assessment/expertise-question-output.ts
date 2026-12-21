@@ -26,16 +26,25 @@ function normalized(value: string) {
   return value.replace(/\s+/g, ' ').toLowerCase();
 }
 
+/** The form a question text is compared in to find a repeated question (also across batches). */
+export function normalizedQuestionText(value: string) {
+  return normalized(value.trim());
+}
+
+/**
+ * `otherTexts` are the normalized texts of questions that are already staged in other batches: a text that repeats one of them is rejected too.
+ */
 export function validateExpertiseQuestions(
   raw: unknown,
   plan: PlannedQuestion[],
+  otherTexts: Iterable<string> = [],
 ) {
   const { questions } = record(raw);
   if (!Array.isArray(questions) || questions.length !== plan.length) {
     throw new Error('The question set is incomplete.');
   }
 
-  const seen = new Set<string>();
+  const seen = new Set<string>(otherTexts);
   return plan.map((slot, index): PlannedQuestion & GeneratedQuestion => {
     try {
       return validateOne(slot, questions[index], seen);

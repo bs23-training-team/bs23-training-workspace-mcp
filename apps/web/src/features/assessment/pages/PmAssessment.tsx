@@ -6,6 +6,7 @@ import { Alert, Button, Card, Field, Input, Loading, PageHeader } from "@/compon
 import { api, assessmentError, assessmentNotices, intakePath, pmIntakeUrl, type Assessment, type AssessmentNotice, type Intake, type Retake } from "../api";
 import { PmAssessmentResults } from "./AssessmentResults";
 import { AssessmentTracker } from "../components/AssessmentTracker";
+import { ASSESSMENT_MINUTES_MAX, ASSESSMENT_MINUTES_MIN, assessmentMinutesError } from "../assessment-settings";
 
 export function PmAssessmentInbox() {
   const [notices, setNotices] = useState<AssessmentNotice[]>();
@@ -73,7 +74,7 @@ function settings(form: FormData) {
 function SettingsFields({ prefix, assessment }: { prefix: string; assessment?: Assessment }) {
   return <div className="grid gap-3 sm:grid-cols-2">
     <Field label="Time in minutes" htmlFor={prefix + "-time"} required>
-      <Input id={prefix + "-time"} name="durationMin" type="number" min={1} max={180} required defaultValue={assessment?.durationMin ?? ""} />
+      <Input id={prefix + "-time"} name="durationMin" type="number" min={ASSESSMENT_MINUTES_MIN} max={ASSESSMENT_MINUTES_MAX} step={1} required defaultValue={assessment?.durationMin ?? ""} />
     </Field>
     <Field label="Total marks" htmlFor={prefix + "-marks"} required>
       <Input id={prefix + "-marks"} name="totalMarks" type="number" min={1} max={1000} required defaultValue={assessment?.totalMarks ?? ""} />
@@ -116,6 +117,8 @@ export function PmAssessmentPage({ id }: { id: string }) {
   async function configure(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const timeError = assessmentMinutesError(String(form.get("durationMin") ?? ""));
+    if (timeError) { setError(timeError); return; }
     setSaving(true);
     setError("");
     try {

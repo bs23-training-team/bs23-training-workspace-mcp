@@ -83,15 +83,20 @@ export function planExpertiseQuestions(
   const topics = assessmentTopics(intake);
   const slots: Section[] = [];
   let remainingMinutes = durationMin;
-  const maxQuestions = Math.min(12, totalMarks);
+  // No fixed count: the question count comes from the minutes through the category cycle (1+2+4+5 = 12 minutes for 4 questions,
+  // 3 minutes a question on average). The only other limit is one whole mark per question, so the marks can always be split.
+  const maxQuestions = totalMarks;
   while (remainingMinutes > 0 && slots.length < maxQuestions) {
+    let added = false;
     for (const section of sections) {
       if (slots.length === maxQuestions) break;
       if (section.estimatedMinutes <= remainingMinutes) {
         slots.push(section);
         remainingMinutes -= section.estimatedMinutes;
+        added = true;
       }
     }
+    if (!added) break;
   }
 
   const marksPerQuestion = Math.floor(totalMarks / slots.length);

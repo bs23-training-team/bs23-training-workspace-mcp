@@ -18,7 +18,7 @@
 
 import { randomBytes } from 'node:crypto';
 
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { AiTaskHandlerRegistry } from '../src/modules/ai-tasks/ai-task-handler.registry.js';
@@ -156,6 +156,16 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
     expect(await prisma.notification.count({ where: { pmId: pmOther } })).toBe(0);
   });
 
+  it('configureIntake rejects 0, negative, fractional, NaN, text and over-database minutes and changes nothing', async () => {
+    const intake = await prisma.expertiseVersion.findFirstOrThrow({ where: { userId }, select: { id: true } });
+    const tasksBefore = await prisma.aiTask.count({ where: { workspaceId } });
+    for (const bad of [0, -1, 1.5, Number.NaN, 'abc', 2147483648]) {
+      await expect(assessment.configureIntake(pmBActor(), intake.id, { durationMin: bad as number, totalMarks: 50 })).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(await prisma.aiTask.count({ where: { workspaceId } })).toBe(tasksBefore);
+    expect(await prisma.expertiseVersion.findUniqueOrThrow({ where: { id: intake.id }, select: { status: true, durationMin: true } })).toEqual({ status: 'PENDING_CONFIGURATION', durationMin: null });
+  });
+
   it('PM B configures the intake of a user created by PM A; a PM of another workspace gets 404 and nothing changes', async () => {
     const intake = await prisma.expertiseVersion.findFirstOrThrow({ where: { userId }, select: { id: true } });
 
@@ -163,8 +173,8 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
     expect(await prisma.expertiseVersion.findUniqueOrThrow({ where: { id: intake.id }, select: { status: true, durationMin: true } })).toEqual({ status: 'PENDING_CONFIGURATION', durationMin: null });
     expect(await prisma.aiTask.count({ where: { workspaceId: { in: [workspaceId, otherWorkspaceId] } } })).toBe(0);
 
-    await assessment.configureIntake(pmBActor(), intake.id, { durationMin: 45, totalMarks: 50 });
-    expect(await prisma.expertiseVersion.findUniqueOrThrow({ where: { id: intake.id }, select: { status: true, durationMin: true, totalMarks: true } })).toEqual({ status: 'READY_TO_START', durationMin: 45, totalMarks: 50 });
+    await assessment.configureIntake(pmBActor(), intake.id, { durationMin: 2147483647, totalMarks: 50 });
+    expect(await prisma.expertiseVersion.findUniqueOrThrow({ where: { id: intake.id }, select: { status: true, durationMin: true, totalMarks: true } })).toEqual({ status: 'READY_TO_START', durationMin: 2147483647, totalMarks: 50 });
     const tasks = await prisma.aiTask.findMany({ where: { workspaceId: { in: [workspaceId, otherWorkspaceId] } }, select: { workspaceId: true, kind: true, targetId: true, status: true } });
     expect(tasks).toEqual([{ workspaceId, kind: 'QUESTION_SET', targetId: intake.id, status: 'QUEUED' }]);
   });

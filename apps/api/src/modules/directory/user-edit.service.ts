@@ -1,3 +1,4 @@
+import { ASSESSMENT_MINUTES_MESSAGE, isAssessmentMinutes } from '@bs23/contracts';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { SYSTEM_FEEDBACK_PREFIX, type UpdateUserRequest, type UserProfileResponse } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -48,8 +49,8 @@ export class UserEditService {
 
     const minutes = input.skillAssessmentMinutes;
     const marks = input.skillAssessmentMarks;
-    if (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1 || minutes > 180)) {
-      throw new BadRequestException('Time allowed must be a whole number from 1 to 180 minutes.');
+    if (minutes !== undefined && !isAssessmentMinutes(minutes)) {
+      throw new BadRequestException(`Time allowed: ${ASSESSMENT_MINUTES_MESSAGE}`);
     }
     if (marks !== undefined && (!Number.isInteger(marks) || marks < 1 || marks > 1000)) {
       throw new BadRequestException('Total marks must be a whole number from 1 to 1000.');

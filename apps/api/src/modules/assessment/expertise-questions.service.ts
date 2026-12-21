@@ -1,5 +1,5 @@
 import { ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
-import type { QuestionSetStatusResponse } from '@bs23/contracts';
+import { isAssessmentMinutes, type QuestionSetStatusResponse } from '@bs23/contracts';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AiTaskService } from '../ai-tasks/ai-task.service.js';
@@ -87,9 +87,7 @@ export class ExpertiseQuestionsService {
     if (
       status !== 'READY_TO_START' ||
       startedAt !== null ||
-      durationMin === null ||
-      durationMin < 1 ||
-      durationMin > 180 ||
+      !isAssessmentMinutes(durationMin) ||
       totalMarks === null ||
       totalMarks < 1 ||
       totalMarks > 1000
