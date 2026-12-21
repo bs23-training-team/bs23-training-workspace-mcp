@@ -20,6 +20,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import {
     NEW_PASSWORD,
     PASSWORD,
+    endRefreshGrace,
     makeHarness,
     seedAccounts,
 } from '../../../test/support/identity-harness.js';
@@ -182,6 +183,7 @@ describe('auth routes through the real controller and guards', () => {
         expect(second.status).toBe(200);
         expect(second.body.refreshToken).not.toBe(first.refreshToken);
 
+        endRefreshGrace(ctx.h.db);
         expect((await send('post', '/auth/refresh', { body: { refreshToken: first.refreshToken } })).status).toBe(401);
         expect((await send('get', '/auth/me', { token: second.body.accessToken })).status).toBe(401);
     });

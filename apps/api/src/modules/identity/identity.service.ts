@@ -54,6 +54,52 @@ const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 const sha256 = (value: string) =>
     createHash('sha256').update(value).digest('hex');
 
+// A refresh token whose answer never reached the browser is accepted once more for this long after the rotation
+// (identity/README.md, "Refresh grace"). A stolen old token works for up to this long without being detected.
+export const REFRESH_GRACE_MS = 30_000;
+// How often one refresh re-reads and retries its swap when other requests keep changing the session.
+const REFRESH_ATTEMPTS = 3;
+
+const REFRESH_ROW_FIELDS = {
+    tokenHash: true,
+    previousRefreshHash: true,
+    refreshRotatedAt: true,
+    endedAt: true,
+    expiresAt: true,
+    createdAt: true,
+} as const;
+
+type RefreshRow = {
+    tokenHash: string;
+    previousRefreshHash: string | null;
+    refreshRotatedAt: Date | null;
+    endedAt: Date | null;
+    expiresAt: Date;
+    createdAt: Date;
+};
+
+type RefreshClass =
+    | { type: 'current' }
+    | { type: 'grace'; ageMs: number }
+    | { type: 'replay'; reason: 'hash_mismatch' | 'grace_expired' };
+
+/** Which token is this: the current one, the previous one inside the grace window, or a replay. */
+function classifyRefreshToken(row: RefreshRow, presentedHash: string, now: number): RefreshClass {
+    if (presentedHash === row.tokenHash) {
+        return { type: 'current' };
+    }
+
+    if (row.previousRefreshHash && presentedHash === row.previousRefreshHash) {
+        const ageMs = row.refreshRotatedAt ? now - row.refreshRotatedAt.getTime() : Infinity;
+
+        return ageMs >= 0 && ageMs <= REFRESH_GRACE_MS
+            ? { type: 'grace', ageMs }
+            : { type: 'replay', reason: 'grace_expired' };
+    }
+
+    return { type: 'replay', reason: 'hash_mismatch' };
+}
+
 type LoginCandidate = {
     account: Account;
     passwordHash: string;
@@ -325,8 +371,17 @@ export class IdentityService {
         };
     }
 
-    // Rotate the refresh token. Presenting an already-rotated token is treated
-    // as theft: every session of that account is ended.
+    // Rotate the refresh token.
+    //
+    // A session keeps the hash of its CURRENT refresh token and of the PREVIOUS one with the time of the last rotation.
+    //  - current token            -> rotate: current becomes previous, a new current is stored.
+    //  - previous token, inside   -> the browser never got the answer of the last rotation (timeout, proxy, reload).
+    //    the grace window            Only hashes are stored, so the same new token cannot be sent again: rotate the
+    //                                current token to a NEW pair instead, and end nothing.
+    //  - anything else            -> an old token used again (or the previous one after the window): treated as theft,
+    //                                every session of that account is ended.
+    // Every write is a compare-and-swap on the hashes that were read, so two requests with the same token cannot both
+    // win; the loser reads the session again and is classified against what the winner stored (see REFRESH_ATTEMPTS).
     async refresh(refreshToken: string) {
         let payload: { sub?: string; sid?: string };
 
@@ -364,91 +419,120 @@ export class IdentityService {
         }
 
         if (owner.block) {
-            // The account was archived: end the session.
+            // The account was archived: end the session. The grace never revives it.
             await this.endSession(session.id);
             throw new UnauthorizedException('Invalid or expired refresh token.');
         }
 
-        const tokens = await this.signTokens(
-            owner.account,
-            session.id,
-            session.expiresAt,
-        );
+        const presentedHash = sha256(refreshToken);
 
-        // Atomic compare-and-swap on the stored hash: only the holder of the
-        // current token can rotate it, and only once.
-        const rotated = await this.prisma.session.updateMany({
-            where: {
-                id: session.id,
-                tokenHash: sha256(refreshToken),
-                endedAt: null,
-            },
-            data: {
-                tokenHash: sha256(tokens.refreshToken),
-                lastSeenAt: new Date(),
-            },
-        });
+        // Classified ONCE, on the session as first read. A token that was the current or the previous one at that
+        // moment is genuine; if other requests with the same token win the swaps first, this one is not turned into a
+        // "replay" by what they stored (it would be, after two rotations), it just rotates again from the fresh state.
+        const first = classifyRefreshToken(session, presentedHash, Date.now());
 
-        if (rotated.count === 0) {
-            // The swap missed. Two very different things look the same here, so
-            // look at the session again before deciding.
-            const current = await this.prisma.session.findUnique({
-                where: { id: session.id },
-                select: { endedAt: true, expiresAt: true, createdAt: true },
-            });
-
-            if (!current || current.endedAt || current.expiresAt <= new Date()) {
-                // Lost a race with a logout, a password change or a reset: this
-                // session is over, but nothing was stolen. End nothing else.
-                this.audit(
-                    'refresh_rejected',
-                    {
-                        reason: 'session_ended',
-                        account: owner.account.id,
-                        session: session.id,
-                    },
-                    'warn',
-                );
-                throw new UnauthorizedException('Invalid or expired refresh token.');
-            }
-
-            // Still active, but the presented token is not the current one: an
-            // old token was used again. Treat it as theft and end every session.
-            await this.prisma.session.updateMany({
-                where: {
-                    ...ownerData(owner.account.role, owner.account.id),
-                    workspaceId: session.workspaceId,
-                    endedAt: null,
-                },
-                data: { endedAt: new Date() },
-            });
-
+        if (first.type === 'replay') {
+            await this.endAllSessions(owner.account, session.workspaceId);
             this.audit(
                 'refresh_reuse_detected',
                 {
-                    reason: 'hash_mismatch',
+                    reason: first.reason,
                     account: owner.account.id,
                     session: session.id,
-                    session_age_seconds: Math.max(
-                        0,
-                        Math.floor((Date.now() - current.createdAt.getTime()) / 1000),
-                    ),
+                    session_age_seconds: Math.max(0, Math.floor((Date.now() - session.createdAt.getTime()) / 1000)),
                 },
                 'warn',
             );
             throw new UnauthorizedException('Invalid or expired refresh token.');
         }
 
-        return {
-            message: 'Token refreshed.',
-            accessToken: tokens.accessToken,
-            refreshToken: tokens.refreshToken,
-            user: toSessionUser(owner.account),
-            session: {
-                expiresAt: session.expiresAt,
-                remembered: session.remembered,
+        let row: RefreshRow = session;
+        let graceAgeMs: number | null = first.type === 'grace' ? first.ageMs : null;
+
+        for (let attempt = 0; attempt < REFRESH_ATTEMPTS; attempt += 1) {
+            if (attempt > 0) {
+                // The swap missed: another request changed the session first. Look again before going on.
+                const fresh = await this.prisma.session.findUnique({
+                    where: { id: session.id },
+                    select: REFRESH_ROW_FIELDS,
+                });
+
+                if (!fresh || fresh.endedAt || fresh.expiresAt <= new Date()) {
+                    // Lost a race with a logout, a password change or a reset: this session is over, but nothing was
+                    // stolen. End nothing else.
+                    this.audit(
+                        'refresh_rejected',
+                        { reason: 'session_ended', account: owner.account.id, session: session.id },
+                        'warn',
+                    );
+                    throw new UnauthorizedException('Invalid or expired refresh token.');
+                }
+
+                row = fresh;
+                // Someone else rotated first, so this answer is a grace one: it replaces a token the browser may have lost.
+                graceAgeMs = fresh.refreshRotatedAt ? Math.max(0, Date.now() - fresh.refreshRotatedAt.getTime()) : 0;
+            }
+
+            const tokens = await this.signTokens(owner.account, session.id, session.expiresAt);
+            const now = Date.now();
+
+            // Rotation: the hash being replaced becomes the previous one. The swap only matches while the session
+            // still holds exactly the hashes that were read (and has not ended).
+            const rotated = await this.prisma.session.updateMany({
+                where: {
+                    id: session.id,
+                    endedAt: null,
+                    tokenHash: row.tokenHash,
+                    previousRefreshHash: row.previousRefreshHash,
+                },
+                data: {
+                    tokenHash: sha256(tokens.refreshToken),
+                    previousRefreshHash: row.tokenHash,
+                    refreshRotatedAt: new Date(now),
+                    lastSeenAt: new Date(now),
+                },
+            });
+
+            if (rotated.count === 1) {
+                if (graceAgeMs !== null) {
+                    this.audit('refresh_grace_used', {
+                        account: owner.account.id,
+                        session: session.id,
+                        age_ms: graceAgeMs,
+                    });
+                }
+
+                return {
+                    message: 'Token refreshed.',
+                    accessToken: tokens.accessToken,
+                    refreshToken: tokens.refreshToken,
+                    user: toSessionUser(owner.account),
+                    session: {
+                        expiresAt: session.expiresAt,
+                        remembered: session.remembered,
+                    },
+                };
+            }
+        }
+
+        // Several requests kept winning against this one. Nothing is known to be wrong: a plain refusal, nothing ended.
+        this.audit(
+            'refresh_rejected',
+            { reason: 'contention', account: owner.account.id, session: session.id },
+            'warn',
+        );
+        throw new UnauthorizedException('Invalid or expired refresh token.');
+    }
+
+    private async endAllSessions(account: Account, workspaceId: string) {
+        await this.prisma.session.updateMany({
+            where: {
+                ...ownerData(account.role, account.id),
+                workspaceId,
+                endedAt: null,
             },
-        };
+            data: { endedAt: new Date() },
+        });
     }
 
     private async endSession(sessionId: string) {

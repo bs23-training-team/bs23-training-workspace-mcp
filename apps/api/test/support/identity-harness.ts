@@ -72,3 +72,12 @@ export function decodePayload(token: string): Record<string, unknown> {
     return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
 }
 
+
+/** Makes every refresh rotation so old that the grace window (REFRESH_GRACE_MS) is over: a previous token is a replay again. */
+export function endRefreshGrace(db: Harness['db'], ageMs = 31_000) {
+    for (const row of db.rows('session')) {
+        if (row.refreshRotatedAt) {
+            row.refreshRotatedAt = new Date(Date.now() - ageMs);
+        }
+    }
+}

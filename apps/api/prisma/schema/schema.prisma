@@ -288,6 +288,10 @@ model Session {
   pmId        String?
   userId      String?
   tokenHash   String    @unique 
+  // The hash this session's refresh token had before its last rotation, and when it rotated. Accepted once more for a
+  // short grace window (identity.service.ts) when the browser never received the new token. Hashes only.
+  previousRefreshHash String?
+  refreshRotatedAt    DateTime?
   device      String
   remembered  Boolean   @default(false)
   expiresAt   DateTime 

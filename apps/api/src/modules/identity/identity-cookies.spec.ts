@@ -19,6 +19,7 @@ import request from 'supertest';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import {
     PASSWORD,
+    endRefreshGrace,
     makeHarness,
     seedAccounts,
 } from '../../../test/support/identity-harness.js';
@@ -180,7 +181,8 @@ describe('browser auth: HttpOnly cookies (audit B1)', () => {
         expect(cookie(res, 'bs23_rt')).toMatch(/Path=\/api\/auth\/refresh/);
         const next = `bs23_at=${valueOf(cookie(res, 'bs23_at'))}; bs23_rt=${valueOf(cookie(res, 'bs23_rt'))}`;
         expect((await ctx.send('get', '/auth/me', { cookie: next })).status).toBe(200);
-        // the old refresh token was rotated: using it again is refused and drops the cookies
+        // the old refresh token was rotated: once the grace window is over, using it again is refused and drops the cookies
+        endRefreshGrace(ctx.h.db);
         const reused = await ctx.send('post', '/auth/refresh', { cookie: jar, web: true, body: {} });
         expect(reused.status).toBe(401);
         expect(cookiesOf(reused).join('\n')).toMatch(/bs23_rt=;/);

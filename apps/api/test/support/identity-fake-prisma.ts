@@ -95,7 +95,7 @@ const TABLES: Record<TableName, TableDef> = {
         uuid: true,
         required: ['workspaceId', 'tokenHash', 'device', 'expiresAt'],
         unique: [['tokenHash']],
-        defaults: { remembered: false, endedAt: null },
+        defaults: { remembered: false, endedAt: null, previousRefreshHash: null, refreshRotatedAt: null },
         oneOwner: true,
     },
     // FR-14 / FR-15: identity notifications (a row has a pmId OR a userId) and outbox events.

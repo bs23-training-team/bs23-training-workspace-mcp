@@ -5,6 +5,7 @@ import { createHmac } from 'node:crypto';
 import {
     NEW_PASSWORD,
     PASSWORD,
+    endRefreshGrace,
     makeHarness,
     seedAccounts,
 } from '../../../test/support/identity-harness.js';
@@ -54,7 +55,8 @@ describe('security events and secrets (SEC-09)', () => {
             secrets.push(login.accessToken, login.refreshToken);
             const rotated = await h.service.refresh(login.refreshToken);
             secrets.push(rotated.accessToken, rotated.refreshToken);
-            // Replaying the old token is theft: logged as an event, without the token.
+            // Replaying the old token (after the grace window) is theft: logged as an event, without the token.
+            endRefreshGrace(h.db);
             await expect(h.service.refresh(login.refreshToken)).rejects.toThrow();
 
             const second = await h.service.login({ identifier: 'BS23001', password: PASSWORD });

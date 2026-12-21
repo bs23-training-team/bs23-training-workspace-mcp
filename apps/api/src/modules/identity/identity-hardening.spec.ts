@@ -16,6 +16,7 @@ import { RolesGuard } from './guards/roles.guard.js';
 
 import {
     PASSWORD,
+    endRefreshGrace,
     makeHarness,
     seedAccounts,
     type Harness,
@@ -87,11 +88,12 @@ describe('R1: refresh tells a lost race from token reuse', () => {
         const lines = captureLogs();
 
         await h.service.refresh(first.refreshToken);
+        endRefreshGrace(h.db);
         await expect(h.service.refresh(first.refreshToken)).rejects.toThrow(UnauthorizedException);
 
         expect(h.db.rows('session').every((row) => row.endedAt)).toBe(true);
         const line = lines.find((entry) => entry.includes('refresh_reuse_detected'));
-        expect(line).toMatch(/reason=hash_mismatch/);
+        expect(line).toMatch(/reason=grace_expired/);
         expect(line).toMatch(/session_age_seconds=\d+/);
     });
 
@@ -100,6 +102,7 @@ describe('R1: refresh tells a lost race from token reuse', () => {
         const lines = captureLogs();
 
         await h.service.refresh(first.refreshToken);
+        endRefreshGrace(h.db);
         await expect(h.service.refresh(first.refreshToken)).rejects.toThrow();
 
         const text = lines.join('\n');
