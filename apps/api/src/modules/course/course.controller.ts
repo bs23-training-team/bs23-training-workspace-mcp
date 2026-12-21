@@ -242,12 +242,14 @@ export class CourseController {
   /** The roadmap of a course: the course, its modules and their lessons. */
   @Get(':id')
   async findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    if (req.user.role === 'USER') await this.courseService.assertAssignedTo(req.user.workspaceId, req.user.sub, id);
+    // The due date belongs to the assignment, so only the learner's answer has it. A PM's answer never does.
+    const assignment =
+      req.user.role === 'USER' ? await this.courseService.assertAssignedTo(req.user.workspaceId, req.user.sub, id) : null;
     const course = await this.courseService.findOne(req.user.workspaceId, id);
-    return req.user.role === 'USER' ? await this.learnerView(req.user.workspaceId, req.user.sub, course) : course;
+    return assignment ? { ...(await this.learnerView(req.user.workspaceId, req.user.sub, course)), dueDate: assignment.dueDate } : course;
   }
 
-  /** The course as a learner reads it: the module locks and the state of the final assessment. */
+  /** The course as a learner reads it: the module locks and the state of the final assessment (the controller adds the due date). */
   private async learnerView<T extends { id: string; modules: { id: string }[] }>(workspaceId: string, userId: string, course: T) {
     const locked = await this.courseService.withLocks(workspaceId, userId, course);
     const views = await this.assessments.viewsFor(workspaceId, userId, [course.id]);

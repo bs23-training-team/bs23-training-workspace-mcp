@@ -134,14 +134,16 @@ export class CourseService {
 
   /**
    * A trainee reads a course (and its lessons) only when it is assigned to them: 404 otherwise, the same answer as for a course that
-   * does not exist, so the answer does not say which ids are real. PM views never call this.
+   * does not exist, so the answer does not say which ids are real. PM views never call this. Answers the due date of the assignment
+   * (YYYY-MM-DD or null), so the learner view needs no second read.
    */
-  async assertAssignedTo(workspaceId: string, userId: string, courseId: string): Promise<void> {
+  async assertAssignedTo(workspaceId: string, userId: string, courseId: string): Promise<{ dueDate: string | null }> {
     const assignment = await this.prisma.courseAssignment.findFirst({
       where: { workspaceId, userId, courseId },
-      select: { id: true },
+      select: { dueDate: true },
     });
     if (!assignment) throw new NotFoundException('Course not found');
+    return { dueDate: assignment.dueDate ? assignment.dueDate.toISOString().slice(0, 10) : null };
   }
 
   /** The course a module belongs to, in this workspace; null when there is no such module. */
