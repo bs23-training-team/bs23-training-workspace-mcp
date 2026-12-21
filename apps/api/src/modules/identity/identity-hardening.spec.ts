@@ -94,3 +94,59 @@ describe('R1: refresh tells a lost race from token reuse', () => {
         expect(text).not.toContain('@');
     });
 });
+
+describe('R3: forgot-password does not wait for the mail provider', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    it('answers before a slow provider has finished, and still sends the mail', async () => {
+        const h = await makeHarness();
+        await seedAccounts(h);
+        let finish!: (value: { delivered: boolean; transport: 'brevo' }) => void;
+        h.mail.send.mockImplementationOnce(
+            () => new Promise((resolve) => { finish = resolve as typeof finish; }) as never,
+        );
+
+        const timedOut = Symbol('timed out');
+        const outcome = await Promise.race([
+            h.service.forgotPassword({ workEmail: 'bs23001@bs23.test' }),
+            new Promise((resolve) => setTimeout(() => resolve(timedOut), 300)),
+        ]);
+
+        expect(outcome).not.toBe(timedOut);
+        expect(outcome).toEqual({ message: 'If the account exists, a password reset link will be sent.' });
+        expect(h.mail.send).toHaveBeenCalledTimes(1);
+        finish({ delivered: true, transport: 'brevo' });
+        await settle();
+    });
+
+    it('keeps the same answer when the provider throws after the answer', async () => {
+        const h = await makeHarness();
+        await seedAccounts(h);
+        h.mail.send.mockImplementationOnce(async () => {
+            await settle();
+            throw new Error('provider down');
+        });
+        const unhandled = vi.fn();
+        process.on('unhandledRejection', unhandled);
+
+        try {
+            const result = await h.service.forgotPassword({ workEmail: 'bs23001@bs23.test' });
+            expect(result.message).toContain('If the account exists');
+            await settle();
+            await settle();
+            expect(unhandled).not.toHaveBeenCalled();
+        } finally {
+            process.off('unhandledRejection', unhandled);
+        }
+    });
+
+    it('still gives the same answer for an unknown email and sends nothing', async () => {
+        const h = await makeHarness();
+        await seedAccounts(h);
+
+        const result = await h.service.forgotPassword({ workEmail: 'nobody@bs23.test' });
+
+        expect(result).toEqual({ message: 'If the account exists, a password reset link will be sent.' });
+        expect(h.mail.send).not.toHaveBeenCalled();
+    });
+});

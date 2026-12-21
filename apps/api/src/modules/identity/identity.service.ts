@@ -636,6 +636,24 @@ export class IdentityService {
         ];
     }
 
+    // Runs after the request has been answered. It has its own catch, so a
+    // failing provider can never reject an unhandled promise or change the answer.
+    private async sendResetMail(account: Account, resetToken: string, baseUrl: string) {
+        try {
+            await this.mailService.send({
+                to: account.email,
+                subject: 'Reset your BS23 Training Workspace password',
+                text:
+                    `Hello ${account.name},\n\n` +
+                    'Use the link below to reset your password.\n\n' +
+                    `${baseUrl}/reset-password?token=${resetToken}\n\n` +
+                    'This link expires in 30 minutes and can be used once.',
+            });
+        } catch {
+            // Never reveal delivery problems to the requester.
+        }
+    }
+
     async forgotPassword(dto: ForgotPasswordDto) {
         const genericMessage =
             'If the account exists, a password reset link will be sent.';
@@ -685,19 +703,10 @@ export class IdentityService {
         const baseUrl = this.webAppUrl();
 
         if (baseUrl) {
-            try {
-                await this.mailService.send({
-                    to: account.email,
-                    subject: 'Reset your BS23 Training Workspace password',
-                    text:
-                        `Hello ${account.name},\n\n` +
-                        'Use the link below to reset your password.\n\n' +
-                        `${baseUrl}/reset-password?token=${resetToken}\n\n` +
-                        'This link expires in 30 minutes and can be used once.',
-                });
-            } catch {
-                // Never reveal delivery problems to the requester.
-            }
+            // Not awaited: the answer must not depend on how long the mail
+            // provider takes (a known and an unknown email take the same time
+            // to the mail step, and a slow provider never delays the page).
+            void this.sendResetMail(account, resetToken, baseUrl);
         }
 
         // The raw token is only returned when IDENTITY_EXPOSE_DEV_TOKENS=true
