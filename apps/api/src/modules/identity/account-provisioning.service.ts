@@ -1,3 +1,4 @@
+import { ASSESSMENT_MINUTES_MESSAGE, isAssessmentMinutes } from '@bs23/contracts';
 import {
     BadRequestException,
     ConflictException,
@@ -83,7 +84,7 @@ export type CreateTraineeInput = {
     resource?: string;
     /** Zero or more teams owned by the acting PM. */
     teamIds?: string[];
-    /** 1-180 */
+    /** Whole minutes, 1 or more */
     skillAssessmentMinutes?: number;
     /** 1-1000 */
     skillAssessmentMarks?: number;
@@ -188,6 +189,14 @@ export class AccountProvisioningService {
         }
 
         return email;
+    }
+
+    private requiredMinutes(value: unknown): number {
+        if (!isAssessmentMinutes(value)) {
+            throw new BadRequestException(`Skill assessment time: ${ASSESSMENT_MINUTES_MESSAGE}`);
+        }
+
+        return value;
     }
 
     private requiredInt(value: unknown, label: string, min: number, max: number): number {
@@ -380,7 +389,7 @@ export class AccountProvisioningService {
             throw new BadRequestException('Departure date must be in the future.');
         }
 
-        const minutes = input.skillAssessmentMinutes === undefined ? null : this.requiredInt(input.skillAssessmentMinutes, 'Skill assessment time', 1, 180);
+        const minutes = input.skillAssessmentMinutes === undefined ? null : this.requiredMinutes(input.skillAssessmentMinutes);
         const marks = input.skillAssessmentMarks === undefined ? null : this.requiredInt(input.skillAssessmentMarks, 'Skill assessment marks', 1, 1000);
 
         const teamIds = Array.isArray(input.teamIds)

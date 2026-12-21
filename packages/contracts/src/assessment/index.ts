@@ -128,3 +128,15 @@ export type AssignSuggestedCourseRequest = { courseId: string; userIds: string[]
 export type AssignSuggestedCourseResponse = { assigned: number; skipped: number };
 export type DismissSuggestedCourseRequest = { key: string };
 export type DismissSuggestedCourseResponse = { dismissed: number };
+
+/** The Skill Assessment time a PM can set, in whole minutes. The only upper bound is the database integer (a 4-byte INTEGER). */
+export const ASSESSMENT_MINUTES_MIN = 1;
+export const ASSESSMENT_MINUTES_MAX = 2147483647;
+
+/** True for a whole number of minutes in range. Rejects 0, negatives, fractions, NaN, Infinity, strings and anything above the maximum. */
+export function isAssessmentMinutes(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= ASSESSMENT_MINUTES_MIN && value <= ASSESSMENT_MINUTES_MAX;
+}
+
+/** The message every entry point gives for a bad time. */
+export const ASSESSMENT_MINUTES_MESSAGE = 'Time must be a whole number of minutes, 1 or more.';

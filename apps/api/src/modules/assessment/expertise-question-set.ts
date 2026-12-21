@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isAssessmentMinutes } from '@bs23/contracts';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AiTaskRejection } from '../ai-tasks/ai-task.types.js';
 import { needsRetakeIntake, parseIntake } from './intake-input.js';
@@ -49,9 +50,7 @@ export async function loadReadyAssessment(db: Pick<Db, 'expertiseVersion'>, work
     row._count.allocatedQuestions > 0 ||
     row.intake === null ||
     needsRetakeIntake(row) ||
-    row.durationMin === null ||
-    row.durationMin < 1 ||
-    row.durationMin > 180 ||
+    !isAssessmentMinutes(row.durationMin) ||
     row.totalMarks === null ||
     row.totalMarks < 1 ||
     row.totalMarks > 1000

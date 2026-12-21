@@ -1,3 +1,4 @@
+import { ASSESSMENT_MINUTES_MESSAGE, isAssessmentMinutes } from '@bs23/contracts';
 import { newestFirst } from './inbox-order.js';
 import {
   BadRequestException,
@@ -175,14 +176,9 @@ export class AssessmentService {
       throw new BadRequestException('Provide durationMin and totalMarks.');
     }
     const { durationMin, totalMarks } = raw as Record<string, unknown>;
-    if (
-      typeof durationMin !== 'number' ||
-      !Number.isInteger(durationMin) ||
-      durationMin < 1 ||
-      durationMin > 180
-    ) {
+    if (!isAssessmentMinutes(durationMin)) {
       throw new BadRequestException(
-        'durationMin must be an integer from 1 to 180.',
+        `durationMin: ${ASSESSMENT_MINUTES_MESSAGE}`,
       );
     }
     if (

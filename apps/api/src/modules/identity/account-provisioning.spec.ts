@@ -564,11 +564,20 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
         await bad({ departureDate: 'soon' });
         await bad({ onboardDate: '2020-01-01', departureDate: '2021-01-01' }); // already past
         await bad({ skillAssessmentMinutes: 0 });
-        await bad({ skillAssessmentMinutes: 181 });
+        await bad({ skillAssessmentMinutes: -1 });
         await bad({ skillAssessmentMinutes: 60.5 });
+        await bad({ skillAssessmentMinutes: Number.NaN });
+        await bad({ skillAssessmentMinutes: 'abc' });
+        await bad({ skillAssessmentMinutes: 2147483648 });
         await bad({ skillAssessmentMarks: 0 });
         await bad({ skillAssessmentMarks: 1001 });
         expect(h.db.rows('user')).toHaveLength(1);
+    });
+
+    it.each([1, 30, 180, 181, 240, 300, 600, 2147483647])('accepts %i minutes of skill assessment time', async (minutes) => {
+        const { h, actor, input } = await withTeam();
+        await h.provisioning.createTrainee(actor, input({ skillAssessmentMinutes: minutes }));
+        expect(h.db.rows('user')).toHaveLength(2);
     });
 
     it('rejects a duplicate Trainee ID (409) and an email used by any PM or user in any workspace (409)', async () => {

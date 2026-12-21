@@ -1,3 +1,4 @@
+import { ASSESSMENT_MINUTES_MAX, ASSESSMENT_MINUTES_MIN } from '@bs23/contracts';
 import { Transform } from 'class-transformer';
 import {
     ArrayMaxSize,
@@ -85,8 +86,8 @@ export class CreateTraineeDto {
 
     @ValidateIf((_object, value) => value !== undefined)
     @IsInt()
-    @Min(1)
-    @Max(180)
+    @Min(ASSESSMENT_MINUTES_MIN)
+    @Max(ASSESSMENT_MINUTES_MAX)
     skillAssessmentMinutes?: number;
 
     @ValidateIf((_object, value) => value !== undefined)
