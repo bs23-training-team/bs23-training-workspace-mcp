@@ -421,16 +421,19 @@ suite('identity against real PostgreSQL', () => {
         await expect(service.login({ identifier: departedId, password: PASSWORD })).rejects.toThrow('This account is inactive');
     }, 30_000);
 
-    it('refresh rotates, a replayed token is theft, and two parallel refreshes cannot both win', async () => {
+    it('refresh rotates, a replay after the grace window is theft, and two identical parallel refreshes both succeed', async () => {
         const first = await service.login({ identifier: pmEmail, password: PASSWORD });
         const second = await service.refresh(first.refreshToken);
         expect(second.refreshToken).not.toBe(first.refreshToken);
+        // The previous token is accepted for 30 seconds (the answer may have been lost); after that it is a replay.
+        await prisma.session.updateMany({ where: { pmId, refreshRotatedAt: { not: null } }, data: { refreshRotatedAt: new Date(Date.now() - 31_000) } });
         await expect(service.refresh(first.refreshToken)).rejects.toThrow();
         await expect(service.refresh(second.refreshToken)).rejects.toThrow(); // every session was ended
 
         const fresh = await service.login({ identifier: pmEmail, password: PASSWORD });
         const results = await Promise.allSettled([service.refresh(fresh.refreshToken), service.refresh(fresh.refreshToken)]);
-        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+        expect(await prisma.session.count({ where: { pmId, endedAt: null } })).toBeGreaterThanOrEqual(1);
     }, 30_000);
 
     it('a reset token can be used once even when used twice at the same moment', async () => {
