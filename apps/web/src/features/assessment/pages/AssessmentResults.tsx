@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SubmittedAnswerReview } from "../components/submitted-answer-review";
+import { QuestionText } from "../components/question-text";
 import { useEffect, useRef, useState } from "react";
 import type { ResultStateResponse, SuggestionsReason } from "@bs23/contracts";
 import { Alert, Button, Card, Loading, Select } from "@/components/ui/ui";
@@ -133,7 +134,7 @@ function PmProctoringReport({ id }: { id: string }) {
               <span className="font-medium">{proctoringLabels[event.rule as keyof typeof proctoringLabels] ?? event.rule}</span>
               <time dateTime={event.occurredAt} className="text-muted">{new Date(event.occurredAt).toLocaleString()}</time>
             </div>
-            {event.question && <p className="mt-1 text-sm text-muted">{event.question.text}</p>}
+            {event.question && <QuestionText text={event.question.text} className="mt-1 text-sm text-muted" />}
           </li>)}
         </ol>}
     </>}

@@ -6,6 +6,7 @@ import { Alert, Button, Field, Textarea } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { api, intakePath, type Answer, type Question, type Timer } from "../api";
+import { QuestionText } from "./question-text";
 
 function formatClock(seconds: number) {
   const value = Math.max(0, Math.ceil(seconds));
@@ -183,7 +184,7 @@ export function SkillQuiz({ id, questions, answers, timer, onSubmitted, onManual
           </aside>
           <section className="rounded-md bg-white p-6 shadow-sm">
             <div onCopy={() => report("QUESTION_COPY")}>
-              <p className="whitespace-pre-wrap">{q.text}</p>
+              <QuestionText text={q.text} />
               {q.type === "MCQ" && <div role="radiogroup" aria-label="Answers" className="mt-5 space-y-2.5">
                 {q.questionOptions.map((option, index) => (
                   <label key={option.id} className={cn("flex gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-slate-50", saved[q.id]?.selectedOptionId === option.id && "bg-brand-50")}>
