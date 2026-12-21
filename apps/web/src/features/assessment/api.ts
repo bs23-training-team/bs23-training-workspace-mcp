@@ -20,6 +20,7 @@ export type Intake = {
   skillAnswers: Record<string, Record<'q5' | 'q6' | 'q7', string>>;
   q8: string[];
   q9?: string;
+  q9Other?: string;
   q10: string | { skills: string[]; details?: string };
 };
 export type Assessment = {

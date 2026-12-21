@@ -32,8 +32,10 @@ export function toIntake(value: IntakeFormAnswers): Intake {
     ])),
     q8: value.projectKind ? [value.projectKind] : [],
     // The form collects project details separately but the API stores Q9 as one text answer.
+    // The skills typed under "Other" go in their own field, so the server can use them as names.
     q9: [value.contribution.trim(), value.projectDescription.trim(), value.contributionSkills
-      .map((skill) => skill === "Other" ? value.otherProjectSkills.trim() : skill).join(", ")].filter(Boolean).join("\n"),
+      .filter((skill) => skill !== "Other").join(", ")].filter(Boolean).join("\n"),
+    q9Other: value.contributionSkills.includes("Other") ? value.otherProjectSkills.trim() || undefined : undefined,
     q10: value.lessConfidentNotSure ? "Not sure yet" : {
       skills: value.lessConfident,
       details: value.lessConfidentNotes.trim() || undefined,
