@@ -3,6 +3,7 @@ import {
     Controller,
     Delete,
     Get,
+    Header,
     Headers,
     HttpCode,
     Inject,
@@ -160,6 +161,17 @@ export class IdentityController {
     @Roles('PM')
     createTrainee(@Body(validation(CreateTraineeDto)) dto: CreateTraineeDto, @Req() req: AuthenticatedRequest) {
         return this.provisioning.createTrainee(req.user, dto);
+    }
+
+    // A PM sets a temporary password for a trainee of the same workspace. The password is in the response only, never cached.
+    @Post('accounts/trainees/:userId/reset-password')
+    @HttpCode(200)
+    @Header('Cache-Control', 'no-store')
+    @UseGuards(RateLimitGuard, JwtAuthGuard, RolesGuard)
+    @RateLimit('account-password-reset')
+    @Roles('PM')
+    resetTraineePassword(@Param('userId') userId: string, @Req() req: AuthenticatedRequest) {
+        return this.provisioning.resetTraineePassword(req.user, userId);
     }
 
     // ----- Signed-in account -------------------------------------------

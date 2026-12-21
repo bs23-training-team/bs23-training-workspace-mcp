@@ -34,6 +34,7 @@ export const DEFAULT_RATE_LIMITS = {
     'password-forgot-ip': { limit: 20, windowSeconds: 3600, by: 'ip' },
     'password-reset': { limit: 10, windowSeconds: 3600, by: 'ip' },
     'account-provision': { limit: 60, windowSeconds: 3600, by: 'ip' },
+    'account-password-reset': { limit: 30, windowSeconds: 3600, by: 'ip' },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export type RateLimitPolicyName = keyof typeof DEFAULT_RATE_LIMITS;

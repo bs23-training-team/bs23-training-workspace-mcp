@@ -5,6 +5,7 @@ import {
     ForbiddenException,
     Injectable,
     Logger,
+    NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -15,7 +16,7 @@ import type {
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { sendAccountCreatedMail } from './account-created-mail.js';
-import { orgToday, type AuthRole } from './account.js';
+import { orgToday, userSignInBlock, type AuthRole } from './account.js';
 import { recordAuthEvent, SECURITY_CATEGORY } from './auth-events.js';
 import { normalizeEmail } from './email.js';
 import { webAppUrl } from './identity-env.js';
@@ -29,6 +30,7 @@ import {
     USER_RESOURCE_VALUES,
     emailInUse,
     isEmailTriggerError,
+    generateTemporaryPassword,
     isUniqueViolation,
     parseDateOnly,
     passwordProblem,
@@ -148,7 +150,7 @@ export class AccountProvisioningService {
 
     // The actor must be a PM that still exists in the workspace the caller
     // claims. A trainee, a stale token or another workspace fails here.
-    private async requireActorPm(actor: ProvisioningActor) {
+    private async requireActorPm(actor: ProvisioningActor, denied = 'Only a PM of this workspace can create accounts.') {
         const pm =
             actor?.role === 'PM' && typeof actor.sub === 'string'
                 ? await this.prisma.pm.findUnique({
@@ -161,9 +163,7 @@ export class AccountProvisioningService {
             this.logger.warn(
                 `security_event=provisioning_denied actor=${String(actor?.sub)} role=${String(actor?.role)}`,
             );
-            throw new ForbiddenException(
-                'Only a PM of this workspace can create accounts.',
-            );
+            throw new ForbiddenException(denied);
         }
 
         return pm;
@@ -513,5 +513,69 @@ export class AccountProvisioningService {
             mustChangePassword: true,
             emailSent,
         };
+    }
+
+    /**
+     * A PM sets a temporary password for a trainee of the same workspace (for a trainee who is locked out, for example when mail is
+     * disabled). Any PM of the workspace may do it. The server generates the password and returns it ONCE in this result: it is never
+     * logged and never written to an event, a notification, a mail or an error. One transaction: the credential, `mustChangePassword`,
+     * the ended sessions, the spent reset links, the event and the notice for the trainee.
+     *
+     * The target must be a User of the PM's workspace. A PM id, an unknown id and a user of another workspace all give the same 404.
+     */
+    async resetTraineePassword(actor: ProvisioningActor, userId: string): Promise<{ temporaryPassword: string }> {
+        const actorPm = await this.requireActorPm(actor, 'Only a PM of this workspace can reset a password.');
+        const workspaceId = actorPm.workspaceId;
+        const id = typeof userId === 'string' ? userId.trim() : '';
+
+        const user =
+            id && id.length <= 64
+                ? await this.prisma.user.findFirst({
+                    where: { userId: id, workspaceId },
+                    select: { userId: true, archivedAt: true, departureDate: true },
+                })
+                : null;
+
+        if (!user) {
+            throw new NotFoundException('Trainee not found.');
+        }
+
+        if (userSignInBlock(user)) {
+            throw new ConflictException('This account is inactive. Activate it before you reset its password.');
+        }
+
+        const temporaryPassword = generateTemporaryPassword();
+        const passwordHash = await hashPassword(temporaryPassword);
+        const now = new Date();
+
+        await this.prisma.$transaction(async (tx) => {
+            await tx.credential.upsert({
+                where: { userId: user.userId },
+                create: { workspaceId, userId: user.userId, passwordHash, passwordChangedAt: now },
+                update: { passwordHash, passwordChangedAt: now },
+            });
+            await tx.user.update({ where: { userId: user.userId }, data: { mustChangePassword: true } });
+            await tx.session.updateMany({ where: { userId: user.userId, endedAt: null }, data: { endedAt: now } });
+            await tx.authToken.updateMany({
+                where: { userId: user.userId, type: 'PASSWORD_RESET', usedAt: null },
+                data: { usedAt: now },
+            });
+            await recordAuthEvent(tx, {
+                type: 'auth.password_reset_by_pm',
+                workspaceId,
+                account: { role: 'USER', id: user.userId },
+                actorPmId: actorPm.pmId,
+                notification: {
+                    category: SECURITY_CATEGORY,
+                    title: 'Your PM reset your password',
+                    message: 'Your PM reset your password. Sign in with the temporary password and choose a new one.',
+                    link: '/change-password',
+                },
+            });
+        });
+
+        this.logger.log(`security_event=password_reset_by_pm user=${user.userId} by=${actorPm.pmId} workspace=${workspaceId}`);
+
+        return { temporaryPassword };
     }
 }

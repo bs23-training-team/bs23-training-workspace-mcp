@@ -23,6 +23,18 @@ describe('forgot and reset password with AuthToken (FR-AUTH-04)', () => {
         expect(h.db.rows('authToken')[0]).toMatchObject({ pmId: 'PM001', type: 'PASSWORD_RESET' });
     });
 
+    it('the emailed link is built from WEB_APP_URL and points to /reset-password with the token the reset accepts', async () => {
+        const h = await makeHarness({ IDENTITY_EXPOSE_DEV_TOKENS: 'true', WEB_APP_URL: 'https://training.example.test/' });
+        await seedAccounts(h);
+
+        const result = await h.service.forgotPassword({ workEmail: 'pm001@bs23.test' });
+
+        const [{ text }] = h.mail.send.mock.calls[0];
+        expect(text).toContain(`https://training.example.test/reset-password?token=${result.resetToken as string}`);
+        const token = /token=([0-9a-f]+)/.exec(text)![1]!;
+        await expect(h.service.resetPassword({ token, newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD })).resolves.toEqual({ message: 'Password reset successfully.' });
+    });
+
     it('the reset link expires in 30 minutes and only its hash is stored', async () => {
         const h = await makeHarness({ IDENTITY_EXPOSE_DEV_TOKENS: 'true' });
         await seedAccounts(h);

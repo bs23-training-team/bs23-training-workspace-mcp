@@ -16,6 +16,7 @@ import { ownerData, type AuthRole } from './account.js';
  *   auth.account_created            Add PM / Add Trainee      (+ notification)
  *   auth.password_changed           signed-in password change (+ notification)
  *   auth.password_reset_completed   reset by emailed link     (+ notification)
+ *   auth.password_reset_by_pm       a PM set a temporary password (+ notification; ids only, never the password)
  *   auth.invitation_created         trainee invited / re-invited (pending approval)
  *   auth.invitation_accepted        trainee activated by link   (pending approval)
  *
@@ -29,6 +30,7 @@ type AuthEventType =
     | 'auth.account_created'
     | 'auth.password_changed'
     | 'auth.password_reset_completed'
+    | 'auth.password_reset_by_pm'
     // E01 SRS FR-09 / FR-10. Written only by the invitation flow, which is
     // waiting for schema approval (see pending-invitation/README.md).
     | 'auth.invitation_created'
