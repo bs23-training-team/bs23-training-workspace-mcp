@@ -8,7 +8,7 @@ import { levelFor, type Profile } from './expertise-levels.js';
 
 type Topic = { topic: string; level: QuestionLevel; kind: QuestionKind };
 /** 'direct': about the person's own skills. 'related': about an area around them (roles, interests, project skills). */
-export type QuestionKind = 'direct' | 'related';
+type QuestionKind = 'direct' | 'related';
 type Section = {
   category: ExpertiseQuestionCategory;
   estimatedMinutes: number;
