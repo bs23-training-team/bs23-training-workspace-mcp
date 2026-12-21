@@ -80,6 +80,7 @@ export function ResetPasswordDialog({ userId, name, onClose }: { userId: string;
     <Dialog
       open
       onClose={close}
+      persistent={stage.step === "done"} // the password is shown once: only Done closes it, not Escape or a click outside
       title={stage.step === "done" ? "Temporary password" : "Reset password"}
       footer={
         stage.step === "done" ? (

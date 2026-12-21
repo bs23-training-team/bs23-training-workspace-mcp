@@ -77,6 +77,9 @@ There are two ways to get back into an account. Both end with the person choosin
    trainee. The password is never logged, mailed, or stored in an event or a notice. A PM id, an unknown id or a user of another workspace
    gets `404 Trainee not found.`; an archived or departed user gets `409`. The route has its own rate limit, `account-password-reset`
    (`AUTH_RATE_LIMIT_ACCOUNT_PASSWORD_RESET_MAX` and `..._WINDOW_SECONDS`). The web app offers it on the trainee's profile as "Reset password".
+   Two resets of the same trainee never run at once (a per-trainee advisory lock): the second answers `409 A reset for this trainee is already in
+   progress.` Every answer of the route, also a 401, 403 or 429 from a guard, carries `Cache-Control: no-store`. The trainee also gets an
+   email notice (date only, no password, no link) unless `MAIL_PROVIDER=disabled`; the web dialog that shows the password closes only from its Done button.
 
 Variables the emailed link needs in production (names only; set them on the API host, never in `apps/web`):
 
@@ -89,3 +92,21 @@ Variables the emailed link needs in production (names only; set them on the API 
 
 With `MAIL_PROVIDER=disabled` nothing is sent, so the emailed link cannot reach anyone: the PM reset is the way back in.
 
+
+### What the logs say (no address, token, link or password in any of them)
+
+| Line | Meaning |
+| --- | --- |
+| `security_event=password_reset_requested account=<id>` | A link was made for an existing, active account. It says nothing about the mail. |
+| `security_event=password_reset_mail account=<id> delivered=<true\|false> transport=<console\|disabled\|brevo>` | One line per mail attempt, after the request was answered. `delivered=true` means the provider accepted it. `false` with `transport=disabled` or `console` is expected there. |
+| `security_event=password_reset_mail account=<id> delivered=false reason=exception` | `MailService.send` threw. |
+| `... kind=pm_reset_notice` (added to the same line) | The notice mail after a PM reset, not a reset link. Nothing is sent or logged when `MAIL_PROVIDER=disabled`. |
+| `Email not sent (HTTP <status> code=<code>): to=<masked> subject="..."` | Brevo refused or did not answer. `code` is Brevo's short error code (for example `unauthorized`) when it sent one; the reply body and message are never logged. `request failed` means no answer (network or the 10 s timeout). |
+| `Password reset skipped: ... accounts=<id>,<id>` and `Sign-in refused: ... accounts=<id>,<id>` | One email is on more than one account (only possible for data from before the `global_unique_email` migration; new accounts are refused). Fix the rows listed. |
+| `security_event=refresh_reuse_detected reason=hash_mismatch account=<id> session=<id> session_age_seconds=<n>` | An old refresh token was used again on a session that is still active. All sessions of the account were ended. |
+| `security_event=refresh_rejected reason=session_ended account=<id> session=<id>` | A refresh lost a race with a logout, a password change or a reset. Only that session is over; nothing else was ended. |
+| `security_event=login_failed reason=password_changed_during_login account=<id>` | The password was reset or changed while a login was checking it; no session was created. |
+| `security_event=password_reset_refused reason=account_inactive account=<id>` | An emailed link was used for an archived, departed or removed account. The link is spent, the answer is the generic invalid-token error. |
+
+A password change also answers `409 Your password was changed meanwhile. Sign in again.` when a reset finished while it was running, and spends the
+account's unused reset links. A reset link answers the generic invalid-token error for an account that cannot sign in.

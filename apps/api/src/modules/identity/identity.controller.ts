@@ -21,6 +21,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { REFRESH_COOKIE, clearAuthCookies, isWebRequest, lacksCsrfHeader, readCookie, setAuthCookies } from './auth-cookies.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { NoStoreGuard } from './guards/no-store.guard.js';
 import { RateLimitGuard } from './guards/rate-limit.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { AccountProvisioningService } from './account-provisioning.service.js';
@@ -163,11 +164,11 @@ export class IdentityController {
         return this.provisioning.createTrainee(req.user, dto);
     }
 
-    // A PM sets a temporary password for a trainee of the same workspace. The password is in the response only, never cached.
+    // A PM sets a temporary password for a trainee of the same workspace. The password is in the response only, never cached (NoStoreGuard covers the guard refusals too).
     @Post('accounts/trainees/:userId/reset-password')
     @HttpCode(200)
     @Header('Cache-Control', 'no-store')
-    @UseGuards(RateLimitGuard, JwtAuthGuard, RolesGuard)
+    @UseGuards(NoStoreGuard, RateLimitGuard, JwtAuthGuard, RolesGuard)
     @RateLimit('account-password-reset')
     @Roles('PM')
     resetTraineePassword(@Param('userId') userId: string, @Req() req: AuthenticatedRequest) {

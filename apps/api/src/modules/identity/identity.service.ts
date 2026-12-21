@@ -2,6 +2,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import {
     BadRequestException,
+    ConflictException,
     Injectable,
     Logger,
     NotFoundException,
@@ -11,6 +12,7 @@ import {
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { logMailAttempt } from './mail-log.js';
 import { MailService } from './mail.service.js';
 import { classifyIdentifier } from './identifier.js';
 import { LoginDto } from './dto/login.dto.js';
@@ -174,8 +176,9 @@ export class IdentityService {
             });
 
             if (matches.length > 1) {
+                // Ids only (never the email) so an operator can find and fix the rows.
                 this.logger.warn(
-                    'Sign-in refused: one email matches more than one PM account (email is unique per workspace only). Needs an E10/E11 decision.',
+                    `Sign-in refused: one email matches more than one PM account (old data from before the global email rule). Needs an E10/E11 decision. accounts=${matches.map((pm) => pm.pmId).join(',')}`,
                 );
                 return null;
             }
@@ -209,9 +212,14 @@ export class IdentityService {
         };
     }
 
+    // `verifiedPasswordHash` is the hash the password was checked against. The
+    // session is only created while the credential still holds that hash, in
+    // the same transaction, so a reset or a change that finished in between
+    // cannot be followed by a session that signed in with the old password.
     private async startSession(
         account: Account,
         remembered: boolean,
+        verifiedPasswordHash: string,
         device?: string,
     ) {
         const sessionId = randomUUID();
@@ -221,17 +229,39 @@ export class IdentityService {
         const expiresAt = new Date(Date.now() + ttlDays * DAY_MS);
         const tokens = await this.signTokens(account, sessionId, expiresAt);
 
-        await this.prisma.session.create({
-            data: {
-                id: sessionId,
-                workspaceId: account.workspaceId,
-                ...ownerData(account.role, account.id),
-                tokenHash: sha256(tokens.refreshToken),
-                device: (device?.trim() || 'unknown').slice(0, 255),
-                remembered,
-                expiresAt,
-                lastSeenAt: new Date(),
-            },
+        await this.prisma.$transaction(async (tx) => {
+            // A conditional update takes the row lock: a reset that commits first
+            // makes this match nothing, one that starts later waits for us and
+            // then ends the session we are about to create.
+            const unchanged = await tx.credential.updateMany({
+                where: {
+                    ...ownerData(account.role, account.id),
+                    passwordHash: verifiedPasswordHash,
+                },
+                data: { updatedAt: new Date() },
+            });
+
+            if (unchanged.count === 0) {
+                this.audit(
+                    'login_failed',
+                    { reason: 'password_changed_during_login', account: account.id },
+                    'warn',
+                );
+                throw new UnauthorizedException('Invalid credentials.');
+            }
+
+            await tx.session.create({
+                data: {
+                    id: sessionId,
+                    workspaceId: account.workspaceId,
+                    ...ownerData(account.role, account.id),
+                    tokenHash: sha256(tokens.refreshToken),
+                    device: (device?.trim() || 'unknown').slice(0, 255),
+                    remembered,
+                    expiresAt,
+                    lastSeenAt: new Date(),
+                },
+            });
         });
 
         return { tokens, expiresAt };
@@ -275,6 +305,7 @@ export class IdentityService {
         const { tokens, expiresAt } = await this.startSession(
             candidate.account,
             remembered,
+            candidate.passwordHash,
             device,
         );
 
@@ -359,6 +390,30 @@ export class IdentityService {
         });
 
         if (rotated.count === 0) {
+            // The swap missed. Two very different things look the same here, so
+            // look at the session again before deciding.
+            const current = await this.prisma.session.findUnique({
+                where: { id: session.id },
+                select: { endedAt: true, expiresAt: true, createdAt: true },
+            });
+
+            if (!current || current.endedAt || current.expiresAt <= new Date()) {
+                // Lost a race with a logout, a password change or a reset: this
+                // session is over, but nothing was stolen. End nothing else.
+                this.audit(
+                    'refresh_rejected',
+                    {
+                        reason: 'session_ended',
+                        account: owner.account.id,
+                        session: session.id,
+                    },
+                    'warn',
+                );
+                throw new UnauthorizedException('Invalid or expired refresh token.');
+            }
+
+            // Still active, but the presented token is not the current one: an
+            // old token was used again. Treat it as theft and end every session.
             await this.prisma.session.updateMany({
                 where: {
                     ...ownerData(owner.account.role, owner.account.id),
@@ -370,7 +425,15 @@ export class IdentityService {
 
             this.audit(
                 'refresh_reuse_detected',
-                { account: owner.account.id, session: session.id },
+                {
+                    reason: 'hash_mismatch',
+                    account: owner.account.id,
+                    session: session.id,
+                    session_age_seconds: Math.max(
+                        0,
+                        Math.floor((Date.now() - current.createdAt.getTime()) / 1000),
+                    ),
+                },
                 'warn',
             );
             throw new UnauthorizedException('Invalid or expired refresh token.');
@@ -528,12 +591,27 @@ export class IdentityService {
         const newPasswordHash = await this.hashPassword(dto.newPassword);
 
         await this.prisma.$transaction(async (tx) => {
-            await tx.credential.update({
-                where: { id: credential.id },
+            // Only overwrite the password that was verified above. If a PM reset
+            // or an emailed link changed it meanwhile, nothing matches and the
+            // whole change is rolled back instead of undoing that reset.
+            const updated = await tx.credential.updateMany({
+                where: { id: credential.id, passwordHash: credential.passwordHash },
                 data: {
                     passwordHash: newPasswordHash,
                     passwordChangedAt: new Date(),
                 },
+            });
+
+            if (updated.count === 0) {
+                throw new ConflictException(
+                    'Your password was changed meanwhile. Sign in again.',
+                );
+            }
+
+            // An emailed link requested before this change must not work after it.
+            await tx.authToken.updateMany({
+                where: { ...ownerData(role, id), type: 'PASSWORD_RESET', usedAt: null },
+                data: { usedAt: new Date() },
             });
 
             if (role === 'PM') {
@@ -604,6 +682,27 @@ export class IdentityService {
         ];
     }
 
+    // Runs after the request has been answered. It has its own catch, so a
+    // failing provider can never reject an unhandled promise or change the answer.
+    private async sendResetMail(account: Account, resetToken: string, baseUrl: string) {
+        try {
+            const result = await this.mailService.send({
+                to: account.email,
+                subject: 'Reset your BS23 Training Workspace password',
+                text:
+                    `Hello ${account.name},\n\n` +
+                    'Use the link below to reset your password.\n\n' +
+                    `${baseUrl}/reset-password?token=${resetToken}\n\n` +
+                    'This link expires in 30 minutes and can be used once.',
+            });
+
+            logMailAttempt(this.logger, account.id, result);
+        } catch {
+            // Never reveal delivery problems to the requester; the operator sees one line.
+            logMailAttempt(this.logger, account.id, 'exception');
+        }
+    }
+
     async forgotPassword(dto: ForgotPasswordDto) {
         const genericMessage =
             'If the account exists, a password reset link will be sent.';
@@ -613,8 +712,9 @@ export class IdentityService {
         if (candidates.length > 1) {
             // Same email in more than one account (e.g. two workspaces): do not
             // guess whose password to reset. Needs an E10/E11 decision.
+            // Ids only (never the email) so an operator can find and fix the rows.
             this.logger.warn(
-                'Password reset skipped: one email matches more than one account. Needs an E10/E11 decision.',
+                `Password reset skipped: one email matches more than one account (old data from before the global email rule). Needs an E10/E11 decision. accounts=${candidates.map((candidate) => candidate.account.id).join(',')}`,
             );
         }
 
@@ -653,19 +753,10 @@ export class IdentityService {
         const baseUrl = this.webAppUrl();
 
         if (baseUrl) {
-            try {
-                await this.mailService.send({
-                    to: account.email,
-                    subject: 'Reset your BS23 Training Workspace password',
-                    text:
-                        `Hello ${account.name},\n\n` +
-                        'Use the link below to reset your password.\n\n' +
-                        `${baseUrl}/reset-password?token=${resetToken}\n\n` +
-                        'This link expires in 30 minutes and can be used once.',
-                });
-            } catch {
-                // Never reveal delivery problems to the requester.
-            }
+            // Not awaited: the answer must not depend on how long the mail
+            // provider takes (a known and an unknown email take the same time
+            // to the mail step, and a slow provider never delays the page).
+            void this.sendResetMail(account, resetToken, baseUrl);
         }
 
         // The raw token is only returned when IDENTITY_EXPOSE_DEV_TOKENS=true
@@ -674,6 +765,28 @@ export class IdentityService {
         return this.exposeDevTokens()
             ? { message: genericMessage, resetToken }
             : { message: genericMessage };
+    }
+
+    // True when the account is gone, archived or departed (a PM has no such state).
+    private async cannotSignIn(
+        db: Pick<PrismaService, 'pm' | 'user'>,
+        owner: { role: AuthRole; id: string },
+    ): Promise<boolean> {
+        if (owner.role === 'PM') {
+            const pm = await db.pm.findUnique({
+                where: { pmId: owner.id },
+                select: { pmId: true },
+            });
+
+            return !pm;
+        }
+
+        const user = await db.user.findUnique({
+            where: { userId: owner.id },
+            select: { archivedAt: true, departureDate: true },
+        });
+
+        return !user || userSignInBlock(user) !== null;
     }
 
     // POST /auth/password/reset. The emailed link is the credential: random,
@@ -714,7 +827,7 @@ export class IdentityService {
         const ownerColumns = ownerData(owner.role, owner.id);
         const now = new Date();
 
-        await this.prisma.$transaction(async (tx) => {
+        const outcome = await this.prisma.$transaction(async (tx) => {
             // Single-use claim: only one concurrent request can win this.
             const claimed = await tx.authToken.updateMany({
                 where: {
@@ -727,6 +840,12 @@ export class IdentityService {
 
             if (claimed.count === 0) {
                 throw invalid();
+            }
+
+            // A link requested before the account was archived or removed no
+            // longer works. The link stays spent (the claim above is kept).
+            if (await this.cannotSignIn(tx, owner)) {
+                return 'refused' as const;
             }
 
             await tx.credential.upsert({
@@ -772,7 +891,18 @@ export class IdentityService {
                         'Your password was reset with an emailed link and all sessions were signed out. If this was not you, contact your PM.',
                 },
             });
+
+            return 'reset' as const;
         });
+
+        if (outcome === 'refused') {
+            this.audit(
+                'password_reset_refused',
+                { account: owner.id, reason: 'account_inactive' },
+                'warn',
+            );
+            throw invalid();
+        }
 
         this.audit('password_reset_completed', { account: owner.id });
 

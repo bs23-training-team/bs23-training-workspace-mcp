@@ -65,8 +65,26 @@ const SENDER_NAME = 'BS23 Training Workspace';
 const SEND_TIMEOUT_MS = 10_000;
 
 /**
+ * Brevo answers an error with JSON like {"code":"unauthorized","message":"..."}.
+ * Only a short, plain "code" string is kept (for example `unauthorized`), as
+ * " code=<value>". The message text and the rest of the body are dropped.
+ */
+async function providerErrorCode(response: Response): Promise<string> {
+    try {
+        const body: unknown = await response.json();
+        const code = (body as { code?: unknown } | null)?.code;
+
+        return typeof code === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(code)
+            ? ` code=${code}`
+            : '';
+    } catch {
+        return '';
+    }
+}
+
+/**
  * Real delivery through Brevo's HTTPS API. A failure is logged with the masked
- * recipient and the HTTP status only: never the body (it can hold a temporary
+ * recipient, the HTTP status and Brevo's short error code only: never the body (it can hold a temporary
  * password or a single-use link), the API key or the provider's reply.
  */
 export class BrevoMailProvider implements MailProvider {
@@ -101,7 +119,7 @@ export class BrevoMailProvider implements MailProvider {
             if (response.ok) {
                 return true;
             }
-            reason = `HTTP ${response.status}`;
+            reason = `HTTP ${response.status}${await providerErrorCode(response)}`;
         } catch {
             reason = 'request failed';
         }
@@ -149,6 +167,11 @@ export class MailService {
             apiKey: config.get<string>('BREVO_API_KEY'),
             from: config.get<string>('MAIL_FROM'),
         });
+    }
+
+    /** False when MAIL_PROVIDER=disabled: callers with an optional notice skip it instead of logging a warning. */
+    isEnabled(): boolean {
+        return this.provider.name !== 'disabled';
     }
 
     async send(message: MailMessage): Promise<MailResult> {

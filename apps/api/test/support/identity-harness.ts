@@ -31,6 +31,7 @@ export async function makeHarness(env: Record<string, string> = {}) {
         ...env,
     });
     const mail = {
+        isEnabled: vi.fn(() => true),
         send: vi.fn(async (_message: { to: string; subject: string; text: string }) => ({
             delivered: false,
             transport: 'console' as const,

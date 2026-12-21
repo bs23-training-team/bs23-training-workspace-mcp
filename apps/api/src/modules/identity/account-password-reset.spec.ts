@@ -109,7 +109,9 @@ describe('AccountProvisioningService.resetTraineePassword', () => {
         const stored = JSON.stringify([h.db.rows('notification'), h.db.rows('outboxEvent'), h.db.rows('authToken'), h.db.rows('session'), h.db.rows('user')]);
         expect(stored).not.toContain(temporaryPassword);
         expect(JSON.stringify(h.db.rows('credential'))).not.toContain(temporaryPassword);
-        expect(h.mail.send).not.toHaveBeenCalled();
+        // Since R12 the trainee gets a notice by email; it must never carry the password.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(JSON.stringify(h.mail.send.mock.calls)).not.toContain(temporaryPassword);
         expect(logged.join('\n')).not.toContain(temporaryPassword);
         expect(logged.some((line) => line.includes('password_reset_by_pm') && line.includes(user.userId))).toBe(true);
     });

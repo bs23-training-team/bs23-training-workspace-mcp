@@ -242,14 +242,42 @@ export class FakePrisma {
     // Advisory locking is exercised by the PostgreSQL suite.
     $executeRaw(): Promise<number> { return Promise.resolve(0); }
 
+    /** Advisory lock keys held by a running transaction (released when it ends). */
+    private heldLocks = new Set<string>();
+
+    /**
+     * Only `SELECT pg_try_advisory_xact_lock(hashtext(<key>)) AS locked` is understood: it answers
+     * whether the key was free and keeps it until the transaction that asked ends. A second
+     * transaction that asks while it is held gets `false`, like PostgreSQL.
+     */
+    private lockQuery(held: Set<string>) {
+        return async (_strings: TemplateStringsArray, key: string): Promise<{ locked: boolean }[]> => {
+            if (this.heldLocks.has(key)) {
+                return [{ locked: false }];
+            }
+
+            this.heldLocks.add(key);
+            held.add(key);
+
+            return [{ locked: true }];
+        };
+    }
+
     async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
         const snapshot = structuredClone(this.data);
+        const held = new Set<string>();
+        const tx = Object.create(this) as this;
+        (tx as unknown as { $queryRaw: unknown }).$queryRaw = this.lockQuery(held);
 
         try {
-            return await fn(this);
+            return await fn(tx);
         } catch (error) {
             this.data = snapshot;
             throw error;
+        } finally {
+            for (const key of held) {
+                this.heldLocks.delete(key);
+            }
         }
     }
 
