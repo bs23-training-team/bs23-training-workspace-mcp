@@ -364,3 +364,50 @@ describe('R7: the PM reset route is never cacheable, whatever the status', () =>
         expect(last.headers['cache-control']).toBe('no-store');
     });
 });
+
+describe('R9: an emailed link does not work for an account that cannot sign in', () => {
+    async function requestLink(h: Harness) {
+        const result = (await h.service.forgotPassword({ workEmail: 'bs23001@bs23.test' })) as {
+            resetToken: string;
+        };
+        return result.resetToken;
+    }
+    const attempt = (h: Harness, token: string) =>
+        h.service.resetPassword({ token, newPassword: 'Br4nd-new-pass!', confirmPassword: 'Br4nd-new-pass!' });
+
+    it.each([
+        ['archived', (row: Record<string, unknown>) => { row.archivedAt = new Date(); }],
+        ['departed', (row: Record<string, unknown>) => { row.departureDate = new Date(Date.now() - 2 * 86_400_000); }],
+    ])('refuses with the generic error for an %s user and spends the link', async (_label, change) => {
+        const h = await makeHarness({ IDENTITY_EXPOSE_DEV_TOKENS: 'true' });
+        await seedAccounts(h);
+        const token = await requestLink(h);
+        const hashBefore = h.db.rows('credential').find((row) => row.userId === 'BS23001')!.passwordHash;
+        change(h.db.rows('user')[0]);
+
+        await expect(attempt(h, token)).rejects.toThrow('Invalid or already used reset token.');
+
+        expect(h.db.rows('authToken').every((row) => row.usedAt)).toBe(true);
+        expect(h.db.rows('credential').find((row) => row.userId === 'BS23001')!.passwordHash).toBe(hashBefore);
+        expect(h.db.rows('outboxEvent').filter((row) => row.type === 'auth.password_reset_completed')).toHaveLength(0);
+        await expect(attempt(h, token)).rejects.toThrow('Invalid or already used reset token.');
+    });
+
+    it('refuses when the account is gone', async () => {
+        const h = await makeHarness({ IDENTITY_EXPOSE_DEV_TOKENS: 'true' });
+        await seedAccounts(h);
+        const token = await requestLink(h);
+        h.db.rows('user').splice(0, 1);
+
+        await expect(attempt(h, token)).rejects.toThrow('Invalid or already used reset token.');
+        expect(h.db.rows('authToken').every((row) => row.usedAt)).toBe(true);
+    });
+
+    it('still resets an active account', async () => {
+        const h = await makeHarness({ IDENTITY_EXPOSE_DEV_TOKENS: 'true' });
+        await seedAccounts(h);
+        const token = await requestLink(h);
+
+        await expect(attempt(h, token)).resolves.toEqual({ message: 'Password reset successfully.' });
+    });
+});

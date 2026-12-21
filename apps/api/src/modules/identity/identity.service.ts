@@ -749,6 +749,28 @@ export class IdentityService {
             : { message: genericMessage };
     }
 
+    // True when the account is gone, archived or departed (a PM has no such state).
+    private async cannotSignIn(
+        db: Pick<PrismaService, 'pm' | 'user'>,
+        owner: { role: AuthRole; id: string },
+    ): Promise<boolean> {
+        if (owner.role === 'PM') {
+            const pm = await db.pm.findUnique({
+                where: { pmId: owner.id },
+                select: { pmId: true },
+            });
+
+            return !pm;
+        }
+
+        const user = await db.user.findUnique({
+            where: { userId: owner.id },
+            select: { archivedAt: true, departureDate: true },
+        });
+
+        return !user || userSignInBlock(user) !== null;
+    }
+
     // POST /auth/password/reset. The emailed link is the credential: random,
     // hashed at rest, 30 minutes, single use. It only accepts a PASSWORD_RESET
     // token; any other kind of token or value is refused.
@@ -787,7 +809,7 @@ export class IdentityService {
         const ownerColumns = ownerData(owner.role, owner.id);
         const now = new Date();
 
-        await this.prisma.$transaction(async (tx) => {
+        const outcome = await this.prisma.$transaction(async (tx) => {
             // Single-use claim: only one concurrent request can win this.
             const claimed = await tx.authToken.updateMany({
                 where: {
@@ -800,6 +822,12 @@ export class IdentityService {
 
             if (claimed.count === 0) {
                 throw invalid();
+            }
+
+            // A link requested before the account was archived or removed no
+            // longer works. The link stays spent (the claim above is kept).
+            if (await this.cannotSignIn(tx, owner)) {
+                return 'refused' as const;
             }
 
             await tx.credential.upsert({
@@ -845,7 +873,18 @@ export class IdentityService {
                         'Your password was reset with an emailed link and all sessions were signed out. If this was not you, contact your PM.',
                 },
             });
+
+            return 'reset' as const;
         });
+
+        if (outcome === 'refused') {
+            this.audit(
+                'password_reset_refused',
+                { account: owner.id, reason: 'account_inactive' },
+                'warn',
+            );
+            throw invalid();
+        }
 
         this.audit('password_reset_completed', { account: owner.id });
 
