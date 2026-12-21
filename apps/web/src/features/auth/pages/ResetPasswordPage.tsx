@@ -1,13 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { resetPassword } from "../api";
+import { rememberResetToken, withoutResetToken } from "../reset-token";
 import { Alert, Button, Field, Input } from "@/components/ui/ui";
 
 function Inner() {
-  const token = useSearchParams().get("token") ?? "";
+  const fromAddress = useSearchParams().get("token") ?? "";
+  // The token is read once into state, then taken out of the address bar and the history entry (see reset-token.ts).
+  const [token, setToken] = useState(fromAddress);
+  useEffect(() => {
+    if (!fromAddress) return;
+    setToken((held) => rememberResetToken(held, fromAddress));
+    window.history.replaceState(window.history.state, "", withoutResetToken(window.location.href));
+  }, [fromAddress]);
   const [pw, setPw] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");

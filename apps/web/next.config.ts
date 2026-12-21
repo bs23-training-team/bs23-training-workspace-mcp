@@ -44,7 +44,12 @@ const nextConfig: NextConfig = {
     return [{ source: "/api/:path*", destination: `${API_ORIGIN}/:path*` }];
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The emailed reset link holds a single-use token in its address: this page sends no Referer at all. It comes after the
+      // site-wide rule on purpose, so its Referrer-Policy replaces the one above.
+      { source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+    ];
   },
   cacheComponents: true,
   partialPrefetching: true,
