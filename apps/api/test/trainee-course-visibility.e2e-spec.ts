@@ -161,4 +161,14 @@ describe.skipIf(!url)('trainee course visibility against PostgreSQL', () => {
     await get(`/courses/slug/${other.slug}`, otherTrainee).expect(404);
     await get(`/courses/lessons/${lesson.id}`, otherTrainee).expect(404);
   });
+
+  it('the trainee answer has the due date of their own assignment (null without one); the PM answer has none', async () => {
+    const dated = await makeCourse(workspaceId, 'Dated');
+    const undated = await makeCourse(workspaceId, 'Undated');
+    await prisma.courseAssignment.create({ data: { workspaceId, courseId: dated.course.id, userId, assignedById: pmId, dueDate: new Date('2099-01-31T00:00:00.000Z') } });
+    await prisma.courseAssignment.create({ data: { workspaceId, courseId: undated.course.id, userId, assignedById: pmId } });
+    expect((await get(`/courses/${dated.course.id}`, trainee).expect(200)).body.dueDate).toBe('2099-01-31');
+    expect((await get(`/courses/${undated.course.id}`, trainee).expect(200)).body).toMatchObject({ dueDate: null });
+    expect((await get(`/courses/${dated.course.id}`, pm).expect(200)).body).not.toHaveProperty('dueDate');
+  });
 });

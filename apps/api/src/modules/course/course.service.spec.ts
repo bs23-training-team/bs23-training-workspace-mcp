@@ -292,7 +292,7 @@ describe('CourseService.assignCourse', () => {
     ready(prisma);
     prisma.courseAssignment.create.mockResolvedValue(row);
 
-    await service.assignCourse('w1', 'c1', 'BS23001', 'PM001', '2026-12-20');
+    await service.assignCourse('w1', 'c1', 'BS23001', 'PM001', '2099-01-31');
 
     expect(notifications.notifyUser).toHaveBeenCalledTimes(1);
     expect(notifications.notifyUser).toHaveBeenCalledWith(
@@ -305,7 +305,7 @@ describe('CourseService.assignCourse', () => {
         link: '/trainee/roadmap/c1',
       }),
     );
-    expect(notifications.notifyUser.mock.calls[0]![1].message).toContain('2026-12-20');
+    expect(notifications.notifyUser.mock.calls[0]![1].message).toContain('2099-01-31');
   });
 
   it('sends no notice when the pair was already assigned', async () => {
@@ -720,9 +720,16 @@ describe('CourseService suggested-course helpers', () => {
 describe('CourseService.assertAssignedTo', () => {
   it('lets a trainee through when the course is assigned to them', async () => {
     const { prisma, service } = setup();
-    prisma.courseAssignment.findFirst.mockResolvedValue({ id: 'a1' });
-    await expect(service.assertAssignedTo('w1', 'U1', 'c1')).resolves.toBeUndefined();
+    prisma.courseAssignment.findFirst.mockResolvedValue({ dueDate: null });
+    await expect(service.assertAssignedTo('w1', 'U1', 'c1')).resolves.toEqual({ dueDate: null });
     expect(prisma.courseAssignment.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: 'w1', userId: 'U1', courseId: 'c1' } }));
+  });
+
+  it('answers the due date of the assignment as YYYY-MM-DD, from the same read', async () => {
+    const { prisma, service } = setup();
+    prisma.courseAssignment.findFirst.mockResolvedValue({ dueDate: new Date('2026-12-22T00:00:00.000Z') });
+    await expect(service.assertAssignedTo('w1', 'U1', 'c1')).resolves.toEqual({ dueDate: '2026-12-22' });
+    expect(prisma.courseAssignment.findFirst).toHaveBeenCalledTimes(1);
   });
 
   it('answers 404 without an assignment, and for a user of another workspace (the query carries the workspace)', async () => {

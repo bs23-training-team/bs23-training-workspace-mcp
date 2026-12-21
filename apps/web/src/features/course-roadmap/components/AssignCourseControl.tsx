@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
 import { Button, Select } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "../errors";
@@ -12,6 +11,7 @@ import {
   type CourseAssignee,
 } from "../api";
 import { useAssignableUsers } from "../useAssignableUsers";
+import { AssigneeChips } from "./AssigneeChips";
 
 /**
  * The PM's "assign to user" control for one course: pick a person, press Assign, and the
@@ -174,28 +174,7 @@ export function AssignCourseControl({
           )}
 
           {assignees.length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-2" aria-label="Assigned users">
-              {assignees.map((assignee) => {
-                const label = `${assignee.name} (${assignee.userId})`;
-                return (
-                  <li
-                    key={assignee.userId}
-                    className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-white py-0.5 pl-2.5 pr-1 text-xs text-ink"
-                  >
-                    <span>{label}</span>
-                    <button
-                      type="button"
-                      onClick={() => void remove(assignee.userId)}
-                      disabled={busy}
-                      aria-label={`Remove ${label}`}
-                      className="rounded-full p-0.5 text-muted hover:bg-slate-100 hover:text-red-600 disabled:cursor-not-allowed"
-                    >
-                      <X className="h-3.5 w-3.5" aria-hidden />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <AssigneeChips assignees={assignees} busy={busy} onRemove={(userId) => void remove(userId)} />
           )}
         </>
       )}

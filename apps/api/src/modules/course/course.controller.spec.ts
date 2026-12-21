@@ -19,7 +19,7 @@ function setup() {
     findLesson: vi.fn(),
     createCourse: vi.fn(),
     findBySlug: vi.fn(),
-    assertAssignedTo: vi.fn().mockResolvedValue(undefined),
+    assertAssignedTo: vi.fn().mockResolvedValue({ dueDate: null }),
     courseIdOfModule: vi.fn().mockResolvedValue('c1'),
     assertModuleUnlockedFor: vi.fn().mockResolvedValue(undefined),
     withLocks: vi.fn(async (_w: string, _u: string, course: object) => course),
@@ -290,6 +290,16 @@ describe('CourseController: a trainee reads only the courses assigned to them', 
     await expect(controller.findOne(userReq, 'c1')).resolves.toMatchObject({ id: 'c1' });
     await controller.findOne(req, 'c1');
     expect(courseService.assertAssignedTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('GET /courses/:id: the learner answer has the due date of their assignment (or null); the PM answer has none', async () => {
+    const { controller, courseService } = setup();
+    courseService.findOne.mockResolvedValue(course);
+    courseService.assertAssignedTo.mockResolvedValueOnce({ dueDate: '2026-12-22' });
+    await expect(controller.findOne(userReq, 'c1')).resolves.toMatchObject({ id: 'c1', dueDate: '2026-12-22' });
+    courseService.assertAssignedTo.mockResolvedValueOnce({ dueDate: null });
+    await expect(controller.findOne(userReq, 'c1')).resolves.toMatchObject({ dueDate: null });
+    expect(await controller.findOne(req, 'c1')).not.toHaveProperty('dueDate');
   });
 
   it('GET /courses/slug/:slug: a USER without an assignment gets 404; a PM is not checked', async () => {

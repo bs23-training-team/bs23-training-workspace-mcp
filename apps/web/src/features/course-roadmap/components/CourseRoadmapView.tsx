@@ -14,6 +14,7 @@ import { RoadmapPill } from "./RoadmapPill";
 import { RoadmapSpine } from "./RoadmapSpine";
 import { CourseFinalAssessments } from "./CourseFinalAssessments";
 import { DeleteCourseDialog } from "./DeleteCourseDialog";
+import { dueLabel } from "../due-date";
 
 /**
  * The roadmap of one course: the modules as steps on a spine, in order.
@@ -63,6 +64,7 @@ function CourseRoadmapBody({
   // The PM looks at the course as something they manage; a trainee at something they were given.
   const backLabel = mode === "pm" ? "All courses" : "My courses";
   const finalStep = finalAssessmentStep(course.finalAssessment);
+  const due = mode === "user" ? dueLabel(course.dueDate, course.finalAssessment?.state) : null;
 
   return (
     <div>
@@ -82,6 +84,10 @@ function CourseRoadmapBody({
               </li>
             ))}
           </ul>
+        )}
+
+        {due && (
+          <p className={`mt-3 text-sm font-medium ${due.overdue ? "text-red-700" : "text-ink"}`}>{due.text}</p>
         )}
 
         {headerExtra}
