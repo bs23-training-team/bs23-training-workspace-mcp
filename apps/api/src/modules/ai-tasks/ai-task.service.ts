@@ -11,6 +11,7 @@ import {
   type AiTaskFailure,
   type AiTaskOutcome,
   type AiTaskRecord,
+  type AiTaskRequestOptions,
   type AiTaskTx,
 } from './ai-task.types.js';
 
@@ -233,6 +234,7 @@ export class AiTaskService {
   async readContext(
     actor: AiTaskActor,
     taskId: string,
+    options?: AiTaskRequestOptions,
   ): Promise<AiTaskOutcome<{ task: AiTaskRecord; context: unknown }>> {
     const refused: { rejection?: AiTaskRejection } = {};
     const outcome = await this.run(undefined, async (tx) => {
@@ -241,7 +243,7 @@ export class AiTaskService {
       const handler = this.handlers.get(claimed.value.kind);
       if (!handler) return fail('unsupported_kind');
       try {
-        const context = await handler.getContext(claimed.value, tx);
+        const context = await handler.getContext(claimed.value, tx, options);
         await this.event(tx, claimed.value, actor, 'CONTEXT_READ');
         return ok({ task: claimed.value, context });
       } catch (error) {
@@ -309,7 +311,10 @@ export class AiTaskService {
         ? await tx.aiTask.update({ where: { id: bumped.id }, data: { status: 'FAILED' } })
         : bumped;
       await this.event(tx, task, actor, failed ? 'FAILED' : 'REJECTED', { code, attempts: task.attempts });
-      if (failed) await this.tellPmsFailed(tx, task);
+      if (failed) {
+        await this.handlers.get(task.kind)?.onFail?.(task, tx);
+        await this.tellPmsFailed(tx, task);
+      }
       return ok({ task, failed });
     });
   }
@@ -363,6 +368,7 @@ export class AiTaskService {
     actor: AiTaskActor,
     taskId: string,
     result: unknown,
+    options?: AiTaskRequestOptions,
   ): Promise<AiTaskOutcome<{ task: AiTaskRecord; output: unknown }>> {
     const task = await this.prisma.aiTask.findFirst({ where: scope(actor, taskId) });
     if (!task) return fail('not_found');
@@ -371,9 +377,20 @@ export class AiTaskService {
     if (!handler) return fail('unsupported_kind');
     try {
       const saved = await this.run(undefined, async (tx) => {
+        if (handler.stage) {
+          const claimed = await this.ownClaim(tx, actor, taskId);
+          if (!claimed.ok) throw new Abort(claimed);
+          const staged = await handler.stage(claimed.value, result, tx, options);
+          if (staged) {
+            // A part was accepted: the claim is renewed and the count of rejected saves starts again (three in a row fail the task).
+            const renewed = await tx.aiTask.update({ where: { id: claimed.value.id }, data: { claimedAt: new Date(), attempts: 0 } });
+            await this.event(tx, renewed, actor, 'SAVED', { staged: true });
+            return ok({ task: renewed, output: staged.output });
+          }
+        }
         const done = await this.complete(actor, taskId, tx);
         if (!done.ok) throw new Abort(done);
-        const output = await handler.save(done.value, result, tx);
+        const output = await handler.save(done.value, result, tx, options);
         return ok({ task: done.value, output });
       });
       if (saved.ok && handler.afterCommit) {

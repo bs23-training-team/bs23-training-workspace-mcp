@@ -164,6 +164,25 @@ describe('AiTaskService.reject', () => {
     expect(events()[0]).toMatchObject({ action: 'FAILED' });
   });
 
+  it('asks the handler to drop what it kept when the task fails', async () => {
+    const { aiTask, service, registry } = setup();
+    const onFail = vi.fn().mockResolvedValue(undefined);
+    registry.register(handler({ onFail }));
+    aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: AI_TASK_MAX_ATTEMPTS })]);
+    aiTask.update.mockResolvedValue(task({ status: 'FAILED', attempts: AI_TASK_MAX_ATTEMPTS }));
+    await service.reject(actor, 'A1', 'validation_failed', 'bad');
+    expect(onFail).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call onFail while attempts are left', async () => {
+    const { aiTask, service, registry } = setup();
+    const onFail = vi.fn();
+    registry.register(handler({ onFail }));
+    aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: 2 })]);
+    await service.reject(actor, 'A1', 'validation_failed', 'bad');
+    expect(onFail).not.toHaveBeenCalled();
+  });
+
   it('fails at once when the rejection is fatal', async () => {
     const { aiTask, service } = setup();
     aiTask.updateManyAndReturn.mockResolvedValue([task({ status: 'CLAIMED', attempts: 1 })]);
@@ -198,9 +217,36 @@ describe('AiTaskService.saveResult', () => {
     aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'DONE', claimedByPmId: 'PM1' }));
     const result = await service.saveResult(actor, 'A1', { questions: [] });
     expect(result).toMatchObject({ ok: true, value: { output: { questionCount: 3 } } });
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ status: 'DONE' }), { questions: [] }, tx);
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ status: 'DONE' }), { questions: [] }, tx, undefined);
     expect(aiTask.updateMany.mock.calls[0][0].where).toMatchObject({ status: 'CLAIMED', claimedByPmId: 'PM1', workspaceId: 'W1' });
     expect(events().map((event) => event.action)).toEqual(['SAVED']);
+  });
+
+  it('keeps a staged part: no completion, the claim is renewed and the rejected-save count goes back to 0', async () => {
+    const { aiTask, registry, service, events } = setup();
+    const save = vi.fn();
+    const stage = vi.fn().mockResolvedValue({ output: { batch: 1, complete: false } });
+    registry.register(handler({ save, stage }));
+    aiTask.findFirst.mockResolvedValue(claimed());
+    aiTask.update.mockResolvedValue(task({ status: 'CLAIMED', claimedByPmId: 'PM1', attempts: 0 }));
+    const result = await service.saveResult(actor, 'A1', { questions: [] }, { batch: 1 });
+    expect(result).toMatchObject({ ok: true, value: { output: { batch: 1, complete: false } } });
+    expect(stage).toHaveBeenCalledWith(expect.anything(), { questions: [] }, expect.anything(), { batch: 1 });
+    expect(save).not.toHaveBeenCalled();
+    expect(aiTask.updateMany).not.toHaveBeenCalled();
+    expect(aiTask.update.mock.calls[0][0].data).toMatchObject({ attempts: 0, claimedAt: expect.any(Date) });
+    expect(events().map((event) => event.action)).toEqual(['SAVED']);
+  });
+
+  it('completes and saves when stage says the result is complete', async () => {
+    const { aiTask, registry, service } = setup();
+    const save = vi.fn().mockResolvedValue({ questionCount: 12 });
+    registry.register(handler({ save, stage: vi.fn().mockResolvedValue(undefined) }));
+    aiTask.findFirst.mockResolvedValue(claimed());
+    aiTask.updateMany.mockResolvedValue({ count: 1 });
+    aiTask.findFirstOrThrow.mockResolvedValue(task({ status: 'DONE', claimedByPmId: 'PM1' }));
+    await expect(service.saveResult(actor, 'A1', {}, { batch: 2 })).resolves.toMatchObject({ ok: true, value: { output: { questionCount: 12 } } });
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it('runs afterCommit after the save, with the saved task and output', async () => {

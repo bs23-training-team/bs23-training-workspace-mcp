@@ -14,6 +14,7 @@ import request from 'supertest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { AssessmentModule } from '../src/modules/assessment/assessment.module.js';
 import type { PlannedQuestion } from '../src/modules/assessment/expertise-question-plan.js';
+import { AiTaskService } from '../src/modules/ai-tasks/index.js';
 import { McpModule } from '../src/modules/mcp/mcp.module.js';
 import { McpTokensService } from '../src/modules/mcp-tokens/mcp-tokens.service.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
@@ -95,6 +96,7 @@ describe.skipIf(!url)('F2 question set through MCP against PostgreSQL', () => {
   afterAll(async () => {
     try {
       await client?.close().catch(() => undefined);
+      await prisma.aiQuestionBatch.deleteMany({ where: { workspaceId } });
       await prisma.aiTaskEvent.deleteMany({ where: { workspaceId } });
       await prisma.aiTask.deleteMany({ where: { workspaceId } });
       await prisma.mcpToken.deleteMany({ where: { workspaceId } });
@@ -177,5 +179,111 @@ describe.skipIf(!url)('F2 question set through MCP against PostgreSQL', () => {
     expect((await api('post', `/intakes/${intake.id}/question-set`, trainee).expect(200)).body)
       .toEqual({ status: 'READY', questionCount: agentContext.plan.length });
     expect(await prisma.aiTask.count({ where: { workspaceId } })).toBe(1);
+  });
+
+  describe('a question set of more than 10 questions is saved in batches', () => {
+    let seq = 0;
+    const big = { durationMin: 180, totalMarks: 100 };
+
+    async function bigTask() {
+      seq += 1;
+      const id = `BS-${run}-b${seq}`;
+      await prisma.user.create({
+        data: {
+          userId: id, workspaceId, pmId, name: id, email: `${id}@example.test`, resource: 'TRAINEE', position: 'BACKEND',
+          attendanceMode: 'ONLINE', onboardDate: new Date('2026-01-01'), mustChangePassword: false,
+        },
+      });
+      const session = await prisma.session.create({
+        data: { userId: id, workspaceId, tokenHash: randomUUID(), device: 'F2 e2e', expiresAt: new Date(Date.now() + 600_000) },
+      });
+      const token = new JwtService().sign({ sub: id, sid: session.id }, { secret: app.get(ConfigService).get('JWT_ACCESS_SECRET') as string });
+      const intake = (await api('post', '/intake', token).send(form).expect(200)).body as { id: string };
+      await api('patch', `/intakes/${intake.id}/configuration`, pm).send(big).expect(200);
+      const task = await prisma.aiTask.findFirstOrThrow({ where: { workspaceId, targetId: intake.id } });
+      expect((await tool('claim_ai_task', { taskId: task.id })).isError).toBe(false);
+      return { intakeId: intake.id, taskId: task.id };
+    }
+
+    async function planOf(taskId: string, batch: number) {
+      const context = await tool('get_task_context', { taskId, batch });
+      expect(context.isError).toBe(false);
+      return context.data.context as { batch: number; totalBatches: number; plan: PlannedQuestion[] };
+    }
+
+    const batchResult = (plan: PlannedQuestion[], tag = 'Batched question') => ({
+      questions: validSet(plan).questions.map((question) => ({ ...question, text: `${tag} ${question.position}` })),
+    });
+    const staged = (taskId: string) => prisma.aiQuestionBatch.count({ where: { taskId } });
+
+    it('writes a 60-question set from 6 batches only when the last one arrives', async () => {
+      const { intakeId, taskId } = await bigTask();
+      const first = await planOf(taskId, 1);
+      expect(first).toMatchObject({ batch: 1, totalBatches: 6 });
+      expect(first.plan).toHaveLength(10);
+
+      const plans: PlannedQuestion[][] = [first.plan];
+      for (let batch = 2; batch <= 6; batch += 1) plans.push((await planOf(taskId, batch)).plan);
+      expect(plans.flat().map((item) => item.position)).toEqual(Array.from({ length: 60 }, (_, i) => i + 1));
+
+      const ok1 = await tool('save_task_result', { taskId, batch: 1, result: batchResult(plans[0]) });
+      expect(ok1).toMatchObject({ isError: false, data: { status: 'CLAIMED', batch: 1, totalBatches: 6, complete: false } });
+
+      const bad = batchResult(plans[1]);
+      bad.questions[0] = { ...bad.questions[0], marks: bad.questions[0].marks + 1 };
+      const rejected = await tool('save_task_result', { taskId, batch: 2, result: bad });
+      expect(rejected).toMatchObject({ isError: true, data: { code: 'validation_failed' } });
+      expect(await prisma.aiTask.findUniqueOrThrow({ where: { id: taskId }, select: { attempts: true } })).toEqual({ attempts: 1 });
+      expect(await staged(taskId)).toBe(1);
+
+      const repeated = batchResult(plans[1]);
+      repeated.questions[0].text = 'batched   QUESTION 1';
+      expect(await tool('save_task_result', { taskId, batch: 2, result: repeated })).toMatchObject({ isError: true, data: { code: 'validation_failed' } });
+      expect(await staged(taskId)).toBe(1);
+
+      expect((await tool('save_task_result', { taskId, batch: 2, result: batchResult(plans[1]) })).isError).toBe(false);
+      expect(await prisma.aiTask.findUniqueOrThrow({ where: { id: taskId }, select: { attempts: true } })).toEqual({ attempts: 0 });
+
+      expect((await tool('save_task_result', { taskId, batch: 1, result: batchResult(plans[0], 'Replaced question') })).isError).toBe(false);
+      expect(await staged(taskId)).toBe(2);
+      const replaced = await prisma.aiQuestionBatch.findUniqueOrThrow({ where: { taskId_batch: { taskId, batch: 1 } } });
+      expect(JSON.stringify(replaced.questions)).toContain('Replaced question 1');
+
+      for (const batch of [3, 4, 5]) expect((await tool('save_task_result', { taskId, batch, result: batchResult(plans[batch - 1]) })).isError).toBe(false);
+      expect(await prisma.question.count({ where: { workspaceId, expertiseAllocation: { expertiseVersionId: intakeId } } })).toBe(0);
+      expect(await prisma.expertiseQuestion.count({ where: { expertiseVersionId: intakeId } })).toBe(0);
+      expect((await prisma.aiTask.findUniqueOrThrow({ where: { id: taskId } })).status).toBe('CLAIMED');
+
+      const done = await tool('save_task_result', { taskId, batch: 6, result: batchResult(plans[5]) });
+      expect(done).toMatchObject({ isError: false, data: { status: 'DONE', questionCount: 60 } });
+      expect(await prisma.expertiseQuestion.count({ where: { expertiseVersionId: intakeId } })).toBe(60);
+      const rows = await prisma.expertiseQuestion.findMany({ where: { expertiseVersionId: intakeId }, select: { marks: true, estimatedMinutes: true } });
+      expect(rows.reduce((sum, row) => sum + row.marks, 0)).toBe(100);
+      expect(rows.reduce((sum, row) => sum + row.estimatedMinutes, 0)).toBeLessThanOrEqual(180);
+      expect(await staged(taskId)).toBe(0);
+    }, 30_000);
+
+    it('three rejected saves in a row fail the task, write nothing and remove the staged batches', async () => {
+      const { intakeId, taskId } = await bigTask();
+      const first = await planOf(taskId, 1);
+      expect((await tool('save_task_result', { taskId, batch: 1, result: batchResult(first.plan) })).isError).toBe(false);
+      expect(await staged(taskId)).toBe(1);
+      for (let i = 0; i < 3; i += 1) {
+        expect((await tool('save_task_result', { taskId, batch: 2, result: { questions: [] } })).isError).toBe(true);
+      }
+      expect((await prisma.aiTask.findUniqueOrThrow({ where: { id: taskId } })).status).toBe('FAILED');
+      expect(await staged(taskId)).toBe(0);
+      expect(await prisma.expertiseQuestion.count({ where: { expertiseVersionId: intakeId } })).toBe(0);
+    });
+
+    it('cancelling the task removes the staged batches and writes nothing', async () => {
+      const { intakeId, taskId } = await bigTask();
+      const first = await planOf(taskId, 1);
+      expect((await tool('save_task_result', { taskId, batch: 1, result: batchResult(first.plan) })).isError).toBe(false);
+      expect(await staged(taskId)).toBe(1);
+      expect((await app.get(AiTaskService).cancel({ workspaceId, pmId }, taskId)).ok).toBe(true);
+      expect(await staged(taskId)).toBe(0);
+      expect(await prisma.expertiseQuestion.count({ where: { expertiseVersionId: intakeId } })).toBe(0);
+    });
   });
 });

@@ -15,6 +15,8 @@ export const KEEP_GOING_TEXT = 'After saving a result, call list_ai_tasks again 
 
 const STATUSES = ['QUEUED', 'CLAIMED', 'DONE', 'FAILED', 'CANCELLED'] as const;
 const taskId = z.string().min(1).max(100);
+/** A task written in batches (a question set of more than 10 questions): the 1-based batch number. */
+const batch = z.number().int().min(1).max(1000).optional();
 
 /** Who is calling, from the token. Never from tool input. */
 export function identityOf(authInfo: AuthInfo | undefined): AiTaskActor | null {
@@ -139,14 +141,15 @@ export function createMcpServer(ctx: McpRequestContext, tasks: AiTaskService): M
   server.registerTool(
     'get_task_context',
     {
-      description: 'Read what you need to do a task you have claimed (instructions, limits and the data to work from).',
-      inputSchema: z.object({ taskId }),
+      description:
+        'Read what you need to do a task you have claimed (instructions, limits and the data to work from). A task written in batches has totalBatches in its context: pass batch (1-based) to read the plan of that batch.',
+      inputSchema: z.object({ taskId, batch }),
     },
     async (args, toolCtx) => {
       return guardTool('get_task_context', args.taskId, async () => {
         const actor = actorFor(toolCtx.http?.authInfo);
         if (!actor) return denied;
-        const result = await tasks.readContext(actor, args.taskId);
+        const result = await tasks.readContext(actor, args.taskId, { batch: args.batch });
         if (!result.ok) return failure(result);
         return toolOk({
           taskId: result.value.task.id,
@@ -162,14 +165,14 @@ export function createMcpServer(ctx: McpRequestContext, tasks: AiTaskService): M
     'save_task_result',
     {
       description:
-        'Save the result of a task you have claimed. The server validates it. When it is not acceptable you get isError with a code and message; fix it and save again (a task fails on the 3rd rejected save; a claim does not count). When a save queues the next task the answer has nextTasks (kind and targetId). ' + KEEP_GOING_TEXT,
-      inputSchema: z.object({ taskId, result: z.record(z.string(), z.unknown()) }),
+        'Save the result of a task you have claimed. The server validates it. When it is not acceptable you get isError with a code and message; fix it and save again (a task fails on the 3rd rejected save in a row; a claim does not count). For a task written in batches pass batch with the questions of that batch: a saved batch is only kept until every batch is saved, and it resets the count of rejected saves. When a save queues the next task the answer has nextTasks (kind and targetId). ' + KEEP_GOING_TEXT,
+      inputSchema: z.object({ taskId, result: z.record(z.string(), z.unknown()), batch }),
     },
     async (args, toolCtx) => {
       return guardTool('save_task_result', args.taskId, async () => {
         const actor = actorFor(toolCtx.http?.authInfo);
         if (!actor) return denied;
-        const saved = await tasks.saveResult(actor, args.taskId, args.result);
+        const saved = await tasks.saveResult(actor, args.taskId, args.result, { batch: args.batch });
         if (!saved.ok) return failure(saved);
         const output = saved.value.output;
         return toolOk({
