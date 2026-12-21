@@ -26,7 +26,7 @@ import {
   Bot,
 } from "lucide-react";
 import { PmSearch, useOwnProfile } from "@/features/directory";
-import { homeFor, logout, useApiSession, useSessionUser } from "@/features/auth";
+import { homeFor, logout, retrySession, ServerStarting, useApiSession, useSessionRetriesUsedUp, useSessionUser } from "@/features/auth";
 import { currentAssessment } from "@/features/assessment/api";
 import type { Role } from "@/lib/types";
 import { NotificationBell } from "@/features/notifications";
@@ -65,6 +65,7 @@ const TRAINEE_NAV = [
 export function AppShell({ role, children }: { role: Role; children: ReactNode }) {
   // Who is signed in is decided by the API (GET /auth/me): `session` is its answer and `user` the account it named.
   const session = useApiSession();
+  const retriesUsedUp = useSessionRetriesUsedUp();
   const user = useSessionUser();
   // The own name and picture are read from the directory API (they are saved there).
   const pmProfile = useOwnProfile(role === "PM" ? "PM" : "USER");
@@ -122,7 +123,7 @@ export function AppShell({ role, children }: { role: Role; children: ReactNode }
   const gated = gate?.gated === true;
   const hideNav = gated;
   let redirect: string | null = null;
-  if (session === "checking") redirect = null;
+  if (session === "checking" || session === "unavailable") redirect = null; // "unavailable": the server did not answer, so nobody is signed out
   else if (session === "signed-out" || !user) redirect = "/login";
   else if (user.role !== role) redirect = homeFor(user);
   else if (user.mustChangePassword) redirect = "/change-password";
@@ -140,6 +141,7 @@ export function AppShell({ role, children }: { role: Role; children: ReactNode }
   }, [menu]);
 
   if (session === "checking") return <Loading label="Checking your session…" />;
+  if (session === "unavailable") return <ServerStarting usedUp={retriesUsedUp} onRetry={() => void retrySession()} />;
   if (traineeId && !gate && !assessmentPage) return <Loading label="Checking assessment progress…" />;
   if (redirect || !user) return <Loading label="Redirecting…" />;
 

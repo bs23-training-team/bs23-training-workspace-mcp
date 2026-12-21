@@ -2,24 +2,27 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { changePassword, homeFor, useApiSession, useSessionUser } from "../api";
+import { changePassword, homeFor, retrySession, useApiSession, useSessionRetriesUsedUp, useSessionUser } from "../api";
+import { ServerStarting } from "../components/server-starting";
 import { Alert, Button, Field, Input, Loading } from "@/components/ui/ui";
 
 /** Forced first-login password change (FR-AUTH-03). */
 export default function ChangePasswordPage() {
   const session = useApiSession(); // the API decides who is signed in
   const user = useSessionUser();
+  const retriesUsedUp = useSessionRetriesUsedUp();
   const router = useRouter();
   const [f, setF] = useState({ current: "", next: "", confirm: "" });
   const [error, setError] = useState("");
 
   const needsChange = session === "signed-in" && !!user && user.mustChangePassword;
   useEffect(() => {
-    if (session === "checking") return;
+    if (session === "checking" || session === "unavailable") return; // the server did not answer: nobody is signed out
     if (session === "signed-out" || !user) router.replace("/login");
     else if (!user.mustChangePassword) router.replace(homeFor(user));
   }, [session, user, router]);
 
+  if (session === "unavailable") return <ServerStarting usedUp={retriesUsedUp} onRetry={() => void retrySession()} />;
   if (!needsChange) return <Loading label={session === "checking" ? "Checking your session…" : "Redirecting…"} />;
 
   const submit = async (e: FormEvent) => {
