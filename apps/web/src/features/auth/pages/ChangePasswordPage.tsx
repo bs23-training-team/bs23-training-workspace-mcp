@@ -31,7 +31,8 @@ export default function ChangePasswordPage() {
     if (!r.ok) return setError(r.error);
     setError("");
     setF({ current: "", next: "", confirm: "" }); // Next.js keeps this page's state
-    router.replace(homeFor(user));
+    // No navigation here: `user` in this closure is the account from before the change (still mustChangePassword), so homeFor(user) is
+    // /change-password again and would undo the redirect below. The effect above sends the person home once the fresh account arrives.
   };
 
   return (
