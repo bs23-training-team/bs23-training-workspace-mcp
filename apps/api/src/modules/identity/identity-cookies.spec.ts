@@ -104,7 +104,7 @@ describe('browser auth: HttpOnly cookies (audit B1)', () => {
     const web = { identifier: 'bs23001', password: PASSWORD };
 
     beforeAll(async () => {
-        ctx = await makeApp({ AUTH_RATE_LIMIT_LOGIN_MAX: '1000', AUTH_RATE_LIMIT_LOGIN_IP_MAX: '1000', AUTH_RATE_LIMIT_REFRESH_MAX: '1000' });
+        ctx = await makeApp({ AUTH_RATE_LIMIT_LOGIN_MAX: '1000', AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '1000', AUTH_RATE_LIMIT_LOGIN_IP_MAX: '1000', AUTH_RATE_LIMIT_REFRESH_MAX: '1000' });
     });
     afterAll(async () => {
         await ctx.app.close();

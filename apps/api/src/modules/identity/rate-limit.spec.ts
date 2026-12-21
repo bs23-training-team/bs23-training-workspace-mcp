@@ -85,6 +85,38 @@ describe('resolveRateLimits', () => {
         expect(policies['password-forgot-ip']).toMatchObject({ limit: 3, windowSeconds: 60 });
     });
 
+    it('has a per-identifier policy for login (10 per 900 s) and forgot-password (10 per 3600 s)', () => {
+        const { policies } = resolveRateLimits(() => undefined);
+
+        expect(policies['login-account']).toEqual({ limit: 10, windowSeconds: 900, by: 'identifier' });
+        expect(policies['password-forgot-account']).toEqual({ limit: 10, windowSeconds: 3600, by: 'identifier' });
+    });
+
+    it('derives the environment variable names of the two account policies and applies the overrides', () => {
+        expect(envNames('login-account')).toEqual({
+            max: 'AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX',
+            window: 'AUTH_RATE_LIMIT_LOGIN_ACCOUNT_WINDOW_SECONDS',
+        });
+        expect(envNames('password-forgot-account')).toEqual({
+            max: 'AUTH_RATE_LIMIT_PASSWORD_FORGOT_ACCOUNT_MAX',
+            window: 'AUTH_RATE_LIMIT_PASSWORD_FORGOT_ACCOUNT_WINDOW_SECONDS',
+        });
+
+        const env: Record<string, string> = {
+            AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '4',
+            AUTH_RATE_LIMIT_LOGIN_ACCOUNT_WINDOW_SECONDS: '30',
+            AUTH_RATE_LIMIT_PASSWORD_FORGOT_ACCOUNT_MAX: '6',
+        };
+        const { policies, problems } = resolveRateLimits((v) => env[v]);
+
+        expect(problems).toHaveLength(0);
+        expect(policies['login-account']).toMatchObject({ limit: 4, windowSeconds: 30, by: 'identifier' });
+        expect(policies['password-forgot-account']).toMatchObject({ limit: 6, windowSeconds: 3600 });
+        expect(resolveRateLimits((v) => (v === 'AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX' ? 'x' : undefined)).problems[0].message).toContain(
+            'AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX',
+        );
+    });
+
     it('reports an invalid override as an error (the API will not start) and names only the variable', () => {
         const { problems } = resolveRateLimits((v) => (v === 'AUTH_RATE_LIMIT_LOGIN_MAX' ? 'abc' : undefined));
 
@@ -177,6 +209,104 @@ describe('RateLimitGuard', () => {
             call('3.3.3.3', { identifier: `user${i}@example.com` });
         }
         expect(refused(() => call('3.3.3.3', { identifier: 'brand-new@example.com' }))?.getStatus()).toBe(429);
+    });
+
+    describe('per-identifier policies (no IP in the key)', () => {
+        it('the same identifier from different IPs shares one bucket, then 429 (default 10)', () => {
+            const { call, setPolicies } = makeGuard();
+            setPolicies(['login-account']);
+
+            for (let i = 1; i <= 10; i += 1) {
+                expect(call(`10.0.0.${i}`)).toBe(true);
+            }
+            expect(refused(() => call('10.0.0.99'))?.getStatus()).toBe(429);
+        });
+
+        it('different identifiers do not share a bucket, and the identifier is case and space insensitive', () => {
+            const { call, setPolicies } = makeGuard({ AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '2' });
+            setPolicies(['login-account']);
+
+            call('1.1.1.1', { identifier: 'A@example.com' });
+            call('2.2.2.2', { identifier: ' a@example.com ' });
+            expect(refused(() => call('3.3.3.3', { identifier: 'a@EXAMPLE.com' }))?.getStatus()).toBe(429);
+            expect(call('1.1.1.1', { identifier: 'b@example.com' })).toBe(true);
+        });
+
+        it('a request without an identifier is not counted at all', () => {
+            const { call, setPolicies } = makeGuard({ AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '1' });
+            setPolicies(['login-account']);
+
+            for (let i = 0; i < 30; i += 1) {
+                expect(call('5.5.5.5', {})).toBe(true);
+                expect(call('6.6.6.6', null)).toBe(true);
+                expect(call('7.7.7.7', { identifier: { $ne: null } })).toBe(true);
+            }
+            // and the bucket of a real identifier is untouched by that burst
+            expect(call('5.5.5.5', { identifier: 'real@example.com' })).toBe(true);
+        });
+
+        it('uses the email and workEmail fields like the other policies (forgot-password)', () => {
+            const { call, setPolicies } = makeGuard({ AUTH_RATE_LIMIT_PASSWORD_FORGOT_ACCOUNT_MAX: '1' });
+            setPolicies(['password-forgot-account']);
+
+            call('1.1.1.1', { workEmail: 'who@example.com' });
+            expect(refused(() => call('2.2.2.2', { workEmail: 'WHO@example.com' }))?.getStatus()).toBe(429);
+        });
+
+        it('the 429 answer and Retry-After are the same as for the other policies, and the log names only the policy and IP', () => {
+            const lines: string[] = [];
+            const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => {
+                lines.push(String(message));
+            });
+            let error: HttpException | null;
+            let headers: Record<string, string>;
+
+            try {
+                const made = makeGuard({ AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '1' });
+                made.setPolicies(['login-account']);
+                headers = made.headers;
+                made.call('8.8.8.8', { identifier: 'secret.person@example.com' });
+                error = refused(() => made.call('9.9.9.9', { identifier: 'secret.person@example.com' }));
+            } finally {
+                warn.mockRestore();
+            }
+
+            expect(error?.getStatus()).toBe(429);
+            expect(error?.getResponse()).toMatchObject({ message: 'Too many attempts. Try again later.' });
+            expect(Number(headers.hasOwnProperty('Retry-After') ? headers['Retry-After'] : 0)).toBeGreaterThan(0);
+            expect(lines).toEqual(['security_event=rate_limited policy=login-account ip=9.9.9.9']);
+        });
+    });
+
+    describe('the existing ip and ip+identifier policies behave as before', () => {
+        it('ip+identifier: the same identifier from another IP has its own bucket', () => {
+            const { call, setPolicies } = makeGuard({ AUTH_RATE_LIMIT_LOGIN_MAX: '1' });
+            setPolicies(['login']);
+
+            call('1.1.1.1');
+            expect(refused(() => call('1.1.1.1'))?.getStatus()).toBe(429);
+            expect(call('2.2.2.2')).toBe(true);
+        });
+
+        it('ip: counts a request without identifier, per IP', () => {
+            const { call, setPolicies } = makeGuard({ AUTH_RATE_LIMIT_LOGIN_IP_MAX: '2' });
+            setPolicies(['login-ip']);
+
+            call('1.1.1.1', {});
+            call('1.1.1.1', undefined);
+            expect(refused(() => call('1.1.1.1', {}))?.getStatus()).toBe(429);
+            expect(call('2.2.2.2', {})).toBe(true);
+        });
+
+        it('with all three login policies the per-IP and per-account limits both apply', () => {
+            const { call, setPolicies } = makeGuard({ AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '3', AUTH_RATE_LIMIT_LOGIN_IP_MAX: '100' });
+            setPolicies(['login', 'login-ip', 'login-account']);
+
+            for (let i = 1; i <= 3; i += 1) {
+                call(`10.0.1.${i}`);
+            }
+            expect(refused(() => call('10.0.1.4'))?.getStatus()).toBe(429);
+        });
     });
 
     it('survives a missing or odd body', () => {

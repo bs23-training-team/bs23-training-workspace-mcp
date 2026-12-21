@@ -71,7 +71,7 @@ export class IdentityController {
     @Post('login')
     @HttpCode(200)
     @UseGuards(RateLimitGuard)
-    @RateLimit('login', 'login-ip')
+    @RateLimit('login', 'login-ip', 'login-account')
     async login(
         @Body(validation(LoginDto)) dto: LoginDto,
         @Req() req: Request,
@@ -131,7 +131,7 @@ export class IdentityController {
     @Post('password/forgot')
     @HttpCode(200)
     @UseGuards(RateLimitGuard)
-    @RateLimit('password-forgot', 'password-forgot-ip')
+    @RateLimit('password-forgot', 'password-forgot-ip', 'password-forgot-account')
     forgotPassword(@Body(validation(ForgotPasswordDto)) dto: ForgotPasswordDto) {
         return this.identityService.forgotPassword(dto);
     }

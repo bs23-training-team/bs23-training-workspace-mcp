@@ -6,8 +6,11 @@
  * PROPOSED DEFAULTS, every one overridable by environment variable, and no
  * account lockout is implemented (that is a business rule nobody has set).
  *
- * Limits are counted per client IP, and for the credential routes also per
- * submitted identifier, in a fixed window. The counters live in this
+ * Limits are counted per client IP, per client IP plus submitted identifier,
+ * and (login and forgot-password) per submitted identifier alone, in a fixed
+ * window. The identifier-only kind does not use the IP at all: behind a CDN the
+ * IP seen by the API is an edge address that changes between requests, so only
+ * the identifier ties the attempts to one account. The counters live in this
  * process's memory:
  *   - they reset when the API restarts;
  *   - with more than one API instance each instance counts on its own, so the
@@ -17,7 +20,7 @@
  * Pure code (no Nest) so it can be unit tested.
  */
 
-type RateLimitKeyKind = 'ip' | 'ip+identifier';
+export type RateLimitKeyKind = 'ip' | 'ip+identifier' | 'identifier';
 
 export type RateLimitPolicy = {
     limit: number;
@@ -29,9 +32,11 @@ export type RateLimitPolicy = {
 export const DEFAULT_RATE_LIMITS = {
     login: { limit: 10, windowSeconds: 900, by: 'ip+identifier' },
     'login-ip': { limit: 50, windowSeconds: 900, by: 'ip' },
+    'login-account': { limit: 10, windowSeconds: 900, by: 'identifier' },
     refresh: { limit: 60, windowSeconds: 900, by: 'ip' },
     'password-forgot': { limit: 5, windowSeconds: 3600, by: 'ip+identifier' },
     'password-forgot-ip': { limit: 20, windowSeconds: 3600, by: 'ip' },
+    'password-forgot-account': { limit: 10, windowSeconds: 3600, by: 'identifier' },
     'password-reset': { limit: 10, windowSeconds: 3600, by: 'ip' },
     'account-provision': { limit: 60, windowSeconds: 3600, by: 'ip' },
     'account-password-reset': { limit: 30, windowSeconds: 3600, by: 'ip' },
