@@ -87,6 +87,7 @@ model Workspace {
   finalAssessmentEvents      FinalAssessmentEvent[]
   mcpTokens                  McpToken[]
   aiTasks                    AiTask[]
+  aiQuestionBatches          AiQuestionBatch[]
   aiTaskEvents               AiTaskEvent[]
 }
 
@@ -177,7 +178,7 @@ model User {
   attendanceMode         AttendanceMode
   onboardDate            DateTime       @db.Date
   departureDate          DateTime?      @db.Date // empty only for a reactivated user; DB: must be after onboardDate
-  skillAssessmentMinutes Int? // set by the PM, 1-180 (DB: CHECK)
+  skillAssessmentMinutes Int? // set by the PM, whole minutes, 1 or more (DB: CHECK; the INTEGER column is the upper bound)
   skillAssessmentMarks   Int? // set by the PM, 1-1000 (DB: CHECK)
   archivedAt             DateTime? // set when departureDate passes; cleared when the PM reactivates
   createdAt              DateTime       @default(now())
@@ -2364,6 +2365,25 @@ model McpToken {
 
 /// A piece of work saved for a Claude agent instead of calling a model directly. The agent lists, claims, reads and
 /// completes it through the MCP server.
+/// A batch of a Skill Assessment question set that passed validation and waits for the rest of the set. Never a Question until the whole set is
+/// complete. `taskId` is the QUESTION_SET AiTask, with no foreign key; the code deletes the rows when the task is done, failed or cancelled.
+model AiQuestionBatch {
+  id          String   @id @default(uuid())
+  workspaceId String
+  taskId      String
+  /// 1-based; DB: CHECK >= 1
+  batch       Int
+  /// The validated questions of this batch, in plan order.
+  questions   Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+
+  @@unique([taskId, batch])
+  @@index([workspaceId])
+}
+
 model AiTask {
   id            String       @id @default(uuid())
   workspaceId   String
