@@ -359,6 +359,30 @@ export class IdentityService {
         });
 
         if (rotated.count === 0) {
+            // The swap missed. Two very different things look the same here, so
+            // look at the session again before deciding.
+            const current = await this.prisma.session.findUnique({
+                where: { id: session.id },
+                select: { endedAt: true, expiresAt: true, createdAt: true },
+            });
+
+            if (!current || current.endedAt || current.expiresAt <= new Date()) {
+                // Lost a race with a logout, a password change or a reset: this
+                // session is over, but nothing was stolen. End nothing else.
+                this.audit(
+                    'refresh_rejected',
+                    {
+                        reason: 'session_ended',
+                        account: owner.account.id,
+                        session: session.id,
+                    },
+                    'warn',
+                );
+                throw new UnauthorizedException('Invalid or expired refresh token.');
+            }
+
+            // Still active, but the presented token is not the current one: an
+            // old token was used again. Treat it as theft and end every session.
             await this.prisma.session.updateMany({
                 where: {
                     ...ownerData(owner.account.role, owner.account.id),
@@ -370,7 +394,15 @@ export class IdentityService {
 
             this.audit(
                 'refresh_reuse_detected',
-                { account: owner.account.id, session: session.id },
+                {
+                    reason: 'hash_mismatch',
+                    account: owner.account.id,
+                    session: session.id,
+                    session_age_seconds: Math.max(
+                        0,
+                        Math.floor((Date.now() - current.createdAt.getTime()) / 1000),
+                    ),
+                },
                 'warn',
             );
             throw new UnauthorizedException('Invalid or expired refresh token.');

@@ -1,0 +1,96 @@
+import { Logger, UnauthorizedException } from '@nestjs/common';
+
+import {
+    PASSWORD,
+    makeHarness,
+    seedAccounts,
+    type Harness,
+} from '../../../test/support/identity-harness.js';
+
+/** Collects what the identity code logs (warn and log level), as plain text. */
+function captureLogs() {
+    const lines: string[] = [];
+    const record = (message: unknown) => {
+        lines.push(String(message));
+    };
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(record);
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(record);
+    return lines;
+}
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+/** Runs `action` once, right before the next call of `table.method`, to build a race. */
+function beforeNextCall(
+    db: Harness['db'],
+    table: 'session' | 'credential' | 'user',
+    method: 'updateMany' | 'create',
+    action: () => void,
+) {
+    const delegate = db[table] as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const original = delegate[method].bind(delegate);
+    let done = false;
+    delegate[method] = async (...args: unknown[]) => {
+        if (!done) {
+            done = true;
+            action();
+        }
+        return original(...args);
+    };
+}
+
+describe('R1: refresh tells a lost race from token reuse', () => {
+    async function twoSessions() {
+        const h = await makeHarness();
+        await seedAccounts(h);
+        const first = await h.service.login({ identifier: 'BS23001', password: PASSWORD });
+        const second = await h.service.login({ identifier: 'BS23001', password: PASSWORD });
+        return { h, first, second };
+    }
+
+    it('keeps the account other sessions when the session was ended while refreshing', async () => {
+        const { h, first, second } = await twoSessions();
+        const lines = captureLogs();
+        const [row, other] = h.db.rows('session');
+
+        beforeNextCall(h.db, 'session', 'updateMany', () => {
+            row.endedAt = new Date();
+        });
+
+        await expect(h.service.refresh(first.refreshToken)).rejects.toThrow(UnauthorizedException);
+
+        expect(other.endedAt).toBeNull();
+        await expect(h.service.refresh(second.refreshToken)).resolves.toBeDefined();
+        const text = lines.join('\n');
+        expect(text).toContain('reason=session_ended');
+        expect(text).not.toContain('refresh_reuse_detected');
+    });
+
+    it('ends every session when the session is still active but the token is an old one', async () => {
+        const { h, first } = await twoSessions();
+        const lines = captureLogs();
+
+        await h.service.refresh(first.refreshToken);
+        await expect(h.service.refresh(first.refreshToken)).rejects.toThrow(UnauthorizedException);
+
+        expect(h.db.rows('session').every((row) => row.endedAt)).toBe(true);
+        const line = lines.find((entry) => entry.includes('refresh_reuse_detected'));
+        expect(line).toMatch(/reason=hash_mismatch/);
+        expect(line).toMatch(/session_age_seconds=\d+/);
+    });
+
+    it('never logs a token, a hash or an email', async () => {
+        const { h, first } = await twoSessions();
+        const lines = captureLogs();
+
+        await h.service.refresh(first.refreshToken);
+        await expect(h.service.refresh(first.refreshToken)).rejects.toThrow();
+
+        const text = lines.join('\n');
+        expect(text).not.toContain(first.refreshToken);
+        expect(text).not.toContain(h.db.rows('session')[0].tokenHash);
+        expect(text).not.toContain('@');
+    });
+});
