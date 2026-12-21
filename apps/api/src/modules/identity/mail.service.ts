@@ -151,6 +151,11 @@ export class MailService {
         });
     }
 
+    /** False when MAIL_PROVIDER=disabled: callers with an optional notice skip it instead of logging a warning. */
+    isEnabled(): boolean {
+        return this.provider.name !== 'disabled';
+    }
+
     async send(message: MailMessage): Promise<MailResult> {
         const delivered = await this.provider.send(message);
 

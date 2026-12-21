@@ -72,7 +72,7 @@ suite('identity against real PostgreSQL', () => {
     let provisioning: AccountProvisioningService;
     let workspaceId: string;
     let otherWorkspaceId: string;
-    const mail = { send: async () => ({ delivered: false, transport: 'console' as const }) };
+    const mail = { isEnabled: () => true, send: async () => ({ delivered: false, transport: 'console' as const }) };
 
     beforeAll(async () => {
         const config = new ConfigService({

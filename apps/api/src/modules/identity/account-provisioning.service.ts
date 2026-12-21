@@ -20,6 +20,7 @@ import { orgToday, userSignInBlock, type AuthRole } from './account.js';
 import { recordAuthEvent, SECURITY_CATEGORY } from './auth-events.js';
 import { normalizeEmail } from './email.js';
 import { webAppUrl } from './identity-env.js';
+import { logMailAttempt } from './mail-log.js';
 import { MailService } from './mail.service.js';
 import { hashPassword } from './password.js';
 import {
@@ -535,7 +536,7 @@ export class AccountProvisioningService {
             id && id.length <= 64
                 ? await this.prisma.user.findFirst({
                     where: { userId: id, workspaceId },
-                    select: { userId: true, archivedAt: true, departureDate: true },
+                    select: { userId: true, name: true, email: true, archivedAt: true, departureDate: true },
                 })
                 : null;
 
@@ -594,6 +595,29 @@ export class AccountProvisioningService {
 
         this.logger.log(`security_event=password_reset_by_pm user=${user.userId} by=${actorPm.pmId} workspace=${workspaceId}`);
 
+        // A notice for the trainee, so a reset they did not expect does not go unseen. It never holds the
+        // password or a link. Sent after the answer, with its own catch; nothing when mail is disabled.
+        if (this.mail.isEnabled()) {
+            void this.sendResetNotice(user, now);
+        }
+
         return { temporaryPassword };
+    }
+
+    private async sendResetNotice(user: { userId: string; name: string; email: string }, when: Date) {
+        try {
+            const result = await this.mail.send({
+                to: user.email,
+                subject: 'Your BS23 Training Workspace password was reset',
+                text:
+                    `Hello ${user.name},\n\n` +
+                    `Your PM reset your password on ${when.toISOString().slice(0, 10)}. ` +
+                    'If you did not expect this, contact your PM.',
+            });
+
+            logMailAttempt(this.logger, user.userId, result, 'pm_reset_notice');
+        } catch {
+            logMailAttempt(this.logger, user.userId, 'exception', 'pm_reset_notice');
+        }
     }
 }

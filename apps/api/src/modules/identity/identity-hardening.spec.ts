@@ -553,3 +553,59 @@ describe('R11: two resets of the same trainee do not run at once', () => {
         ).resolves.toHaveLength(2);
     });
 });
+
+describe('R12: the trainee gets an email notice after a PM reset', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    it('sends a notice without the password or any link, and logs the same line with kind=pm_reset_notice', async () => {
+        const h = await makeHarness();
+        const { pm } = await seedAccounts(h);
+        const lines = captureLogs();
+
+        const { temporaryPassword } = await h.provisioning.resetTraineePassword(
+            { sub: pm.pmId, role: 'PM', workspaceId: pm.workspaceId },
+            'BS23001',
+        );
+        await settle();
+
+        expect(h.mail.send).toHaveBeenCalledTimes(1);
+        const message = h.mail.send.mock.calls[0][0];
+        expect(message.to).toBe('bs23001@bs23.test');
+        expect(message.text).toMatch(/Your PM reset your password on \d{4}-\d{2}-\d{2}\. If you did not expect this, contact your PM\./);
+        expect(message.text).not.toContain(temporaryPassword);
+        expect(message.text).not.toMatch(/https?:|token/i);
+        expect(lines).toContain(
+            'security_event=password_reset_mail account=BS23001 delivered=false transport=console kind=pm_reset_notice',
+        );
+        expect(lines.join('\n')).not.toContain('bs23001@bs23.test');
+    });
+
+    it('does nothing when mail is disabled', async () => {
+        const h = await makeHarness();
+        const { pm } = await seedAccounts(h);
+        h.mail.isEnabled.mockReturnValue(false);
+
+        await h.provisioning.resetTraineePassword({ sub: pm.pmId, role: 'PM', workspaceId: pm.workspaceId }, 'BS23001');
+        await settle();
+
+        expect(h.mail.send).not.toHaveBeenCalled();
+    });
+
+    it('a failing provider neither changes the answer nor leaks; it logs reason=exception', async () => {
+        const h = await makeHarness();
+        const { pm } = await seedAccounts(h);
+        const lines = captureLogs();
+        h.mail.send.mockRejectedValueOnce(new Error('down'));
+
+        const result = await h.provisioning.resetTraineePassword(
+            { sub: pm.pmId, role: 'PM', workspaceId: pm.workspaceId },
+            'BS23001',
+        );
+        await settle();
+
+        expect(result.temporaryPassword).toBeTruthy();
+        expect(lines).toContain(
+            'security_event=password_reset_mail account=BS23001 delivered=false reason=exception kind=pm_reset_notice',
+        );
+    });
+});
