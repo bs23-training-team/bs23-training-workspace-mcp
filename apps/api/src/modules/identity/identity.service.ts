@@ -11,6 +11,7 @@ import {
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { logMailAttempt } from './mail-log.js';
 import { MailService } from './mail.service.js';
 import { classifyIdentifier } from './identifier.js';
 import { LoginDto } from './dto/login.dto.js';
@@ -640,7 +641,7 @@ export class IdentityService {
     // failing provider can never reject an unhandled promise or change the answer.
     private async sendResetMail(account: Account, resetToken: string, baseUrl: string) {
         try {
-            await this.mailService.send({
+            const result = await this.mailService.send({
                 to: account.email,
                 subject: 'Reset your BS23 Training Workspace password',
                 text:
@@ -649,8 +650,11 @@ export class IdentityService {
                     `${baseUrl}/reset-password?token=${resetToken}\n\n` +
                     'This link expires in 30 minutes and can be used once.',
             });
+
+            logMailAttempt(this.logger, account.id, result);
         } catch {
-            // Never reveal delivery problems to the requester.
+            // Never reveal delivery problems to the requester; the operator sees one line.
+            logMailAttempt(this.logger, account.id, 'exception');
         }
     }
 

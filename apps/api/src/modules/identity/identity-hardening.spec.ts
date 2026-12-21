@@ -150,3 +150,68 @@ describe('R3: forgot-password does not wait for the mail provider', () => {
         expect(h.mail.send).not.toHaveBeenCalled();
     });
 });
+
+describe('R6: one log line per reset mail attempt', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    async function request(h: Harness, email = 'bs23001@bs23.test') {
+        const result = await h.service.forgotPassword({ workEmail: email });
+        await settle();
+        return result;
+    }
+
+    it('logs delivered=true with the provider name when the mail was accepted', async () => {
+        const h = await makeHarness();
+        await seedAccounts(h);
+        const lines = captureLogs();
+        h.mail.send.mockResolvedValueOnce({ delivered: true, transport: 'brevo' as never });
+
+        await request(h);
+
+        expect(lines).toContain(
+            'security_event=password_reset_mail account=BS23001 delivered=true transport=brevo',
+        );
+    });
+
+    it('logs delivered=false when the provider did not deliver', async () => {
+        const h = await makeHarness();
+        await seedAccounts(h);
+        const lines = captureLogs();
+
+        await request(h);
+
+        expect(lines).toContain(
+            'security_event=password_reset_mail account=BS23001 delivered=false transport=console',
+        );
+    });
+
+    it('logs reason=exception when send throws', async () => {
+        const h = await makeHarness();
+        await seedAccounts(h);
+        const lines = captureLogs();
+        h.mail.send.mockRejectedValueOnce(new Error('boom to=bs23001@bs23.test'));
+
+        await request(h);
+
+        expect(lines).toContain(
+            'security_event=password_reset_mail account=BS23001 delivered=false reason=exception',
+        );
+    });
+
+    it('never logs the address, the token or the link, and logs nothing for an unknown email', async () => {
+        const h = await makeHarness({ IDENTITY_EXPOSE_DEV_TOKENS: 'true' });
+        await seedAccounts(h);
+        const lines = captureLogs();
+
+        const known = await request(h);
+        const token = (known as { resetToken?: string }).resetToken as string;
+        await request(h, 'nobody@bs23.test');
+
+        const text = lines.join('\n');
+        expect(token).toBeTruthy();
+        expect(text).not.toContain(token);
+        expect(text).not.toContain('bs23001@bs23.test');
+        expect(text).not.toContain('reset-password');
+        expect(lines.filter((line) => line.includes('password_reset_mail'))).toHaveLength(1);
+    });
+});
