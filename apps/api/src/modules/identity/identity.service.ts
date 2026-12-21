@@ -210,9 +210,14 @@ export class IdentityService {
         };
     }
 
+    // `verifiedPasswordHash` is the hash the password was checked against. The
+    // session is only created while the credential still holds that hash, in
+    // the same transaction, so a reset or a change that finished in between
+    // cannot be followed by a session that signed in with the old password.
     private async startSession(
         account: Account,
         remembered: boolean,
+        verifiedPasswordHash: string,
         device?: string,
     ) {
         const sessionId = randomUUID();
@@ -222,17 +227,39 @@ export class IdentityService {
         const expiresAt = new Date(Date.now() + ttlDays * DAY_MS);
         const tokens = await this.signTokens(account, sessionId, expiresAt);
 
-        await this.prisma.session.create({
-            data: {
-                id: sessionId,
-                workspaceId: account.workspaceId,
-                ...ownerData(account.role, account.id),
-                tokenHash: sha256(tokens.refreshToken),
-                device: (device?.trim() || 'unknown').slice(0, 255),
-                remembered,
-                expiresAt,
-                lastSeenAt: new Date(),
-            },
+        await this.prisma.$transaction(async (tx) => {
+            // A conditional update takes the row lock: a reset that commits first
+            // makes this match nothing, one that starts later waits for us and
+            // then ends the session we are about to create.
+            const unchanged = await tx.credential.updateMany({
+                where: {
+                    ...ownerData(account.role, account.id),
+                    passwordHash: verifiedPasswordHash,
+                },
+                data: { updatedAt: new Date() },
+            });
+
+            if (unchanged.count === 0) {
+                this.audit(
+                    'login_failed',
+                    { reason: 'password_changed_during_login', account: account.id },
+                    'warn',
+                );
+                throw new UnauthorizedException('Invalid credentials.');
+            }
+
+            await tx.session.create({
+                data: {
+                    id: sessionId,
+                    workspaceId: account.workspaceId,
+                    ...ownerData(account.role, account.id),
+                    tokenHash: sha256(tokens.refreshToken),
+                    device: (device?.trim() || 'unknown').slice(0, 255),
+                    remembered,
+                    expiresAt,
+                    lastSeenAt: new Date(),
+                },
+            });
         });
 
         return { tokens, expiresAt };
@@ -276,6 +303,7 @@ export class IdentityService {
         const { tokens, expiresAt } = await this.startSession(
             candidate.account,
             remembered,
+            candidate.passwordHash,
             device,
         );
 

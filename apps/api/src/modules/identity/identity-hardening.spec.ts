@@ -215,3 +215,67 @@ describe('R6: one log line per reset mail attempt', () => {
         expect(lines.filter((line) => line.includes('password_reset_mail'))).toHaveLength(1);
     });
 });
+
+describe('R4: a login cannot outlive a password change that happened while it ran', () => {
+    /** Runs `between` right after the password was verified, before the session is created. */
+    function afterPasswordCheck(h: Harness, between: () => Promise<void>) {
+        const real = h.service.verifyPassword.bind(h.service);
+        let done = false;
+        vi.spyOn(h.service, 'verifyPassword').mockImplementation(async (password, hash) => {
+            const ok = await real(password, hash);
+            if (ok && !done) {
+                done = true;
+                await between();
+            }
+            return ok;
+        });
+    }
+
+    it('refuses with the same 401 when a PM reset the password in between', async () => {
+        const h = await makeHarness();
+        const { pm } = await seedAccounts(h);
+        afterPasswordCheck(h, async () => {
+            await h.provisioning.resetTraineePassword(
+                { sub: pm.pmId, role: 'PM', workspaceId: pm.workspaceId },
+                'BS23001',
+            );
+        });
+
+        await expect(
+            h.service.login({ identifier: 'BS23001', password: PASSWORD }),
+        ).rejects.toThrow('Invalid credentials.');
+
+        expect(h.db.rows('session').filter((row) => !row.endedAt)).toHaveLength(0);
+    });
+
+    it('refuses when the emailed link reset the password in between', async () => {
+        const h = await makeHarness({ IDENTITY_EXPOSE_DEV_TOKENS: 'true' });
+        await seedAccounts(h);
+        const { resetToken } = (await h.service.forgotPassword({ workEmail: 'bs23001@bs23.test' })) as {
+            resetToken: string;
+        };
+        afterPasswordCheck(h, async () => {
+            await h.service.resetPassword({
+                token: resetToken,
+                newPassword: 'Br4nd-new-pass!',
+                confirmPassword: 'Br4nd-new-pass!',
+            });
+        });
+
+        await expect(
+            h.service.login({ identifier: 'BS23001', password: PASSWORD }),
+        ).rejects.toThrow('Invalid credentials.');
+
+        expect(h.db.rows('session').filter((row) => !row.endedAt)).toHaveLength(0);
+    });
+
+    it('still signs in normally when nothing changed', async () => {
+        const h = await makeHarness();
+        await seedAccounts(h);
+
+        const result = await h.service.login({ identifier: 'BS23001', password: PASSWORD });
+
+        expect(result.user.id).toBe('BS23001');
+        expect(h.db.rows('session').filter((row) => !row.endedAt)).toHaveLength(1);
+    });
+});
