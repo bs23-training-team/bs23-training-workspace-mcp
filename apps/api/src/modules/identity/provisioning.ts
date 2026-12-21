@@ -6,7 +6,7 @@
  * them without starting the API. NOTHING here is reachable over HTTP.
  */
 
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { XP_RULE_DEFAULTS } from '../growth-core/xp/xp-rules.defaults.js';
@@ -61,6 +61,31 @@ export function passwordProblem(password: unknown): string | null {
     }
 
     return null;
+}
+
+// Letters and digits that cannot be mistaken for each other when the password is read aloud or copied by hand:
+// no 0 O 1 l I (and no o, i).
+const TEMP_UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const TEMP_LOWER = 'abcdefghjkmnpqrstuvwxyz';
+const TEMP_DIGITS = '23456789';
+const TEMP_PASSWORD_LENGTH = 14;
+
+/**
+ * A random temporary password for a PM-reset account: crypto.randomInt only, at least one upper-case letter, lower-case letter and
+ * digit, no ambiguous character. The PM never types it. It passes `passwordProblem`.
+ */
+export function generateTemporaryPassword(length: number = TEMP_PASSWORD_LENGTH): string {
+    const size = Math.max(length, 12);
+    const all = TEMP_UPPER + TEMP_LOWER + TEMP_DIGITS;
+    const pick = (alphabet: string) => alphabet[randomInt(alphabet.length)]!;
+    const chars = [pick(TEMP_UPPER), pick(TEMP_LOWER), pick(TEMP_DIGITS)];
+    while (chars.length < size) chars.push(pick(all));
+    // Fisher-Yates with randomInt, so the three guaranteed characters are not always first.
+    for (let i = chars.length - 1; i > 0; i -= 1) {
+        const j = randomInt(i + 1);
+        [chars[i], chars[j]] = [chars[j]!, chars[i]!];
+    }
+    return chars.join('');
 }
 
 export const isUniqueViolation = (error: unknown): boolean =>

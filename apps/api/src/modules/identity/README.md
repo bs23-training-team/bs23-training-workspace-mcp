@@ -61,3 +61,31 @@ Set these on the API host only, never in `apps/web`. `WEB_APP_URL` builds the li
 A new user's email carries the user ID, the temporary password, the sign-in link, the team names,
 position, resource, attendance mode and dates. Sending is best effort: a failure never undoes the
 account, and the response's `emailSent` is `false`.
+
+## Password recovery
+
+There are two ways to get back into an account. Both end with the person choosing a new password.
+
+1. **Emailed link** (the person asks for it): `POST /auth/password/forgot` with the work email, then `POST /auth/password/reset` with the token
+   from the link. The link lasts 30 minutes and works once. A reset ends every session and clears `mustChangePassword`. The answer of
+   `forgot` is always the same, so it does not say whether an email is registered. If one email belongs to more than one account, no link is
+   made (it is skipped on purpose: nobody can tell whose password to reset).
+2. **PM reset** (a PM does it for a trainee): `POST /auth/accounts/trainees/:userId/reset-password`, PM only, any PM of the trainee's workspace.
+   The server makes a random temporary password (12 or more characters, no `0 O 1 l I`) and returns it once as `{ temporaryPassword }` with
+   `Cache-Control: no-store`. The PM never types it. In one transaction it replaces the credential, sets `mustChangePassword`, ends the
+   trainee's sessions, spends their open reset links, writes the event `auth.password_reset_by_pm` (PM id and user id only) and notifies the
+   trainee. The password is never logged, mailed, or stored in an event or a notice. A PM id, an unknown id or a user of another workspace
+   gets `404 Trainee not found.`; an archived or departed user gets `409`. The route has its own rate limit, `account-password-reset`
+   (`AUTH_RATE_LIMIT_ACCOUNT_PASSWORD_RESET_MAX` and `..._WINDOW_SECONDS`). The web app offers it on the trainee's profile as "Reset password".
+
+Variables the emailed link needs in production (names only; set them on the API host, never in `apps/web`):
+
+| Variable | Why |
+| --- | --- |
+| `MAIL_PROVIDER` | Must be set. `brevo` sends the mail. |
+| `BREVO_API_KEY` | Needed by `brevo`. |
+| `MAIL_FROM` | The sender, verified in Brevo. Needed by `brevo`. |
+| `WEB_APP_URL` | Builds the link, which points to `/reset-password`. Must be `https` in production. |
+
+With `MAIL_PROVIDER=disabled` nothing is sent, so the emailed link cannot reach anyone: the PM reset is the way back in.
+

@@ -66,6 +66,8 @@ describe('resolveRateLimits', () => {
 
         expect(policies['account-provision']).toEqual({ limit: 60, windowSeconds: 3600, by: 'ip' });
         expect(envNames('account-provision').max).toBe('AUTH_RATE_LIMIT_ACCOUNT_PROVISION_MAX');
+        expect(policies['account-password-reset']).toEqual({ limit: 30, windowSeconds: 3600, by: 'ip' });
+        expect(envNames('account-password-reset').max).toBe('AUTH_RATE_LIMIT_ACCOUNT_PASSWORD_RESET_MAX');
         expect(Object.keys(policies).filter((name) => name.startsWith('email-verify'))).toEqual([]);
         expect(Object.keys(policies)).not.toContain('invitation-activate');
     });

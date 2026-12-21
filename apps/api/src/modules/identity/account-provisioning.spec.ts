@@ -747,6 +747,7 @@ describe('the public API surface', () => {
                 'GET /auth/sessions',
                 'POST /auth/accounts/pms',
                 'POST /auth/accounts/trainees',
+                'POST /auth/accounts/trainees/:userId/reset-password',
                 'POST /auth/login',
                 'POST /auth/logout',
                 'POST /auth/password/change',
@@ -766,6 +767,15 @@ describe('the public API surface', () => {
             expect(block).toMatch(/@UseGuards\(RateLimitGuard, JwtAuthGuard, RolesGuard\)/);
             expect(block).toMatch(/@Roles\('PM'\)/);
         }
+
+        const reset = source.slice(source.indexOf("@Post('accounts/trainees/:userId/reset-password')"));
+        const resetBlock = reset.slice(0, reset.indexOf('resetTraineePassword('));
+        expect(resetBlock).toMatch(/@UseGuards\(RateLimitGuard, JwtAuthGuard, RolesGuard\)/);
+        expect(resetBlock).toMatch(/@Roles\('PM'\)/);
+        expect(resetBlock).toMatch(/@RateLimit\('account-password-reset'\)/);
+        expect(resetBlock).toMatch(/@Header\('Cache-Control', 'no-store'\)/);
+        // The target comes from the path and the actor from the token; there is no body.
+        expect(source).toMatch(/resetTraineePassword\(req\.user, userId\)/);
 
         // The actor always comes from the verified token, never from the body.
         expect(source).toMatch(/createPm\(req\.user, dto\)/);
