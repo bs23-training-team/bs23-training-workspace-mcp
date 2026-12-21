@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { changePassword, homeFor, retrySession, useApiSession, useSessionRetriesUsedUp, useSessionUser } from "../api";
+import { changePassword, retrySession, useApiSession, useSessionRetriesUsedUp, useSessionUser } from "../api";
+import { changePasswordRedirect } from "../change-password-redirect";
 import { ServerStarting } from "../components/server-starting";
 import { Alert, Button, Field, Input, Loading } from "@/components/ui/ui";
 
@@ -17,9 +18,8 @@ export default function ChangePasswordPage() {
 
   const needsChange = session === "signed-in" && !!user && user.mustChangePassword;
   useEffect(() => {
-    if (session === "checking" || session === "unavailable") return; // the server did not answer: nobody is signed out
-    if (session === "signed-out" || !user) router.replace("/login");
-    else if (!user.mustChangePassword) router.replace(homeFor(user));
+    const to = changePasswordRedirect(session, user); // the one place that decides, from the current session
+    if (to) router.replace(to);
   }, [session, user, router]);
 
   if (session === "unavailable") return <ServerStarting usedUp={retriesUsedUp} onRetry={() => void retrySession()} />;
