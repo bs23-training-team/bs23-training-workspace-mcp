@@ -1,0 +1,92 @@
+import { skillProfile, overallProfile, type Profile } from './expertise-levels.js';
+import { intakeFormOptions, type parseIntake } from './intake-input.js';
+import { cleanIntakeList, itemKey } from './intake-text.js';
+
+export type Intake = ReturnType<typeof parseIntake>;
+
+export type IntakeSkill = {
+  name: string;
+  profile: Profile;
+  /** The person said they are less confident about this skill (Q10): its first question is an easy diagnostic one. */
+  diagnostic: boolean;
+};
+
+/** The areas of the predefined roles. A custom role has none: its cleaned text is the area. */
+const roleTopics: Record<string, string[]> = {
+  Frontend: ['Web accessibility', 'Browser events'],
+  Backend: ['HTTP APIs', 'Data validation'],
+  'Full Stack': ['HTTP APIs', 'Browser events'],
+  'Software Engineer': ['Algorithms', 'Debugging'],
+  QA: ['Test design', 'Boundary cases'],
+  DevOps: ['CI/CD', 'Deployment troubleshooting'],
+};
+
+const other = 'Other';
+
+/** Names without repeats (case-insensitive, first spelling kept), none of them in `taken`. */
+function distinct(names: string[], taken: Iterable<string>): string[] {
+  const seen = new Set<string>(Array.from(taken, itemKey));
+  const result: string[] = [];
+  for (const name of names) {
+    const key = itemKey(name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(name);
+  }
+  return result;
+}
+
+/**
+ * Everything the plan and the agent need to know from the intake, cleaned once. All free text goes through cleanIntakeList.
+ * `skills` are the person's own skills (Q4: the predefined ones and the ones typed under "Other"), `related` the areas around them.
+ */
+export function intakeTopics(intake: Intake) {
+  const { q1, q8 } = intake;
+  const answered = intake.q4.filter((skill) => skill !== other && intake.skillAnswers[skill]);
+  const typed = intake.q4.includes(other) && intake.skillAnswers[other]
+    ? cleanIntakeList(intake.q4Other, answered)
+    : [];
+  const lessConfident = typeof intake.q10 === 'string' ? [] : intake.q10.skills;
+
+  const skills: IntakeSkill[] = [
+    ...answered.map((name) => ({ name, answers: intake.skillAnswers[name], diagnostic: lessConfident.includes(name) })),
+    ...typed.map((name) => ({ name, answers: intake.skillAnswers[other], diagnostic: lessConfident.includes(other) })),
+  ].map(({ name, answers, diagnostic }) => ({ name, profile: skillProfile(answers, q1, q8), diagnostic }));
+  // The less confident skills come first, so they are the ones covered when there are few questions.
+  skills.sort((a, b) => Number(b.diagnostic) - Number(a.diagnostic));
+
+  const interests = distinct(
+    intake.q2.flatMap((interest) => (interest === other ? cleanIntakeList(intake.q2Other) : [interest])),
+    [],
+  );
+  const roles = distinct(
+    intake.q3.flatMap((role) => {
+      if (role === other) return cleanIntakeList(intake.q3Other);
+      return role === intakeFormOptions.unsure ? [] : [role];
+    }),
+    [],
+  );
+  const customRoles = new Set(roles.filter((role) => !roleTopics[role]).map(itemKey));
+  const projectSkills = cleanIntakeList('q9Other' in intake ? intake.q9Other : undefined);
+
+  const roleAreas = roles.flatMap((role) => (customRoles.has(itemKey(role)) ? [role] : roleTopics[role] ?? []));
+  const related = distinct([...roleAreas, ...interests, ...projectSkills], skills.map(({ name }) => name));
+
+  return {
+    skills,
+    related,
+    interests,
+    roles,
+    projectSkills,
+    overall: overallProfile(skills.map(({ profile }) => profile), q1, q8),
+  };
+}
+
+/**
+ * The only facts about the person that reach the agent. Cleaned lists of names, nothing else: no free text answers,
+ * no names, ids or e-mail addresses. The agent treats all of it as data.
+ */
+export function candidateContextFor(intake: Intake) {
+  const { skills, interests, roles, projectSkills } = intakeTopics(intake);
+  return { skills: skills.map(({ name }) => name), interests, roles, projectSkills };
+}
