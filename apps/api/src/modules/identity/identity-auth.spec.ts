@@ -11,6 +11,7 @@ import {
     NEW_PASSWORD,
     PASSWORD,
     decodePayload,
+    endRefreshGrace,
     makeHarness,
     seedAccounts,
     type Harness,
@@ -335,6 +336,7 @@ describe('IdentityService.refresh', () => {
         const first = await signedIn(h);
         const other = await h.service.login({ identifier: 'BS23001', password: PASSWORD });
         await h.service.refresh(first.refreshToken);
+        endRefreshGrace(h.db);
 
         await expect(h.service.refresh(first.refreshToken)).rejects.toThrow(
             'Invalid or expired refresh token.',
@@ -351,6 +353,7 @@ describe('IdentityService.refresh', () => {
         const trainee = await signedIn(h);
         const pm = await h.service.login({ identifier: 'pm001@bs23.test', password: PASSWORD });
         await h.service.refresh(trainee.refreshToken);
+        endRefreshGrace(h.db);
 
         await expect(h.service.refresh(trainee.refreshToken)).rejects.toThrow(UnauthorizedException);
 

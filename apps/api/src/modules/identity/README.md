@@ -103,10 +103,34 @@ With `MAIL_PROVIDER=disabled` nothing is sent, so the emailed link cannot reach 
 | `... kind=pm_reset_notice` (added to the same line) | The notice mail after a PM reset, not a reset link. Nothing is sent or logged when `MAIL_PROVIDER=disabled`. |
 | `Email not sent (HTTP <status> code=<code>): to=<masked> subject="..."` | Brevo refused or did not answer. `code` is Brevo's short error code (for example `unauthorized`) when it sent one; the reply body and message are never logged. `request failed` means no answer (network or the 10 s timeout). |
 | `Password reset skipped: ... accounts=<id>,<id>` and `Sign-in refused: ... accounts=<id>,<id>` | One email is on more than one account (only possible for data from before the `global_unique_email` migration; new accounts are refused). Fix the rows listed. |
-| `security_event=refresh_reuse_detected reason=hash_mismatch account=<id> session=<id> session_age_seconds=<n>` | An old refresh token was used again on a session that is still active. All sessions of the account were ended. |
+| `security_event=refresh_grace_used account=<id> session=<id> age_ms=<n>` | A refresh presented the PREVIOUS token inside the 30-second grace window (or lost a swap to an identical request). The answer to the earlier rotation probably never reached the browser. A new pair was issued and nothing was ended. `age_ms` is the time since the last rotation. |
+| `security_event=refresh_reuse_detected reason=<reason> account=<id> session=<id> session_age_seconds=<n>` | A replay: the token is neither the current nor the previous one (`reason=hash_mismatch`), or it is the previous one after the window (`reason=grace_expired`). All sessions of the account were ended. |
 | `security_event=refresh_rejected reason=session_ended account=<id> session=<id>` | A refresh lost a race with a logout, a password change or a reset. Only that session is over; nothing else was ended. |
+| `security_event=refresh_rejected reason=contention account=<id> session=<id>` | Three swaps in a row lost to other requests with the same token. A plain 401, nothing ended. The browser refreshes again. |
 | `security_event=login_failed reason=password_changed_during_login account=<id>` | The password was reset or changed while a login was checking it; no session was created. |
 | `security_event=password_reset_refused reason=account_inactive account=<id>` | An emailed link was used for an archived, departed or removed account. The link is spent, the answer is the generic invalid-token error. |
 
 A password change also answers `409 Your password was changed meanwhile. Sign in again.` when a reset finished while it was running, and spends the
 account's unused reset links. A reset link answers the generic invalid-token error for an account that cannot sign in.
+
+### Refresh grace (a lost answer does not sign the person out)
+
+Each session stores the hash of its current refresh token, the hash of the PREVIOUS one (`Session.previousRefreshHash`) and when the last rotation happened (`Session.refreshRotatedAt`). Hashes only.
+
+| The presented token is | What happens |
+| --- | --- |
+| the current one | Rotate: the current hash becomes the previous one, a new current one is stored (compare-and-swap on both hashes). |
+| the previous one, at most `REFRESH_GRACE_MS` (30 s) after the rotation | The browser never got the answer. A NEW pair is issued (only hashes are kept, so the same token cannot be sent again) by another compare-and-swap, and `refresh_grace_used` is logged. Nothing is ended. |
+| the previous one after the window, or any older or unknown one | A replay: every session of the account ends, `refresh_reuse_detected`. |
+| any token of a session that ended, expired, or whose account is archived or departed | The same plain 401, nothing else is touched. The grace never revives a session. |
+
+Two identical requests at the same time (A and B both present T1): A rotates T1 to T2 (previous T1). B misses its swap, reads the session again, sees that
+its token was valid when it started, and rotates T2 to T3 (previous T2). The browser keeps the cookie of whichever answer it processes last. With T3 it
+refreshes normally; with T2 it is the previous token, accepted inside the window. The token is classified once, on the first read, so identical requests do
+not turn each other into replays. Three or more identical requests at once never end a session either, but the browser can then hold a token two rotations
+behind, which is a replay once the window has passed.
+
+**Trade-off:** a stolen OLD token works for up to 30 seconds after its rotation without being detected (it is then simply the newest holder, and the real
+owner's next refresh falls into the grace path too). A replay of anything older, or after the window, is detected as before. Logout, a password change, a
+password reset and a PM reset end the sessions, and an ended session is refused before any hash is looked at, so the stored previous hash is useless after them.
+The grace window is the constant `REFRESH_GRACE_MS` in `identity.service.ts`.

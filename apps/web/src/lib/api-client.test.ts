@@ -109,4 +109,47 @@ describe("api-client with HttpOnly cookies", () => {
     await first;
     expect(calls.map((c) => c.url)).toEqual(["/api/auth/me", "/api/auth/me"]);
   });
+
+  it("a refresh whose answer was lost keeps the session, and the next call refreshes again (the API accepts the previous token for 30 seconds)", async () => {
+    let refreshes = 0;
+    const { calls, events } = setup((call) => {
+      if (call.url === "/api/auth/refresh") {
+        refreshes += 1;
+        if (refreshes === 1) throw new TypeError("fetch failed"); // the answer never arrived
+        return json(200, {});
+      }
+      return refreshes < 2 ? json(401) : json(200, { done: true });
+    });
+    const { request, markSignedIn, hasSession } = await import("./api-client");
+    markSignedIn();
+    await expect(request("/auth/me")).rejects.toMatchObject({ status: 401 });
+    expect(hasSession()).toBe(true);
+    expect(events).toHaveLength(0);
+    await expect(request("/auth/me")).resolves.toEqual({ done: true });
+    expect(calls.filter((c) => c.url === "/api/auth/refresh")).toHaveLength(2);
+  });
+
+  it("with Web Locks, concurrent calls share one refresh and it runs inside the bs23-api-refresh lock", async () => {
+    let refreshed = false;
+    const { calls } = setup((call) => {
+      if (call.url === "/api/auth/refresh") {
+        refreshed = true;
+        return json(200, {});
+      }
+      return refreshed ? json(200, { ok: true }) : json(401);
+    });
+    const held: string[] = [];
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: async (name: string, task: () => Promise<unknown>) => {
+          held.push(name);
+          return task();
+        },
+      },
+    });
+    const { request } = await import("./api-client");
+    await Promise.all([request("/auth/me"), request("/auth/sessions")]);
+    expect(calls.filter((c) => c.url === "/api/auth/refresh")).toHaveLength(1);
+    expect(held).toEqual(["bs23-api-refresh"]);
+  });
 });

@@ -115,8 +115,9 @@ async function send(path: string, options: Options) {
 /** retry: there are new tokens. ended: the API refused the refresh token. unavailable: it could not answer. */
 type RefreshResult = "retry" | "ended" | "unavailable";
 
-// The API accepts a refresh token only once: a second use ends every session of the account. So only one refresh
-// may run at a time. `refreshing` covers the calls of this tab, the Web Lock covers the other tabs.
+// The API rotates the refresh token on every refresh. A token used again after the 30-second grace window ends every
+// session of the account (the grace only covers an answer that was lost on its way). So only one refresh may run at a
+// time. `refreshing` covers the calls of this tab, the Web Lock covers the other tabs.
 let refreshing: Promise<RefreshResult> | null = null;
 
 // Web Locks exist only in a secure context (https, or localhost). Without them only this tab is covered.

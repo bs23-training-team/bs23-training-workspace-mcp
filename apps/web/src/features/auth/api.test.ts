@@ -132,6 +132,38 @@ describe("restoreSession", () => {
   });
 });
 
+describe("a refresh whose answer was lost", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("is 'unavailable', not signed out; the retry sends a refresh again and signs the person in", async () => {
+    // me 401, refresh answer lost, (4 s) me 401, refresh 200 (the API accepts the previous token inside its grace window), me 200
+    const { urls } = setup([json(401), "network-error", json(401), json(200), meOk()]);
+    const auth = await load();
+    await auth.restoreSession();
+    expect(auth.getSessionState()).toBe("unavailable");
+    await vi.advanceTimersByTimeAsync(auth.SESSION_RETRY_MS);
+    expect(auth.getSessionState()).toBe("signed-in");
+    expect(urls).toEqual(["/api/auth/me", "/api/auth/refresh", "/api/auth/me", "/api/auth/refresh", "/api/auth/me"]);
+  });
+
+  it("two lost answers in a row still end with the person signed in, never signed out", async () => {
+    setup([json(401), "network-error", json(401), "network-error", json(401), json(200), meOk()]);
+    const auth = await load();
+    await auth.restoreSession();
+    await vi.advanceTimersByTimeAsync(auth.SESSION_RETRY_MS);
+    expect(auth.getSessionState()).toBe("unavailable");
+    await vi.advanceTimersByTimeAsync(auth.SESSION_RETRY_MS);
+    expect(auth.getSessionState()).toBe("signed-in");
+  });
+});
+
 describe("login when the server is not answering", () => {
   beforeEach(() => {
     vi.resetModules();
