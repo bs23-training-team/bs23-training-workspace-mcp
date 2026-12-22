@@ -87,6 +87,37 @@ export class CourseAssessmentService {
     return done >= total;
   }
 
+  /**
+   * `allLessonsComplete` for many courses at once, with ONE query whatever the number of courses. Same rule, counted the same way:
+   * a course is complete when the learner's progress rows for its lessons number at least its lessons, and a course with no lessons
+   * is not complete (lessons are those of the workspace whose module belongs to the course). Every asked course is in the result.
+   */
+  async lessonsCompleteFor(
+    db: Tx | PrismaService,
+    workspaceId: string,
+    userId: string,
+    courseIds: string[],
+  ): Promise<Map<string, boolean>> {
+    const complete = new Map<string, boolean>(courseIds.map((id) => [id, false]));
+    if (courseIds.length === 0) return complete;
+    const rows = await db.$queryRaw<{ courseId: string; total: bigint; done: bigint }[]>`
+      SELECT m."courseId",
+             COUNT(*) AS total,
+             COUNT(lp."id") AS done
+      FROM "LessonContent" l
+      JOIN "CourseModule" m ON m."id" = l."moduleId"
+      LEFT JOIN "LessonProgress" lp
+        ON lp."lessonId" = l."id" AND lp."workspaceId" = ${workspaceId} AND lp."userId" = ${userId}
+      WHERE l."workspaceId" = ${workspaceId} AND m."courseId" = ANY(${courseIds})
+      GROUP BY m."courseId"
+    `;
+    for (const row of rows) {
+      const total = Number(row.total);
+      complete.set(row.courseId, total > 0 && Number(row.done) >= total);
+    }
+    return complete;
+  }
+
   /** Decides and creates, inside the caller's transaction. Safe to call again and from two places at once. */
   async ensureForLearner(tx: Tx, workspaceId: string, userId: string, courseId: string): Promise<EnsureResult> {
     const assignment = await tx.courseAssignment.findFirst({
@@ -190,9 +221,9 @@ export class CourseAssessmentService {
   async viewsFor(workspaceId: string, userId: string, courseIds: string[]): Promise<Map<string, CourseFinalAssessmentView>> {
     const views = new Map<string, CourseFinalAssessmentView>();
     if (courseIds.length === 0) return views;
-    const courses = await Promise.all(
-      courseIds.map(async (id) => ({ id, complete: await this.allLessonsComplete(this.prisma, workspaceId, userId, id) })),
-    );
+    // One query for all courses (it used to run two counts per course).
+    const completion = await this.lessonsCompleteFor(this.prisma, workspaceId, userId, courseIds);
+    const courses = courseIds.map((id) => ({ id, complete: completion.get(id) === true }));
     const read = () =>
       this.prisma.finalAssessment.findMany({
         where: { workspaceId, userId, courseId: { in: courses.map((c) => c.id) } },
