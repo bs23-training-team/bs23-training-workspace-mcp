@@ -139,6 +139,13 @@ describe('CourseAssessmentService.viewsFor', () => {
   const rows = (list: unknown[]) => {
     const s = setup({ existing: { id: 'FA1' } });
     (s.prisma as any).finalAssessment.findMany = vi.fn().mockResolvedValue(list);
+    // The batched completion query: lesson and progress counts come from the same mocks the per-course counts use.
+    (s.prisma as any).$queryRaw = vi.fn(async (_sql: unknown, ...values: unknown[]) => {
+      const ids = values.find(Array.isArray) as string[];
+      const total = await s.tx.lessonContent.count();
+      const done = await s.tx.lessonProgress.count();
+      return ids.map((courseId) => ({ courseId, total: BigInt(total), done: BigInt(done) }));
+    });
     return s;
   };
 
@@ -172,6 +179,28 @@ describe('CourseAssessmentService.viewsFor', () => {
   ])('shows %s with report %j as %s', async (status, report, state, score) => {
     const s = rows([{ id: 'FA1', courseId: 'C1', status, report }]);
     expect((await s.service.viewsFor('W1', 'U1', ['C1'])).get('C1')).toEqual({ state, assessmentId: 'FA1', score });
+  });
+
+  it('reads completion with one query and the assessments with one, for 1 course and for 5 (same count)', async () => {
+    const run = async (ids: string[]) => {
+      const s = setup({ existing: { id: 'FA1' } });
+      (s.prisma as any).finalAssessment.findMany = vi.fn().mockResolvedValue([{ id: 'FA1', courseId: 'C1', status: 'ASSIGNED', report: null }]);
+      // Every course has an open lesson, so nothing is created (the normal path).
+      (s.prisma as any).$queryRaw = vi.fn(async (_sql: unknown, ...values: unknown[]) =>
+        (values.find(Array.isArray) as string[]).map((courseId) => ({ courseId, total: 3n, done: 1n })),
+      );
+      await s.service.viewsFor('W1', 'U1', ids);
+      return {
+        completionQueries: (s.prisma as any).$queryRaw.mock.calls.length,
+        assessmentReads: (s.prisma as any).finalAssessment.findMany.mock.calls.length,
+        perCourseCounts: s.tx.lessonContent.count.mock.calls.length + s.tx.lessonProgress.count.mock.calls.length,
+        transactions: s.prisma.$transaction.mock.calls.length,
+      };
+    };
+    const one = await run(['C1']);
+    const five = await run(['C1', 'C2', 'C3', 'C4', 'C5']);
+    expect(one).toEqual({ completionQueries: 1, assessmentReads: 1, perCourseCounts: 0, transactions: 0 });
+    expect(five).toEqual(one);
   });
 });
 
@@ -231,3 +260,29 @@ describe('CourseAssessmentService.stateForPm', () => {
   });
 });
 
+describe('CourseAssessmentService.lessonsCompleteFor', () => {
+  const askWith = async (rows: { courseId: string; total: bigint; done: bigint }[], ids: string[]) => {
+    const s = setup();
+    (s.prisma as any).$queryRaw = vi.fn().mockResolvedValue(rows);
+    return s.service.lessonsCompleteFor(s.prisma as never, 'W1', 'U1', ids);
+  };
+
+  it('answers every asked course; a course without lessons (no row) or with open lessons is not complete', async () => {
+    const result = await askWith(
+      [
+        { courseId: 'C2', total: 3n, done: 3n },
+        { courseId: 'C3', total: 3n, done: 2n },
+        { courseId: 'C4', total: 0n, done: 0n },
+      ],
+      ['C1', 'C2', 'C3', 'C4'],
+    );
+    expect(Object.fromEntries(result)).toEqual({ C1: false, C2: true, C3: false, C4: false });
+  });
+
+  it('does not query for an empty list', async () => {
+    const s = setup();
+    (s.prisma as any).$queryRaw = vi.fn();
+    expect((await s.service.lessonsCompleteFor(s.prisma as never, 'W1', 'U1', [])).size).toBe(0);
+    expect((s.prisma as any).$queryRaw).not.toHaveBeenCalled();
+  });
+});
