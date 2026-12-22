@@ -38,6 +38,15 @@ Module folder names and owners:
 | E10 | `engagement` | `engagement` | `engagement` |
 | E11 | `policy` (+ `src/health`, `src/config`, `src/prisma`) | `policy` | `policy` |
 | E11 | `ai-assessment` | `ai-assessment` | `ai-assessment` |
+| MCP pilot | `ai-tasks`, `mcp`, `mcp-tokens` | `ai-tasks`, `mcp` | `mcp` |
+
+The MCP pilot modules (the AI task list that a Claude agent works through over MCP):
+
+- API `ai-tasks`: the generic AI task queue (`AiTask`, one open task per target) and the PM routes under `/pm/ai-tasks` to list, summarise, requeue and cancel tasks. Feature modules register a handler per task kind.
+- API `mcp`: the MCP endpoint, `POST /mcp` (stateless Streamable HTTP). It has the tools `list_ai_tasks`, `claim_ai_task`, `get_task_context` and `save_task_result`, and accepts only an MCP token.
+- API `mcp-tokens`: `/mcp-tokens`, where a PM creates, lists and revokes the tokens an agent signs in with (only a hash is stored; the plaintext is shown once).
+- Web `ai-tasks`: the PM page `/pm/ai-tasks` and the dashboard card that show the task list and its states.
+- Web `mcp`: Settings > AI agent (MCP) for the PM: create and revoke tokens, and the command that connects an agent.
 
 Every API module folder has a `<module>.module.ts`, registered in `src/app.module.ts`, and a README.
 Every web feature folder has a README. The first modules began as empty skeletons; most now hold working
@@ -61,7 +70,7 @@ bs23-training-workspace/
 │   └── api/                       ← BACKEND: NestJS API (port 4000), the only place for business rules
 │       ├── src/main.ts            ← starts the HTTP server
 │       ├── src/app.module.ts      ← root module: every module is already registered here
-│       ├── src/modules/           ← one folder per module's backend (16 folders)
+│       ├── src/modules/           ← one folder per module's backend (18 folders)
 │       ├── src/health/            ← /health/live and /health/ready; reference shape for a module (E11)
 │       ├── src/config/            ← checks required environment variables at startup (E11)
 │       ├── src/prisma/            ← PrismaService: the one database client (E11)
