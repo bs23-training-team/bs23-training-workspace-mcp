@@ -37,7 +37,6 @@
 
 # ---- Shared packages ----
 # /packages/contracts/                    @isfak1537
-# /packages/ui/                           @py-cxcer @isfak1537
 
 # ---- API modules ----
 # /apps/api/src/modules/identity/         @artithy @isfak1537

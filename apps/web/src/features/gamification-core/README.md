@@ -20,5 +20,5 @@ gamification-core/
   (shell owner).
 - No business rules here (permissions, scores, XP, approvals): the API decides, the UI shows.
 - Shared types come from `@bs23/contracts`; shared building blocks (buttons, tables, dialogs) from
-  `@bs23/ui` (E10).
+  `src/components/ui` (E10).
 - Never put a secret in a `NEXT_PUBLIC_*` variable.

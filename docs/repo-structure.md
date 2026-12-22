@@ -15,7 +15,7 @@ infrastructure, scripts and documentation. Why a monorepo and the other decision
 | A test for my service | next to it: `<my-module>.service.spec.ts` | me |
 | Database tables | my section in `apps/api/prisma/schema/schema.prisma` + one migration | me (reviewed by E11) |
 | A type both web and API need | `packages/contracts/src/<my-module>/index.ts` | me (reviewed by E11) |
-| A UI building block several modules use | `packages/ui/src/` | E10 |
+| A UI building block several modules use | `apps/web/src/components/ui/` | E10 |
 | Demo data for everyone | `apps/api/prisma/seed/seed.ts` (ask E11) | E11 |
 | Docker, CI, scripts, build config | `infra/`, `.github/`, `scripts/`, root files | E11 |
 
@@ -35,9 +35,18 @@ Module folder names and owners:
 | E07 | `attendance` | `attendance` | `attendance` |
 | E08 | `reports` | `reports` | `reports` |
 | E09 | `growth-core` | `gamification-core` | `growth-core` |
-| E10 | `engagement` | `engagement` (+ `packages/ui`) | `engagement` |
+| E10 | `engagement` | `engagement` | `engagement` |
 | E11 | `policy` (+ `src/health`, `src/config`, `src/prisma`) | `policy` | `policy` |
 | E11 | `ai-assessment` | `ai-assessment` | `ai-assessment` |
+| MCP pilot | `ai-tasks`, `mcp`, `mcp-tokens` | `ai-tasks`, `mcp` | `mcp` |
+
+The MCP pilot modules (the AI task list that a Claude agent works through over MCP):
+
+- API `ai-tasks`: the generic AI task queue (`AiTask`, one open task per target) and the PM routes under `/pm/ai-tasks` to list, summarise, requeue and cancel tasks. Feature modules register a handler per task kind.
+- API `mcp`: the MCP endpoint, `POST /mcp` (stateless Streamable HTTP). It has the tools `list_ai_tasks`, `claim_ai_task`, `get_task_context` and `save_task_result`, and accepts only an MCP token.
+- API `mcp-tokens`: `/mcp-tokens`, where a PM creates, lists and revokes the tokens an agent signs in with (only a hash is stored; the plaintext is shown once).
+- Web `ai-tasks`: the PM page `/pm/ai-tasks` and the dashboard card that show the task list and its states.
+- Web `mcp`: Settings > AI agent (MCP) for the PM: create and revoke tokens, and the command that connects an agent.
 
 Every API module folder has a `<module>.module.ts`, registered in `src/app.module.ts`, and a README.
 Every web feature folder has a README. The first modules began as empty skeletons; most now hold working
@@ -61,7 +70,7 @@ bs23-training-workspace/
 │   └── api/                       ← BACKEND: NestJS API (port 4000), the only place for business rules
 │       ├── src/main.ts            ← starts the HTTP server
 │       ├── src/app.module.ts      ← root module: every module is already registered here
-│       ├── src/modules/           ← one folder per module's backend (16 folders)
+│       ├── src/modules/           ← one folder per module's backend (18 folders)
 │       ├── src/health/            ← /health/live and /health/ready; reference shape for a module (E11)
 │       ├── src/config/            ← checks required environment variables at startup (E11)
 │       ├── src/prisma/            ← PrismaService: the one database client (E11)
@@ -82,8 +91,7 @@ bs23-training-workspace/
 │       └── package.json           ← API dependencies and scripts
 │
 ├── packages/                      ← code shared by web and API (not run on its own)
-│   ├── contracts/                 ← @bs23/contracts: shared TypeScript types, one folder per module
-│   └── ui/                        ← @bs23/ui: shared React components (E10)
+│   └── contracts/                 ← @bs23/contracts: shared TypeScript types, one folder per module
 │
 ├── infra/
 │   └── docker-compose.yml         ← local Postgres 18 (port 5433) + Redis 8 (port 6379)
@@ -97,7 +105,7 @@ bs23-training-workspace/
 │   ├── architecture.md            ← architecture decisions and why they were made
 │   ├── repo-structure.md          ← this file
 │   ├── setup.md                   ← first-time setup on Mac / Windows (Git Bash) / Linux
-│   ├── web-api-integration.md     ← how the web talks to the API and what is still mock
+│   ├── web-api-integration.md     ← how the web talks to the API and how to add a screen
 │   └── E01_AUTH_WORKSPACE_INTEGRATION_DELIVERABLES.md ← E01's auth and workspace deliverables
 │
 ├── .github/
@@ -116,6 +124,29 @@ bs23-training-workspace/
 ├── .nvmrc                         ← Node version (26), read by fnm
 └── .gitignore                     ← files git never tracks (.env, node_modules, build output)
 ```
+
+## Known structure exceptions
+
+Facts about the tree today (checked 2026-12-22), where it differs from the rules above. Nothing here is a plan.
+
+**Modules that write another module's tables.** "Owner" is the section header of the table in `schema.prisma`.
+
+| Module (writes) | Tables of another module | Where |
+|---|---|---|
+| `course` | assessment: `Appeal`, `Attempt`, `IntegrityEvent`, `ProctoringViolation`, `Question`, `QuestionOption`, `QuestionSet`, `Recommendation`, `Response`, `Rubric`; learning: `CompletionEvent`, `LearnerTopicState`, `LessonProgress`; growth-core: `BadgeAward`, `XpEvent`; identity: `Notification`; ai-assessment: `FinalAssessment`, `FinalAssessmentEvent`; ai-tasks: `AiTask`, `AiTaskEvent` | mostly `course-deletion.service.ts` (deleting a course removes what depends on it) |
+| `course` | ai-tasks: `AiCourseDraft`, `AiCourseLessonDraft` | `ai-course.service.ts`, `course-draft-cancel.ts`, the course outline and lesson handlers |
+| `course` | ai-assessment: `FinalAssessment` | `course-assessment.service.ts` |
+| `ai-assessment` | ai-tasks: `AiQuestionDraft`, `AiTaskEvent` | `ai-assessment.service.ts`, `final-assessment.service.ts`, `progress-questions.handler.ts` |
+| `assessment` | ai-tasks: `AiQuestionBatch` | `expertise-question-set.handler.ts` |
+| `directory` | identity: `User`, `Pm` | `user-edit`, `user-archive`, `user-activate`, `my-directory` and `my-pm-profile` services |
+| `identity` | directory: `Membership`; growth-core: `XpRule` | `account-provisioning.service.ts`, `provisioning.ts` |
+| `sprint` | identity: `OutboxEvent` | `ports/local-ports.ts` |
+
+**End-to-end specs live in two places.** `apps/api/test/` holds 41 `*.e2e-spec.ts` files and 30 more sit next to their code under `apps/api/src/modules/`. `vitest.config.e2e.ts` runs all of them (`**/*.e2e-spec.ts`).
+
+**File naming in `apps/web` is mixed.** Component files (`.tsx`) are PascalCase in some features and kebab-case in others, sometimes inside one feature (PascalCase / kebab-case counts per feature: `course-roadmap` 21 / 0, `reports` 6 / 0, `assessment` 6 / 5, `directory` 3 / 15, `gamification-core` 2 / 7, `engagement` 0 / 6). Files of `apps/api` are kebab-case.
+
+**Contracts folders without types.** `packages/contracts/src/` has a `catalog` folder (the E04 starter name) but no `course` folder, which is the name of the API module. `catalog`, `identity` and `outbox` each hold only an empty `export {}`.
 
 ## Folders you will see locally but never commit
 

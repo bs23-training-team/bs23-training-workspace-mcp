@@ -52,7 +52,7 @@ Same rules as `GET /attendance/erp`:
 
 Newest date first. No e-mail address is ever returned.
 
-The field names are the ones of the web type `MeetingAttendance` (`apps/web/src/lib/mock/types.ts`): `id`, `traineeUserId`, `teamsIdentity`, `meeting`, `scheduledStart`, `firstJoin`, `intervals`, `durationMinutes`, `lateMinutes`, `status`. The extra fields are `date`, `kind`, `text`, `traineeName` and `recordedBy`.
+The field names are the ones of the web type `MeetingAttendance` of the old browser mock (removed on 2026-12-13; the shape served now is `AttendanceMeetingRecord` in `packages/contracts/src/attendance/index.ts`): `id`, `traineeUserId`, `teamsIdentity`, `meeting`, `scheduledStart`, `firstJoin`, `intervals`, `durationMinutes`, `lateMinutes`, `status`. The extra fields are `date`, `kind`, `text`, `traineeName` and `recordedBy`.
 
 What is filled from the blockers text: `traineeUserId`, `meeting`, `status`, `date`, `text`. Everything that a real Teams API would know is left blank: `teamsIdentity`, `scheduledStart`, `firstJoin`, `durationMinutes`, `lateMinutes` are `null`, and `intervals` is `[]`. Nothing is invented and nothing is `0`.
 
@@ -94,7 +94,7 @@ The weekend is Friday and Saturday on both sides (`WEEKEND_DAYS` in `calc/consta
 
 ## 7. Version 2: when the real Teams API arrives
 
-Replace the derived values with real ones, field by field. The web column names are those of `MeetingAttendanceTable` in `apps/web/src/features/attendance/components/attendance.tsx`.
+Replace the derived values with real ones, field by field. The web column names are those of `MeetingRecordsTable` in `apps/web/src/features/attendance/components/meeting-records-table.tsx`.
 
 | Field | Today | Where the real value comes from in v2 | Web column |
 |---|---|---|---|

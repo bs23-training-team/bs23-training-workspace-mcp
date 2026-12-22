@@ -349,16 +349,6 @@ importers:
         specifier: ^6.0.2
         version: 6.0.3
 
-  packages/ui:
-    dependencies:
-      react:
-        specifier: ^19.0.0
-        version: 19.3.0
-    devDependencies:
-      typescript:
-        specifier: ^5
-        version: 5.9.3
-
 packages:
 
   '@alloc/quick-lru@5.3.0':

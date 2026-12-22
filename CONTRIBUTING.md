@@ -26,7 +26,7 @@ Each member owns one module. Work **inside your own folders**:
 | E07 | `attendance` | `attendance` |
 | E08 | `reports` | `reports` |
 | E09 | `growth-core` | `gamification-core` |
-| E10 | `engagement` (+ `packages/ui`) | `engagement` |
+| E10 | `engagement` | `engagement` |
 | E11 | `infra/`, `.github/`, root config, `docs/runbooks/` | — |
 
 - Changing another person's folder is allowed, but **tell that owner before you open the PR**.
@@ -156,7 +156,7 @@ enough. The key must be revoked and replaced, because the repo is public.
 
 ## 7. Shared code
 
-- `packages/contracts` (shared types/DTOs) and `packages/ui` (shared components) are used by
+- `packages/contracts` (shared types/DTOs) is used by
   everyone. Before changing them, **post in the team group** what you are changing and why.
 - Breaking changes to shared code are approved by E11.
 
