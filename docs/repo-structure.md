@@ -97,7 +97,7 @@ bs23-training-workspace/
 │   ├── architecture.md            ← architecture decisions and why they were made
 │   ├── repo-structure.md          ← this file
 │   ├── setup.md                   ← first-time setup on Mac / Windows (Git Bash) / Linux
-│   ├── web-api-integration.md     ← how the web talks to the API and what is still mock
+│   ├── web-api-integration.md     ← how the web talks to the API and how to add a screen
 │   └── E01_AUTH_WORKSPACE_INTEGRATION_DELIVERABLES.md ← E01's auth and workspace deliverables
 │
 ├── .github/

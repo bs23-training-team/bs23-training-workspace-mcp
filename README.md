@@ -47,7 +47,7 @@ docs/         setup guide, architecture decisions, folder guide
 - [Setup guide](docs/setup.md): first-time setup, daily commands, troubleshooting
 - [Repository structure](docs/repo-structure.md): what every folder is for and where your code goes
 - [Architecture and decisions](docs/architecture.md): how the system is built and why
-- [Connecting the web UI to your API module](docs/web-api-integration.md): how each owner replaces the mock with the real API
+- [Connecting the web UI to your API module](docs/web-api-integration.md): how the web talks to the API and how to add a screen
 - [Contributing rules](CONTRIBUTING.md): branches, PRs, migrations, secrets
 
 The PRD and SRS are kept outside this repository; ask E11 for the current version.

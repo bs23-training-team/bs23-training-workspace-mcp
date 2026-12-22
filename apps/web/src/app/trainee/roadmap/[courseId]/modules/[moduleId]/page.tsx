@@ -29,8 +29,8 @@ export default function TraineeModulePage() {
   }
 
   // The topic and its lessons are E04's (the roadmap renders them and the recommended videos).
-  // The learner's progress through the topic and the entry point to the topic's quiz are E05's, and
-  // they live in E05's own feature folder: this route only mounts them under the topic.
+  // The learner's progress through the topic is E05's, and it lives in E05's own feature folder:
+  // this route only mounts it under the topic.
   return (
     <>
       <ModuleView courseId={courseId} moduleId={moduleId} basePath="/trainee/roadmap"

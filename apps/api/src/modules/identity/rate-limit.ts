@@ -20,7 +20,7 @@
  * Pure code (no Nest) so it can be unit tested.
  */
 
-export type RateLimitKeyKind = 'ip' | 'ip+identifier' | 'identifier';
+type RateLimitKeyKind = 'ip' | 'ip+identifier' | 'identifier';
 
 export type RateLimitPolicy = {
     limit: number;

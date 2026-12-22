@@ -24,8 +24,8 @@ export default function TraineeLessonPage() {
   }
 
   // The lesson content is E04's (the roadmap renders the markdown and the references). The
-  // "Mark as done" button and the entry point to the topic quiz are E05's, and they live in
-  // E05's own feature folder: this route only mounts them under the lesson.
+  // "Mark as done" button is E05's, and it lives in E05's own feature folder: this route only
+  // mounts it under the lesson.
   return (
     <>
       <LessonView courseId={courseId} lessonId={lessonId} basePath="/trainee/roadmap" mode="user" />

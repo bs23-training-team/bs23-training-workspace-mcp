@@ -53,7 +53,7 @@ export type DraftListItem = {
 };
 
 /** The list shows at most this many open drafts. */
-export const DRAFT_LIST_MAX = 20;
+const DRAFT_LIST_MAX = 20;
 
 /**
  * AI course generation (F8). The writing is done by a Claude agent through the MCP task queue (COURSE_OUTLINE, then one COURSE_LESSON per
