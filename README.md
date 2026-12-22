@@ -36,7 +36,7 @@ First time? Follow the full guide: **[docs/setup.md](docs/setup.md)**.
 ```
 apps/web      Next.js frontend (src/features/<module> per module)
 apps/api      NestJS backend, the only place for business rules (src/modules/<module> per module)
-packages/     shared code (contracts, ui)
+packages/     shared code (contracts)
 infra/        local Docker Compose
 scripts/      setup and CI helper scripts
 docs/         setup guide, architecture decisions, folder guide

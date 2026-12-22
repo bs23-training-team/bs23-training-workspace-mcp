@@ -23,7 +23,7 @@ apps/web/src/
     index.ts                 what other features may import
   lib/api-client.ts          the one shared client (E01): tokens, refresh, errors
   lib/types.ts, lib/result.ts  small shared types and the `Result` shape every api.ts returns
-  components/ui/             shared building blocks (packages/ui is an empty placeholder for now)
+  components/ui/             shared building blocks
 ```
 
 **Connected:** every feature with screens has a real `api.ts`: `ai-assessment`, `assessment`, `attendance`, `auth`,

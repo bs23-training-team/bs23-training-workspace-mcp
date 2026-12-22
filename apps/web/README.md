@@ -25,7 +25,7 @@ public/                     # static files (images, icons)
 ```
 
 Pages in `src/app` stay thin and import from `src/features/<module>`. Shared components come from
-`@bs23/ui` (E10), shared types from `@bs23/contracts`.
+`src/components/ui` (E10), shared types from `@bs23/contracts`.
 
 The SVGs in `public/` and the content of `src/app/page.tsx` are create-next-app placeholders. E01
 replaces them when building the shell.

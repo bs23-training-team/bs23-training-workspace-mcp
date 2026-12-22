@@ -112,7 +112,7 @@ rejected because it would duplicate modules, the Prisma client and config.
 | E07 | `attendance` (ERP/Teams adapters, sync, leave) | `attendance` | `E07: attendance` |
 | E08 | `reports` (versions, PDF, mail) | `reports` | `E08: reports` |
 | E09 | `growth-core` (XP ledger, rules, levels, streaks, badges) | `gamification-core` | `E09: growth-core` |
-| E10 | `engagement` (quests, leaderboard, kudos) | `engagement` + `packages/ui` | `E10: engagement` |
+| E10 | `engagement` (quests, leaderboard, kudos) | `engagement` | `E10: engagement` |
 | E11 | `src/health`, `src/config`, `src/prisma`, `policy` (company policy page) | `policy` | `base.prisma`, migrations, seed, `E11: policy` |
 | E11 (Isfak) | `ai-assessment` (Progress Check: a PM assigns, the user takes it with a timer and proctoring, the PM reads the report) | `ai-assessment` | `E12: ai-assessment` |
 | E11 | Root config, `infra/`, `.github/`, `scripts/`, Dockerfiles, `turbo.json`, `docs/` | | |

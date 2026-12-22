@@ -15,7 +15,7 @@ infrastructure, scripts and documentation. Why a monorepo and the other decision
 | A test for my service | next to it: `<my-module>.service.spec.ts` | me |
 | Database tables | my section in `apps/api/prisma/schema/schema.prisma` + one migration | me (reviewed by E11) |
 | A type both web and API need | `packages/contracts/src/<my-module>/index.ts` | me (reviewed by E11) |
-| A UI building block several modules use | `packages/ui/src/` | E10 |
+| A UI building block several modules use | `apps/web/src/components/ui/` | E10 |
 | Demo data for everyone | `apps/api/prisma/seed/seed.ts` (ask E11) | E11 |
 | Docker, CI, scripts, build config | `infra/`, `.github/`, `scripts/`, root files | E11 |
 
@@ -35,7 +35,7 @@ Module folder names and owners:
 | E07 | `attendance` | `attendance` | `attendance` |
 | E08 | `reports` | `reports` | `reports` |
 | E09 | `growth-core` | `gamification-core` | `growth-core` |
-| E10 | `engagement` | `engagement` (+ `packages/ui`) | `engagement` |
+| E10 | `engagement` | `engagement` | `engagement` |
 | E11 | `policy` (+ `src/health`, `src/config`, `src/prisma`) | `policy` | `policy` |
 | E11 | `ai-assessment` | `ai-assessment` | `ai-assessment` |
 
@@ -82,8 +82,7 @@ bs23-training-workspace/
 │       └── package.json           ← API dependencies and scripts
 │
 ├── packages/                      ← code shared by web and API (not run on its own)
-│   ├── contracts/                 ← @bs23/contracts: shared TypeScript types, one folder per module
-│   └── ui/                        ← @bs23/ui: shared React components (E10)
+│   └── contracts/                 ← @bs23/contracts: shared TypeScript types, one folder per module
 │
 ├── infra/
 │   └── docker-compose.yml         ← local Postgres 18 (port 5433) + Redis 8 (port 6379)
