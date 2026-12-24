@@ -1,6 +1,6 @@
 # Evaluation reports and dashboards
 
-**User story:** As a PM, I want to prepare, edit and publish an evaluation report for a trainee, and see a dashboard of all trainees, so that I can follow and judge their progress. As a trainee, I want to read my published reports and my live progress, so that I know where I stand.
+**User story:** As a PM, I want to prepare, edit and publish an evaluation report for a trainee, and see a dashboard of all trainees, so that I can follow and judge their progress. As a trainee, I want to read my own live report, so that I know where I stand.
 
 ## PM prepares, edits and publishes a report
 
@@ -50,10 +50,8 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    T["Trainee on /trainee/reports"] --> L["GET /me/reports: only versions with publishedAt"]
-    T --> LV["GET /me/reports/live: skill result, courses, assessment results, XP and level since the onboarding date"]
-    L --> V["GET /me/reports/:versionId"]
-    V -- "Not published or not the trainee's" --> E["404 Published report not found."]
+    T["Trainee on /trainee/reports"] --> LV["GET /me/reports/live: skill result, courses, assessment results, XP and level since the onboarding date"]
+    LV --> N["Only the trainee's own data, live. No PM notes and no drafts. The published versions are not shown to the trainee."]
 ```
 
 ## Dashboards
@@ -71,6 +69,6 @@ flowchart TD
 ## Source
 
 - Web: `apps/web/src/features/reports/components/PmReportView.tsx`, `TraineeReportView.tsx`, `api.ts`; `apps/web/src/app/pm/reports/page.tsx`, `trainee/reports/page.tsx`; `features/dashboard/pages/PmDashboardPage.tsx`, `TraineeDashboardPage.tsx`, `api.ts`; `features/ai-tasks/components/ai-tasks-card.tsx`
-- API routes: `GET /pm/reports`, `POST /pm/reports/prepare`, `POST /pm/reports/:id/versions`, `GET /pm/reports/:id/versions/:versionId`, `POST /pm/reports/:id/publish`, `POST /pm/reports/:id/versions/:versionId/pdf`, `GET /me/reports`, `/me/reports/live`, `/me/reports/:versionId` (`reports/reports.controller.ts`); `GET /dashboard/pm`, `/dashboard/pm/user-summaries`, `/dashboard/me` (`dashboard/dashboard.controller.ts`)
+- API routes: `GET /pm/reports`, `POST /pm/reports/prepare`, `POST /pm/reports/:id/versions`, `GET /pm/reports/:id/versions/:versionId`, `POST /pm/reports/:id/publish`, `POST /pm/reports/:id/versions/:versionId/pdf`, `GET /me/reports/live` (`reports/reports.controller.ts`); `GET /dashboard/pm`, `/dashboard/pm/user-summaries`, `/dashboard/me` (`dashboard/dashboard.controller.ts`)
 - Services: `reports/reports.service.ts`, `reports.repository.ts`, `dashboard/dashboard.service.ts`, `user-summary.service.ts`
 - DB: `Report`, `ReportVersion`, `ReportFile`, and read-only: `SprintSubmission`, `CourseAssignment`, `Attempt`, `ExpertiseVersion`, `FinalAssessment`, `Attendance`

@@ -451,7 +451,6 @@ export default function DailySprintsPage() {
                 {cell?.authorPmId ? ` · written first by a PM` : ""}
                 {cell?.authorUserId ? ` · written first by ${row?.name ?? cell.authorUserId}` : ""}
               </p>
-              {cell?.pending && <Alert tone="amber">A task of this day is still waiting for its owner.</Alert>}
             </>
           );
         })()}

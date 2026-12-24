@@ -48,21 +48,18 @@ describe('sprintSummary', () => {
     expect(result.submittedDays).toBe(1);
   });
 
-  it('counts tasks, done tasks, verified tasks and tasks still awaiting the owner', () => {
+  it('counts tasks and done tasks', () => {
     const result = sprintSummary({
       ...base,
-      tasks: [
-        { done: true, verification: 'VERIFIED' },
-        { done: true, verification: 'PENDING' },
-        { done: false, verification: null },
-        { done: true, verification: 'NOT_CONFIRMED' },
-      ],
+      tasks: [{ done: true }, { done: true }, { done: false }, { done: true }],
     });
-    expect(result).toMatchObject({ tasks: 4, tasksDone: 3, verified: 1, awaiting: 1 });
+    expect(result).toMatchObject({ tasks: 4, tasksDone: 3 });
+    expect(result).not.toHaveProperty('verified');
+    expect(result).not.toHaveProperty('awaiting');
   });
 
   it('answers zeros for a user with no sprint data', () => {
-    expect(sprintSummary(base)).toMatchObject({ submittedDays: 0, tasks: 0, tasksDone: 0, verified: 0, awaiting: 0 });
+    expect(sprintSummary(base)).toMatchObject({ submittedDays: 0, tasks: 0, tasksDone: 0 });
   });
 });
 

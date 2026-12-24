@@ -138,7 +138,7 @@ sequenceDiagram
     W-->>U: Go to /login
 ```
 
-Not drawn: `GET /auth/sessions` and `DELETE /auth/sessions/:sessionId` (list and revoke a session) exist in the API. No web page calls them.
+There is no route that lists the sessions of an account or signs out one chosen session. A session ends at logout, at a password change (the other sessions) or a password reset, at a PM's reset of a trainee password, or when a refresh token replay is detected.
 
 ## Source
 

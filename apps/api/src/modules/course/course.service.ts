@@ -286,16 +286,6 @@ export class CourseService {
     return this.withVideos(created);
   }
 
-  async findBySlug(workspaceId: string, slug: string) {
-    const course = await this.prisma.course.findUnique({
-      where: { workspaceId_slug: { workspaceId, slug } },
-      include: roadmapInclude,
-    });
-    if (!course) throw new NotFoundException('Course not found');
-
-    return this.withVideos(course);
-  }
-
   async findByTitle(workspaceId: string, title: string) {
     return await this.prisma.course.findUnique({
       where: { workspaceId_title: { workspaceId, title } },

@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import {
     BadRequestException,
     ForbiddenException,
-    NotFoundException,
     UnauthorizedException,
 } from '@nestjs/common';
 
@@ -402,42 +401,6 @@ describe('IdentityService logout, sessions and me', () => {
         const rows = h.db.rows('session');
         expect(rows.filter((s) => s.endedAt)).toHaveLength(1);
         expect((await h.service.refresh(b.refreshToken)).accessToken).toBeTruthy();
-    });
-
-    it('lists only the live sessions of the signed-in account and marks the current one', async () => {
-        const h = await makeHarness();
-        await seedAccounts(h);
-        const a = await h.service.login({ identifier: 'BS23001', password: PASSWORD }, 'Laptop');
-        const b = await h.service.login({ identifier: 'BS23001', password: PASSWORD }, 'Phone');
-        await h.service.login({ identifier: 'pm001@bs23.test', password: PASSWORD }, 'PM laptop');
-        await h.service.logout(decodePayload(b.accessToken).sid as string);
-
-        const { sessions } = await h.service.listSessions(
-            'USER',
-            'BS23001',
-            decodePayload(a.accessToken).sid as string,
-        );
-
-        expect(sessions).toHaveLength(1);
-        expect(sessions[0]).toMatchObject({ device: 'Laptop', current: true });
-        expect(JSON.stringify(sessions)).not.toContain('tokenHash');
-    });
-
-    it('revokes one of your own sessions, but not someone else\'s', async () => {
-        const h = await makeHarness();
-        const { user } = await seedAccounts(h);
-        const mine = await h.service.login({ identifier: 'BS23001', password: PASSWORD });
-        const pm = await h.service.login({ identifier: 'pm001@bs23.test', password: PASSWORD });
-        const mySid = decodePayload(mine.accessToken).sid as string;
-        const pmSid = decodePayload(pm.accessToken).sid as string;
-
-        await expect(
-            h.service.revokeSession('USER', 'BS23001', user.workspaceId as string, pmSid),
-        ).rejects.toThrow(NotFoundException);
-        expect(h.db.rows('session').find((s) => s.id === pmSid)?.endedAt).toBe(null);
-
-        await h.service.revokeSession('USER', 'BS23001', user.workspaceId as string, mySid);
-        expect(h.db.rows('session').find((s) => s.id === mySid)?.endedAt).toBeTruthy();
     });
 
     it('me returns the PM or the user from the right table, without secrets', async () => {

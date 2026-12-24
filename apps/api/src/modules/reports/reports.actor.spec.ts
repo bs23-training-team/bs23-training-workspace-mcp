@@ -87,7 +87,7 @@ describe('reports.actor', () => {
       const h = await makeHarness();
       const seeded = await seedAccounts(h);
       const mockReportsService = {
-        listMyPublishedReports: vi.fn().mockResolvedValue([]),
+        getMyLiveReport: vi.fn().mockResolvedValue({ sections: [] }),
         getPmReport: vi.fn().mockResolvedValue({ report: null }),
       };
 
@@ -140,7 +140,7 @@ describe('reports.actor', () => {
       };
 
       // 1. Without a token -> 401 UnauthorizedException on both routes
-      await expect(invokeThroughGuards(MyReportsController, 'listMyReports')).rejects.toThrow(
+      await expect(invokeThroughGuards(MyReportsController, 'getMyLiveReport')).rejects.toThrow(
         UnauthorizedException,
       );
 
@@ -154,7 +154,7 @@ describe('reports.actor', () => {
         password: PASSWORD,
       });
       await expect(
-        invokeThroughGuards(MyReportsController, 'listMyReports', pmLogin.accessToken),
+        invokeThroughGuards(MyReportsController, 'getMyLiveReport', pmLogin.accessToken),
       ).rejects.toThrow(ForbiddenException);
 
       // 3. Trainee token on a PM route -> 403 ForbiddenException
@@ -169,11 +169,11 @@ describe('reports.actor', () => {
       // 4. Trainee token on trainee route -> passes guards, populates req.user, and invokes controller
       await invokeThroughGuards(
         MyReportsController,
-        'listMyReports',
+        'getMyLiveReport',
         traineeLogin.accessToken,
-        (req) => myController.listMyReports(req),
+        (req) => myController.getMyLiveReport(req),
       );
-      expect(mockReportsService.listMyPublishedReports).toHaveBeenCalledWith({
+      expect(mockReportsService.getMyLiveReport).toHaveBeenCalledWith({
         role: 'USER',
         userId: seeded.user.userId,
         workspaceId: seeded.workspace.id,

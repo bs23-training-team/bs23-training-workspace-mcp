@@ -28,8 +28,6 @@ describe('ReportsService', () => {
     markVersionPublished: vi.fn(),
     findVersionForReport: vi.fn(),
     createReportFile: vi.fn(),
-    listPublishedVersionsForUser: vi.fn(),
-    findPublishedVersionForUser: vi.fn(),
   };
 
   const aggregator = {
@@ -162,13 +160,6 @@ describe('ReportsService', () => {
     );
     expect(result.version).toBe('2.0');
     expect(result.publishedAt).not.toBeNull();
-  });
-
-  it('returns NotFound when trainee requests a draft or missing version (US-85)', async () => {
-    repo.findPublishedVersionForUser.mockResolvedValue(null);
-    await expect(service.getMyPublishedReport(userActor, 'draft-v1')).rejects.toThrow(
-      NotFoundException,
-    );
   });
 
   it('generates PDF metadata with the PRD filename format (FR-RPT-05)', async () => {

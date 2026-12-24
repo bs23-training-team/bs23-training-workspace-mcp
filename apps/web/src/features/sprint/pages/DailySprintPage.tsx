@@ -29,8 +29,8 @@ import { addDays, formatDay, isWeekend, todayISO } from "@/lib/utils";
  * (`GET /sprint/task-owners`), the two-week summary (`GET /sprint/summary`), the history
  * (`GET /sprint/history`) and the meeting banner (`GET /sprint/meeting`).
  *
- * The rules live in the API (the cutoff, the on-time flag, the carry forward, the approval
- * flow). The screen only asks and shows, and it shows the API's own message when a call fails.
+ * The rules live in the API (the cutoff, the on-time flag, the carry forward and the XP review).
+ * The screen only asks and shows, and it shows the API's own message when a call fails.
  */
 
 /** What the task dialog holds while it is open. */
@@ -56,14 +56,6 @@ const blankDraft = (): TaskDraft => ({
   blocker: "",
 });
 
-/** The verification badge of a task, as the API reports it. */
-function VerificationBadge({ task }: { task: SprintTaskView }) {
-  if (!task.verification) return null;
-  const tone = task.verification === "VERIFIED" ? "green" : task.verification === "NOT_CONFIRMED" ? "red" : "amber";
-  const label = task.verification === "VERIFIED" ? "Approved" : task.verification === "NOT_CONFIRMED" ? "Declined" : "Awaiting approval";
-  return <Badge tone={tone}>{label}</Badge>;
-}
-
 export default function DailySprintPage() {
   const toast = useToast();
   const today = todayISO();
@@ -88,7 +80,7 @@ export default function DailySprintPage() {
     }
     return fetchBoard(today);
   }, "Could not load your sprint board.", today);
-  // The owners a task can be sent to. Both kinds are needed: the category decides which list.
+  // The owners a task can be done for. Both kinds are needed: the category decides which list.
   const owners = useSprintData(() => Promise.all([fetchTaskOwners("LND"), fetchTaskOwners("SBU")]), "Could not load the task owners.");
   const meeting = useSprintData(() => fetchMeeting(), "Could not load the next meeting.");
   const summary = useSprintData(() => fetchSummary(), "Could not load the two-week summary.");
@@ -251,7 +243,6 @@ export default function DailySprintPage() {
                           <span className={x.done ? "text-muted line-through" : "font-medium"}>{x.title}</span>
                           {x.category && <Badge tone={x.category === "SBU" ? "purple" : "blue"}>{x.category === "SBU" ? "SBU" : "RND"}</Badge>}
                           {x.ownerName && <Badge>{x.ownerName}</Badge>}
-                          <VerificationBadge task={x} />
                           {x.carriedFromId && <Badge tone="amber">Carried forward</Badge>}
                         </div>
                         {x.description && <p className="text-sm text-muted">{x.description}</p>}
@@ -404,7 +395,7 @@ export default function DailySprintPage() {
                   <option value="SBU">SBU</option>
                 </Select>
               </Field>
-              <Field label={draft.category === "SBU" ? "Which SBU?" : "Which RND?"} htmlFor="to" hint="They are emailed to verify this task. Leave empty for your own work.">
+              <Field label={draft.category === "SBU" ? "Which SBU?" : "Which RND?"} htmlFor="to" hint="Choose who this task was done for. Leave empty for your own work.">
                 <Select id="to" value={draft.ownerId} onChange={(e) => setDraft({ ...draft, ownerId: e.target.value })}>
                   <option value="">For myself</option>
                   {ownersByKind[draft.category].map((o) => (

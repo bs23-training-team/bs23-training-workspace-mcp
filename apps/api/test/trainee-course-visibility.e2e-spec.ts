@@ -1,5 +1,5 @@
 /**
- * A trainee reads only the courses assigned to them, against REAL PostgreSQL: GET /courses (PM only), GET /courses/:id, GET /courses/slug/:slug and GET /courses/lessons/:lessonId answer 404 for a course that is not assigned. A PM is unchanged.
+ * A trainee reads only the courses assigned to them, against REAL PostgreSQL: GET /courses (PM only), GET /courses/:id and GET /courses/lessons/:lessonId answer 404 for a course that is not assigned. A PM is unchanged.
  *
  * NOT RUN BY DEFAULT. TEST_DATABASE_URL must name a database containing "test" and E2E_CONFIRM_TEST_DB must be "yes".
  */
@@ -113,11 +113,10 @@ describe.skipIf(!url)('trainee course visibility against PostgreSQL', () => {
     return { course, lesson };
   };
 
-  it('a trainee reads a course, its slug and its lesson when it is assigned to them', async () => {
+  it('a trainee reads a course and its lesson when it is assigned to them', async () => {
     const mine = await makeCourse(workspaceId, 'Assigned');
     await prisma.courseAssignment.create({ data: { workspaceId, courseId: mine.course.id, userId, assignedById: pmId } });
     expect((await get(`/courses/${mine.course.id}`, trainee).expect(200)).body.id).toBe(mine.course.id);
-    expect((await get(`/courses/slug/${mine.course.slug}`, trainee).expect(200)).body.id).toBe(mine.course.id);
     expect((await get(`/courses/lessons/${mine.lesson.id}`, trainee).expect(200)).body.markdown).toBe('# The lesson');
   });
 
@@ -125,7 +124,6 @@ describe.skipIf(!url)('trainee course visibility against PostgreSQL', () => {
     const other = await makeCourse(workspaceId, 'Unassigned');
     expect(other.course.isApproved).toBe(false);
     await get(`/courses/${other.course.id}`, trainee).expect(404);
-    await get(`/courses/slug/${other.course.slug}`, trainee).expect(404);
     await get(`/courses/lessons/${other.lesson.id}`, trainee).expect(404);
     await get('/courses/does-not-exist', trainee).expect(404);
   });
@@ -147,7 +145,6 @@ describe.skipIf(!url)('trainee course visibility against PostgreSQL', () => {
     const other = await prisma.course.findFirstOrThrow({ where: { workspaceId, title: 'Unassigned' } });
     const lesson = await prisma.lessonContent.findFirstOrThrow({ where: { workspaceId, module: { courseId: other.id } } });
     await get(`/courses/${other.id}`, pm).expect(200);
-    await get(`/courses/slug/${other.slug}`, pm).expect(200);
     await get(`/courses/lessons/${lesson.id}`, pm).expect(200);
   });
 
@@ -155,10 +152,8 @@ describe.skipIf(!url)('trainee course visibility against PostgreSQL', () => {
     const other = await prisma.course.findFirstOrThrow({ where: { workspaceId, title: 'Assigned' } });
     const lesson = await prisma.lessonContent.findFirstOrThrow({ where: { workspaceId, module: { courseId: other.id } } });
     await get(`/courses/${other.id}`, otherPm).expect(404);
-    await get(`/courses/slug/${other.slug}`, otherPm).expect(404);
     await get(`/courses/lessons/${lesson.id}`, otherPm).expect(404);
     await get(`/courses/${other.id}`, otherTrainee).expect(404);
-    await get(`/courses/slug/${other.slug}`, otherTrainee).expect(404);
     await get(`/courses/lessons/${lesson.id}`, otherTrainee).expect(404);
   });
 

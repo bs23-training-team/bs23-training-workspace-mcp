@@ -163,23 +163,6 @@ export interface GrantFreezeResponse {
   freezeId: string;
 }
 
-/** A freeze as a PM sees it (GET /pm/streak-freezes?userId=). */
-export interface PmStreakFreeze {
-  id: string;
-  date: string;
-  source: FreezeSource;
-  reason: string;
-  grantedById: string;
-  /** true when the asking PM manages the user. */
-  managedByYou: boolean;
-}
-
-/** A freeze as the user sees it (GET /me/streak-freezes): never the reason. */
-export interface MyStreakFreeze {
-  date: string;
-  source: FreezeSource;
-}
-
 // ---------- Badges ----------
 
 export const BADGE_KINDS = ['BEHAVIORAL', 'SPECIAL'] as const;

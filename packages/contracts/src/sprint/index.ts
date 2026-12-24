@@ -48,12 +48,9 @@ export interface SprintFigure {
 // The board (U2) and the tasks (U3, U4)
 // -----------------------------------------------------------------------------
 
-/** The kind of owner a task can be sent to. The same words as the `TaskCategory` enum. */
+/** The kind of owner a task can be done for. The same words as the `TaskCategory` enum. */
 export const SPRINT_TASK_CATEGORIES = ['LND', 'SBU'] as const;
 export type SprintTaskCategory = (typeof SPRINT_TASK_CATEGORIES)[number];
-
-/** Where a task stands with its owner. Null when the task needs no verification. */
-export type SprintVerification = 'PENDING' | 'VERIFIED' | 'NOT_CONFIRMED';
 
 /** One task on the board. */
 export interface SprintTaskView {
@@ -68,11 +65,9 @@ export interface SprintTaskView {
   done: boolean;
   /** 'LND' or 'SBU' for a task done for someone else; null for a task done for oneself. */
   category: SprintTaskCategory | null;
-  /** The owner who has to verify the task; null for a task done for oneself. */
+  /** The owner the task was done for; null for a task done for oneself. */
   ownerId: string | null;
   ownerName: string | null;
-  /** Where the task stands with its owner; null when it needs no verification. */
-  verification: SprintVerification | null;
   /** The id of the task this one was carried forward from, when it was. */
   carriedFromId: string | null;
   createdAt: string;
@@ -92,7 +87,7 @@ export interface SprintBoardView {
   carryCandidates: SprintTaskView[];
 }
 
-/** The owners that can be asked to verify a task. */
+/** The owners a task can be done for. */
 export interface TaskOwnerView {
   id: string;
   name: string;
@@ -296,8 +291,6 @@ export interface SprintSheetCellView {
    * sends back as `expectedVersion`; 0 means the cell has no stored row yet.
    */
   version: number;
-  /** True when a task on this day is still waiting for its owner. */
-  pending: boolean;
   /** The PM who wrote the cell first; null when the cell was never written by a PM. */
   authorPmId: string | null;
   /** The user who wrote the cell first; null when the cell was never written by a user. */
@@ -361,20 +354,6 @@ export interface SprintSavedCellView {
   /** The version after this edit. It goes up by one every time. */
   version: number;
 }
-
-/** The decision a PM records on behalf of a task owner (P7). */
-export const SPRINT_OWNER_DECISIONS = ['VERIFIED', 'NOT_CONFIRMED'] as const;
-export type SprintOwnerDecision = (typeof SPRINT_OWNER_DECISIONS)[number];
-
-/**
- * The answer of `POST /pm/sprint/tasks/:id/owner-reply`.
- *
- * The decision is recorded **once**: the write is conditional on the task still being
- * `PENDING`, so two PMs pressing the button at the same moment produce exactly one decision.
- * The loser gets `409 ALREADY_DECIDED`. The answer is the **whole task** after the decision,
- * so the UI can redraw the row without a second call.
- */
-export type SprintOwnerReplyView = SprintTaskView;
 
 // -----------------------------------------------------------------------------
 // The cross-module payloads

@@ -5,8 +5,8 @@ import type { Tx } from './db.js';
  *
  * `Notification` belongs to E01, so this module writes it through this port. The category
  * names are the ones the PRD and the notification registry use: "Sprint awaiting review"
- * (the owner has not answered for a day) and "Sprint verified" (the PM recorded the owner's
- * reply). Confirm the exact strings with E01 before wiring the real implementation.
+ * and "Sprint verified". No sprint code sends them at the moment: the notices about the
+ * owner's answer went with the owner verification.
  */
 type SprintNoticeCategory = 'Sprint awaiting review' | 'Sprint verified';
 

@@ -5,7 +5,6 @@ import {
     ConflictException,
     Injectable,
     Logger,
-    NotFoundException,
     UnauthorizedException,
 } from '@nestjs/common';
 
@@ -584,53 +583,6 @@ export class IdentityService {
                 createdAt: user.createdAt,
             },
         };
-    }
-
-    async listSessions(role: AuthRole, id: string, currentSessionId: string) {
-        const sessions = await this.prisma.session.findMany({
-            where: {
-                ...ownerData(role, id),
-                endedAt: null,
-                expiresAt: { gt: new Date() },
-            },
-            orderBy: { createdAt: 'desc' },
-            select: {
-                id: true,
-                device: true,
-                remembered: true,
-                createdAt: true,
-                lastSeenAt: true,
-                expiresAt: true,
-            },
-        });
-
-        return {
-            sessions: sessions.map((session) => ({
-                ...session,
-                current: session.id === currentSessionId,
-            })),
-        };
-    }
-
-    async revokeSession(
-        role: AuthRole,
-        id: string,
-        workspaceId: string,
-        sessionId: string,
-    ) {
-        const session = await this.prisma.session.findFirst({
-            where: { id: sessionId, ...ownerData(role, id), workspaceId },
-            select: { id: true },
-        });
-
-        if (!session) {
-            throw new NotFoundException('Session not found.');
-        }
-
-        await this.endSession(session.id);
-        this.audit('session_revoked', { account: id, session: session.id });
-
-        return { message: 'Session revoked.' };
     }
 
     // ---------------------------------------------------------------

@@ -17,15 +17,7 @@ sequenceDiagram
     actor AG as Claude agent (MCP)
 
     T->>W: Pick skills
-    W->>A: POST /assessment/intake/questions (selectedSkills)
-    Note over A: Roles USER. Limit 5 per minute per trainee.
-    alt Resource of the trainee is not allowed
-        A-->>W: 403 "This account cannot access assessment intake."
-    else Too many requests
-        A-->>W: 429 "Too many intake question requests. Try again in a minute."
-    else OK
-        A-->>W: Fixed question list per skill (no AI)
-    end
+    Note over W: The skills and the other answer options are kept in the web app (features/assessment/intake-options.ts). No API call is made while the trainee fills in the form.
 
     T->>W: Answer and submit About you
     W->>A: POST /assessment/intake
@@ -86,8 +78,8 @@ Error branches of the agent side (all in `ai-task.service.ts`, `expertise-questi
 
 ## Source
 
-- Web: `apps/web/src/features/assessment/pages/OnboardingPage.tsx`, `components/intake-form.tsx`, `pages/PmAssessment.tsx`, `api.ts`; `apps/web/src/features/shell/components/app-shell.tsx`
-- API routes (`apps/api/src/modules/assessment/assessment.controller.ts`): `POST /assessment/intake/questions`, `POST /assessment/intake`, `GET /assessment/intakes/:id`, `PATCH /assessment/intakes/:id/configuration`, `POST /assessment/intakes/:id/question-set`
-- Services: `assessment.service.ts` (`intakeQuestions`, `submitIntake`, `configureIntake`), `intake-questions.service.ts`, `expertise-questions.service.ts` (`generate`)
+- Web: `apps/web/src/features/assessment/pages/OnboardingPage.tsx`, `components/intake-form.tsx`, `intake-options.ts`, `pages/PmAssessment.tsx`, `api.ts`; `apps/web/src/features/shell/components/app-shell.tsx`
+- API routes (`apps/api/src/modules/assessment/assessment.controller.ts`): `POST /assessment/intake`, `GET /assessment/intakes/:id`, `PATCH /assessment/intakes/:id/configuration`, `POST /assessment/intakes/:id/question-set`
+- Services: `assessment.service.ts` (`submitIntake`, `configureIntake`), `expertise-questions.service.ts` (`generate`)
 - AI task: kind `QUESTION_SET`, `expertise-question-set.handler.ts`, `expertise-question-batches.ts` (`BATCH_SIZE` 10)
 - DB: `ExpertiseVersion`, `AiTask`, `AiTaskEvent`, `AiQuestionBatch`, `Question`, `QuestionOption`, `ExpertiseQuestion`, `Notification`

@@ -7,10 +7,8 @@
 ```mermaid
 flowchart TD
     A["AI course draft assembled (flow 10)"] --> Q["Task COURSE_ASSESSMENT queued"]
-    B["PM creates a course by hand: POST /courses"] --> R["requestForNewCourse: if it has a lesson and no set, queue COURSE_ASSESSMENT (a failure is logged, the course is still returned)"]
     C["A learner finishes the course and the course has no set"] --> Q2["ensureForLearner: queue COURSE_ASSESSMENT, learner sees PREPARING"]
     Q --> AG["Agent: get_task_context (module titles, lessons), save_task_result (questions)"]
-    R --> AG
     Q2 --> AG
     AG --> V{"Valid? Fixed counts per question type, every topic is a module title, total time 5 to 240 minutes"}
     V -- "validation_failed" --> RJ["Attempts +1. 3 in a row: FAILED, bell notice to every PM, PM retries on /pm/ai-tasks"]
@@ -85,7 +83,8 @@ sequenceDiagram
 ## Source
 
 - Web: `apps/web/src/features/ai-assessment/pages/MyFinalAssessmentPage.tsx`, `FinalAssessmentPage.tsx`, `components/review-grades.tsx`, `review-marks.ts`, `report-state.ts`; `features/course-roadmap/components/CourseFinalAssessments.tsx`, `final-assessment-state.ts`
-- API routes: `GET /courses/:id/final-assessment`, `POST /courses` (`course.controller.ts`); `POST /pm/ai-assessment/assessments/:id/confirm`, `/report`, `/close`, `DELETE /assessments/:id`; `GET`, `POST`, `PUT` under `/me/final-assessments` (`ai-assessment.controller.ts`)
-- Services: `course/course-assessment.service.ts` (`ensureForLearner`, `createForWaitingLearners`, `requestForNewCourse`, `viewsFor`), `ai-assessment/final-assessment.service.ts` (`confirm`), `course-final-review.ts`
+- API routes: `GET /courses/:id/final-assessment` (`course.controller.ts`); `POST /pm/ai-assessment/assessments/:id/confirm`, `/report`, `/close`, `DELETE /assessments/:id`; `GET`, `POST`, `PUT` under `/me/final-assessments` (`ai-assessment.controller.ts`)
+- Services: `course/course-assessment.service.ts` (`ensureForLearner`, `createForWaitingLearners`, `viewsFor`), `ai-assessment/final-assessment.service.ts` (`confirm`), `course-final-review.ts`
+- Not called by any route: `requestForNewCourse` (queues the task for a new course with a lesson and no set). It was the follow-up of `POST /courses`, which was removed; every course now comes from the AI pipeline.
 - AI tasks: `COURSE_ASSESSMENT` (`course/course-assessment.handler.ts`), `PROGRESS_REPORT` (`ai-assessment/progress-report.handler.ts`)
 - DB: `Course`, `FinalAssessment`, `FinalAssessmentEvent`, `AiTask`, `AiTaskEvent`, `Notification`

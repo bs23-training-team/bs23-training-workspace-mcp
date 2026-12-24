@@ -190,4 +190,31 @@ suite('SprintService owner-replied task rules (E2E)', () => {
     },
     30000,
   );
+
+  it(
+    'saves a task with an owner without asking for verification, and carries it forward the same way',
+    async () => {
+      const created = await service.createTask(actor, {
+        title: 'Task for an owner',
+        description: 'Done for the owner',
+        date: '2026-11-24',
+        plannedHours: 2,
+        category: 'SBU',
+        ownerId,
+      });
+      expect(created.ownerId).toBe(ownerId);
+
+      const saved = await prisma.sprintTask.findUniqueOrThrow({ where: { id: created.id } });
+      expect(saved.verification).toBeNull();
+      expect(saved.ownerRequestedAt).toBeNull();
+
+      const carried = await service.carryForward(actor, '2026-11-25');
+      const copy = await prisma.sprintTask.findFirstOrThrow({ where: { carriedFromId: created.id } });
+      expect(carried.carried.map((task) => task.title)).toContain('Task for an owner');
+      expect(copy.ownerId).toBe(ownerId);
+      expect(copy.verification).toBeNull();
+      expect(copy.ownerRequestedAt).toBeNull();
+    },
+    30000,
+  );
 });

@@ -70,8 +70,8 @@ describe('OutboxNotification', () => {
       workspaceId: 'w1',
       pmId: 'PM001',
       category: 'Sprint awaiting review',
-      title: 'A task is waiting for its owner',
-      message: 'The owner has not replied for a day.',
+      title: 'A sprint is awaiting review',
+      message: 'A sprint is waiting for review.',
       link: '/pm/sprint',
     });
 
@@ -89,8 +89,8 @@ describe('OutboxNotification', () => {
       workspaceId: 'w1',
       userId: 'BS23001',
       category: 'Sprint verified',
-      title: 'Your task was verified',
-      message: 'The owner confirmed your task.',
+      title: 'Your sprint was verified',
+      message: 'Your sprint was verified.',
     });
 
     expect(outbox[0].payload).toMatchObject({

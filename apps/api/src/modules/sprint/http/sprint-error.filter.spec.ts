@@ -53,7 +53,7 @@ describe('SprintErrorFilter', () => {
   });
 
   it('answers 409 for the three "already in that state" cases', () => {
-    for (const code of ['ALREADY_SUBMITTED', 'ALREADY_DECIDED', 'WEEK_EXISTS', 'CELL_CONFLICT'] as const) {
+    for (const code of ['ALREADY_SUBMITTED', 'WEEK_EXISTS', 'CELL_CONFLICT'] as const) {
       const { host, response } = hostFor();
       filter.catch(new SprintError(code, 'Already done'), host);
       expect(response.statusCode).toBe(409);

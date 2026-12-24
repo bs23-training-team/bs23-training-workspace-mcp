@@ -29,7 +29,7 @@ import { IsDay, trim } from './base.dto.js';
  * API and the web client can never disagree about what a category or a column is.
  */
 
-/** The kind of owner a task can be sent to. The same words as the `TaskCategory` enum. */
+/** The kind of owner a task can be done for. The same words as the `TaskCategory` enum. */
 const TASK_CATEGORIES = SPRINT_TASK_CATEGORIES;
 export type TaskCategoryValue = (typeof TASK_CATEGORIES)[number];
 
@@ -78,7 +78,7 @@ export class CreateTaskDto {
   @IsIn(TASK_CATEGORIES)
   category?: TaskCategoryValue;
 
-  /** The `TaskOwner` who has to verify the task. Only allowed together with a category. */
+  /** The `TaskOwner` the task was done for. Only allowed together with a category. */
   @IsOptional()
   @IsString()
   @MaxLength(64)

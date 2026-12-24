@@ -17,8 +17,6 @@ describe('LearningService', () => {
         learnerTopicState: {
             findMany: vi.fn(),
             findUnique: vi.fn(),
-            create: vi.fn(),
-            updateMany: vi.fn(),
         },
         lessonProgress: {
             findMany: vi.fn(),
@@ -115,16 +113,6 @@ describe('LearningService', () => {
         prisma.modulePrerequisite.findMany.mockResolvedValue([]);
         prisma.learnerTopicState.findMany.mockResolvedValue([]);
         prisma.learnerTopicState.findUnique.mockResolvedValue(null);
-        prisma.learnerTopicState.create.mockImplementation(
-            (args: { data: Record<string, unknown> }) =>
-                Promise.resolve({
-                    id: 'ts1',
-                    moduleId: args.data.moduleId as string,
-                    state: args.data.state as string,
-                    updatedAt: new Date('2026-11-20T00:00:00Z'),
-                }),
-        );
-        prisma.learnerTopicState.updateMany.mockResolvedValue({ count: 1 });
         prisma.lessonProgress.findMany.mockResolvedValue([]);
         prisma.lessonProgress.findUnique.mockResolvedValue(null);
         prisma.lessonProgress.create.mockImplementation(
@@ -333,154 +321,6 @@ describe('LearningService', () => {
     });
 
     // ------------------------------------------------------------------
-    // Topic state
-    // ------------------------------------------------------------------
-
-    describe('setTopicState', () => {
-        it('writes the row for the learner and the topic', async () => {
-            await service.setTopicState(LEARNER, 'm1', 'SELF_DONE');
-
-            const args = prisma.learnerTopicState.create.mock.calls[0][0];
-            expect(args.data).toMatchObject({
-                workspaceId: 'ws1',
-                userId: 'BS23001',
-                moduleId: 'm1',
-                state: 'SELF_DONE',
-            });
-        });
-
-        it('takes the workspace from the session, never from the body', async () => {
-            await service.setTopicState(LEARNER, 'm1', 'SKIPPED');
-
-            const args = prisma.learnerTopicState.create.mock.calls[0][0];
-            expect(args.data.workspaceId).toBe('ws1');
-            expect(args.data).not.toHaveProperty('role');
-        });
-
-        it('updates the existing row instead of adding a second one', async () => {
-            prisma.learnerTopicState.findUnique.mockResolvedValue({
-                id: 'ts1',
-                moduleId: 'm1',
-                state: 'NOT_STARTED',
-                updatedAt: new Date('2026-11-20T00:00:00Z'),
-            });
-
-            await service.setTopicState(LEARNER, 'm1', 'SELF_DONE');
-
-            expect(prisma.learnerTopicState.create).not.toHaveBeenCalled();
-            const args = prisma.learnerTopicState.updateMany.mock.calls[0][0];
-            expect(args.where).toMatchObject({
-                userId: 'BS23001',
-                moduleId: 'm1',
-            });
-            expect(args.data).toEqual({ state: 'SELF_DONE' });
-        });
-
-        it('never writes over a MASTERED topic, even in the database', async () => {
-            // The row is not MASTERED when we read it, but the PM masters it before our write.
-            prisma.learnerTopicState.findUnique.mockResolvedValue({
-                id: 'ts1',
-                state: 'NOT_STARTED',
-            });
-            prisma.learnerTopicState.updateMany.mockResolvedValue({ count: 0 });
-            prisma.learnerTopicState.findUnique
-                .mockResolvedValueOnce({ id: 'ts1', state: 'NOT_STARTED' })
-                .mockResolvedValueOnce({ state: 'MASTERED' });
-
-            await expect(service.setTopicState(LEARNER, 'm1', 'SELF_DONE')).rejects.toThrow(
-                ForbiddenException,
-            );
-
-            // The write itself carries the rule, so the database refuses it.
-            const args = prisma.learnerTopicState.updateMany.mock.calls[0][0];
-            expect(args.where).toMatchObject({ state: { not: 'MASTERED' } });
-            expect(prisma.completionEvent.create).not.toHaveBeenCalled();
-        });
-
-        it('records a completion event for a topic that was finished or skipped', async () => {
-            await service.setTopicState(LEARNER, 'm1', 'SELF_DONE');
-            expect(prisma.completionEvent.create).toHaveBeenCalledWith({
-                data: expect.objectContaining({
-                    workspaceId: 'ws1',
-                    userId: 'BS23001',
-                    type: 'TOPIC_SELF_DONE',
-                    moduleId: 'm1',
-                }),
-            });
-
-            prisma.completionEvent.create.mockClear();
-
-            await service.setTopicState(LEARNER, 'm1', 'SKIPPED');
-            expect(prisma.completionEvent.create).toHaveBeenCalledWith({
-                data: expect.objectContaining({ type: 'TOPIC_SKIPPED' }),
-            });
-        });
-
-        it('records no event when the topic is put back to NOT_STARTED', async () => {
-            await service.setTopicState(LEARNER, 'm1', 'NOT_STARTED');
-
-            expect(prisma.completionEvent.create).not.toHaveBeenCalled();
-        });
-
-        it('records no event when the state does not change', async () => {
-            // The topic is already SELF_DONE: the request changes nothing, so it is not a
-            // completion and must not leave a second event behind.
-            prisma.learnerTopicState.findUnique.mockResolvedValue({
-                id: 'ts1',
-                moduleId: 'm1',
-                state: 'SELF_DONE',
-                updatedAt: new Date('2026-11-20T00:00:00Z'),
-            });
-
-            await service.setTopicState(LEARNER, 'm1', 'SELF_DONE');
-
-            expect(prisma.completionEvent.create).not.toHaveBeenCalled();
-        });
-
-        it('refuses to change a topic that is already mastered', async () => {
-            prisma.learnerTopicState.findUnique.mockResolvedValue({
-                id: 'ts1',
-                moduleId: 'm1',
-                state: 'MASTERED',
-            });
-
-            await expect(service.setTopicState(LEARNER, 'm1', 'SELF_DONE')).rejects.toThrow(
-                ForbiddenException,
-            );
-            expect(prisma.learnerTopicState.create).not.toHaveBeenCalled();
-            expect(prisma.learnerTopicState.updateMany).not.toHaveBeenCalled();
-            expect(prisma.completionEvent.create).not.toHaveBeenCalled();
-        });
-
-        it('refuses a topic of a course the learner is not assigned to', async () => {
-            prisma.courseAssignment.findFirst.mockResolvedValue(null);
-
-            await expect(service.setTopicState(LEARNER, 'm1', 'SELF_DONE')).rejects.toThrow(
-                ForbiddenException,
-            );
-            expect(prisma.learnerTopicState.create).not.toHaveBeenCalled();
-            expect(prisma.learnerTopicState.updateMany).not.toHaveBeenCalled();
-        });
-
-        it('refuses a topic that is not in the workspace', async () => {
-            prisma.courseModule.findFirst.mockResolvedValue(null);
-
-            await expect(service.setTopicState(LEARNER, 'm1', 'SELF_DONE')).rejects.toThrow(
-                NotFoundException,
-            );
-        });
-
-        it('takes the per-user lock before it reads', async () => {
-            await service.setTopicState(LEARNER, 'm1', 'SELF_DONE');
-
-            // The lock is taken first, so the read that follows sees the previous write.
-            const lockOrder = prisma.$executeRaw.mock.invocationCallOrder[0];
-            const readOrder = prisma.learnerTopicState.findUnique.mock.invocationCallOrder[0];
-            expect(lockOrder).toBeLessThan(readOrder);
-        });
-    });
-
-    // ------------------------------------------------------------------
     // Lesson progress
     // ------------------------------------------------------------------
 
@@ -599,19 +439,6 @@ describe('LearningService', () => {
     // ------------------------------------------------------------------
 
     describe('the transaction boundary', () => {
-        it('runs the topic write and its event in one transaction', async () => {
-            await service.setTopicState(LEARNER, 'm1', 'SELF_DONE');
-
-            // The outer transaction, plus the savepoint of the insert.
-            expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-
-            // The event is written inside the transaction, so it comes after the transaction
-            // was opened.
-            const eventOrder = prisma.completionEvent.create.mock.invocationCallOrder[0];
-            const transactionOrder = prisma.$transaction.mock.invocationCallOrder[0];
-            expect(transactionOrder).toBeLessThan(eventOrder);
-        });
-
         it('runs the lesson write and its event in one transaction', async () => {
             await service.completeLesson(LEARNER, 'l1');
 
@@ -635,26 +462,9 @@ describe('LearningService', () => {
             // with it. Nothing is left behind without its event.
             prisma.completionEvent.create.mockRejectedValue(new Error('the event cannot be written'));
 
-            await expect(service.setTopicState(LEARNER, 'm1', 'SELF_DONE')).rejects.toThrow(
+            await expect(service.completeLesson(LEARNER, 'l1')).rejects.toThrow(
                 /the event cannot be written/,
             );
-        });
-
-        it('creates the row in a savepoint, so a refused insert does not abort the transaction', async () => {
-            // The insert runs inside a nested transaction (a savepoint): a unique violation
-            // aborts the whole transaction in PostgreSQL, so the retry after it needs one.
-            prisma.learnerTopicState.create.mockRejectedValue({ code: 'P2002' });
-            prisma.learnerTopicState.findUnique.mockResolvedValue({
-                id: 'ts1',
-                moduleId: 'm1',
-                state: 'NOT_STARTED',
-                updatedAt: new Date('2026-11-20T00:00:00Z'),
-            });
-
-            await service.setTopicState(LEARNER, 'm1', 'SELF_DONE');
-
-            // The insert was refused, so the write fell back to the update.
-            expect(prisma.learnerTopicState.updateMany).toHaveBeenCalledTimes(1);
         });
 
         it('creates the lesson row in a savepoint as well: two first completions at once', async () => {

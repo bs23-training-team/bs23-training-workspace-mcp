@@ -15,7 +15,7 @@ function setup() {
         { userId: 'BS2', attendanceMode: 'PHYSICAL', onboardDate: date('2026-11-01'), departureDate: null },
       ]),
     },
-    sprintTask: { findMany: vi.fn().mockResolvedValue([{ userId: 'BS1', done: true, verification: 'VERIFIED' }]) },
+    sprintTask: { findMany: vi.fn().mockResolvedValue([{ userId: 'BS1', done: true }]) },
     sprintSubmission: { findMany: vi.fn().mockResolvedValue([{ userId: 'BS1', date: date('2026-12-01') }]) },
     publicHoliday: { findMany: vi.fn().mockResolvedValue([]) },
   };
@@ -43,7 +43,7 @@ describe('UserSummaryService.summaries', () => {
     const bs1 = result.items[1]!;
     expect(bs1.courses).toEqual({ total: 2, completed: 1, overallPct: 75 });
     expect(bs1.attendance).toEqual({ attended: 2, absent: 1, leave: 1, notSynced: 0, rate: 67 });
-    expect(bs1.sprint).toMatchObject({ submittedDays: 1, tasks: 1, tasksDone: 1, verified: 1, awaiting: 0 });
+    expect(bs1.sprint).toMatchObject({ submittedDays: 1, tasks: 1, tasksDone: 1 });
   });
 
   it('answers zeros for a user with no course, no attendance and no sprint', async () => {

@@ -72,7 +72,7 @@ suite('latency endpoints keep their response body', () => {
     expectFixture('sprint-history-page2', await h.sprint.getHistory({ role: 'USER', ...user() }, { limit: 20, cursor }));
   });
 
-  it('GET /learning/roadmap', async () => {
+  it('LearningService.getRoadmap (dashboard)', async () => {
     expectFixture('learning-roadmap', await h.learning.getRoadmap({ role: 'USER', ...user() }));
   });
 
@@ -106,14 +106,14 @@ suite('queries per request', () => {
       'GET /dashboard/me': (await h.countQueries(() => h.dashboard.traineeDashboard(user))).queries,
       'GET /sprint/history': (await h.countQueries(() => h.sprint.getHistory({ role: 'USER', ...user }, { limit: 20 }))).queries,
       'GET /sprint/summary': (await h.countQueries(() => h.sprint.getSummary({ role: 'USER', ...user }))).queries,
-      'GET /learning/roadmap': (await h.countQueries(() => h.learning.getRoadmap({ role: 'USER', ...user }))).queries,
+      'LearningService.getRoadmap (dashboard)': (await h.countQueries(() => h.learning.getRoadmap({ role: 'USER', ...user }))).queries,
       'GET /directory/users': (await h.countQueries(() => h.directory.listUsers(pm, { page: 1, pageSize: 20 }))).queries,
     };
     console.log('QUERY COUNTS', JSON.stringify(counts));
     if (process.env['QUERY_COUNTS_OUT']) writeFileSync(process.env['QUERY_COUNTS_OUT'], `${JSON.stringify(counts, null, 2)}\n`);
     for (const count of Object.values(counts)) expect(count).toBeGreaterThan(0);
     // The roadmap reads all its courses at once, so its count does not depend on how many courses there are.
-    expect(counts['GET /learning/roadmap']).toBeLessThanOrEqual(8);
+    expect(counts['LearningService.getRoadmap (dashboard)']).toBeLessThanOrEqual(8);
     expect(counts['GET /dashboard/me']).toBeLessThanOrEqual(20);
   }, 60_000);
 

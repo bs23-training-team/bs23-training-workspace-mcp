@@ -3,7 +3,7 @@
  *
  * `code` is a stable machine-readable name taken from the Daily Sprint SRS (section 9 and the
  * endpoint tables 5.3 / 5.4): `ALREADY_SUBMITTED`, `OWNER_INACTIVE`, `CATEGORY_OWNER_MISMATCH`,
- * `FORBIDDEN_SCOPE`, `WEEK_EXISTS`, `WEEK_START_NOT_MONDAY`, `CELL_CONFLICT`, `ALREADY_DECIDED`.
+ * `FORBIDDEN_SCOPE`, `WEEK_EXISTS`, `WEEK_START_NOT_MONDAY`, `CELL_CONFLICT`.
  * The generic codes (`UNAUTHENTICATED`, `FORBIDDEN`, `VALIDATION_ERROR`, `NOT_FOUND`) come from
  * the shared API conventions (SRS 5.2).
  *
@@ -25,7 +25,6 @@ export type SprintErrorCode =
   | 'NOT_FOUND'
   // 409 — the thing is already in that state
   | 'ALREADY_SUBMITTED'
-  | 'ALREADY_DECIDED'
   | 'WEEK_EXISTS'
   | 'CELL_CONFLICT'
   // 422 — the request is understood but a rule refuses it

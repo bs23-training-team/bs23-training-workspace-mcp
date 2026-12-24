@@ -77,15 +77,6 @@ describe('CourseService', () => {
     expect(youtube.getByUrls).not.toHaveBeenCalled();
   });
 
-  it('findBySlug returns NotFoundException when the course does not exist', async () => {
-    const { prisma, service } = setup();
-    prisma.course.findUnique.mockResolvedValue(null);
-
-    await expect(service.findBySlug('w1', 'no-slug')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-  });
-
   it('findLesson looks the lesson up by id AND workspace', async () => {
     const { prisma, service } = setup();
     prisma.lessonContent.findFirst.mockResolvedValue(null);

@@ -17,7 +17,7 @@ import type { SprintBoardView, SprintHistoryView, SprintMeetingBannerView, Sprin
 // The user side (SRS 5.3)
 // -------------------------------------------------------------------------------------------
 
-/** GET /sprint/task-owners?kind= — the owners a task can be sent to (U1). */
+/** GET /sprint/task-owners?kind= — the owners a task can be done for (U1). */
 export function fetchTaskOwners(kind: SprintTaskCategory): Promise<TaskOwnerView[]> {
   return request<TaskOwnerView[]>(`/sprint/task-owners?kind=${encodeURIComponent(kind)}`);
 }

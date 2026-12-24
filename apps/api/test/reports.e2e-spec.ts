@@ -7,7 +7,7 @@
  *     pnpm --filter api test:e2e
  */
 import { randomBytes } from 'node:crypto';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { PmActor, UserActor } from '../src/modules/reports/reports.actor.js';
@@ -143,10 +143,6 @@ suite('reports against real PostgreSQL', () => {
     expect(v1.version).toBe('1.0');
     expect(v1.publishedAt).toBeNull();
 
-    // Drafts must not be visible to the trainee
-    expect(await service.listMyPublishedReports(userActor)).toEqual([]);
-    await expect(service.getMyPublishedReport(userActor, v1.id)).rejects.toThrow(NotFoundException);
-
     // Publish without changes promotes v1.0 rather than duplicating
     const publishedV1 = await service.publishReport(pmActor, prepared.id, {
       sections: draftSections,
@@ -154,12 +150,10 @@ suite('reports against real PostgreSQL', () => {
     expect(publishedV1.id).toBe(v1.id);
     expect(publishedV1.publishedAt).not.toBeNull();
 
-    const myReports = await service.listMyPublishedReports(userActor);
-    expect(myReports).toHaveLength(1);
-    expect(myReports[0]?.versionId).toBe(v1.id);
-
-    const myDetail = await service.getMyPublishedReport(userActor, v1.id);
-    expect(myDetail.sections[0]?.pmNote).toBe('Draft note 1');
+    // The trainee reads only the live report: never the PM's note
+    const live = await service.getMyLiveReport(userActor);
+    expect(live.sections.length).toBeGreaterThan(0);
+    expect(live.sections.every((s) => !s.pmNote)).toBe(true);
 
     const pdf = await service.generatePdfRecord(pmActor, prepared.id, v1.id);
     expect(pdf.filePath).toBe(`reports/${userId}_weekly_2026-11-01_2026-11-07.pdf`);

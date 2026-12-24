@@ -117,7 +117,7 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
     prisma = new PrismaService(new ConfigService({ DATABASE_URL: url }));
     const notifications = new NotificationsService();
     const aiTasks = new AiTaskService(prisma, new AiTaskHandlerRegistry(), notifications);
-    assessment = new AssessmentService(prisma, {} as never, notifications, aiTasks);
+    assessment = new AssessmentService(prisma, notifications, aiTasks);
     finalAssessment = new FinalAssessmentService(prisma, notifications, aiTasks);
     reports = new ReportsRepository(prisma);
 

@@ -24,7 +24,6 @@ import { ExpertiseSkillProfileService } from './expertise-skill-profile.service.
 import { SuggestedCoursesController } from './suggested-courses.controller.js';
 import { SuggestedCoursesService } from './suggested-courses.service.js';
 import { CourseModule } from '../course/course.module.js';
-import { IntakeQuestionsService } from './intake-questions.service.js';
 import { AssessmentOverviewController } from './assessment-overview.controller.js';
 import { AssessmentOverviewService } from './assessment-overview.service.js';
 
@@ -53,7 +52,6 @@ import { AssessmentOverviewService } from './assessment-overview.service.js';
     },
     ExpertiseTimerService,
     ExpertiseSkillProfileService,
-    IntakeQuestionsService,
     AssessmentOverviewService,
     SuggestedCoursesService,
   ],

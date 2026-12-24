@@ -1,4 +1,4 @@
-import { ConflictException, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { CourseController } from './course.controller.js';
 import { ROLES_KEY } from '../identity/decorators/access.decorators.js';
@@ -17,8 +17,6 @@ function setup() {
     findAll: vi.fn(),
     findOne: vi.fn(),
     findLesson: vi.fn(),
-    createCourse: vi.fn(),
-    findBySlug: vi.fn(),
     assertAssignedTo: vi.fn().mockResolvedValue({ dueDate: null }),
     courseIdOfModule: vi.fn().mockResolvedValue('c1'),
     assertModuleUnlockedFor: vi.fn().mockResolvedValue(undefined),
@@ -157,48 +155,6 @@ describe('CourseController', () => {
 
     expect(courseService.findOne).toHaveBeenCalledWith('w1', 'c1');
   });
-
-  it('create takes the workspace and the creator from the caller', async () => {
-    const { controller, courseService, assessments } = setup();
-    courseService.createCourse.mockResolvedValue({ id: 'c1' });
-
-    await controller.create(req, {
-      title: 'React',
-      slug: 'react',
-      description: 'd',
-      targetSkills: [],
-      modules: [
-        {
-          title: 'Basics',
-          order: 1,
-          lessons: [{ title: 'Introduction', order: 1 }],
-        },
-      ],
-    });
-
-    const [workspaceId, input] = courseService.createCourse.mock.calls[0] as [
-      string,
-      { createdById?: string; modules: { lessons: { filePath?: string }[] }[] },
-    ];
-    expect(workspaceId).toBe('w1');
-    // A course made by hand asks for its final assessment at once.
-    expect(assessments.requestForNewCourse).toHaveBeenCalledWith('w1', 'c1', 'PM001');
-    expect(input.createdById).toBe('PM001');
-    expect(input.modules[0]?.lessons[0]?.filePath).toBeUndefined();
-  });
-});
-
-describe('CourseController create when the final assessment cannot be queued', () => {
-  it('logs the failure and still returns the created course', async () => {
-    const { controller, courseService, assessments } = setup();
-    courseService.createCourse.mockResolvedValue({ id: 'c1' });
-    assessments.requestForNewCourse.mockRejectedValue(new Error('queue down'));
-    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    const dto = { title: 'React', slug: 'react', description: 'd', targetSkills: [], modules: [{ title: 'Basics', order: 1, lessons: [{ title: 'Introduction', order: 1 }] }] };
-    await expect(controller.create({ user: { sub: 'PM001', workspaceId: 'w1' } } as never, dto as never)).resolves.toEqual({ id: 'c1' });
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('queue down'));
-    error.mockRestore();
-  });
 });
 
 describe('CourseController roles', () => {
@@ -221,11 +177,14 @@ describe('CourseController roles', () => {
       } as never);
   }
 
-  it('the create and generate routes are PM only', () => {
-    expect(Reflect.getMetadata(ROLES_KEY, handlerOf('create'))).toEqual(['PM']);
+  it('the generate route is PM only', () => {
     expect(Reflect.getMetadata(ROLES_KEY, handlerOf('generateCourse'))).toEqual(
       ['PM'],
     );
+  });
+
+  it('there is no route that makes a course by hand', () => {
+    expect(handlerOf('create')).toBeUndefined();
   });
 
   it('the drafts list is PM only, and a USER is refused', () => {
@@ -247,20 +206,13 @@ describe('CourseController roles', () => {
     ]);
   });
 
-  it('a USER is refused on POST /courses', () => {
-    const canActivate = guardFor(handlerOf('create'));
-
-    expect(() => canActivate(userReq)).toThrow();
-  });
-
   it('a USER is refused on POST /courses/generate', () => {
     const canActivate = guardFor(handlerOf('generateCourse'));
 
     expect(() => canActivate(userReq)).toThrow();
   });
 
-  it('a PM is allowed on POST /courses and on POST /courses/generate', () => {
-    expect(guardFor(handlerOf('create'))(req)).toBe(true);
+  it('a PM is allowed on POST /courses/generate', () => {
     expect(guardFor(handlerOf('generateCourse'))(req)).toBe(true);
   });
 
@@ -300,15 +252,6 @@ describe('CourseController: a trainee reads only the courses assigned to them', 
     courseService.assertAssignedTo.mockResolvedValueOnce({ dueDate: null });
     await expect(controller.findOne(userReq, 'c1')).resolves.toMatchObject({ dueDate: null });
     expect(await controller.findOne(req, 'c1')).not.toHaveProperty('dueDate');
-  });
-
-  it('GET /courses/slug/:slug: a USER without an assignment gets 404; a PM is not checked', async () => {
-    const { controller, courseService } = setup();
-    courseService.findBySlug.mockResolvedValue(course);
-    courseService.assertAssignedTo.mockRejectedValue(new NotFoundException('Course not found'));
-    await expect(controller.findBySlug(userReq, 'react')).rejects.toBeInstanceOf(NotFoundException);
-    expect(courseService.assertAssignedTo).toHaveBeenCalledWith('w1', 'BS23001', 'c1');
-    await expect(controller.findBySlug(req, 'react')).resolves.toMatchObject({ id: 'c1' });
   });
 
   it('GET /courses/lessons/:id: a USER without an assignment gets 404 before any unlock check or file read', async () => {

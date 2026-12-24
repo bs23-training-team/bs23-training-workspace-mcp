@@ -12,11 +12,9 @@ import { PmReportsController } from './pm-reports.controller.js';
 import { PmSheetController } from './pm-sheet.controller.js';
 import { PmUserSprintController } from './pm-user-sprint.controller.js';
 import { PmUserSprintService } from './pm-user-sprint.service.js';
-import { PmSprintController } from './pm-sprint.controller.js';
 import { SprintController } from './sprint.controller.js';
 import { PmReportsService } from './pm-reports.service.js';
 import { PmSheetService } from './pm-sheet.service.js';
-import { PmSprintService } from './pm-sprint.service.js';
 import { SprintRepository } from './sprint.repository.js';
 import { SprintService } from './sprint.service.js';
 import { CLOCK, systemClock } from './time/clock.port.js';
@@ -29,14 +27,12 @@ import { CLOCK, systemClock } from './time/clock.port.js';
   // `req.user`. The sprint guard reads `req.user` and nothing else, so the caller can never
   // be spoofed with a header. IdentityModule is re-exported below.
   imports: [IdentityModule, GrowthCoreModule],
-  controllers: [SprintController, PmSprintController, PmSheetController, PmReportsController, PmUserSprintController],
+  controllers: [SprintController, PmSheetController, PmReportsController, PmUserSprintController],
   providers: [
     // The guard that turns `req.user` into the caller. E01's JwtAuthGuard runs before it.
     SprintActorGuard,
     // The user-side sprint API (SRS 5.3): the thin controller, the rules, and the queries.
     SprintService,
-    // The PM-side sprint API (SRS 5.4): the owner reply and the no-reply job.
-    PmSprintService,
     // The PM's team sheet (SRS 5.4, FR-DS-06): the weeks, the grid, the cell edit and the
     // XLSX export.
     PmSheetService,
@@ -46,7 +42,7 @@ import { CLOCK, systemClock } from './time/clock.port.js';
     // The PM's read-only view of one user's sprint work (the user's profile in the directory).
     PmUserSprintService,
     SprintRepository,
-    // The clock, so the on-time flag and the no-reply job can be tested at a fixed moment.
+    // The clock, so the on-time flag can be tested at a fixed moment.
     { provide: CLOCK, useValue: systemClock },
     // The cross-module channels. Each one writes through the transaction handle it is given,
     // so the change and the row it reports succeed or fail together (DS-02.1).

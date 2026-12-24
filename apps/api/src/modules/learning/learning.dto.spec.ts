@@ -19,9 +19,8 @@ import { configureApp } from '../../config/configure-app.js';
 /**
  * The request bodies of the learning routes, through the **real** validation pipe.
  *
- * The point of this suite is the DTO: a learner may set NOT_STARTED, SELF_DONE or SKIPPED, and
- * never MASTERED. MASTERED belongs to the PM who finalises an assessment (FR-ASM-06), so a body
- * that carries it must be refused with a 400 before the service ever sees it.
+ * The point of this suite is the DTO: a body that is not valid must be refused with a 400 before
+ * the service ever sees it.
  *
  * The service is a stub: this suite is about the body, not about the rules of the service (those
  * are in learning.service.spec.ts). The validation pipe and the RolesGuard are the real ones.
@@ -50,11 +49,9 @@ describe('the learning request bodies', () => {
     ensureLearningTestJwtSecrets();
 
     const learning = {
-        getRoadmap: vi.fn(),
         getCourse: vi.fn(),
         getTopic: vi.fn(),
         getLesson: vi.fn(),
-        setTopicState: vi.fn(),
         completeLesson: vi.fn(),
     };
 
@@ -93,69 +90,6 @@ describe('the learning request bodies', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        learning.setTopicState.mockResolvedValue({
-            moduleId: 'm1',
-            state: 'SELF_DONE',
-            updatedAt: '2026-11-20T00:00:00.000Z',
-        });
-    });
-
-    describe('PUT topics/:moduleId/state', () => {
-        it('accepts the three states a learner may set', async () => {
-            for (const state of ['NOT_STARTED', 'SELF_DONE', 'SKIPPED']) {
-                const res = await request(app.getHttpServer())
-                    .put('/learning/topics/m1/state')
-                    .send({ state });
-
-                expect(res.status).toBe(200);
-                expect(learning.setTopicState).toHaveBeenCalledWith(
-                    { role: 'USER', userId: 'BS23001', workspaceId: 'ws1' },
-                    'm1',
-                    state,
-                );
-            }
-        });
-
-        it('refuses MASTERED with a 400', async () => {
-            const res = await request(app.getHttpServer())
-                .put('/learning/topics/m1/state')
-                .send({ state: 'MASTERED' });
-
-            expect(res.status).toBe(400);
-            expect(learning.setTopicState).not.toHaveBeenCalled();
-        });
-
-        it('refuses a body that carries no state with a 400', async () => {
-            const res = await request(app.getHttpServer())
-                .put('/learning/topics/m1/state')
-                .send({});
-
-            expect(res.status).toBe(400);
-            expect(learning.setTopicState).not.toHaveBeenCalled();
-        });
-
-        it('refuses a state that is not a state at all with a 400', async () => {
-            const res = await request(app.getHttpServer())
-                .put('/learning/topics/m1/state')
-                .send({ state: 'DONE' });
-
-            expect(res.status).toBe(400);
-            expect(learning.setTopicState).not.toHaveBeenCalled();
-        });
-
-        it('does not let the body choose the learner or the workspace', async () => {
-            const res = await request(app.getHttpServer())
-                .put('/learning/topics/m1/state')
-                .send({ state: 'SELF_DONE', userId: 'PM001', workspaceId: 'ws-other' });
-
-            expect(res.status).toBe(200);
-            // The learner is the signed-in one; the body cannot name another.
-            expect(learning.setTopicState).toHaveBeenCalledWith(
-                { role: 'USER', userId: 'BS23001', workspaceId: 'ws1' },
-                'm1',
-                'SELF_DONE',
-            );
-        });
     });
 
     describe('POST lessons/:lessonId/complete', () => {

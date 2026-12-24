@@ -1,14 +1,12 @@
 import {
     Body,
     Controller,
-    Delete,
     Get,
     Header,
     Headers,
     HttpCode,
     Inject,
     Param,
-    ParseUUIDPipe,
     Post,
     Req,
     Res,
@@ -208,34 +206,6 @@ export class IdentityController {
             req.user.workspaceId,
             req.user.sid,
             dto,
-        );
-    }
-
-    // ----- Sessions ---------------------------------------------------
-
-    @UseGuards(JwtAuthGuard)
-    @AllowMustChangePassword()
-    @Get('sessions')
-    listSessions(@Req() req: AuthenticatedRequest) {
-        return this.identityService.listSessions(
-            req.user.role,
-            req.user.sub,
-            req.user.sid,
-        );
-    }
-
-    @UseGuards(JwtAuthGuard)
-    @AllowMustChangePassword()
-    @Delete('sessions/:sessionId')
-    revokeSession(
-        @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
-        @Req() req: AuthenticatedRequest,
-    ) {
-        return this.identityService.revokeSession(
-            req.user.role,
-            req.user.sub,
-            req.user.workspaceId,
-            sessionId,
         );
     }
 }

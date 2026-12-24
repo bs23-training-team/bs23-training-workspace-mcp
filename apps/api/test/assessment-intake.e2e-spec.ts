@@ -214,8 +214,6 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     await call('get', '/intakes/missing', trainee).expect(403);
     await call('patch', '/intakes/missing/configuration', trainee).send(configuration).expect(403);
     await call('get', '/current', pm).expect(403);
-    await call('get', '/intake/form', pm).expect(403);
-    await call('post', '/intake/questions', pm).send({}).expect(403);
     await call('post', '/intake', pm).send(form).expect(403);
   });
 
@@ -282,13 +280,6 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
     });
     await call('patch', `/intakes/${legacy.id}/configuration`, pm).send(configuration).expect(404);
     await prisma.expertiseVersion.delete({ where: { id: legacy.id } });
-  });
-
-  it('limits repeated question generation by the authenticated trainee', async () => {
-    for (let index = 0; index < 5; index++) {
-      await call('post', '/intake/questions', trainee).send(form).expect(200);
-    }
-    await call('post', '/intake/questions', trainee).send(form).expect(429);
   });
 
   it('authorizes Step 2 routes and withholds questions until a running timer exists', async () => {

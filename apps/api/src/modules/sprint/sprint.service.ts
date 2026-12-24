@@ -26,7 +26,7 @@ import type {
   TaskOwnerView,
 } from './dto/sprint-response.dto.js';
 import type { TaskCategoryValue } from './dto/sprint.dto.js';
-import type { TaskCategory, TaskVerification } from '../../generated/prisma/client.js';
+import type { TaskCategory } from '../../generated/prisma/client.js';
 
 /**
  * The business rules of the user-side sprint endpoints (U1 to U6, U8 to U10).
@@ -60,7 +60,6 @@ type TaskRow = {
   done: boolean;
   category: TaskCategory | null;
   ownerId: string | null;
-  verification: TaskVerification | null;
   carriedFromId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -101,10 +100,10 @@ export class SprintService {
   // ---------------------------------------------------------------------------
 
   /**
-   * The owners a task can be sent to.
+   * The owners a task can be done for.
    *
    * Only **active** owners of the caller's own workspace are returned: an owner that was
-   * deactivated cannot be asked to verify anything (DS-01.6).
+   * deactivated cannot be picked for a new task (DS-01.6).
    */
   async listTaskOwners(actor: SprintActor, kind: TaskCategoryValue): Promise<TaskOwnerView[]> {
     // A PM has no tasks of their own, so the owner list is a user-only endpoint. The route
@@ -155,8 +154,7 @@ export class SprintService {
   /**
    * Creates a task for the caller.
    *
-   * When the task has an owner, it is created as waiting for the owner's answer (`verification` PENDING, `ownerRequestedAt` set).
-   * No mail is sent: the owner answers through the app, and the PM is told by the no-reply check (PmSprintService.runNoReplyCheck) if the owner does not.
+   * The owner only says who the task was done for: nobody is asked to confirm it.
    */
   async createTask(
     actor: SprintActor,
@@ -204,9 +202,6 @@ export class SprintService {
       }
     }
 
-    const needsVerification = owner !== null;
-    const now = this.clock.now();
-
     const created = await this.repository.transaction(async (tx) => {
       const task = await tx.sprintTask.create({
         data: {
@@ -220,8 +215,6 @@ export class SprintService {
           blocker: input.blocker ?? '',
           category: input.category ?? null,
           ownerId: owner?.id ?? null,
-          verification: needsVerification ? 'PENDING' : null,
-          ownerRequestedAt: needsVerification ? now : null,
           carriedFromId: null,
         },
         select: SprintRepository.taskSelect,
@@ -264,6 +257,7 @@ export class SprintService {
     }
 
     await this.assertUserCanWrite(workspaceId, userId);
+    // An old task that an owner already answered (no new task gets an answer any more) stays as it was.
     if (task.ownerRepliedAt != null) {
       throw new SprintError('VALIDATION_ERROR', 'Cannot edit a task after the owner has replied');
     }
@@ -343,6 +337,7 @@ export class SprintService {
 
       const carried: TaskRow[] = [];
       for (const task of candidates) {
+        // An old task that an owner already answered is not carried.
         if (task.ownerRepliedAt != null) {
           continue;
         }
@@ -674,7 +669,6 @@ export class SprintService {
       category: (task.category as TaskCategoryValue | null) ?? null,
       ownerId: task.ownerId,
       ownerName: task.owner?.name ?? null,
-      verification: (task.verification as SprintTaskView['verification']) ?? null,
       carriedFromId: task.carriedFromId,
       createdAt: task.createdAt.toISOString(),
       updatedAt: task.updatedAt.toISOString(),

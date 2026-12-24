@@ -5,7 +5,6 @@ import type { Db } from './ports/db.js';
 import type {
   Prisma,
   TaskCategory,
-  TaskVerification,
 } from '../../generated/prisma/client.js';
 
 /**
@@ -17,7 +16,7 @@ import type {
  *
  * Reads and scoped queries are filtered by `workspaceId` (from `req.user`, never from the
  * request body — PRD EP-14). By-id updates/writes (`updateTask`, `softDeleteTask`,
- * `decideOwnerReply`, `markPendingAlertSent`, `saveSheetCellIfVersion`) filter by `id` only
+ * `saveSheetCellIfVersion`) filter by `id` only
  * because callers read/verify the scoped row first.
  */
 @Injectable()
@@ -48,9 +47,7 @@ export class SprintRepository {
     done: true,
     category: true,
     ownerId: true,
-    verification: true,
     carriedFromId: true,
-    ownerRequestedAt: true,
     ownerRepliedAt: true,
     createdAt: true,
     updatedAt: true,
@@ -143,8 +140,6 @@ export class SprintRepository {
     blocker: string;
     category: 'LND' | 'SBU' | null;
     ownerId: string | null;
-    verification: 'PENDING' | null;
-    ownerRequestedAt: Date | null;
     carriedFromId: string | null;
   }) {
     return this.db.sprintTask.create({
@@ -159,8 +154,6 @@ export class SprintRepository {
         blocker: data.blocker,
         category: data.category,
         ownerId: data.ownerId,
-        verification: data.verification,
-        ownerRequestedAt: data.ownerRequestedAt,
         carriedFromId: data.carriedFromId,
       },
       select: SprintRepository.taskSelect,
@@ -292,8 +285,6 @@ export class SprintRepository {
         blocker: string;
         category: TaskCategory | null;
         ownerId: string | null;
-        verification: TaskVerification | null;
-        ownerRequestedAt: Date | null;
       };
     },
   ): Promise<unknown> {
@@ -313,9 +304,6 @@ export class SprintRepository {
               blocker: copy.blocker,
               category: copy.category,
               ownerId: copy.ownerId,
-              // A carried task is not sent to the owner again: it is the same task.
-              verification: copy.verification,
-              ownerRequestedAt: copy.ownerRequestedAt,
               carriedFromId: copy.id,
             },
             select: SprintRepository.taskSelect,
@@ -393,166 +381,6 @@ export class SprintRepository {
         onTime: data.onTime,
       },
       select: { id: true, date: true, submittedAt: true, onTime: true },
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // P7 — the PM records the owner's answer
-  // ---------------------------------------------------------------------------
-
-  /**
-   * One task of the workspace, with the name of the user it belongs to.
-   *
-   * Any PM of the workspace may record the answer for any user of it; the workspace filter is
-   * the whole scope, so a task of another workspace is not found.
-   *
-   * A deleted task is not found: a task the user took back is not there to be decided.
-   */
-  findTaskForOwnerReply(workspaceId: string, taskId: string) {
-    return this.db.sprintTask.findFirst({
-      where: { id: taskId, workspaceId, deletedAt: null },
-      select: {
-        ...SprintRepository.taskSelect,
-        user: { select: { name: true } },
-        owner: { select: { name: true, email: true } },
-      },
-    });
-  }
-
-  /**
-   * The task as it is right now, after the answer was recorded.
-   */
-  findTaskById(workspaceId: string, taskId: string) {
-    return this.db.sprintTask.findFirst({
-      where: { id: taskId, workspaceId },
-      select: SprintRepository.taskSelect,
-    });
-  }
-
-  /**
-   * Records the owner's answer — **atomically, and only once**.
-   *
-   * This is the "decide once" rule (PRD BR-07, SRS F-06). The write is a single
-   * `UPDATE ... WHERE verification = 'PENDING'`: two PMs pressing the button at the same
-   * moment, or one PM pressing it twice, produce exactly one row changed. The second attempt
-   * changes **no** row, and the service turns that into a 409 `ALREADY_DECIDED`.
-   *
-   * The write is not a plain `update`, because a plain update cannot express "only while it
-   * is still pending" — it would overwrite a decision that was already made.
-   *
-   * `ownerRepliedAt` and `ownerReplyById` are set together with the new state, because the
-   * database's own CHECK (`chk_task_reply_state`) requires a decided task to carry both
-   * (F-06).
-   */
-  decideOwnerReply(
-    tx: Db,
-    taskId: string,
-    data: { verification: 'VERIFIED' | 'NOT_CONFIRMED'; ownerRepliedAt: Date; ownerReplyById: string },
-  ) {
-    return tx.sprintTask.updateMany({
-      where: { id: taskId, verification: 'PENDING' },
-      data: {
-        verification: data.verification,
-        ownerRepliedAt: data.ownerRepliedAt,
-        ownerReplyById: data.ownerReplyById,
-      },
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // S1 — the no-reply job
-  // ---------------------------------------------------------------------------
-
-  /**
-   * The workspaces that have at least one task waiting for its owner.
-   *
-   * The job runs for every workspace, because it is not called on behalf of anybody — it is
-   * the system asking on its own. A workspace with nothing to escalate is not read at all.
-   */
-  findWorkspacesWithPendingTasks(askedBefore: Date) {
-    return this.db.workspace.findMany({
-      where: {
-        sprintTasks: {
-          some: {
-            verification: 'PENDING',
-            ownerRequestedAt: { lte: askedBefore },
-            pendingAlertSentAt: null,
-            deletedAt: null,
-          },
-        },
-      },
-      select: { id: true },
-    });
-  }
-
-  /**
-   * The tasks whose owner has not answered for a day, and that have not been escalated yet.
-   *
-   * The three conditions are the ones DS-09.1 names:
-   * - the task is still `PENDING`,
-   * - the owner was asked at least 24 hours ago,
-   * - the PM has not been told yet (`pendingAlertSentAt IS NULL`).
-   *
-   * A deleted task is never escalated: it is gone, so nobody is waiting for it.
-   *
-   * The rows are locked with `FOR UPDATE SKIP LOCKED` so that two runs of the job at the same
-   * time never pick up the same task (DS-09.3). The lock is taken by the raw statement below;
-   * `skipLocked` is what makes the second run skip the rows the first one is holding.
-   */
-  async findStalePendingTasks(workspaceId: string, askedBefore: Date): Promise<
-    Array<{
-      id: string;
-      userId: string;
-      title: string;
-      ownerId: string | null;
-      ownerRequestedAt: Date | null;
-      user: { name: string } | null;
-      owner: { name: string; email: string } | null;
-    }>
-  > {
-    return this.db.$queryRaw<
-      Array<{
-        id: string;
-        userId: string;
-        title: string;
-        ownerId: string | null;
-        ownerRequestedAt: Date | null;
-        user: { name: string } | null;
-        owner: { name: string; email: string } | null;
-      }>
-    >`
-      SELECT t."id",
-             t."userId",
-             t."title",
-             t."ownerId",
-             t."ownerRequestedAt",
-             json_build_object('name', u."name") AS "user",
-             json_build_object('name', o."name", 'email', o."email") AS "owner"
-      FROM "SprintTask" t
-      JOIN "User" u ON u."userId" = t."userId"
-      LEFT JOIN "TaskOwner" o ON o."id" = t."ownerId"
-      WHERE t."workspaceId" = ${workspaceId}
-        AND t."verification" = 'PENDING'
-        AND t."ownerRequestedAt" IS NOT NULL
-        AND t."ownerRequestedAt" <= ${askedBefore}
-        AND t."pendingAlertSentAt" IS NULL
-        AND t."deletedAt" IS NULL
-      ORDER BY t."ownerRequestedAt" ASC
-      FOR UPDATE OF t SKIP LOCKED
-    `;
-  }
-
-  /**
-   * Marks that the PM was told about a task, so the job does not tell them twice.
-   *
-   * The write is `updateMany` with `pendingAlertSentAt IS NULL` in the `where`, so two runs
-   * that picked up the same task still produce **one** alert: the second one changes no row
-   * and the service skips the notice.
-   */
-  markPendingAlertSent(tx: Db, taskId: string, sentAt: Date) {
-    return tx.sprintTask.updateMany({
-      where: { id: taskId, pendingAlertSentAt: null, verification: 'PENDING' },
-      data: { pendingAlertSentAt: sentAt },
     });
   }
 
@@ -697,7 +525,6 @@ export class SprintRepository {
         actualHours: true,
         blocker: true,
         done: true,
-        verification: true,
       },
     });
   }

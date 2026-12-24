@@ -188,8 +188,7 @@ suite('growth and engagement: any PM manages every user of the workspace (real P
 
     await streaks.grantFreeze({ workspaceId, pmId: pmB, ...input });
     expect(await prisma.streakFreeze.count({ where: { userId } })).toBe(1);
-    expect((await streaks.listFreezesForPm(workspaceId, userId)).map((f) => f.managedByYou)).toEqual([true]);
-    await expect(streaks.listFreezesForPm(otherWorkspaceId, userId)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect((await prisma.streakFreeze.findMany({ where: { userId } })).map((f) => f.grantedById)).toEqual([pmB]);
   });
 
   it('PM B awards and revokes a Special badge for a user PM A created; a PM of another workspace gets NOT_FOUND and nothing changes', async () => {

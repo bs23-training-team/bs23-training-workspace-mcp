@@ -8,7 +8,6 @@ import {
   Min,
 } from 'class-validator';
 import {
-  SPRINT_OWNER_DECISIONS,
   SPRINT_REPORT_TYPES,
   SPRINT_SHEET_COLUMNS,
   type SprintReportType,
@@ -31,10 +30,6 @@ import { IsDay, trim } from './base.dto.js';
 /** The columns of the team sheet. The order is the order of the `SheetColumn` enum. */
 export const SHEET_COLUMNS = SPRINT_SHEET_COLUMNS;
 export type SheetColumnValue = (typeof SHEET_COLUMNS)[number];
-
-/** The decision a PM records on behalf of a task owner (P7, SRS DS-02.4). */
-const OWNER_DECISIONS = SPRINT_OWNER_DECISIONS;
-export type OwnerDecisionValue = (typeof OWNER_DECISIONS)[number];
 
 /** `GET /pm/sprint/weeks` — the weeks of a team (P1). */
 export class SprintWeeksQueryDto {
@@ -94,13 +89,6 @@ export class SaveCellDto {
   @IsInt()
   @Min(0)
   expectedVersion: number;
-}
-
-/** `POST /pm/sprint/tasks/:id/owner-reply` — record the owner's answer (P7, SRS DS-02.4). */
-export class OwnerReplyDto {
-  /** 'VERIFIED' or 'NOT_CONFIRMED'. */
-  @IsIn(OWNER_DECISIONS)
-  decision: OwnerDecisionValue;
 }
 
 /** `GET /pm/sprint/reports` — the sprint report (P6, SRS 5.4). */

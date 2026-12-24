@@ -10,15 +10,11 @@
 /**
  * The state of one topic for one learner.
  *
- * MASTERED is the fourth value: it is set by the PM when an assessment is finalised (FR-ASM-06),
- * never by the learner. The learner may set the other three.
+ * MASTERED is set by the PM when an assessment is finalised (FR-ASM-06). SELF_DONE and SKIPPED
+ * stay in the data, but no route sets them any more.
  */
 export const TOPIC_STATES = ['NOT_STARTED', 'SELF_DONE', 'SKIPPED', 'MASTERED'] as const;
 export type TopicState = (typeof TOPIC_STATES)[number];
-
-/** The states a learner may set on a topic through the learner endpoints. */
-export const LEARNER_SETTABLE_TOPIC_STATES = ['NOT_STARTED', 'SELF_DONE', 'SKIPPED'] as const;
-export type LearnerSettableTopicState = (typeof LEARNER_SETTABLE_TOPIC_STATES)[number];
 
 /** The kinds of completion the roadmap records. */
 export const COMPLETION_EVENT_TYPES = [
@@ -129,7 +125,7 @@ export interface RoadmapCourse {
     finalAssessment: CourseFinalAssessmentView;
 }
 
-/** Answer of GET /learning/roadmap. */
+/** Every course a learner is assigned, with the progress of each. Read by the trainee dashboard, the user summary and the PM learner roadmap. */
 export interface LearnerRoadmap {
     courses: RoadmapCourse[];
     /** The progress over every assigned course. */
@@ -137,17 +133,6 @@ export interface LearnerRoadmap {
         contentPct: number;
         masteryPct: number;
     };
-}
-
-// ---------- Topic state ----------
-
-/** Answer of PUT /learning/topics/:moduleId/state. */
-export interface TopicStateResult {
-    moduleId: string;
-    /** The state after the change. */
-    state: TopicState;
-    /** When the state was last changed, as an ISO string. */
-    updatedAt: string;
 }
 
 // ---------- Lesson progress ----------

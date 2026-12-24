@@ -198,21 +198,6 @@ describe('SprintRepository.findTasksForSheet', () => {
       lte: new Date('2026-11-29T00:00:00Z'),
     });
   });
-
-  it('asks for the verification, so a pending task can be marked', async () => {
-    const { repository, db } = makeRepository();
-    db.sprintTask.findMany.mockResolvedValue([]);
-
-    await repository.findTasksForSheet(
-      'w1',
-      ['BS23001'],
-      new Date('2026-11-22T00:00:00Z'),
-      new Date('2026-11-29T00:00:00Z'),
-    );
-
-    const call = db.sprintTask.findMany.mock.calls[0][0];
-    expect(call.select.verification).toBe(true);
-  });
 });
 
 describe('SprintRepository.findSheetCells', () => {

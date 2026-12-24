@@ -104,23 +104,6 @@ export interface PmReportResponse {
   versions: ReportVersionSummary[];
 }
 
-export interface TraineePublishedReportItem {
-  versionId: string;
-  reportId: string;
-  version: string;
-  periodType: ReportPeriodTypeDto;
-  periodStart: string;
-  periodEnd: string;
-  publishedById: string;
-  publishedByName: string;
-  publishedAt: string;
-}
-
-export interface TraineePublishedReportDetail extends TraineePublishedReportItem {
-  sections: ReportSectionData[];
-  visualSummary: ReportVisualSummary;
-}
-
 /** The user's own live report: their skill result, course and assessment results and XP, from the start of training until today. */
 export interface MyLiveReport {
   periodStart: string;

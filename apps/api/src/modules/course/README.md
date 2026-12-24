@@ -1,5 +1,6 @@
 # API module: `course`
 
+Every course is made by the AI pipeline below (`POST /courses/generate`). There is no route that makes a course by hand: `POST /courses` was removed, and `CourseService.createCourse` is called only by `AiCourseService`.
 
 ## Suggested layout
 

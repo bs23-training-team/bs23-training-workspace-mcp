@@ -16,7 +16,3 @@ export const learningValidation = (expectedType: new () => object) =>
         transform: true,
         expectedType,
     });
-
-/** Trims a string before it is validated, so " " is not accepted as a value. */
-export const trim = ({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value;

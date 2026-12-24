@@ -182,49 +182,4 @@ export class ReportsRepository {
       },
     });
   }
-
-  listPublishedVersionsForUser(workspaceId: string, userId: string) {
-    return this.prisma.reportVersion.findMany({
-      where: {
-        workspaceId,
-        publishedAt: { not: null },
-        report: { userId },
-      },
-      orderBy: { publishedAt: 'desc' },
-      include: {
-        report: {
-          select: {
-            id: true,
-            periodType: true,
-            periodStart: true,
-            periodEnd: true,
-          },
-        },
-        publishedBy: { select: { name: true } },
-      },
-    });
-  }
-
-  findPublishedVersionForUser(workspaceId: string, userId: string, versionId: string) {
-    return this.prisma.reportVersion.findFirst({
-      where: {
-        id: versionId,
-        workspaceId,
-        publishedAt: { not: null },
-        report: { userId },
-      },
-      include: {
-        report: {
-          select: {
-            id: true,
-            userId: true,
-            periodType: true,
-            periodStart: true,
-            periodEnd: true,
-          },
-        },
-        publishedBy: { select: { name: true } },
-      },
-    });
-  }
 }

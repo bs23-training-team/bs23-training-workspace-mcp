@@ -2,7 +2,9 @@
 
 **Owner:** E05 · **Requirements:** SRS LEARN-01–03 · PRD US16–US18
 
-Learning Roadmap: entitled courses, lessons, per-trainee topic state (Learning / Mark as done / Skip), progress. Mounts E03 exams.
+Learning Roadmap: entitled courses, lessons, per-trainee topic state (read only: no route sets a topic state any more, and existing states stay as they are), progress. Mounts E03 exams.
+
+The learner routes read one assigned course at a time: `GET /learning/roadmap/:courseId` and its topic and lesson routes. There is no route that returns every course at once; `LearningService.getRoadmap` stays for the trainee dashboard, the user summary and the PM learner roadmap (`GET /learning/users/:userId/roadmap`).
 
 ## Suggested layout
 
