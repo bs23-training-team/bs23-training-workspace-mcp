@@ -19,6 +19,10 @@ updates:
         update-types:
           - minor
           - patch
+    # Major updates are done by hand, each in its own PR.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
