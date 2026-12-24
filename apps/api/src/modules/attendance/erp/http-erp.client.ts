@@ -9,6 +9,7 @@ import type { ErpAttendanceRecord, ErpClient, ErpHoliday } from './erp.client.js
 export class HttpErpClient implements ErpClient {
   readonly mode = 'LIVE' as const;
 
+  // oxlint-disable-next-line no-unused-private-class-members -- kept for the v2 ERP client, which will read its settings from cfg; the parameter keeps the DI wiring and `new HttpErpClient(config)` working
   constructor(private readonly cfg: ConfigService) {}
 
   async fetchAttendance(): Promise<ErpAttendanceRecord[]> {
