@@ -1,7 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateTaskDto, UpdateTaskDto, HistoryQueryDto } from './sprint.dto.js';
-import { SaveCellDto, OwnerReplyDto, CreateSprintWeekDto } from './pm-sprint.dto.js';
+import { SaveCellDto, CreateSprintWeekDto } from './pm-sprint.dto.js';
 
 /**
  * The DTO rules are business rules of the PRD, so they are tested like any other rule:
@@ -123,14 +123,6 @@ describe('SaveCellDto', () => {
   it('refuses a negative expectedVersion', async () => {
     const dto = Object.assign(new SaveCellDto(), { ...valid, expectedVersion: -1 });
     expect(await errorsFor(dto)).toContain('expectedVersion');
-  });
-});
-
-describe('OwnerReplyDto', () => {
-  it('accepts the two decisions and refuses anything else', async () => {
-    expect(await errorsFor(Object.assign(new OwnerReplyDto(), { decision: 'VERIFIED' }))).toEqual([]);
-    expect(await errorsFor(Object.assign(new OwnerReplyDto(), { decision: 'NOT_CONFIRMED' }))).toEqual([]);
-    expect(await errorsFor(Object.assign(new OwnerReplyDto(), { decision: 'PENDING' }))).toContain('decision');
   });
 });
 

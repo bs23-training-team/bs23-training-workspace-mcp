@@ -362,20 +362,6 @@ export interface SprintSavedCellView {
   version: number;
 }
 
-/** The decision a PM records on behalf of a task owner (P7). */
-export const SPRINT_OWNER_DECISIONS = ['VERIFIED', 'NOT_CONFIRMED'] as const;
-export type SprintOwnerDecision = (typeof SPRINT_OWNER_DECISIONS)[number];
-
-/**
- * The answer of `POST /pm/sprint/tasks/:id/owner-reply`.
- *
- * The decision is recorded **once**: the write is conditional on the task still being
- * `PENDING`, so two PMs pressing the button at the same moment produce exactly one decision.
- * The loser gets `409 ALREADY_DECIDED`. The answer is the **whole task** after the decision,
- * so the UI can redraw the row without a second call.
- */
-export type SprintOwnerReplyView = SprintTaskView;
-
 // -----------------------------------------------------------------------------
 // The cross-module payloads
 // -----------------------------------------------------------------------------

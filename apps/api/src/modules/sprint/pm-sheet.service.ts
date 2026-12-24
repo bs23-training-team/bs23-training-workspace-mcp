@@ -18,8 +18,7 @@ import type {
  * The PM's sheet rules: the sprint weeks (P1, P2), the team sheet (P3), the cell edit (P4)
  * and the XLSX export (P5).
  *
- * These are the **PM's** rules, so they live beside `PmSprintService` rather than in the
- * user-side `SprintService`.
+ * These are the **PM's** rules, so they live here rather than in the user-side `SprintService`.
  *
  * The rules:
  * - a PM works only on **their own teams** (PRD BR-08, SRS DS-06.5): somebody else's team
