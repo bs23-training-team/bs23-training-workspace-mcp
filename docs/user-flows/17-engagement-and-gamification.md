@@ -65,10 +65,10 @@ flowchart LR
     PM["PM /pm/gamification"] --> R1["XP rules: GET and PUT /pm/xp-rules (sprint cutoff, XP amounts, kudos limits)"]
     PM --> R2["Levels: GET /levels, PUT /pm/levels (422 LEVELS_EMPTY when none)"]
     PM --> R3["Badges: POST /pm/badges, POST /pm/badges/:id/retire, POST /pm/badges/:id/awards (special badges need evidence), POST /pm/badge-awards/:id/revoke (needs a reason)"]
-    PM --> R4["Streak freezes: POST and GET /pm/streak-freezes"]
+    PM --> R4["Streak freezes: POST /pm/streak-freezes (no route lists them)"]
     PM --> R5["Quests: POST /pm/quests, POST /pm/quests/:id/progress, POST /pm/quests/:id/verify"]
     PM --> R6["Growth: GET /pm/growth-summary, GET /pm/users/:id/growth"]
-    T["Trainee /trainee/gamification"] --> T1["GET /me/growth, /me/growth/insights, /me/xp-events, /me/streak-freezes"]
+    T["Trainee /trainee/gamification"] --> T1["GET /me/growth, /me/growth/insights, /me/xp-events"]
     T --> T2["GET /badges, /quests, /me/quest-progress"]
     T --> T3["GET /leaderboard, /me/leaderboard-standing, GET and PUT /me/leaderboard-preference"]
 ```

@@ -4,6 +4,8 @@
 
 Login, PM signup, sessions, sign-out, password/recovery, current user (`/me`), account and photo.
 
+There is no route that lists the sessions of an account or ends one chosen session. A session ends at sign-out, at a password change (the other sessions), at a password reset (by link or by a PM) or when a refresh replay is detected.
+
 ## Suggested layout
 
 ```

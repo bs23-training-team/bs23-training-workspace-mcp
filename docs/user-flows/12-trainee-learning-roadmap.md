@@ -66,6 +66,8 @@ flowchart LR
 
 Facts from `course/module-unlock.ts`: only a completed lesson counts. A PM never meets the lock (the PM pages `/pm/courses/:courseId/...` read the course directly). No route sets a topic state any more (`PUT /learning/topics/:moduleId/state` was removed). A state already stored in `LearnerTopicState` stays as it is and the roadmap still reads it.
 
+There is no route that reads every course of a trainee at once: the web reads one course at a time (`GET /learning/roadmap/:courseId`). `LearningService.getRoadmap` (all assigned courses) stays for the trainee dashboard, the user summary and the PM's learner roadmap below.
+
 ## The PM's view of one trainee
 
 On `/pm/trainees/:id` the PM reads `GET /learning/users/:userId/roadmap` (Roles PM) and `GET /assessment/users/:userId/skill-profile`.

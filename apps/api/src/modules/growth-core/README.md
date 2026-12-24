@@ -42,14 +42,14 @@ growth-core/
 | `GET /pm/xp-events?status=&userId=&cursor=&limit=` (review queue over every active user; `status` is one status or several joined by commas, e.g. `PENDING,HELD`; each event carries the user's name and `managedByYou`, always true; the queue also lists archived users) | PM |
 | `GET /pm/xp-rules`, `PUT /pm/xp-rules` | PM |
 | `GET /levels` (any), `PUT /pm/levels` | any / PM |
-| `POST /pm/streak-freezes`, `GET /pm/streak-freezes?userId=` (any user of the workspace; each freeze says `managedByYou`, always true) | PM |
+| `POST /pm/streak-freezes` (any user of the workspace; the freeze is stored with its private reason and the streak counts it at once. No route lists freezes) | PM |
 | `POST /pm/badges` (`kind` optional: a rule means Behavioral, no rule means Special), `POST /pm/badges/:id/retire`, `POST /pm/badges/:id/awards`, `POST /pm/badge-awards/:id/revoke` | PM |
 | `GET /badges?cursor=&limit=` (a user: own award and progress; a PM: every badge with who holds it, each award marked `managedByYou` (always true); an automatic award shows no awarding PM. Evidence: a user gets it for their own awards; a PM for every award. A PM's badge carries the first 20 holders and `awardsNextCursor`) | any |
 | `GET /pm/badges/:id/awards?cursor=&limit=` (the next holders of one badge) | PM |
 | `GET /pm/growth-summary?cursor=` (one line per user: XP, level, streak, `managedByYou`, always true; the users come from `visibility/pm-visible-users.ts`, the directory's rule) | PM |
 | `GET /pm/users/:id/growth` (one user's level, XP, streak and held badges, for a profile screen; any user of the workspace, archived ones too) | PM |
 | `GET /me/growth/insights` (`week`: the Sunday-to-Saturday streak days; `xpBySource`: AWARDED XP per source; `kudosXp`: XP of each received kudos) | user |
-| `GET /me/growth` (level, `nextLevel` and `xpToNext`), `GET /me/xp-events?cursor=&limit=` (no `flag`: "Suspicious exchange" is a PM's information), `GET /me/streak-freezes` | user |
+| `GET /me/growth` (level, `nextLevel` and `xpToNext`), `GET /me/xp-events?cursor=&limit=` (no `flag`: "Suspicious exchange" is a PM's information) | user |
 
 ## Ports and stand-ins
 
