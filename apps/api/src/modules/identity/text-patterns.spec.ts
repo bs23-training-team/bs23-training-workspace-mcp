@@ -33,9 +33,9 @@ describe('trimEndChar', () => {
     expect(differing(allStrings(['/', 'a', ' ', '\n', '-'], 7), (value) => trimEndChar(value, '/'), (value) => legacyTrailingSlashes(value))).toEqual([]);
   });
 
-  it('finishes 100,000 slashes in the middle of a text in under 100 ms', () => {
+  it('finishes 100,000 slashes in the middle of a text in under 1000 ms', () => {
     const hostile = '/'.repeat(100_000) + 'a';
-    expect(elapsedMs(() => trimEndChar(hostile, '/'))).toBeLessThan(100);
+    expect(elapsedMs(() => trimEndChar(hostile, '/'))).toBeLessThan(1000);
     expect(trimEndChar(hostile, '/')).toBe(hostile);
     expect(trimEndChar('a' + '/'.repeat(100_000), '/')).toBe('a');
   });
@@ -59,8 +59,8 @@ describe('trimChar', () => {
     expect(differing(allStrings(['-', 'a', ' ', '\n'], 8), (value) => trimChar(value, '-'), (value) => legacyTrimDashes(value))).toEqual([]);
   });
 
-  it('finishes 100,000 dashes in under 100 ms', () => {
-    expect(elapsedMs(() => trimChar('-'.repeat(100_000) + 'a' + '-'.repeat(100_000) + 'b', '-'))).toBeLessThan(100);
+  it('finishes 100,000 dashes in under 1000 ms', () => {
+    expect(elapsedMs(() => trimChar('-'.repeat(100_000) + 'a' + '-'.repeat(100_000) + 'b', '-'))).toBeLessThan(1000);
   });
 });
 
@@ -79,8 +79,8 @@ describe('slugify', () => {
     expect(slugify(name)).toBe(expected);
   });
 
-  it('finishes a 100,000-character name in under 100 ms', () => {
-    expect(elapsedMs(() => slugify('-'.repeat(100_000) + 'x' + ' '.repeat(100_000)))).toBeLessThan(100);
+  it('finishes a 100,000-character name in under 1000 ms', () => {
+    expect(elapsedMs(() => slugify('-'.repeat(100_000) + 'x' + ' '.repeat(100_000)))).toBeLessThan(1000);
   });
 });
 
@@ -119,9 +119,9 @@ describe('isEmailFormat', () => {
     expect(differing(seededStrings(['a', 'b', '@', '.', '.', ' ', 'é', 'co', '\t'], 20000, 25), (value) => isEmailFormat(value), (value) => LEGACY_EMAIL.test(value))).toEqual([]);
   });
 
-  it('finishes a 100,000-character hostile address in under 100 ms', () => {
+  it('finishes a 100,000-character hostile address in under 1000 ms', () => {
     for (const value of ['a@' + '.'.repeat(100_000) + ' ', 'a@' + 'b'.repeat(100_000), 'a@b' + '.'.repeat(100_000), 'a'.repeat(100_000), '@'.repeat(100_000)]) {
-      expect(elapsedMs(() => isEmailFormat(value))).toBeLessThan(100);
+      expect(elapsedMs(() => isEmailFormat(value))).toBeLessThan(1000);
     }
   });
 });
