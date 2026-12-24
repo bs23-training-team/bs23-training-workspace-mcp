@@ -32,6 +32,7 @@ import type { Role } from "@/lib/types";
 import { NotificationBell } from "@/features/notifications";
 import { cn, RESOURCE_LABEL } from "@/lib/utils";
 import { Alert, Avatar, Button, Loading } from "@/components/ui/ui";
+import { Scrim } from "@/components/ui/scrim";
 
 const PM_NAV = [
   { href: "/pm/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -189,7 +190,7 @@ export function AppShell({ role, children }: { role: Role; children: ReactNode }
       {!hideNav && <aside className="no-print sticky top-0 hidden h-screen w-64 shrink-0 border-r border-line bg-white lg:block">{sidebar}</aside>}
       {open && !hideNav && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setOpen(false)} />
+          <Scrim label="Close menu" className="bg-slate-900/40" onClose={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 bg-white shadow-xl">
             <button className="absolute right-3 top-4 rounded p-1" onClick={() => setOpen(false)} aria-label="Close menu">
               <X className="h-5 w-5" />

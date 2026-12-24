@@ -13,10 +13,10 @@ export function LessonMarkdown({ markdown }: { markdown: string }) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-          h1: (props) => <h1 className="mt-6 border-b border-line pb-2 text-xl font-semibold text-ink first:mt-0" {...props} />,
-          h2: (props) => <h2 className="mt-6 text-lg font-semibold text-ink first:mt-0" {...props} />,
-          h3: (props) => <h3 className="mt-5 text-base font-semibold text-ink first:mt-0" {...props} />,
-          h4: (props) => <h4 className="mt-4 text-sm font-semibold text-ink first:mt-0" {...props} />,
+          h1: ({ children, ...props }) => <h1 className="mt-6 border-b border-line pb-2 text-xl font-semibold text-ink first:mt-0" {...props}>{children}</h1>,
+          h2: ({ children, ...props }) => <h2 className="mt-6 text-lg font-semibold text-ink first:mt-0" {...props}>{children}</h2>,
+          h3: ({ children, ...props }) => <h3 className="mt-5 text-base font-semibold text-ink first:mt-0" {...props}>{children}</h3>,
+          h4: ({ children, ...props }) => <h4 className="mt-4 text-sm font-semibold text-ink first:mt-0" {...props}>{children}</h4>,
           p: (props) => <p className="mt-3 first:mt-0" {...props} />,
           ul: (props) => <ul className="mt-3 list-disc space-y-1 pl-6" {...props} />,
           ol: (props) => <ol className="mt-3 list-decimal space-y-1 pl-6" {...props} />,
