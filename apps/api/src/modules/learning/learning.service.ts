@@ -8,13 +8,10 @@ import type {
     CompletionEventType,
     CourseProgress,
     LearnerRoadmap,
-    LearnerSettableTopicState,
     LessonCompletionResult,
     RoadmapCourse,
     RoadmapLesson,
     RoadmapTopic,
-    TopicState,
-    TopicStateResult,
 } from '@bs23/contracts';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -326,156 +323,6 @@ export class LearningService {
     // ------------------------------------------------------------------
     // Writing
     // ------------------------------------------------------------------
-
-    /**
-     * Put one topic of an assigned course in the state the learner chose.
-     *
-     * Only NOT_STARTED, SELF_DONE and SKIPPED are accepted. MASTERED belongs to the PM who
-     * finalises an assessment (FR-ASM-06), so it can neither be set nor undone from here.
-     *
-     * The state is stored as one row per learner and topic (`@@unique([userId, moduleId])`), so a
-     * second change updates the same row.
-     *
-     * The write runs in a transaction under the per-user advisory lock, so two requests of the
-     * same learner are **serialised**: the second one reads what the first one wrote. The
-     * completion event is written in that same transaction, so the state and its event always
-     * commit together (architecture.md section 3.4: "domain state and its outbox event are
-     * committed together").
-     *
-     * A topic that is already MASTERED is protected by the **database**, not by a check that
-     * ran a moment earlier: the write carries `state <> 'MASTERED'` in its `where`, so a PM who
-     * masters the topic between our read and our write wins. The row is not overwritten and the
-     * learner is refused.
-     */
-    async setTopicState(
-        actor: LearnerActor,
-        moduleId: string,
-        state: LearnerSettableTopicState,
-    ): Promise<TopicStateResult> {
-        await this.requireAssignedModule(actor, moduleId);
-        // SELF_DONE and SKIPPED never unlock the next module, and no state may be set on a locked one.
-        await assertModuleUnlocked(this.prisma, actor.workspaceId, actor.userId, moduleId);
-
-        return this.prisma.$transaction(async (tx) => {
-            // Serialises the writes of this learner: the read below sees the previous write.
-            await lockUser(tx, actor.userId);
-
-            const existing = await tx.learnerTopicState.findUnique({
-                where: { userId_moduleId: { userId: actor.userId, moduleId } },
-                select: { id: true, state: true },
-            });
-
-            // A topic that the PM has mastered cannot be moved by the learner.
-            if (existing?.state === 'MASTERED') {
-                throw new ForbiddenException(
-                    'This topic is already mastered and cannot be changed.',
-                );
-            }
-
-            const saved = await this.writeTopicState(tx, actor, moduleId, state, existing);
-
-            // The event belongs to a **change** of state: putting a topic in the state it is
-            // already in records nothing, and putting it back to NOT_STARTED is a reset, not a
-            // completion. Two different states that arrive together are two real transitions, so
-            // each of them records its own event.
-            const eventType = this.eventTypeOf(state);
-
-            if (eventType && existing?.state !== state) {
-                await this.recordCompletionEvent(tx, actor, {
-                    type: eventType,
-                    moduleId,
-                });
-            }
-
-            return {
-                moduleId: saved.moduleId,
-                state: saved.state,
-                updatedAt: saved.updatedAt.toISOString(),
-            };
-        });
-    }
-
-    /**
-     * Writes the state of a topic without ever overwriting a MASTERED row.
-     *
-     * The update carries `state <> 'MASTERED'` in its `where`, so the database itself refuses a
-     * write that would downgrade a topic the PM has mastered. The sprint module uses the same
-     * shape (`updateMany` with the condition in the `where`) for its "decide once" rule: a plain
-     * `update` cannot express "only while it is still in this state".
-     *
-     * A row that does not exist yet is created. The unique index on `[userId, moduleId]` is the
-     * one that decides who creates it, so a second creator gets a unique violation and retries
-     * as an update. That insert runs in a **savepoint**: a unique violation aborts the whole
-     * transaction in PostgreSQL, so without the savepoint the retry would fail as well. The
-     * sprint module does the same for its carry-forward copy.
-     */
-    private async writeTopicState(
-        tx: Tx,
-        actor: LearnerActor,
-        moduleId: string,
-        state: LearnerSettableTopicState,
-        existing: { id: string; state: string } | null,
-    ): Promise<{ moduleId: string; state: TopicState; updatedAt: Date }> {
-        if (!existing) {
-            try {
-                return await tx.$transaction(
-                    async (savepoint) =>
-                        savepoint.learnerTopicState.create({
-                            data: {
-                                workspaceId: actor.workspaceId,
-                                userId: actor.userId,
-                                moduleId,
-                                state,
-                            },
-                            select: { moduleId: true, state: true, updatedAt: true },
-                        }),
-                    { isolationLevel: 'ReadCommitted' },
-                );
-            } catch (error) {
-                // Somebody created the row in the meantime: the index refused the second one.
-                // Fall through to the conditional update below.
-                if (!isUniqueViolation(error)) {
-                    throw error;
-                }
-            }
-        }
-
-        const { count } = await tx.learnerTopicState.updateMany({
-            where: {
-                userId: actor.userId,
-                moduleId,
-                state: { not: 'MASTERED' },
-            },
-            data: { state },
-        });
-
-        if (count === 0) {
-            // The row is MASTERED (the PM mastered it while we were working) or it is gone.
-            const current = await tx.learnerTopicState.findUnique({
-                where: { userId_moduleId: { userId: actor.userId, moduleId } },
-                select: { state: true },
-            });
-
-            if (current?.state === 'MASTERED') {
-                throw new ForbiddenException(
-                    'This topic is already mastered and cannot be changed.',
-                );
-            }
-
-            throw new NotFoundException('Topic not found.');
-        }
-
-        const saved = await tx.learnerTopicState.findUnique({
-            where: { userId_moduleId: { userId: actor.userId, moduleId } },
-            select: { moduleId: true, state: true, updatedAt: true },
-        });
-
-        if (!saved) {
-            throw new NotFoundException('Topic not found.');
-        }
-
-        return saved;
-    }
 
     /**
      * Mark one lesson of an assigned course as done.
@@ -819,19 +666,6 @@ export class LearningService {
                 lessonId: event.lessonId ?? null,
             },
         });
-    }
-
-    /** The event a topic state records, or null when the state is not a completion. */
-    private eventTypeOf(state: TopicState): CompletionEventType | null {
-        if (state === 'SELF_DONE') {
-            return 'TOPIC_SELF_DONE';
-        }
-
-        if (state === 'SKIPPED') {
-            return 'TOPIC_SKIPPED';
-        }
-
-        return null;
     }
 
     // ------------------------------------------------------------------

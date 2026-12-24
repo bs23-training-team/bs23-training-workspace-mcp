@@ -15,7 +15,6 @@ describe('LearningController', () => {
         getCourse: vi.fn(),
         getTopic: vi.fn(),
         getLesson: vi.fn(),
-        setTopicState: vi.fn(),
         completeLesson: vi.fn(),
     };
     const controller = new LearningController(learning as never);
@@ -59,14 +58,7 @@ describe('LearningController', () => {
         );
     });
 
-    it('passes the chosen topic state and the video flag to the service', async () => {
-        await controller.setTopicState(learnerReq, 'm1', { state: 'SELF_DONE' });
-        expect(learning.setTopicState).toHaveBeenCalledWith(
-            { role: 'USER', userId: 'BS23001', workspaceId: 'ws1' },
-            'm1',
-            'SELF_DONE',
-        );
-
+    it('passes the video flag to the service', async () => {
         await controller.completeLesson(learnerReq, 'l1', { videoCompleted: true });
         expect(learning.completeLesson).toHaveBeenCalledWith(
             { role: 'USER', userId: 'BS23001', workspaceId: 'ws1' },
@@ -87,13 +79,9 @@ describe('LearningController', () => {
         expect(() => controller.getCourse({}, 'c1')).toThrow(UnauthorizedException);
         expect(() => controller.getTopic({}, 'c1', 'm1')).toThrow(UnauthorizedException);
         expect(() => controller.getLesson({}, 'c1', 'l1')).toThrow(UnauthorizedException);
-        expect(() => controller.setTopicState({}, 'm1', { state: 'SELF_DONE' })).toThrow(
-            UnauthorizedException,
-        );
         expect(() => controller.completeLesson({}, 'l1', {})).toThrow(UnauthorizedException);
 
         expect(learning.getRoadmap).not.toHaveBeenCalled();
-        expect(learning.setTopicState).not.toHaveBeenCalled();
         expect(learning.completeLesson).not.toHaveBeenCalled();
     });
 });

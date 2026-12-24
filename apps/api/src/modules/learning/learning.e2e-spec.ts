@@ -243,43 +243,6 @@ describe('learning roadmap (database)', () => {
         expect(roadmap.courses).toHaveLength(0);
     });
 
-    it('stores the topic state in the database', async () => {
-        const result = await service.setTopicState(actor(), moduleId, 'SELF_DONE');
-
-        expect(result.state).toBe('SELF_DONE');
-
-        // Read back with the second client: the row is really in the database.
-        const row = await reader.learnerTopicState.findUnique({
-            where: { userId_moduleId: { userId: LEARNER, moduleId } },
-        });
-
-        expect(row).not.toBeNull();
-        expect(row?.state).toBe('SELF_DONE');
-        expect(row?.workspaceId).toBe(WS);
-        expect(row?.userId).toBe(LEARNER);
-    });
-
-    it('stores the completion event of the topic in the database', async () => {
-        const events = await reader.completionEvent.findMany({
-            where: { workspaceId: WS, userId: LEARNER, type: 'TOPIC_SELF_DONE' },
-        });
-
-        expect(events).toHaveLength(1);
-        expect(events[0].moduleId).toBe(moduleId);
-        expect(events[0].lessonId).toBeNull();
-    });
-
-    it('keeps one row per learner and topic when the state changes again', async () => {
-        await service.setTopicState(actor(), moduleId, 'SKIPPED');
-
-        const rows = await reader.learnerTopicState.findMany({
-            where: { workspaceId: WS, userId: LEARNER },
-        });
-
-        expect(rows).toHaveLength(1);
-        expect(rows[0].state).toBe('SKIPPED');
-    });
-
     it('stores the lesson progress in the database', async () => {
         const result = await service.completeLesson(actor(), lessonId);
 
@@ -351,21 +314,16 @@ describe('learning roadmap (database)', () => {
         ).rejects.toThrow(/not found/i);
     });
 
-    it('refuses to change a topic that is already mastered', async () => {
+    it('reads a topic the PM has mastered as mastered', async () => {
         // The PM verifies the mastery: E05 only reads it, it never writes it.
-        await reader.learnerTopicState.update({
+        await reader.learnerTopicState.upsert({
             where: { userId_moduleId: { userId: LEARNER, moduleId } },
-            data: { state: 'MASTERED' },
+            create: { workspaceId: WS, userId: LEARNER, moduleId, state: 'MASTERED' },
+            update: { state: 'MASTERED' },
         });
 
-        await expect(service.setTopicState(actor(), moduleId, 'SELF_DONE')).rejects.toThrow(
-            /mastered/i,
-        );
-
-        const row = await reader.learnerTopicState.findUnique({
-            where: { userId_moduleId: { userId: LEARNER, moduleId } },
-        });
-        expect(row?.state).toBe('MASTERED');
+        const topic = await service.getTopic(actor(), courseId, moduleId);
+        expect(topic.state).toBe('MASTERED');
     });
 
     it('shows the mastery in the progress once a topic is mastered', async () => {
@@ -430,29 +388,6 @@ describe('learning roadmap (database)', () => {
                 orderBy: { occurredAt: 'asc' },
             });
 
-        /**
-         * The topic completion events of one topic, read back with the second client.
-         *
-         * The order is a **total** order: `occurredAt` alone is a millisecond timestamp, and two
-         * transitions that are serialised by the advisory lock can land in the same millisecond.
-         * `id` breaks that tie, so the history this returns has one definite order and the test
-         * can compare it with the stored state without guessing.
-         */
-        const topicEvents = async (moduleId: string) =>
-            reader.completionEvent.findMany({
-                where: {
-                    workspaceId: WS,
-                    userId: LEARNER,
-                    moduleId,
-                    type: { in: ['TOPIC_SELF_DONE', 'TOPIC_SKIPPED'] },
-                },
-                orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
-            });
-
-        /** The topic state that an event type means. */
-        const stateOfEvent = (type: string): 'SELF_DONE' | 'SKIPPED' =>
-            type === 'TOPIC_SKIPPED' ? 'SKIPPED' : 'SELF_DONE';
-
         it('writes one progress row and one event when a lesson is completed twice at once', async () => {
             const { lessonId } = await freshRace();
 
@@ -512,96 +447,10 @@ describe('learning roadmap (database)', () => {
             expect(await lessonEvents(lessonId)).toHaveLength(1);
         });
 
-        it('writes one state row and one event when the same state is set twice at once', async () => {
-            const { moduleId } = await freshRace();
+        it('writes the progress and its event together, or writes neither', async () => {
+            const { lessonId } = await freshRace();
 
-            await Promise.all([
-                service.setTopicState(actor(), moduleId, 'SELF_DONE'),
-                service.setTopicState(actor(), moduleId, 'SELF_DONE'),
-            ]);
-
-            const rows = await reader.learnerTopicState.findMany({
-                where: { workspaceId: WS, userId: LEARNER, moduleId },
-            });
-            expect(rows).toHaveLength(1);
-            expect(rows[0].state).toBe('SELF_DONE');
-
-            // The second request changed nothing, so it recorded no second event.
-            const events = await topicEvents(moduleId);
-            expect(events).toHaveLength(1);
-            expect(events[0].type).toBe('TOPIC_SELF_DONE');
-        });
-
-        it('records both transitions when two different states arrive at once', async () => {
-            const { moduleId } = await freshRace();
-
-            // Two different states are two real transitions. The advisory lock serialises the two
-            // requests, but **which** one goes first is not known here and must not be assumed:
-            // `Promise.all` fires them together and the lock hands the topic to whichever
-            // transaction asks first. The test therefore reads the order back from the database
-            // instead of predicting it.
-            await Promise.all([
-                service.setTopicState(actor(), moduleId, 'SELF_DONE'),
-                service.setTopicState(actor(), moduleId, 'SKIPPED'),
-            ]);
-
-            const row = await reader.learnerTopicState.findUnique({
-                where: { userId_moduleId: { userId: LEARNER, moduleId } },
-            });
-
-            const events = await topicEvents(moduleId);
-            const types = events.map((event) => event.type);
-
-            // Both transitions are represented. The comparison is on a **copy**, so the history
-            // keeps its real order for the assertions below.
-            expect([...types].sort()).toEqual(['TOPIC_SELF_DONE', 'TOPIC_SKIPPED']);
-
-            // The history has exactly two entries and they are the two different states, so the
-            // last one is the transition that won the race.
-            expect(events).toHaveLength(2);
-            expect(types[0]).not.toBe(types[1]);
-
-            // The stored state is the one the **last** event in the real history means. This is
-            // the order the database reports, not an assumed one.
-            const lastType = types[types.length - 1];
-            expect(row?.state).toBe(stateOfEvent(lastType));
-
-            // And the other way round: the first event means the state that was replaced, so the
-            // two events together tell the whole story of the two transitions.
-            expect(stateOfEvent(types[0])).not.toBe(row?.state);
-            expect(stateOfEvent(types[0])).toBe(types[0] === 'TOPIC_SELF_DONE' ? 'SELF_DONE' : 'SKIPPED');
-        });
-
-        it('never overwrites a topic the PM masters while the learner writes', async () => {
-            const { moduleId } = await freshRace();
-
-            // The topic is mastered by the PM while the learner is putting it in a state. The
-            // write carries the rule in the database, so the mastery wins.
-            await reader.learnerTopicState.upsert({
-                where: { userId_moduleId: { userId: LEARNER, moduleId } },
-                create: {
-                    workspaceId: WS,
-                    userId: LEARNER,
-                    moduleId,
-                    state: 'MASTERED',
-                },
-                update: { state: 'MASTERED' },
-            });
-
-            await expect(service.setTopicState(actor(), moduleId, 'SELF_DONE')).rejects.toThrow(
-                /mastered/i,
-            );
-
-            const row = await reader.learnerTopicState.findUnique({
-                where: { userId_moduleId: { userId: LEARNER, moduleId } },
-            });
-            expect(row?.state).toBe('MASTERED');
-        });
-
-        it('writes the state and its event together, or writes neither', async () => {
-            const { moduleId } = await freshRace();
-
-            // The event cannot be written on its own: when it fails, the state rolls back too.
+            // The event cannot be written on its own: when it fails, the progress rolls back too.
             // The proxy replaces the event write on the transaction handle as well, because that
             // is where the service writes it.
             const brokenTx = (tx: unknown) =>
@@ -640,13 +489,13 @@ describe('learning roadmap (database)', () => {
 
             const broken = failing.get(LearningService);
 
-            await expect(
-                broken.setTopicState(actor(), moduleId, 'SELF_DONE'),
-            ).rejects.toThrow(/the event cannot be written/);
+            await expect(broken.completeLesson(actor(), lessonId)).rejects.toThrow(
+                /the event cannot be written/,
+            );
 
-            // The state was not left behind without its event.
-            const row = await reader.learnerTopicState.findUnique({
-                where: { userId_moduleId: { userId: LEARNER, moduleId } },
+            // The progress was not left behind without its event.
+            const row = await reader.lessonProgress.findUnique({
+                where: { userId_lessonId: { userId: LEARNER, lessonId } },
             });
             expect(row).toBeNull();
         });

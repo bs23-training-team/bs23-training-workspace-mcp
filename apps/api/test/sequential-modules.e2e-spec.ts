@@ -119,6 +119,13 @@ describe.skipIf(!url)('sequential modules against PostgreSQL', () => {
   const http = (method: 'get' | 'post' | 'put', path: string, token: string) =>
     request(app.getHttpServer())[method](path).set('Authorization', `Bearer ${token}`);
   const complete = (lessonId: string) => http('post', `/learning/lessons/${lessonId}/complete`, learner).send({});
+  /** No route sets a topic state any more; states already in the data are written here. */
+  const setTopicState = (moduleId: string, state: 'SELF_DONE' | 'SKIPPED') =>
+    prisma.learnerTopicState.upsert({
+      where: { userId_moduleId: { userId, moduleId } },
+      create: { workspaceId, userId, moduleId, state },
+      update: { state },
+    });
   const roadmap = async () => (await http('get', `/learning/roadmap/${courseId}`, learner).expect(200)).body as { topics: { id: string; locked: boolean }[] };
 
   it('an assignment queues no LESSON_QUIZ task', async () => {
@@ -140,7 +147,6 @@ describe.skipIf(!url)('sequential modules against PostgreSQL', () => {
     expect((await http('get', `/learning/roadmap/${courseId}/lessons/${l3}`, learner).expect(403)).body.message).toBe(LOCKED);
     expect((await http('get', `/courses/lessons/${l3}`, learner).expect(403)).body.message).toBe(LOCKED);
     expect((await complete(l3).expect(403)).body.message).toBe(LOCKED);
-    expect((await http('put', `/learning/topics/${m2}/state`, learner).send({ state: 'SELF_DONE' }).expect(403)).body.message).toBe(LOCKED);
     expect(await prisma.lessonProgress.count({ where: { workspaceId } })).toBe(0);
     expect(await prisma.learnerTopicState.count({ where: { workspaceId } })).toBe(0);
     // Module 1 is open.
@@ -148,9 +154,9 @@ describe.skipIf(!url)('sequential modules against PostgreSQL', () => {
     await http('get', `/learning/roadmap/${courseId}/topics/${modules[0]}`, learner).expect(200);
   });
 
-  it('SELF_DONE and SKIPPED on module 1 do not unlock module 2', async () => {
-    for (const state of ['SELF_DONE', 'SKIPPED']) {
-      await http('put', `/learning/topics/${modules[0]}/state`, learner).send({ state }).expect(200);
+  it('SELF_DONE and SKIPPED on module 1 (states already in the data) do not unlock module 2', async () => {
+    for (const state of ['SELF_DONE', 'SKIPPED'] as const) {
+      await setTopicState(modules[0], state);
       expect((await roadmap()).topics.map((t) => t.locked)).toEqual([false, true, true]);
       await complete(lessons[2]).expect(403);
     }
@@ -172,7 +178,7 @@ describe.skipIf(!url)('sequential modules against PostgreSQL', () => {
     await http('get', `/learning/roadmap/${courseId}/topics/${modules[1]}`, learner).expect(200);
     await http('get', `/courses/lessons/${lessons[2]}`, learner).expect(200);
     await complete(lessons[2]).expect(201);
-    await http('put', `/learning/topics/${modules[1]}/state`, learner).send({ state: 'SKIPPED' }).expect(200);
+    await setTopicState(modules[1], 'SKIPPED');
     // Module 3 follows module 2's lessons.
     expect((await roadmap()).topics.map((t) => t.locked)).toEqual([false, false, false]);
     const course = (await http('get', `/courses/${courseId}`, learner).expect(200)).body as { modules: { completed: boolean }[] };

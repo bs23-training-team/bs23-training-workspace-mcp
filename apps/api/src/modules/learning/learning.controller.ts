@@ -4,19 +4,16 @@ import {
     Get,
     Param,
     Post,
-    Put,
     Req,
     UseGuards,
 } from '@nestjs/common';
 
 import type {
     LearnerRoadmap,
-    LearnerSettableTopicState,
     LessonCompletionResult,
     RoadmapCourse,
     RoadmapLesson,
     RoadmapTopic,
-    TopicStateResult,
 } from '@bs23/contracts';
 
 import { Roles } from '../identity/decorators/access.decorators.js';
@@ -24,7 +21,7 @@ import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../identity/guards/roles.guard.js';
 
 import { learningValidation } from './dto/base.dto.js';
-import { CompleteLessonDto, SetTopicStateDto } from './dto/learning.dto.js';
+import { CompleteLessonDto } from './dto/learning.dto.js';
 import { requireLearnerActor, type RequestWithActor } from './learning.actor.js';
 import { LearningService } from './learning.service.js';
 
@@ -74,24 +71,6 @@ export class LearningController {
         @Param('lessonId') lessonId: string,
     ): Promise<RoadmapLesson & { moduleId: string }> {
         return this.learning.getLesson(requireLearnerActor(req), courseId, lessonId);
-    }
-
-    /**
-     * Put a topic in the state the learner chose: NOT_STARTED, SELF_DONE or SKIPPED.
-     *
-     * MASTERED is refused here: it is set by the PM when an assessment is finalised.
-     */
-    @Put('topics/:moduleId/state')
-    setTopicState(
-        @Req() req: RequestWithActor,
-        @Param('moduleId') moduleId: string,
-        @Body(learningValidation(SetTopicStateDto)) dto: SetTopicStateDto,
-    ): Promise<TopicStateResult> {
-        return this.learning.setTopicState(
-            requireLearnerActor(req),
-            moduleId,
-            dto.state as LearnerSettableTopicState,
-        );
     }
 
     /** Mark a lesson of an assigned course as done. */
