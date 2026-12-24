@@ -18,7 +18,6 @@ function setup() {
     findOne: vi.fn(),
     findLesson: vi.fn(),
     createCourse: vi.fn(),
-    findBySlug: vi.fn(),
     assertAssignedTo: vi.fn().mockResolvedValue({ dueDate: null }),
     courseIdOfModule: vi.fn().mockResolvedValue('c1'),
     assertModuleUnlockedFor: vi.fn().mockResolvedValue(undefined),
@@ -300,15 +299,6 @@ describe('CourseController: a trainee reads only the courses assigned to them', 
     courseService.assertAssignedTo.mockResolvedValueOnce({ dueDate: null });
     await expect(controller.findOne(userReq, 'c1')).resolves.toMatchObject({ dueDate: null });
     expect(await controller.findOne(req, 'c1')).not.toHaveProperty('dueDate');
-  });
-
-  it('GET /courses/slug/:slug: a USER without an assignment gets 404; a PM is not checked', async () => {
-    const { controller, courseService } = setup();
-    courseService.findBySlug.mockResolvedValue(course);
-    courseService.assertAssignedTo.mockRejectedValue(new NotFoundException('Course not found'));
-    await expect(controller.findBySlug(userReq, 'react')).rejects.toBeInstanceOf(NotFoundException);
-    expect(courseService.assertAssignedTo).toHaveBeenCalledWith('w1', 'BS23001', 'c1');
-    await expect(controller.findBySlug(req, 'react')).resolves.toMatchObject({ id: 'c1' });
   });
 
   it('GET /courses/lessons/:id: a USER without an assignment gets 404 before any unlock check or file read', async () => {

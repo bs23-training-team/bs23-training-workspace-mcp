@@ -165,16 +165,6 @@ export class CourseController {
     return { ...rest, markdown };
   }
 
-  @Get('slug/:slug')
-  async findBySlug(
-    @Req() req: AuthenticatedRequest,
-    @Param('slug') slug: string,
-  ) {
-    const course = await this.courseService.findBySlug(req.user.workspaceId, slug);
-    if (req.user.role === 'USER') await this.courseService.assertAssignedTo(req.user.workspaceId, req.user.sub, course.id);
-    return req.user.role === 'USER' ? await this.learnerView(req.user.workspaceId, req.user.sub, course) : course;
-  }
-
   /** The ids of the courses assigned to the signed-in trainee. */
   @Roles('USER')
   @Get('assigned/ids')
