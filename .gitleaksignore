@@ -1,0 +1,21 @@
+# gitleaks ignore list. One line per accepted finding: <commit>:<file>:<rule id>:<line>.
+# Every entry is a test fixture or a placeholder, checked by hand on 2026-12-24. Real secrets are never listed here.
+# New finding: remove the secret and rotate it. Only add a line here for a value that is not a real credential,
+# with a comment that says why.
+
+# apps/api/README.md:5: placeholder 'token=...' in the NestJS badge URL of the README template, not a credential
+a048a521c80179c9f669e6a9af9de0413f7225dd:apps/api/README.md:generic-api-key:5
+# apps/api/src/modules/identity/identity-routes.spec.ts:443: made-up wrong password in a login test (the request must fail; the value is not used anywhere else)
+618f760a59ba35d22d82d5cc65c047d4e5a4c53d:apps/api/src/modules/identity/identity-routes.spec.ts:generic-api-key:443
+# apps/api/src/modules/identity/identity-routes.spec.ts:443: made-up wrong password in a login test (the request must fail; the value is not used anywhere else)
+9fdeac5cd1623d3606750e8181ea58a6d1dfd0b3:apps/api/src/modules/identity/identity-routes.spec.ts:generic-api-key:443
+# apps/api/src/modules/identity/identity-routes.spec.ts:133: made-up wrong password in a login test (the request must fail; the value is not used anywhere else)
+c38076f3e2e2ced63bdd60cda11d39ca6e9e7e35:apps/api/src/modules/identity/identity-routes.spec.ts:generic-api-key:133
+# apps/api/src/modules/identity/identity-routes.spec.ts:404: made-up wrong password in a login test (the request must fail; the value is not used anywhere else)
+c38076f3e2e2ced63bdd60cda11d39ca6e9e7e35:apps/api/src/modules/identity/identity-routes.spec.ts:generic-api-key:404
+# apps/api/src/modules/identity/identity-routes.spec.ts:133: made-up wrong password in a login test (the request must fail; the value is not used anywhere else)
+d48426967e84b77b7fb46d68319308960518d767:apps/api/src/modules/identity/identity-routes.spec.ts:generic-api-key:133
+# apps/api/src/modules/identity/identity-routes.spec.ts:419: made-up wrong password in a login test (the request must fail; the value is not used anywhere else)
+d48426967e84b77b7fb46d68319308960518d767:apps/api/src/modules/identity/identity-routes.spec.ts:generic-api-key:419
+# apps/web/src/features/directory/reset-password.test.tsx:14: made-up temporary password for a mocked API reply in a unit test
+feb9a1fe084938f6a7b9de45c831a16ec9fc7135:apps/web/src/features/directory/reset-password.test.tsx:generic-api-key:14
