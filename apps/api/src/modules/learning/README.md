@@ -2,7 +2,7 @@
 
 **Owner:** E05 · **Requirements:** SRS LEARN-01–03 · PRD US16–US18
 
-Learning Roadmap: entitled courses, lessons, per-trainee topic state (Learning / Mark as done / Skip), progress. Mounts E03 exams.
+Learning Roadmap: entitled courses, lessons, per-trainee topic state (read only: no route sets a topic state any more, and existing states stay as they are), progress. Mounts E03 exams.
 
 ## Suggested layout
 

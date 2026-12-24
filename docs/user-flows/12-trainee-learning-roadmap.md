@@ -64,7 +64,7 @@ flowchart LR
     S["Topic state SELF_DONE or SKIPPED"] --> NO["Never unlocks the next module"]
 ```
 
-Facts from `course/module-unlock.ts`: only a completed lesson counts. A PM never meets the lock (the PM pages `/pm/courses/:courseId/...` read the course directly). The route `PUT /learning/topics/:moduleId/state` (self done or skipped) exists in the API; the web app has no caller for it.
+Facts from `course/module-unlock.ts`: only a completed lesson counts. A PM never meets the lock (the PM pages `/pm/courses/:courseId/...` read the course directly). No route sets a topic state any more (`PUT /learning/topics/:moduleId/state` was removed). A state already stored in `LearnerTopicState` stays as it is and the roadmap still reads it.
 
 ## The PM's view of one trainee
 

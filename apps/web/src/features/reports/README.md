@@ -10,7 +10,7 @@ Evaluation report views for PMs (`/pm/reports`) and trainees (`/trainee/reports`
 reports/
 ├── components/
 │   ├── PmReportView.tsx         # PM report editor, draft saving, version viewer, publish & PDF actions
-│   ├── TraineeReportView.tsx    # Published report viewer for signed-in USER accounts
+│   ├── TraineeReportView.tsx    # The signed-in USER's own live report (GET /me/reports/live)
 │   ├── ReportHeader.tsx         # Managed user selector (GET /directory/users), period filters & version picker
 │   ├── VisualSummaryCard.tsx    # Progress bars, metrics & daily office/meeting late charts
 │   ├── ReportSectionItem.tsx    # Section evidence lines, source badges & PM notes (print-formatted)

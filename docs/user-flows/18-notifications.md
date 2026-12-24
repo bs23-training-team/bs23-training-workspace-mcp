@@ -4,7 +4,7 @@
 
 ```mermaid
 sequenceDiagram
-    participant E as Any module (sprint, assessment, course, XP, AI tasks, identity)
+    participant E as Any module (assessment, course, XP, AI tasks, identity)
     participant N as NotificationsService
     participant D as DB Notification
     actor U as PM or Trainee
@@ -38,7 +38,7 @@ flowchart LR
 
 A trainee has no preferences and always gets every notice. Preference routes are `@Roles('PM')`: a trainee gets 403.
 
-Who writes notices (examples verified in code): sprint owner reply and no-reply check, About you submitted, course ready, AI task failed, Progress Check assigned and handed in, Final assessment result, XP decisions, kudos, password change and reset (security category), course assigned.
+Who writes notices (examples verified in code): About you submitted, course ready, AI task failed, Progress Check assigned and handed in, Final assessment result, XP decisions, kudos, password change and reset (security category), course assigned.
 
 ## Source
 

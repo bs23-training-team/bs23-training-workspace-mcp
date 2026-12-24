@@ -2,14 +2,14 @@
 
 **Owner:** E08 · **Requirements:** SRS REPORT-01–05, PDF-01 · PRD US25–US28
 
-Weekly / Bi-weekly / Monthly / Full-period evaluation reports across 7 areas (`Skill analysis result`, `Courses result`, `Proctoring result`, `Attendance`, `Gamification`, `Sprint`, `LND feedback`), report-copy versions, publishing with trainee draft isolation, and PDF export metadata. Reports are not emailed (the only mail the API sends is the identity module's account and password-reset mail).
+Weekly / Bi-weekly / Monthly / Full-period evaluation reports across 7 areas (`Skill analysis result`, `Courses result`, `Proctoring result`, `Attendance`, `Gamification`, `Sprint`, `LND feedback`), report-copy versions, publishing with trainee draft isolation (a trainee reads only the live report at `GET /me/reports/live`, never a stored version), and PDF export metadata. Reports are not emailed (the only mail the API sends is the identity module's account and password-reset mail).
 
 ## Layout
 
 ```
 reports/
 ├── reports.module.ts           # ReportsModule: registered in src/app.module.ts
-├── reports.controller.ts       # ReportsController (/pm/reports) & MyReportsController (/me/reports)
+├── reports.controller.ts       # ReportsController (/pm/reports) & MyReportsController (/me/reports/live)
 ├── reports.service.ts          # Report lifecycle, versioning, publishing, PDF records
 ├── reports.repository.ts       # Scoped Prisma persistence (Report, ReportVersion, ReportFile)
 ├── reports.aggregator.ts       # Read-only cross-module aggregation & VisualSummary (uses E03 marksObtained/totalMarks)

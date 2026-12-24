@@ -2,7 +2,7 @@
 
 **Owner:** E05
 
-Learning Roadmap graph, lessons, Learning / Mark as done / Skip, course exam entry.
+Learning Roadmap graph, lessons, lesson Mark as done, course exam entry.
 
 ## Suggested layout
 

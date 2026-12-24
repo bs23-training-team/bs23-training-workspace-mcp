@@ -1,6 +1,6 @@
 # Daily sprint (trainee) and sprint sheets (PM)
 
-**User story:** As a trainee, I want to list my tasks for the day, send some for verification and submit the sprint before the cutoff, so that my day counts and I earn XP for submitting on time. As a PM, I want a weekly sheet per team and sprint reports, so that I can follow every trainee's day.
+**User story:** As a trainee, I want to list my tasks for the day, say who a task was done for, and submit the sprint before the cutoff, so that my day counts and I earn XP for submitting on time. As a PM, I want a weekly sheet per team and sprint reports, so that I can follow every trainee's day.
 
 ## Trainee: board, tasks, carry forward, submit
 
@@ -15,7 +15,7 @@ sequenceDiagram
 
     T->>W: Open the page
     W->>A: POST /sprint/carry-forward (today)
-    S->>D: Copy yesterday's open tasks that had no owner reply (once, the unique carriedFromId decides)
+    S->>D: Copy yesterday's open tasks (once, the unique carriedFromId decides). An old task whose owner had already replied is not copied.
     A-->>W: 422 "This account is archived" for an archived trainee. The board still loads.
     W->>A: GET /sprint/board, GET /sprint/task-owners (LND and SBU), GET /sprint/meeting, GET /sprint/summary, GET /sprint/history
 
@@ -30,7 +30,7 @@ sequenceDiagram
     else Owner does not verify this category
         A-->>W: 422 "That task owner does not verify tasks of this category"
     else OK
-        S->>D: SprintTask (verification PENDING when there is an owner)
+        S->>D: SprintTask (the owner is stored as ownerId, nothing waits for the owner)
         A-->>W: 201
     end
 
@@ -39,7 +39,7 @@ sequenceDiagram
     alt Not the trainee's own task
         A-->>W: 404 "No such task"
     else The owner already replied
-        A-->>W: 422 "Cannot edit a task after the owner has replied"
+        A-->>W: 422 "Cannot edit a task after the owner has replied" (an old row: no screen records an owner reply any more)
     else OK
         A-->>W: 200, or 204 for a delete (soft delete)
     end
@@ -62,11 +62,11 @@ sequenceDiagram
 
 Sprint errors are answered by `SprintErrorFilter` with a code: 401, 403, 404, 409, and 422 for a failed DTO (not 400).
 
-## The owner reply
+## The task owner
 
-A task sent to an owner (`LND` or `SBU` kind) waits for the answer. In version 1 the owner does not sign in: a PM records the answer with `POST /pm/sprint/tasks/:id/owner-reply` (409 "That task was already answered" if it was decided; 404 "That task needs no verification" for a task without an owner). The PM gets a notice "The owner answered". The web app has no caller for this route (unverified how a PM reaches it today).
+A task can be done for an owner (`LND` or `SBU` kind). The owner is only a record of who the task was done for: nobody has to answer, the task never waits for an approval, and the trainee and PM pages show no "Awaiting approval", "Approved" or "Declined" mark. E11 removed the owner verification: the owner reply route (`POST /pm/sprint/tasks/:id/owner-reply`), the 24 hour no-reply check and the two notices "The owner answered" and "A task is waiting for its owner". The database columns `verification`, `ownerRequestedAt`, `ownerRepliedAt`, `ownerReplyById` and `pendingAlertSentAt` stay, unused, until a later migration drops them. Old rows keep the values they had, and an old task whose owner had already replied still cannot be edited or carried forward.
 
-A check `PmSprintService.runNoReplyCheck` tells every PM about a task that waited more than 24 hours (`NO_REPLY_AFTER_HOURS`), once per task. No scheduler or command that calls it exists in the repo (unverified).
+The sprint XP review is not part of this and stays: the on-time XP of a submitted sprint is a pending XP event until a PM decides it (see [17](17-engagement-and-gamification.md)).
 
 ## PM: sprint sheets and reports
 
@@ -107,11 +107,11 @@ sequenceDiagram
     W->>A: GET /pm/sprint/reports (daily, weekly, bi-weekly or monthly)
 ```
 
-The PM also reads one trainee's sprint on the trainee profile: `GET /pm/sprint/users/:userId/summary`, `/history`, `/board`.
+The PM also reads one trainee's sprint on the trainee profile: `GET /pm/sprint/users/:userId/summary` and `/board`.
 
 ## Source
 
 - Web: `apps/web/src/features/sprint/pages/DailySprintPage.tsx`, `PmDailySprintsPage.tsx`, `components/excel-sheet.tsx`, `meeting-banner.tsx`, `api.ts`
-- API routes: `GET /sprint/task-owners`, `GET /sprint/board`, `POST /sprint/tasks`, `PATCH` and `DELETE /sprint/tasks/:id`, `POST /sprint/carry-forward`, `POST /sprint/submit`, `GET /sprint/summary`, `/history`, `/meeting` (`sprint/sprint.controller.ts`); `GET` and `POST /pm/sprint/weeks`, `GET /pm/sprint/weeks/:id/sheet`, `PUT /pm/sprint/cells`, `GET /pm/sprint/weeks/:id/export` (`pm-sheet.controller.ts`); `GET /pm/sprint/reports` (`pm-reports.controller.ts`); `POST /pm/sprint/tasks/:id/owner-reply` (`pm-sprint.controller.ts`); `GET /pm/sprint/users/:userId/...` (`pm-user-sprint.controller.ts`)
-- Services: `sprint.service.ts`, `pm-sprint.service.ts`, `pm-sheet.service.ts`, `http/sprint-error.filter.ts`
-- DB: `SprintTask`, `SprintSubmission`, `SprintWeek`, `DsSheetCell`, `XpEvent` (written through the XP ledger port), `Notification`
+- API routes: `GET /sprint/task-owners`, `GET /sprint/board`, `POST /sprint/tasks`, `PATCH` and `DELETE /sprint/tasks/:id`, `POST /sprint/carry-forward`, `POST /sprint/submit`, `GET /sprint/summary`, `/history`, `/meeting` (`sprint/sprint.controller.ts`); `GET` and `POST /pm/sprint/weeks`, `GET /pm/sprint/weeks/:id/sheet`, `PUT /pm/sprint/cells`, `GET /pm/sprint/weeks/:id/export` (`pm-sheet.controller.ts`); `GET /pm/sprint/reports` (`pm-reports.controller.ts`); `GET /pm/sprint/users/:userId/summary` and `/board` (`pm-user-sprint.controller.ts`)
+- Services: `sprint.service.ts`, `pm-sheet.service.ts`, `pm-user-sprint.service.ts`, `http/sprint-error.filter.ts`
+- DB: `SprintTask`, `SprintSubmission`, `SprintWeek`, `DsSheetCell`, `XpEvent` (written through the XP ledger port)
