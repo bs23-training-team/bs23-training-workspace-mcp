@@ -9,11 +9,14 @@ import type { EngagementNoticeCategory, EngagementNotificationPort } from './eng
 
 // Compile-time check: E01's service can be used as the engagement port. The file stops compiling if the shapes drift apart.
 const asPort: EngagementNotificationPort = new NotificationsService();
-void asPort;
 
 const audienceOf = (category: string) => NOTIFICATION_TYPES.find((t) => t.category === category)?.audience;
 
 describe('engagement notification port and E01 notification types', () => {
+  it('E01 service fits the engagement port', () => {
+    expect(asPort).toBeDefined();
+  });
+
   it('"Kudos received" is a registered type, and for a user', () => {
     expect(audienceOf('Kudos received')).toBe('USER');
   });

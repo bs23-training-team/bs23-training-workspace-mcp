@@ -112,7 +112,7 @@ suite('content progress equals the roadmap content percentage (real PostgreSQL)'
     const cB = await course(wsB, 'bcourse');
     const mB = await module(wsB, cB.id, 1);
     const lB1 = await lesson(wsB, mB.id, 1);
-    const lB2 = await lesson(wsB, mB.id, 2);
+    await lesson(wsB, mB.id, 2); // a second lesson that stays unfinished
 
     const [a1, a2, a3, a4, a5] = learnersA as [string, string, string, string, string];
     // A1: assigned, no progress at all. A2: 1 of 3. A3: 3 of 3. A4: 2 of 3 plus a foreign-workspace progress row.
@@ -131,7 +131,6 @@ suite('content progress equals the roadmap content percentage (real PostgreSQL)'
     // Workspace B learner: 1 of 2 lessons, and the same course also assigned to A's learner A1 above is NOT shared.
     await assign(wsB, learnerB, cB.id, pmB);
     await done(wsB, learnerB, lB1.id);
-    void lB2;
   }, 60_000);
 
   afterAll(async () => {
