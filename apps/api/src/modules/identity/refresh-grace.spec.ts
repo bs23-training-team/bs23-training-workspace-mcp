@@ -204,9 +204,9 @@ describe('refresh grace never revives a session that ended', () => {
         expect(sessionOf(h, other.refreshToken).endedAt).toBeNull();
     });
 
-    it('revoking the session from another device', async () => {
+    it('ending the session by its id while another session of the account stays live', async () => {
         const { h, first, other } = await lostResponse();
-        await h.service.revokeSession('USER', 'BS23001', sessionOf(h, first.refreshToken).workspaceId, sid(first.refreshToken));
+        await h.service.logout(sid(first.refreshToken));
 
         await refused(h, first.refreshToken);
 

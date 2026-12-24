@@ -744,7 +744,6 @@ describe('the public API surface', () => {
         expect(routes).toEqual(
             [
                 'GET /auth/me',
-                'GET /auth/sessions',
                 'POST /auth/accounts/pms',
                 'POST /auth/accounts/trainees',
                 'POST /auth/accounts/trainees/:userId/reset-password',
@@ -754,7 +753,6 @@ describe('the public API surface', () => {
                 'POST /auth/password/forgot',
                 'POST /auth/password/reset',
                 'POST /auth/refresh',
-                'DELETE /auth/sessions/:sessionId',
             ].sort(),
         );
     });

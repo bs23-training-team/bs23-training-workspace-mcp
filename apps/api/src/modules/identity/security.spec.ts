@@ -116,7 +116,6 @@ describe('security events and secrets (SEC-09)', () => {
         const bodies = [
             login,
             await h.service.me('USER', 'BS23001'),
-            await h.service.listSessions('USER', 'BS23001', 'x'),
             await h.service.forgotPassword({ workEmail: 'bs23001@bs23.test' }),
         ];
         const text = JSON.stringify(bodies);
@@ -126,7 +125,7 @@ describe('security events and secrets (SEC-09)', () => {
         expect(text).not.toContain('passwordHash');
         expect(text).not.toContain('tokenHash');
         // Without the dev flag the reset token is not returned.
-        expect(Object.keys(bodies[3])).toEqual(['message']);
+        expect(Object.keys(bodies[2])).toEqual(['message']);
     });
 });
 
