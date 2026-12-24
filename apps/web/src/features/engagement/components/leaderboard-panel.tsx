@@ -69,7 +69,7 @@ export function LeaderboardPanel({ variant, refreshKey }: LeaderboardPanelProps)
               empty
             ) : (
               // About five rows show at once (the design's height); the rest scroll.
-              <ol tabIndex={0} aria-label="Ranking" className="max-h-72 divide-y divide-line overflow-y-auto pr-1">
+              <ol aria-label="Leaderboard" tabIndex={0} className="max-h-72 divide-y divide-line overflow-y-auto pr-1">
                 {rows.map((r, i) => {
                   const me = "isYou" in r && r.isYou === true;
                   return (

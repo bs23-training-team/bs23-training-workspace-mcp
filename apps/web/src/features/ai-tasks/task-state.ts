@@ -1,4 +1,5 @@
 import type { AiTaskPmItem } from "@bs23/contracts";
+import { trimTrailingSlashes } from "@/lib/utils";
 
 type Tone = "green" | "amber" | "red" | "gray" | "blue";
 
@@ -19,7 +20,7 @@ export const canCancel = (task: Pick<AiTaskPmItem, "status">) => task.status ===
 
 /** The steps shown on the page. A placeholder stands where the token goes: never a real token. */
 export function agentHelpSteps(apiUrl: string): string[] {
-  const base = apiUrl.replace(/\/+$/, "");
+  const base = trimTrailingSlashes(apiUrl);
   return [
     "Settings > AI agent (MCP): create a token.",
     `In a terminal: claude mcp add --transport http bs23-pilot ${base}/mcp --header "Authorization: Bearer <your token>"`,

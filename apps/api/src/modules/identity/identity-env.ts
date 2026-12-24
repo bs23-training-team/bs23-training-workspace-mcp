@@ -3,6 +3,8 @@
  * Pure: they only read what they are given.
  */
 
+import { trimEndChar } from './text.js';
+
 type ConfigReader = { get<T = string>(key: string): T | undefined };
 
 const isProduction = () => process.env.NODE_ENV === 'production';
@@ -30,7 +32,7 @@ export function webAppUrl(config: ConfigReader): string | null {
         config.get<string>('WEB_APP_URL') ?? process.env.WEB_APP_URL;
 
     if (configured) {
-        return configured.replace(/\/+$/, '');
+        return trimEndChar(configured, '/');
     }
 
     return isProduction() ? null : 'http://localhost:3000';

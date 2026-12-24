@@ -140,7 +140,7 @@ export function ExcelSheet({
         <table className="border-separate border-spacing-0 text-[12px]" style={{ fontFamily: "Arial, sans-serif" }}>
           <thead className="sticky top-0 z-20">
             <tr>
-              <th className={cn(LETTER, "sticky left-0 z-30 h-5 w-9 min-w-9")} aria-hidden />
+              <td className={cn(LETTER, "sticky left-0 z-30 h-5 w-9 min-w-9")} />
               {Array.from({ length: colCount }, (_, i) => (
                 <th key={i} scope="col" className={cn(LETTER, "h-5", i === 0 && "sticky left-9 z-30 w-44 min-w-44")}>
                   {columnLetters(i)}

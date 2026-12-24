@@ -20,7 +20,7 @@ describe("parseDays", () => {
 
 describe("status labels", () => {
   it("covers every status", () => {
-    expect(Object.keys(statusLabel).sort()).toEqual(["active", "expired", "revoked"]);
+    expect(Object.keys(statusLabel).sort((a, b) => a.localeCompare(b))).toEqual(["active", "expired", "revoked"]);
     expect(statusTone.active).toBe("green");
   });
 });

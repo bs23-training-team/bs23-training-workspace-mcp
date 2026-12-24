@@ -64,10 +64,52 @@ function normalise(text: string): string {
     .trim();
 }
 
+const SPACE = /\s/;
+const isSeparator = (char: string) => char === ';' || char === ',' || char === '.' || char === '\n' || char === '\r';
+const isLetter = (char: string | undefined, lower: string) => char !== undefined && (char === lower || char === lower.toUpperCase());
+
+/**
+ * Splits a cell like text.split(/[;,.\n\r]+|\s+and\s+/i), with the same pieces for every input. The pattern can take quadratic time on
+ * a long run of spaces, so this reads the text once from left to right: at each place a run of separators wins, then spaces + "and" + spaces.
+ */
+export function splitNotes(text: string): string[] {
+  const pieces: string[] = [];
+  let pieceStart = 0;
+  let at = 0;
+  // A run of spaces that is not followed by "and" and a space cannot start a split anywhere inside it, so it is judged once.
+  let judgedUntil = 0;
+  while (at < text.length) {
+    const char = text[at] as string;
+    let end = -1;
+    if (isSeparator(char)) {
+      end = at + 1;
+      while (end < text.length && isSeparator(text[end] as string)) end += 1;
+    } else if (at >= judgedUntil && SPACE.test(char)) {
+      let run = at + 1;
+      while (run < text.length && SPACE.test(text[run] as string)) run += 1;
+      const andEnd = run + 3;
+      if (isLetter(text[run], 'a') && isLetter(text[run + 1], 'n') && isLetter(text[run + 2], 'd') && andEnd < text.length && SPACE.test(text[andEnd] as string)) {
+        end = andEnd + 1;
+        while (end < text.length && SPACE.test(text[end] as string)) end += 1;
+      } else {
+        judgedUntil = run;
+      }
+    }
+    if (end === -1) {
+      at += 1;
+    } else {
+      pieces.push(text.slice(pieceStart, at));
+      pieceStart = end;
+      at = end;
+    }
+  }
+  pieces.push(text.slice(pieceStart));
+  return pieces;
+}
+
 /** A cell can hold several notes, separated by ; , . a new line or " and ". */
 function segments(text: string): string[] {
-  return text
-    .split(/[;,.\n\r]+|\s+and\s+/i)
+  return splitNotes(text)
     .map(normalise)
     .filter((s) => s.length > 0);
 }

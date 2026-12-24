@@ -18,14 +18,13 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { sendAccountCreatedMail } from './account-created-mail.js';
 import { orgToday, userSignInBlock, type AuthRole } from './account.js';
 import { recordAuthEvent, SECURITY_CATEGORY } from './auth-events.js';
-import { normalizeEmail } from './email.js';
+import { isEmailFormat, normalizeEmail } from './email.js';
 import { webAppUrl } from './identity-env.js';
 import { logMailAttempt } from './mail-log.js';
 import { MailService } from './mail.service.js';
 import { hashPassword } from './password.js';
 import {
     ATTENDANCE_MODES,
-    EMAIL_FORMAT,
     NEW_ACCOUNT_ID_FORMAT,
     POSITIONS,
     USER_RESOURCE_VALUES,
@@ -188,7 +187,7 @@ export class AccountProvisioningService {
     private requiredEmail(value: unknown): string {
         const email = normalizeEmail(typeof value === 'string' ? value : '');
 
-        if (!EMAIL_FORMAT.test(email) || email.length > 254) {
+        if (!isEmailFormat(email) || email.length > 254) {
             throw new BadRequestException('A valid email is required.');
         }
 

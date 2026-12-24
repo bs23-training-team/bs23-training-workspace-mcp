@@ -9,6 +9,7 @@
 // - Throws an ApiError whose message is the API's own message.
 
 import { removeLegacyStorage } from "./legacy-storage";
+import { trimTrailingSlashes } from "./utils";
 
 /** Where the browser sends API calls: the web app's own origin, rewritten to the API by the server. */
 const BASE_URL = "/api";
@@ -16,7 +17,7 @@ const BASE_URL = "/api";
  * The API's own public address. The browser does NOT call it. It is only shown to the person who sets up an MCP agent
  * (an agent is not a browser and calls the API directly with an MCP token).
  */
-export const PUBLIC_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/+$/, "");
+export const PUBLIC_API_URL = trimTrailingSlashes(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000");
 export const CSRF_HEADER = { "X-Requested-With": "bs23-web" } as const;
 const REFRESH_LOCK = "bs23-api-refresh";
 /** When any tab last renewed the cookies (a time, not a secret). A tab that waited for the lock reads it to skip a second refresh. */

@@ -11,12 +11,11 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { XP_RULE_DEFAULTS } from '../growth-core/xp/xp-rules.defaults.js';
 import { nextPmId, slugify } from './account.js';
-import { normalizeEmail } from './email.js';
+import { isEmailFormat, normalizeEmail } from './email.js';
 import { hashPassword } from './password.js';
 
 /** Initial PM bootstrap retains its PM-number allocation (PM001, PM002, ...). */
 const PM_ID_FORMAT = /^PM\d{3,}$/;
-export const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** IDs for PM and trainee accounts created through the dashboard. */
 export const NEW_ACCOUNT_ID_FORMAT = /^BS[0-9]{4}$/;
 
@@ -155,7 +154,7 @@ export async function provisionInitialPm(
         throw new Error('PM name is required (at most 120 characters).');
     }
 
-    if (!EMAIL_FORMAT.test(email) || email.length > 254) {
+    if (!isEmailFormat(email) || email.length > 254) {
         throw new Error('A valid PM email is required.');
     }
 

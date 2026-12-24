@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Scrim } from "./scrim";
 
 /** A normal dialog closes on Escape and on a click outside it. A persistent one (opt-in) closes only from its own buttons. */
 export const closesOnEscape = (key: string, persistent?: boolean) => key === "Escape" && !persistent;
@@ -61,8 +62,9 @@ export function Dialog({ open, onClose, title, children, footer, wide, persisten
   if (!open || typeof document === "undefined") return null;
   // Rendered in <body>: inside the sticky, blurred top bar a fixed overlay would be clipped to the bar.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && closesOnBackdropClick(persistent) && onClose()}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white shadow-xl sm:rounded-2xl", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4">
+      {closesOnBackdropClick(persistent) && <Scrim label="Close dialog" onClose={onClose} />}
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("relative max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white shadow-xl sm:rounded-2xl", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white px-5 py-4">
           <h2 id={titleId} className="text-base font-semibold">
             {title}
