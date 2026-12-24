@@ -15,9 +15,7 @@ import type {
   ReportVersionDetail,
   ReportVersionSummary,
   SaveReportVersionInput,
-  TraineePublishedReportDetail,
   MyLiveReport,
-  TraineePublishedReportItem,
 } from '@bs23/contracts';
 import type { PmActor, UserActor } from './reports.actor.js';
 import { ReportsAggregator } from './reports.aggregator.js';
@@ -334,25 +332,6 @@ export class ReportsService {
   }
 
   /**
-   * PRD FR-RPT-07 / US-85:
-   * Users see ONLY published versions (publishedAt != null), sorted newest first.
-   */
-  async listMyPublishedReports(actor: UserActor): Promise<TraineePublishedReportItem[]> {
-    const rows = await this.repo.listPublishedVersionsForUser(actor.workspaceId, actor.userId);
-    return rows.map((row) => ({
-      versionId: row.id,
-      reportId: row.report.id,
-      version: row.version,
-      periodType: row.report.periodType as ReportPeriodTypeDto,
-      periodStart: toIsoDate(row.report.periodStart),
-      periodEnd: toIsoDate(row.report.periodEnd),
-      publishedById: row.publishedById ?? row.savedById,
-      publishedByName: row.publishedBy?.name ?? row.publishedById ?? '',
-      publishedAt: row.publishedAt!.toISOString(),
-    }));
-  }
-
-  /**
    * The user's own report, live: skill result, courses and assessment results, XP and level, from the onboarding date
    * until today (or the departure date). Never the PM's feedback or notes; nothing is saved.
    */
@@ -375,41 +354,6 @@ export class ReportsService {
       periodStart: startIso,
       periodEnd: endIso,
       sections: evidence.sections.filter((s) => OWN_SECTIONS.includes(s.name)),
-    };
-  }
-
-  async getMyPublishedReport(
-    actor: UserActor,
-    versionId: string,
-  ): Promise<TraineePublishedReportDetail> {
-    const row = await this.repo.findPublishedVersionForUser(
-      actor.workspaceId,
-      actor.userId,
-      versionId,
-    );
-    if (!row || !row.publishedAt) {
-      throw new NotFoundException('Published report not found.');
-    }
-
-    const evidence = await this.aggregator.buildEvidence({
-      workspaceId: actor.workspaceId,
-      userId: actor.userId,
-      periodStart: row.report.periodStart,
-      periodEnd: row.report.periodEnd,
-    });
-
-    return {
-      versionId: row.id,
-      reportId: row.report.id,
-      version: row.version,
-      periodType: row.report.periodType as ReportPeriodTypeDto,
-      periodStart: toIsoDate(row.report.periodStart),
-      periodEnd: toIsoDate(row.report.periodEnd),
-      publishedById: row.publishedById ?? row.savedById,
-      publishedByName: row.publishedBy?.name ?? row.publishedById ?? '',
-      publishedAt: row.publishedAt.toISOString(),
-      sections: canonicalSections(row.sections as unknown as ReportSectionData[]),
-      visualSummary: evidence.visualSummary,
     };
   }
 

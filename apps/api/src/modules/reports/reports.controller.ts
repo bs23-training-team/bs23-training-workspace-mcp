@@ -8,9 +8,7 @@ import type {
   ReportPeriodTypeDto,
   ReportVersionDetail,
   SaveReportVersionInput,
-  TraineePublishedReportDetail,
   MyLiveReport,
-  TraineePublishedReportItem,
 } from '@bs23/contracts';
 import { Roles } from '../identity/decorators/access.decorators.js';
 import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
@@ -96,8 +94,8 @@ export class ReportsController {
 }
 
 /**
- * Thin User (trainee / resource) HTTP controller for published reports.
- * Drafts are never exposed here (PRD FR-RPT-07, US-85).
+ * Thin User (trainee / resource) HTTP controller: the user's own live report.
+ * Saved versions and drafts are never exposed here.
  */
 @Controller('me/reports')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -105,25 +103,9 @@ export class ReportsController {
 export class MyReportsController {
   constructor(private readonly reports: ReportsService) {}
 
-  @Get()
-  listMyReports(@Req() req: RequestWithActor): Promise<TraineePublishedReportItem[]> {
-    const actor = requireUserActor(req);
-    return this.reports.listMyPublishedReports(actor);
-  }
-
-  // Declared before ':versionId', so "live" is not read as a version id.
   @Get('live')
   getMyLiveReport(@Req() req: RequestWithActor): Promise<MyLiveReport> {
     const actor = requireUserActor(req);
     return this.reports.getMyLiveReport(actor);
-  }
-
-  @Get(':versionId')
-  getMyReport(
-    @Req() req: RequestWithActor,
-    @Param('versionId') versionId: string,
-  ): Promise<TraineePublishedReportDetail> {
-    const actor = requireUserActor(req);
-    return this.reports.getMyPublishedReport(actor, versionId);
   }
 }
