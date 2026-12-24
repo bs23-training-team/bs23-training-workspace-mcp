@@ -208,13 +208,13 @@ jobs:
           cat api.log
           exit 1
 
-  # Reports known high and critical advisories in the dependency tree. It does not block a PR yet:
-  # continue-on-error keeps the workflow green. Once the list is clean, remove continue-on-error.
+  # Fails when the dependency tree has a high or critical advisory, and writes the list to the job
+  # summary. Moderate and low advisories are not checked. To unblock a PR, update the package
+  # (or add an override in pnpm-workspace.yaml with a comment saying why).
   dependency-audit:
     name: Dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -239,7 +239,7 @@ jobs:
             if [ "$status" -eq 0 ]; then
               echo "No high or critical advisories."
             else
-              echo "pnpm audit exited with code $status. Advisories below (not blocking yet)."
+              echo "pnpm audit exited with code $status. The advisories below fail this job."
             fi
             echo
             echo '```'
