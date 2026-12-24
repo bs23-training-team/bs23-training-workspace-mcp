@@ -17,3 +17,8 @@ allowBuilds:
 # package (exceljs). pnpm 12 reads overrides from this file, not from package.json.
 overrides:
   unzipper: "^0.12.5"
+  # The prisma CLI (7.10.1, the newest 7.x release) pins these two to exact versions with advisories
+  # (effect <=3.22.0, mysql2 <=3.24.6). Both overrides stay inside the same major version.
+  # Remove them when a prisma 7.x release ships effect >=3.22.1 and mysql2 >=3.25.0.
+  effect: "^3.22.1"
+  mysql2: "^3.25.0"
