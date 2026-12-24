@@ -1,0 +1,30 @@
+# Dependabot opens weekly update PRs into develop. It never merges anything.
+# Minor and patch updates come as one grouped PR; a major update gets its own PR so it is reviewed alone.
+# Commit prefixes keep the PR title valid for the "PR title" check (.github/workflows/pr-title.yml).
+version: 2
+
+updates:
+  # pnpm workspace (apps/*, packages/*); the lockfile is pnpm-lock.yaml at the root.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore(ci)"
