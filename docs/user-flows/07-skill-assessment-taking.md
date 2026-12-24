@@ -60,7 +60,7 @@ Details from the code:
 - Roles: all routes here are for the trainee (`@Roles('USER')`).
 - `GET /intakes/:id/timer` returns the remaining time; the deadline is `startedAt + durationMin`.
 - A question set without questions makes the submit fail with 409 "Assessment has no allocated questions."
-- The deadline sweep is not part of the API process. It is the operator command `apps/api/src/modules/assessment/cli/submit-expired-assessments.ts`: with `--once` it sweeps one time, without it it keeps sweeping every 5 seconds (`ExpertiseSubmissionJob.run`). Whether and where it runs in a deployment is not defined in the repo (unverified). Without it, a trainee who closes the tab is submitted when the page is opened again (the page sends the submit when the timer is over).
+- The deadline sweep is not part of the API process. It is the operator command `apps/api/src/modules/assessment/cli/submit-expired-assessments.ts` (package script `assessment:worker`, which runs the built file): with `--once` it sweeps one time, without it it keeps sweeping every 5 seconds (`ExpertiseSubmissionJob.run`). Whether and where it runs in a deployment is not defined in the repo (unverified). Without it, a trainee who closes the tab is submitted when the page is opened again (the page sends the submit when the timer is over).
 
 ## Source
 

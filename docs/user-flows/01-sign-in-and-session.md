@@ -114,6 +114,8 @@ sequenceDiagram
 
 Other facts from the code:
 
+- A refresh that loses a race against a logout, a password change or a reset (the session is gone when it looks again) answers 401 and ends nothing else (audit `refresh_rejected`). A refresh that keeps losing to other refreshes of the same session (three tries) also answers 401 and ends nothing. Only a replayed token ends every session of the account.
+- A refresh for an archived or departed account ends that one session and answers 401; the grace never revives it.
 - `POST /auth/refresh` is limited to 60 per 15 minutes per IP (`refresh` policy). A 429 is treated as "unavailable", not as "signed out".
 - After a reload the app asks `GET /auth/me` (10 second timeout). 401 or 403 means signed out. A timeout or 5xx keeps the loading or "server is starting" screen and repeats the check every 4 seconds, up to 15 times, then shows a "Try again" button.
 - The session ends at `Session.expiresAt` (7 days, or 30 days with Remember me), whatever the refresh does.

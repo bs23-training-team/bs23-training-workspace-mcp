@@ -78,7 +78,7 @@ flowchart TD
     R1 -- Yes --> Q["Task QUEUED again, attempts 0"]
     R1 -- "Not requeueable, kind unsupported, or another open task exists" --> E1["409 with the reason"]
     CN --> C1{"Task QUEUED or CLAIMED?"}
-    C1 -- No --> E2["409 not cancellable"]
+    C1 -- No --> E2["409 Only a queued or claimed task can be cancelled."]
     C1 -- "Yes, kind COURSE_OUTLINE or COURSE_LESSON while the draft is OUTLINING or WRITING" --> DISC["Draft, lesson drafts and all open tasks of it are deleted with their events. No retry is possible. The card gets 404 and goes away."]
     C1 -- "Yes, any other task (for example COURSE_ASSESSMENT)" --> KEEP["Task CANCELLED and kept. Retry is possible."]
 ```

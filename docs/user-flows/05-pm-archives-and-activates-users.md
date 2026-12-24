@@ -54,10 +54,10 @@ A trainee whose departure date has passed is refused by the guard at once (`isUs
 ```mermaid
 flowchart TD
     CMD["Operator: pnpm exec tsx src/modules/identity/cli/archive-departed-users.ts"] --> Q{"--yes given"}
-    Q -- No --> DRY["Dry run: prints how many users would be archived, changes nothing"]
+    Q -- No --> DRY["Dry run: prints how many users are past their departure date, then Nothing was changed. Run again with --yes"]
     Q -- Yes --> B["Batches of 200 users with departureDate before today"]
     B --> TX[("Transaction: archivedAt = now, sessions ended, unused reset links spent")]
-    TX --> N["Prints Archived N users"]
+    TX --> N["Prints Archived N user(s) and ended their sessions."]
 ```
 
 The command is not an HTTP route. How it is scheduled (cron or a platform scheduler) is not defined in the repo (unverified).
