@@ -4,7 +4,13 @@ const isProduction = process.env.NODE_ENV === "production";
 
 // Where the API runs, for the server-side rewrite below. Not a NEXT_PUBLIC_ variable: the browser never sees it and never
 // calls the API directly, it calls this site's /api path.
-const API_ORIGIN = (process.env.API_ORIGIN ?? "http://localhost:4000").replace(/\/+$/, "");
+// The slashes at the end are cut with a loop: /\/+$/ is quadratic on a long run of slashes.
+const withoutTrailingSlashes = (value: string) => {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end -= 1;
+  return value.slice(0, end);
+};
+const API_ORIGIN = withoutTrailingSlashes(process.env.API_ORIGIN ?? "http://localhost:4000");
 
 // Content-Security-Policy. Next.js puts small inline scripts in every page (the bootstrap and the data it hydrates with), and a
 // nonce for them would need every page to render per request, so script-src allows 'unsafe-inline' and nothing else but this

@@ -11,6 +11,7 @@
  */
 import type { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
+import { trimEndChar } from './text.js';
 
 export const ACCESS_COOKIE = 'bs23_at';
 export const REFRESH_COOKIE = 'bs23_rt';
@@ -55,7 +56,7 @@ function cookieSettings(config: Pick<ConfigService, 'get'>): CookieSettings {
     const production = (config.get<string>('NODE_ENV') ?? process.env['NODE_ENV']) === 'production';
     const secure = flag === 'true' ? true : flag === 'false' ? false : production;
     // The browser sees the API under the web app's /api (a rewrite), so the refresh cookie's path starts there.
-    const prefix = (config.get<string>('AUTH_COOKIE_PATH_PREFIX') ?? '/api').trim().replace(/\/+$/, '');
+    const prefix = trimEndChar((config.get<string>('AUTH_COOKIE_PATH_PREFIX') ?? '/api').trim(), '/');
     return { secure, refreshPath: `${prefix}/auth/refresh` };
 }
 

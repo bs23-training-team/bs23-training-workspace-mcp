@@ -1,4 +1,5 @@
 import { POLICY_CONTENT_SCHEMA_VERSION, type PolicyContent, type PolicySection } from '@bs23/contracts';
+import { bulletText } from './bullet.js';
 import { cleanText, MAX_HEADING_LENGTH } from './policy-content.js';
 
 /**
@@ -23,7 +24,6 @@ type Line = {
   nearEdge: boolean;
 };
 
-const BULLET = /^\s*(?:[•●▪■◦‣·–—*-]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)])\s+(.*\S.*)$/;
 const NUMBERED_HEADING = /^\d{1,2}(?:\.\d{1,2}){0,3}\.?\s+\S/;
 const PAGE_NUMBER = /^(?:page\s+)?\d{1,4}(?:\s*(?:of|\/)\s*\d{1,4})?$/i;
 const LINE_TOLERANCE = 2;
@@ -124,7 +124,7 @@ export function sectionize(pages: PdfPageText[]): Sectionized {
     line.text.length <= 120 &&
     !/[.;:,]$/.test(line.text) &&
     ((line.size >= body * 1.12 && line.size < body * 1.35) ||
-      (line.size >= body * 1.05 && NUMBERED_HEADING.test(line.text) && !BULLET.test(line.text)));
+      (line.size >= body * 1.05 && NUMBERED_HEADING.test(line.text) && bulletText(line.text) === null));
 
   // A title: the single largest line on page 1, when it is clearly bigger than every other heading.
   let title: string | null = null;
@@ -181,11 +181,11 @@ export function sectionize(pages: PdfPageText[]): Sectionized {
       (current ?? startSection()).blocks.push({ type: 'subheading', text: line.text });
       continue;
     }
-    const bullet = BULLET.exec(line.text);
-    if (bullet) {
+    const bullet = bulletText(line.text);
+    if (bullet !== null) {
       if (paragraph) flush();
       list = list ?? [];
-      list.push(bullet[1] as string);
+      list.push(bullet);
       continue;
     }
     if (list) {

@@ -19,6 +19,8 @@
  * Pure function: it never returns values, only variable names and rules.
  */
 
+import { isEmailFormat } from './email.js';
+
 const MAIL_PROVIDER_NAMES = ['console', 'disabled', 'brevo'] as const;
 export type MailProviderName = (typeof MAIL_PROVIDER_NAMES)[number];
 
@@ -67,7 +69,7 @@ export function resolveMailProvider(env: MailConfigEnv): {
         if (!env.BREVO_API_KEY?.trim()) {
             problems.push({ level: 'error', message: 'MAIL_PROVIDER=brevo needs BREVO_API_KEY.' });
         }
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(env.MAIL_FROM?.trim() ?? '')) {
+        if (!isEmailFormat(env.MAIL_FROM?.trim() ?? '')) {
             problems.push({
                 level: 'error',
                 message: 'MAIL_PROVIDER=brevo needs MAIL_FROM, a sender email address verified in Brevo.',

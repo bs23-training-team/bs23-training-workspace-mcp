@@ -115,8 +115,24 @@ export function initials(name: string) {
     .join("");
 }
 
+/**
+ * True for text shaped like an address: something, one "@", something, a dot with something on both sides, no spaces.
+ * Answers like /^[^\s@]+@[^\s@]+\.[^\s@]+$/ for every input, but reads the text once (that pattern is quadratic on a long text).
+ */
 export function isEmail(e: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+  if (/\s/.test(e)) return false;
+  const at = e.indexOf("@");
+  if (at < 1 || at !== e.lastIndexOf("@")) return false;
+  const domain = e.slice(at + 1);
+  const dot = domain.indexOf(".", 1);
+  return dot !== -1 && dot <= domain.length - 2;
+}
+
+/** `value` without the "/" characters at its end. A loop, because /\/+$/ is quadratic on a long run of slashes. */
+export function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end -= 1;
+  return value.slice(0, end);
 }
 
 /** Tenure in calendar days (FR-DIR-02). */

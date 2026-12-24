@@ -35,7 +35,7 @@ describe("a draft that waits for its outline", () => {
   it("says it waits for the agent to write the outline and shows no lesson count", () => {
     const notice = draftNotice({ status: "OUTLINING", lessonsReady: 0, lessonsTotal: 20, waitingForPm: false });
     expect(notice).toBe("Waiting for the agent to write the outline. This page checks every 15 seconds.");
-    expect(notice).not.toMatch(/\d+ of \d+/);
+    expect(notice).not.toMatch(/\d{1,9} of \d{1,9}/);
     expect(draftStage("OUTLINING")).toBe("Writing the outline");
   });
 

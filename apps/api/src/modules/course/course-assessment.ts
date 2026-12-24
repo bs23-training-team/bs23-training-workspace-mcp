@@ -13,6 +13,35 @@ export const COURSE_ASSESSMENT_TYPES: readonly QuestionType[] = ['MCQ', 'THEORY'
 
 export class CourseAssessmentError extends Error {}
 
+const SPACE = /\s/;
+/** The characters a dot does not match in a regular expression. */
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
+
+/**
+ * The text of one "- item" or "* item" line, without the spaces around it, or null when the line is not a bullet.
+ *
+ * This replaces the pattern /^\s*[-*]\s+(.+?)\s*$/, which can take quadratic time on a long line (lesson text comes from the AI). The
+ * result is the same for every input, including the odd ones: a marker followed only by spaces gives one space when there are at
+ * least two of them. Every step reads the line once.
+ */
+export function summaryBulletText(line: string): string | null {
+  const marker = /^\s*[-*]/.exec(line);
+  if (!marker) return null;
+  const rest = line.slice(marker[0].length);
+  let start = 0;
+  while (start < rest.length && SPACE.test(rest[start] as string)) start += 1;
+  if (start === 0) return null;
+  if (start === rest.length) {
+    // Only spaces after the marker: the pattern gives back spaces until the group is one character a dot can match.
+    for (let at = start - 1; at >= 1; at -= 1) if (!LINE_BREAK.test(rest[at] as string)) return rest[at] as string;
+    return null;
+  }
+  let end = rest.length;
+  while (SPACE.test(rest[end - 1] as string)) end -= 1;
+  const text = rest.slice(start, end);
+  return LINE_BREAK.test(text) ? null : text;
+}
+
 /** The bullets under "## Summary" of a lesson (markdown). Empty when the lesson has no such section. */
 export function summaryBullets(markdown: string): string[] {
   const lines = markdown.split('\n');
@@ -21,8 +50,8 @@ export function summaryBullets(markdown: string): string[] {
   const bullets: string[] = [];
   for (const line of lines.slice(start + 1)) {
     if (/^#{1,6}\s/.test(line.trim())) break;
-    const match = /^\s*[-*]\s+(.+?)\s*$/.exec(line);
-    if (match) bullets.push(match[1]!);
+    const text = summaryBulletText(line);
+    if (text !== null) bullets.push(text);
   }
   return bullets;
 }
