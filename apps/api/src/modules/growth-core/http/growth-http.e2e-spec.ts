@@ -295,20 +295,17 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
   });
 
   describe('streak freezes', () => {
-    it('a PM freezes a day; a duplicate is 409; the user sees the date but never the reason; the PM sees the reason', async () => {
+    it('a PM freezes a day; a duplicate is 409; the freeze is stored with its reason and no growth route shows the reason to the user', async () => {
       const ok = await as(pm()).post('/pm/streak-freezes').send({ userId: U1, date: '2026-11-17', source: 'LEAVE', reason: 'Sick leave, certificate seen' });
       expect(ok.status).toBe(201);
       const dup = await as(pm()).post('/pm/streak-freezes').send({ userId: U1, date: '2026-11-17', source: 'LEAVE', reason: 'Again' });
       expect([dup.status, errorCode(dup)]).toEqual([409, 'ALREADY_FROZEN']);
 
-      const own = await as(user(U1)).get('/me/streak-freezes');
-      expect(own.body).toEqual([{ date: '2026-11-17', source: 'LEAVE' }]);
-      expect(JSON.stringify(own.body)).not.toContain('Sick leave');
-
-      const forPm = await as(pm()).get(`/pm/streak-freezes?userId=${U1}`);
-      expect(forPm.body).toMatchObject([{ date: '2026-11-17', reason: 'Sick leave, certificate seen', managedByYou: true }]);
-      const otherPm = await as(pm('PM002')).get(`/pm/streak-freezes?userId=${U1}`);
-      expect(otherPm.body).toMatchObject([{ date: '2026-11-17', reason: 'Sick leave, certificate seen', managedByYou: true }]);
+      const stored = await prisma.streakFreeze.findMany({ where: { userId: U1 } });
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({ source: 'LEAVE', reason: 'Sick leave, certificate seen', grantedById: 'PM001' });
+      expect(stored[0]!.date.toISOString().slice(0, 10)).toBe('2026-11-17');
+      expect(JSON.stringify((await as(user(U1)).get('/me/growth')).body)).not.toContain('Sick leave');
     });
 
     it('lets any PM of the workspace freeze a user; a bad source is 400, a bad date 400, an unknown user 404', async () => {
@@ -318,12 +315,6 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
       expect((await send({ userId: U1, date: '2026-11-17', source: 'PARTY', reason: 'x' })).status).toBe(400);
       expect((await send({ userId: U1, date: '2026-02-30', source: 'LEAVE', reason: 'x' })).status).toBe(400);
       expect((await send({ userId: U1, date: '2026-11-17', source: 'LEAVE', reason: 'x' }, pm('PM002'))).status).toBe(201);
-    });
-
-    it('listing a user\'s freezes needs a userId (400), and an unknown user is 404', async () => {
-      const missing = await as(pm()).get('/pm/streak-freezes');
-      expect([missing.status, errorCode(missing)]).toEqual([400, 'VALIDATION']);
-      expect((await as(pm()).get('/pm/streak-freezes?userId=BS99999')).status).toBe(404);
     });
   });
 

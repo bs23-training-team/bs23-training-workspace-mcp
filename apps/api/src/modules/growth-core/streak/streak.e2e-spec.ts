@@ -148,7 +148,7 @@ describe('StreakService (database)', () => {
   });
 
   describe('grantFreeze', () => {
-    it('freezes a day, recalculates the streak, and the reason is private', async () => {
+    it('freezes a day, recalculates the streak, and stores the reason', async () => {
       sprints.set(USER, [sub('16'), sub('18'), sub('19')]);
       await streaks.recalc(workspaceId, USER);
       expect((await row())?.current).toBe(2);
@@ -156,9 +156,10 @@ describe('StreakService (database)', () => {
       await freeze(d('17'), 'Sick leave, certificate seen');
 
       expect((await row())?.current).toBe(3); // Tue 17 no longer breaks it
-      expect(await streaks.listOwnFreezes(USER)).toEqual([{ date: d('17'), source: 'LEAVE' }]); // no reason
-      const forPm = await streaks.listFreezesForPm(workspaceId, USER);
-      expect(forPm).toMatchObject([{ date: d('17'), reason: 'Sick leave, certificate seen', grantedById: 'PM001', managedByYou: true }]);
+      const stored = await prisma.streakFreeze.findMany({ where: { userId: USER } });
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({ source: 'LEAVE', reason: 'Sick leave, certificate seen', grantedById: 'PM001' });
+      expect(stored[0]!.date.toISOString().slice(0, 10)).toBe(d('17'));
     });
 
     it('refuses a second freeze for the same user and date (ALREADY_FROZEN)', async () => {
@@ -176,18 +177,17 @@ describe('StreakService (database)', () => {
     });
 
     it('an unknown user, or a user of another workspace, is NOT_FOUND and nothing is written', async () => {
-      await expect(streaks.listFreezesForPm(workspaceId, 'BS99999')).rejects.toMatchObject({ code: 'NOT_FOUND' });
-      await expect(streaks.listFreezesForPm(randomUUID(), USER)).rejects.toMatchObject({ code: 'NOT_FOUND' });
       await expect(
         streaks.grantFreeze({ workspaceId: randomUUID(), pmId: 'PM002', userId: USER, date: d('17'), source: 'LEAVE', reason: 'x' }),
       ).rejects.toMatchObject({ code: 'NOT_FOUND' });
       expect(await prisma.streakFreeze.count({ where: { userId: USER } })).toBe(0);
     });
 
-    it("lets another PM of the workspace grant and read freezes of any user (managedByYou is always true)", async () => {
+    it("lets another PM of the workspace grant a freeze for any user of the workspace", async () => {
       await freeze(d('17'), 'Approved leave', 'PM002');
-      const other = await streaks.listFreezesForPm(workspaceId, USER);
-      expect(other).toMatchObject([{ date: d('17'), reason: 'Approved leave', grantedById: 'PM002', managedByYou: true }]);
+      const stored = await prisma.streakFreeze.findMany({ where: { userId: USER } });
+      expect(stored).toMatchObject([{ source: 'LEAVE', reason: 'Approved leave', grantedById: 'PM002' }]);
+      expect(stored[0]!.date.toISOString().slice(0, 10)).toBe(d('17'));
     });
 
     it('validates: a reason, a real date, a known source, an existing user', async () => {

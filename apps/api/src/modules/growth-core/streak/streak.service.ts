@@ -30,23 +30,6 @@ export interface StreakWeekDay {
   state: 'DONE' | 'FROZEN' | 'WEEKEND' | 'MISSED' | 'UPCOMING';
 }
 
-/** What a PM sees of a freeze. */
-export interface FreezeForPm {
-  id: string;
-  date: DayString;
-  source: FreezeSource;
-  reason: string;
-  grantedById: string;
-  /** Always true: any PM of the workspace may grant another freeze (FR-GRW-59). */
-  managedByYou: boolean;
-}
-
-/** What the user sees of a freeze: never the reason. */
-export interface FreezeForUser {
-  date: DayString;
-  source: FreezeSource;
-}
-
 const SOURCES: FreezeSource[] = ['LEAVE', 'HOLIDAY'];
 const dayOf = (date: Date): DayString => date.toISOString().slice(0, 10);
 
@@ -210,32 +193,5 @@ export class StreakService {
       await this.recalc(input.workspaceId, user.userId, undefined, tx);
       return { freezeId: freeze.id };
     });
-  }
-
-  /** The freezes of a user, with their private reasons: for PMs only, never for users (FR-GRW-37, FR-GRW-59). */
-  async listFreezesForPm(workspaceId: string, userId: string): Promise<FreezeForPm[]> {
-    const user = await this.prisma.user.findFirst({ where: { userId, workspaceId }, select: { userId: true } });
-    if (!user) {
-      throw new GrowthError('NOT_FOUND', 'User not found');
-    }
-    const rows = await this.prisma.streakFreeze.findMany({ where: { userId }, orderBy: { date: 'asc' } });
-    return rows.map((r) => ({
-      id: r.id,
-      date: dayOf(r.date),
-      source: r.source,
-      reason: r.reason,
-      grantedById: r.grantedById,
-      managedByYou: true,
-    }));
-  }
-
-  /** The user's own view of their freezes: the date and source, never the reason. */
-  async listOwnFreezes(userId: string): Promise<FreezeForUser[]> {
-    const rows = await this.prisma.streakFreeze.findMany({
-      where: { userId },
-      orderBy: { date: 'asc' },
-      select: { date: true, source: true },
-    });
-    return rows.map((r) => ({ date: dayOf(r.date), source: r.source }));
   }
 }

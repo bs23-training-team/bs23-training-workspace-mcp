@@ -235,8 +235,7 @@ describe('read routes: badge catalogue and PM growth summary (database)', () => 
       try {
         expect(await rows('/pm/xp-events')).toEqual([[A, true], [B, true], [C, true]]);
         expect((await as(pm()).get(`/pm/xp-events?userId=${C}`)).status).toBe(200);
-        expect((await as(pm()).get(`/pm/streak-freezes?userId=${C}`)).status).toBe(200);
-        expect((await as(pm()).get(`/pm/streak-freezes?userId=${B}`)).status).toBe(200);
+        expect((await as(pm()).get(`/pm/xp-events?userId=${B}`)).status).toBe(200);
       } finally {
         await prisma.user.updateMany({ where: { workspaceId, userId: { in: [B, C] } }, data: { archivedAt: null } });
       }

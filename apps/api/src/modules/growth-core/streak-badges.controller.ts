@@ -2,7 +2,6 @@ import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import type { BadgeKind, BadgeRuleType, FreezeSource } from '../../generated/prisma/enums.js';
 import { BadgesQueryService } from './badges/badges-query.service.js';
 import { BadgesService } from './badges/badges.service.js';
-import { GrowthError } from './errors.js';
 import { CurrentActor, GamificationHttp, Roles } from './http/actor.guard.js';
 import { pmIdOf, userIdOf, type Actor } from './http/actor.js';
 import { bodyOf, oneOf, optNum, optStr, query, str } from './http/parse.js';
@@ -56,24 +55,6 @@ export class StreakBadgesController {
     });
     await this.triggers.afterStreakChange(actor.workspaceId, userId);
     return result;
-  }
-
-  /** The freezes of one user, with their private reasons (`managedByYou` is always true). */
-  @Get('pm/streak-freezes')
-  @Roles('PM')
-  freezesForPm(@CurrentActor() actor: Actor, @Query('userId') userId?: unknown) {
-    const id = query(userId);
-    if (!id) {
-      throw new GrowthError('VALIDATION', 'userId is required');
-    }
-    return this.streaks.listFreezesForPm(actor.workspaceId, id);
-  }
-
-  /** A user's own freezes: the date and source only, never the reason. */
-  @Get('me/streak-freezes')
-  @Roles('USER')
-  ownFreezes(@CurrentActor() actor: Actor) {
-    return this.streaks.listOwnFreezes(userIdOf(actor));
   }
 
   @Post('pm/badges')
