@@ -48,7 +48,7 @@ export interface SprintFigure {
 // The board (U2) and the tasks (U3, U4)
 // -----------------------------------------------------------------------------
 
-/** The kind of owner a task can be sent to. The same words as the `TaskCategory` enum. */
+/** The kind of owner a task can be done for. The same words as the `TaskCategory` enum. */
 export const SPRINT_TASK_CATEGORIES = ['LND', 'SBU'] as const;
 export type SprintTaskCategory = (typeof SPRINT_TASK_CATEGORIES)[number];
 
@@ -87,7 +87,7 @@ export interface SprintBoardView {
   carryCandidates: SprintTaskView[];
 }
 
-/** The owners that can be asked to verify a task. */
+/** The owners a task can be done for. */
 export interface TaskOwnerView {
   id: string;
   name: string;

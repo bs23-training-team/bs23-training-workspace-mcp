@@ -80,7 +80,7 @@ export default function DailySprintPage() {
     }
     return fetchBoard(today);
   }, "Could not load your sprint board.", today);
-  // The owners a task can be sent to. Both kinds are needed: the category decides which list.
+  // The owners a task can be done for. Both kinds are needed: the category decides which list.
   const owners = useSprintData(() => Promise.all([fetchTaskOwners("LND"), fetchTaskOwners("SBU")]), "Could not load the task owners.");
   const meeting = useSprintData(() => fetchMeeting(), "Could not load the next meeting.");
   const summary = useSprintData(() => fetchSummary(), "Could not load the two-week summary.");

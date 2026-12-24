@@ -100,10 +100,10 @@ export class SprintService {
   // ---------------------------------------------------------------------------
 
   /**
-   * The owners a task can be sent to.
+   * The owners a task can be done for.
    *
    * Only **active** owners of the caller's own workspace are returned: an owner that was
-   * deactivated cannot be asked to verify anything (DS-01.6).
+   * deactivated cannot be picked for a new task (DS-01.6).
    */
   async listTaskOwners(actor: SprintActor, kind: TaskCategoryValue): Promise<TaskOwnerView[]> {
     // A PM has no tasks of their own, so the owner list is a user-only endpoint. The route
@@ -257,6 +257,7 @@ export class SprintService {
     }
 
     await this.assertUserCanWrite(workspaceId, userId);
+    // An old task that an owner already answered (no new task gets an answer any more) stays as it was.
     if (task.ownerRepliedAt != null) {
       throw new SprintError('VALIDATION_ERROR', 'Cannot edit a task after the owner has replied');
     }
@@ -336,6 +337,7 @@ export class SprintService {
 
       const carried: TaskRow[] = [];
       for (const task of candidates) {
+        // An old task that an owner already answered is not carried.
         if (task.ownerRepliedAt != null) {
           continue;
         }

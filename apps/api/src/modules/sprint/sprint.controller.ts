@@ -50,7 +50,7 @@ import type {
 export class SprintController {
   constructor(private readonly sprint: SprintService) {}
 
-  /** U1 — the owners a task can be sent to. */
+  /** U1 — the owners a task can be done for. */
   @Get('task-owners')
   listTaskOwners(
     @CurrentActor() actor: SprintActor,
