@@ -21,6 +21,6 @@ describe("draft state", () => {
     const questions = [{ id: 1, type: "THEORY" as const, topic: "Git", text: "Q", options: [], correctOption: null, expectedPoints: ["p"] }];
     const body = assignBodyFromDraft("D1", questions, 45);
     expect(body).toEqual({ draftId: "D1", questions, durationMin: 45 });
-    expect(Object.keys(body).sort()).toEqual(["draftId", "durationMin", "questions"]);
+    expect(Object.keys(body).sort((a, b) => a.localeCompare(b))).toEqual(["draftId", "durationMin", "questions"]);
   });
 });
