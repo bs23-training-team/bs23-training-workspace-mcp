@@ -5,7 +5,6 @@ import type { Db } from './ports/db.js';
 import type {
   Prisma,
   TaskCategory,
-  TaskVerification,
 } from '../../generated/prisma/client.js';
 
 /**
@@ -143,8 +142,6 @@ export class SprintRepository {
     blocker: string;
     category: 'LND' | 'SBU' | null;
     ownerId: string | null;
-    verification: 'PENDING' | null;
-    ownerRequestedAt: Date | null;
     carriedFromId: string | null;
   }) {
     return this.db.sprintTask.create({
@@ -159,8 +156,6 @@ export class SprintRepository {
         blocker: data.blocker,
         category: data.category,
         ownerId: data.ownerId,
-        verification: data.verification,
-        ownerRequestedAt: data.ownerRequestedAt,
         carriedFromId: data.carriedFromId,
       },
       select: SprintRepository.taskSelect,
@@ -292,8 +287,6 @@ export class SprintRepository {
         blocker: string;
         category: TaskCategory | null;
         ownerId: string | null;
-        verification: TaskVerification | null;
-        ownerRequestedAt: Date | null;
       };
     },
   ): Promise<unknown> {
@@ -313,9 +306,6 @@ export class SprintRepository {
               blocker: copy.blocker,
               category: copy.category,
               ownerId: copy.ownerId,
-              // A carried task is not sent to the owner again: it is the same task.
-              verification: copy.verification,
-              ownerRequestedAt: copy.ownerRequestedAt,
               carriedFromId: copy.id,
             },
             select: SprintRepository.taskSelect,

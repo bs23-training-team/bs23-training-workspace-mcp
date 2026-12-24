@@ -155,8 +155,8 @@ export class SprintService {
   /**
    * Creates a task for the caller.
    *
-   * When the task has an owner, it is created as waiting for the owner's answer (`verification` PENDING, `ownerRequestedAt` set).
-   * No mail is sent: the owner answers through the app, and the PM is told by the no-reply check (PmSprintService.runNoReplyCheck) if the owner does not.
+   * The owner only says who the task was done for: nobody is asked to confirm it, so `verification` and
+   * `ownerRequestedAt` stay empty.
    */
   async createTask(
     actor: SprintActor,
@@ -204,9 +204,6 @@ export class SprintService {
       }
     }
 
-    const needsVerification = owner !== null;
-    const now = this.clock.now();
-
     const created = await this.repository.transaction(async (tx) => {
       const task = await tx.sprintTask.create({
         data: {
@@ -220,8 +217,6 @@ export class SprintService {
           blocker: input.blocker ?? '',
           category: input.category ?? null,
           ownerId: owner?.id ?? null,
-          verification: needsVerification ? 'PENDING' : null,
-          ownerRequestedAt: needsVerification ? now : null,
           carriedFromId: null,
         },
         select: SprintRepository.taskSelect,
