@@ -10,12 +10,6 @@ import { useRead } from "../use-read";
 /** A figure the sprint API could not know is shown as "—", never as 0 (PRD NFR-09). */
 const figure = (f: SprintFigure, unit = "") => (f.value === null ? "—" : `${f.value}${unit}`);
 
-const VERIFICATION: Record<string, { label: string; tone: "green" | "red" | "amber" }> = {
-  VERIFIED: { label: "Approved", tone: "green" },
-  NOT_CONFIRMED: { label: "Declined", tone: "red" },
-  PENDING: { label: "Awaiting approval", tone: "amber" },
-};
-
 function DayTasks({ userId, date }: { userId: string; date: string }) {
   const board = useRead(`${userId}|${date}`, () => getUserSprintBoard(userId, date));
   if (board.loading) return <Loading label="Loading tasks…" />;
@@ -23,30 +17,20 @@ function DayTasks({ userId, date }: { userId: string; date: string }) {
   const tasks: SprintTaskView[] = board.data?.tasks ?? [];
   if (tasks.length === 0) return <p className="text-sm text-muted">No tasks on this day.</p>;
   return (
-    <Table head={["Task", "Category", "Owner & approval", "Planned", "Actual", "Done", "Blocker"]}>
-      {tasks.map((x) => {
-        const v = x.verification ? VERIFICATION[x.verification] : null;
-        return (
-          <tr key={x.id}>
-            <Td className="font-medium">{x.title}</Td>
-            <Td>{x.category ?? "Own work"}</Td>
-            <Td className="whitespace-normal">
-              {x.ownerName ? (
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium">{x.ownerName}</span>
-                  {v && <Badge tone={v.tone}>{v.label}</Badge>}
-                </span>
-              ) : (
-                <span className="text-muted">—</span>
-              )}
-            </Td>
-            <Td>{x.plannedHours}h</Td>
-            <Td>{x.actualHours}h</Td>
-            <Td>{x.done ? <Badge tone="green">Done</Badge> : <Badge tone="gray">Open</Badge>}</Td>
-            <Td className="text-red-700">{x.blocker}</Td>
-          </tr>
-        );
-      })}
+    <Table head={["Task", "Category", "Owner", "Planned", "Actual", "Done", "Blocker"]}>
+      {tasks.map((x) => (
+        <tr key={x.id}>
+          <Td className="font-medium">{x.title}</Td>
+          <Td>{x.category ?? "Own work"}</Td>
+          <Td className="whitespace-normal">
+            {x.ownerName ? <span className="font-medium">{x.ownerName}</span> : <span className="text-muted">—</span>}
+          </Td>
+          <Td>{x.plannedHours}h</Td>
+          <Td>{x.actualHours}h</Td>
+          <Td>{x.done ? <Badge tone="green">Done</Badge> : <Badge tone="gray">Open</Badge>}</Td>
+          <Td className="text-red-700">{x.blocker}</Td>
+        </tr>
+      ))}
     </Table>
   );
 }

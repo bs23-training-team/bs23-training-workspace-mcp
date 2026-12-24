@@ -52,9 +52,6 @@ export interface SprintFigure {
 export const SPRINT_TASK_CATEGORIES = ['LND', 'SBU'] as const;
 export type SprintTaskCategory = (typeof SPRINT_TASK_CATEGORIES)[number];
 
-/** Where a task stands with its owner. Null when the task needs no verification. */
-export type SprintVerification = 'PENDING' | 'VERIFIED' | 'NOT_CONFIRMED';
-
 /** One task on the board. */
 export interface SprintTaskView {
   id: string;
@@ -68,11 +65,9 @@ export interface SprintTaskView {
   done: boolean;
   /** 'LND' or 'SBU' for a task done for someone else; null for a task done for oneself. */
   category: SprintTaskCategory | null;
-  /** The owner who has to verify the task; null for a task done for oneself. */
+  /** The owner the task was done for; null for a task done for oneself. */
   ownerId: string | null;
   ownerName: string | null;
-  /** Where the task stands with its owner; null when it needs no verification. */
-  verification: SprintVerification | null;
   /** The id of the task this one was carried forward from, when it was. */
   carriedFromId: string | null;
   createdAt: string;
@@ -296,8 +291,6 @@ export interface SprintSheetCellView {
    * sends back as `expectedVersion`; 0 means the cell has no stored row yet.
    */
   version: number;
-  /** True when a task on this day is still waiting for its owner. */
-  pending: boolean;
   /** The PM who wrote the cell first; null when the cell was never written by a PM. */
   authorPmId: string | null;
   /** The user who wrote the cell first; null when the cell was never written by a user. */

@@ -26,7 +26,7 @@ import type {
   TaskOwnerView,
 } from './dto/sprint-response.dto.js';
 import type { TaskCategoryValue } from './dto/sprint.dto.js';
-import type { TaskCategory, TaskVerification } from '../../generated/prisma/client.js';
+import type { TaskCategory } from '../../generated/prisma/client.js';
 
 /**
  * The business rules of the user-side sprint endpoints (U1 to U6, U8 to U10).
@@ -60,7 +60,6 @@ type TaskRow = {
   done: boolean;
   category: TaskCategory | null;
   ownerId: string | null;
-  verification: TaskVerification | null;
   carriedFromId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -155,8 +154,7 @@ export class SprintService {
   /**
    * Creates a task for the caller.
    *
-   * The owner only says who the task was done for: nobody is asked to confirm it, so `verification` and
-   * `ownerRequestedAt` stay empty.
+   * The owner only says who the task was done for: nobody is asked to confirm it.
    */
   async createTask(
     actor: SprintActor,
@@ -669,7 +667,6 @@ export class SprintService {
       category: (task.category as TaskCategoryValue | null) ?? null,
       ownerId: task.ownerId,
       ownerName: task.owner?.name ?? null,
-      verification: (task.verification as SprintTaskView['verification']) ?? null,
       carriedFromId: task.carriedFromId,
       createdAt: task.createdAt.toISOString(),
       updatedAt: task.updatedAt.toISOString(),

@@ -47,9 +47,7 @@ export class SprintRepository {
     done: true,
     category: true,
     ownerId: true,
-    verification: true,
     carriedFromId: true,
-    ownerRequestedAt: true,
     ownerRepliedAt: true,
     createdAt: true,
     updatedAt: true,
@@ -527,7 +525,6 @@ export class SprintRepository {
         actualHours: true,
         blocker: true,
         done: true,
-        verification: true,
       },
     });
   }

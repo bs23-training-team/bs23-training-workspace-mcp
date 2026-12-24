@@ -41,7 +41,6 @@ const sheet = (overrides: Partial<SprintSheetView> = {}): SprintSheetView => {
               value: dayIndex === 0 ? 'Yesterday work' : '',
               source: dayIndex === 0 ? 'DERIVED' : 'EMPTY',
               version: 0,
-              pending: false,
               authorPmId: null,
               authorUserId: null,
               updatedByPmId: null,
@@ -52,7 +51,6 @@ const sheet = (overrides: Partial<SprintSheetView> = {}): SprintSheetView => {
               value: dayIndex === 0 ? 'planned 5 / actual 4' : '',
               source: dayIndex === 0 ? 'DERIVED' : 'EMPTY',
               version: 0,
-              pending: false,
               authorPmId: null,
               authorUserId: null,
               updatedByPmId: null,
@@ -63,7 +61,6 @@ const sheet = (overrides: Partial<SprintSheetView> = {}): SprintSheetView => {
               value: dayIndex === 0 ? 'Fix the login bug' : '',
               source: dayIndex === 0 ? 'DERIVED' : 'EMPTY',
               version: 0,
-              pending: dayIndex === 0,
               authorPmId: null,
               authorUserId: null,
               updatedByPmId: null,
@@ -74,7 +71,6 @@ const sheet = (overrides: Partial<SprintSheetView> = {}): SprintSheetView => {
               value: '',
               source: 'EMPTY',
               version: 0,
-              pending: false,
               authorPmId: null,
               authorUserId: null,
               updatedByPmId: null,
@@ -85,7 +81,6 @@ const sheet = (overrides: Partial<SprintSheetView> = {}): SprintSheetView => {
               value: dayIndex === 0 ? 'Finish the auth module' : '',
               source: dayIndex === 0 ? 'STORED' : 'EMPTY',
               version: dayIndex === 0 ? 3 : 0,
-              pending: false,
               authorPmId: dayIndex === 0 ? 'PM001' : null,
               authorUserId: null,
               updatedByPmId: dayIndex === 0 ? 'PM001' : null,
@@ -172,15 +167,6 @@ describe('buildSheetWorkbook', () => {
 
     // The blockers of Monday are empty.
     expect(worksheet.getCell(5, 6).value).toBeNull();
-  });
-
-  it('marks the cell of a task that is still waiting for its owner', async () => {
-    const buffer = await buildSheetWorkbook(sheet());
-    const worksheet = await readWorkbook(buffer);
-
-    const cell = worksheet.getCell(5, 5);
-    const fill = cell.fill as { type?: string; pattern?: string; fgColor?: { argb?: string } };
-    expect(fill.fgColor?.argb).toBe('FFFFF2CC');
   });
 
   it('builds a file for a team with no members', async () => {

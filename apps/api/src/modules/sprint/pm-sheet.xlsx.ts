@@ -90,15 +90,6 @@ export async function buildSheetWorkbook(sheet: SprintSheetView): Promise<Buffer
         const excelCell = excelRow.getCell(first + cellIndex);
         excelCell.value = cell.value === '' ? null : cell.value;
         excelCell.alignment = { wrapText: true, vertical: 'top' };
-        if (cell.pending) {
-          // A task on that day is still waiting for its owner: the cell is marked, so the
-          // PM can see it is not settled yet (OQ-3, DS-06.7).
-          excelCell.fill = {
-            type: 'pattern',
-            pattern: 'solid',
-            fgColor: { argb: 'FFFFF2CC' },
-          };
-        }
       }
 
       rowIndex += 1;

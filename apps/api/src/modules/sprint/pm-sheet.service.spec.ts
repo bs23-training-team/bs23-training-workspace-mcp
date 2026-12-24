@@ -68,7 +68,6 @@ const task = (overrides: Record<string, unknown> = {}) => ({
   actualHours: 1,
   blocker: '',
   done: false,
-  verification: null,
   ...overrides,
 });
 
@@ -444,19 +443,6 @@ describe('PmSheetService.getSheet (P3)', () => {
     expect(today?.value).toBe('PM note');
     expect(today?.source).toBe('STORED');
     expect(today?.version).toBe(3);
-  });
-
-  it('marks a cell whose task is still waiting for its owner', async () => {
-    const { service, repository } = makeService();
-    repository.findSprintWeek.mockResolvedValue(week());
-    repository.findTeamMembers.mockResolvedValue([membership()]);
-    repository.findTasksForSheet.mockResolvedValue([task({ verification: 'PENDING' })]);
-    repository.findSheetCells.mockResolvedValue([]);
-
-    const sheet = await service.getSheet(PM, 'week-1');
-
-    const today = sheet.rows[0].days[0].cells.find((cell) => cell.column === 'TODAY');
-    expect(today?.pending).toBe(true);
   });
 
   it('reads the sheet of a week of a team another PM created, in the same workspace', async () => {

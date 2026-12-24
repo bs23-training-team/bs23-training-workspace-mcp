@@ -45,7 +45,6 @@ type SheetTaskRow = {
   actualHours: unknown;
   blocker: string;
   done: boolean;
-  verification: string | null;
 };
 
 /** A stored cell row. */
@@ -514,15 +513,12 @@ export class PmSheetService {
     tasks: SheetTaskRow[],
     previousDayTasks: SheetTaskRow[],
   ): SheetCellView {
-    const pending = tasks.some((task) => task.verification === 'PENDING');
-
     if (stored) {
       return {
         column,
         value: stored.value,
         source: 'STORED',
         version: stored.version,
-        pending,
         authorPmId: stored.authorPmId,
         authorUserId: stored.authorUserId,
         updatedByPmId: stored.updatedByPmId,
@@ -537,7 +533,6 @@ export class PmSheetService {
       source: derived === '' ? 'EMPTY' : 'DERIVED',
       // No stored row, so the next edit expects version 0 (SRS DS-06.8, E-18).
       version: 0,
-      pending,
       authorPmId: null,
       authorUserId: null,
       updatedByPmId: null,
