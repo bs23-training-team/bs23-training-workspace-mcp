@@ -35,6 +35,58 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: bash scripts/check-migrations.sh "origin/${{ github.base_ref }}"
 
+  # Scans only the commits of this PR (or of this push) for committed secrets. The gitleaks CLI is
+  # used, not gitleaks/gitleaks-action (that action needs a paid licence key for organization repos).
+  # Findings are redacted in the log, because this repository is public. Accepted test fixtures are
+  # listed in .gitleaksignore, each with a reason.
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Pinned release. To update: change the version here, nothing else (the checksum is fetched).
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - name: Checkout (full history for the commit range)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks (pinned release, checked against the release checksums)
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          cd "$RUNNER_TEMP/gitleaks"
+          curl -sSfL -o "$archive" "$base/$archive"
+          curl -sSfL -o checksums.txt "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep -F "  $archive" checksums.txt | sha256sum --check --strict -
+          tar -xzf "$archive" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+
+      - name: Scan the new commits
+        env:
+          # Through env, never interpolated into the script.
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            range="${PR_BASE_SHA}..${PR_HEAD_SHA}"
+          elif [ "$PUSH_BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            # A new branch has no "before": scan the pushed commit only.
+            range="-1 ${PUSH_AFTER_SHA}"
+          else
+            range="${PUSH_BEFORE_SHA}..${PUSH_AFTER_SHA}"
+          fi
+          echo "Scanning commits: $range"
+          # --redact: a finding never prints the matched value. Exit code 1 (a finding) fails the job.
+          gitleaks git --no-banner --redact=100 --log-opts="$range" .
+
   ci:
     name: Lint, typecheck, test, migrations, build
     runs-on: ubuntu-latest
