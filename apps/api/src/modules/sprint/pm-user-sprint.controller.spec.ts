@@ -4,7 +4,7 @@ import { PmUserSprintController } from './pm-user-sprint.controller.js';
 const PM = { role: 'PM' as const, pmId: 'PM001', workspaceId: 'w1' };
 
 describe('PmUserSprintController', () => {
-  const sprint = { getSummary: vi.fn(), getHistory: vi.fn(), getBoard: vi.fn() };
+  const sprint = { getSummary: vi.fn(), getBoard: vi.fn() };
   const controller = new PmUserSprintController(sprint as never);
 
   beforeEach(() => vi.clearAllMocks());
@@ -15,10 +15,8 @@ describe('PmUserSprintController', () => {
 
   it('takes the PM from the guard and the user id from the URL', () => {
     void controller.getSummary(PM, 'BS23001');
-    void controller.getHistory(PM, 'BS23001', { cursor: '2026-11-20', limit: 5 });
     void controller.getBoard(PM, 'BS23001', { date: '2026-11-20' });
     expect(sprint.getSummary).toHaveBeenCalledWith(PM, 'BS23001');
-    expect(sprint.getHistory).toHaveBeenCalledWith(PM, 'BS23001', { cursor: '2026-11-20', limit: 5 });
     expect(sprint.getBoard).toHaveBeenCalledWith(PM, 'BS23001', '2026-11-20');
   });
 });

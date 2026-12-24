@@ -1,10 +1,9 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { Roles } from '../identity/decorators/access.decorators.js';
 import { sprintValidation } from './dto/base.dto.js';
-import { BoardQueryDto, HistoryQueryDto } from './dto/sprint.dto.js';
+import { BoardQueryDto } from './dto/sprint.dto.js';
 import type {
   SprintBoardView,
-  SprintHistoryView,
   SprintSummaryView,
 } from './dto/sprint-response.dto.js';
 import { CurrentActor, SprintHttp } from './http/actor.guard.js';
@@ -25,16 +24,6 @@ export class PmUserSprintController {
   @Get(':userId/summary')
   getSummary(@CurrentActor() actor: SprintActor, @Param('userId') userId: string): Promise<SprintSummaryView> {
     return this.sprint.getSummary(actor, userId);
-  }
-
-  /** The days the user submitted, newest first. */
-  @Get(':userId/history')
-  getHistory(
-    @CurrentActor() actor: SprintActor,
-    @Param('userId') userId: string,
-    @Query(sprintValidation(HistoryQueryDto)) query: HistoryQueryDto,
-  ): Promise<SprintHistoryView> {
-    return this.sprint.getHistory(actor, userId, { cursor: query.cursor, limit: query.limit });
   }
 
   /** The tasks of one day of the user. */

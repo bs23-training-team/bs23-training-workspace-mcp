@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type {
   SprintBoardView,
-  SprintHistoryView,
   SprintSummaryView,
 } from './dto/sprint-response.dto.js';
 import { SprintError } from './errors.js';
@@ -15,7 +14,7 @@ import { SprintService } from './sprint.service.js';
  *
  * ## Read only, and the same answer as the user's own page
  *
- * The summary, the history and the day board are produced by the same code the user's own routes
+ * The summary and the day board are produced by the same code the user's own routes
  * use ({@link SprintService}); this service only chooses whose rows are read. Nothing is written.
  *
  * ## Every PM of the workspace may read it
@@ -34,15 +33,6 @@ export class PmUserSprintService {
   /** The last fourteen days of the user. */
   async getSummary(pm: SprintActor, userId: string): Promise<SprintSummaryView> {
     return this.sprint.getSummary(await this.asUser(pm, userId));
-  }
-
-  /** The days the user submitted, newest first, one page at a time. */
-  async getHistory(
-    pm: SprintActor,
-    userId: string,
-    query: { cursor?: string; limit?: number },
-  ): Promise<SprintHistoryView> {
-    return this.sprint.getHistory(await this.asUser(pm, userId), query);
   }
 
   /** The tasks of one day of the user. */
