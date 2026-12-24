@@ -1,6 +1,6 @@
 /**
  * A course's final assessment is asked for when the course is made, against REAL PostgreSQL: the backfill migration queues only the
- * right courses, a course a PM makes by hand queues it once, the PM's course page shows the state, and no question text or right
+ * right courses, a course made with `CourseService.createCourse` queues it once, the PM's course page shows the state, and no question text or right
  * answer reaches a PM or a learner reading a course.
  *
  * NOT RUN BY DEFAULT. TEST_DATABASE_URL must name a database containing "test" and E2E_CONFIRM_TEST_DB must be "yes".
@@ -13,7 +13,9 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { CourseAssessmentService } from '../src/modules/course/course-assessment.service.js';
 import { CourseModule } from '../src/modules/course/course.module.js';
+import { CourseService } from '../src/modules/course/course.service.js';
 import { validAssessmentResult } from '../src/modules/course/course-assessment.fixture.js';
 import { LearningModule } from '../src/modules/learning/learning.module.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
@@ -152,15 +154,21 @@ describe.skipIf(!url)('course final assessment is asked for up front, against Po
     expect(await Promise.all([needs, failed, cancelled, otherWorkspace].map(count))).toEqual([1, 2, 2, 1]);
   });
 
-  it('a course a PM makes by hand queues the task once; a course without a lesson queues nothing', async () => {
-    const body = (title: string, lessons: { title: string; order: number }[]) => ({
-      title, slug: title.toLowerCase().replace(/\s+/g, '-'), description: 'd', targetSkills: [], modules: [{ title: 'Basics', order: 1, lessons }],
-    });
-    const made = (await http('post', '/courses', pm).send(body(`By hand ${run.slice(0, 8)}`, [{ title: 'Intro', order: 1 }, { title: 'More', order: 2 }])).expect(201)).body as { id: string };
+  it('a course made with CourseService.createCourse queues the task once; a course without a lesson queues nothing', async () => {
+    const make = (title: string, lessons: { title: string; order: number }[]) =>
+      app.get(CourseService, { strict: false }).createCourse(wsA, {
+        title, slug: title.toLowerCase().replace(/\s+/g, '-'), description: 'd', targetSkills: [], createdById: pmId, modules: [{ title: 'Basics', order: 1, lessons }],
+      });
+    const request = (courseId: string) => app.get(CourseAssessmentService, { strict: false }).requestForNewCourse(wsA, courseId, pmId);
+    const made = await make(`New course ${run.slice(0, 8)}`, [{ title: 'Intro', order: 1 }, { title: 'More', order: 2 }]);
+    await request(made.id);
     expect(await tasksOf(made.id)).toEqual([expect.objectContaining({ status: 'QUEUED', workspaceId: wsA })]);
     expect(await stateOf(made.id)).toEqual({ state: 'WRITING', questionCount: null, durationMin: null });
+    await request(made.id);
+    expect(await tasksOf(made.id)).toHaveLength(1);
 
-    const empty = (await http('post', '/courses', pm).send(body(`No lessons ${run.slice(0, 8)}`, [])).expect(201)).body as { id: string };
+    const empty = await make(`No lessons ${run.slice(0, 8)}`, []);
+    await request(empty.id);
     expect(await tasksOf(empty.id)).toHaveLength(0);
     expect(await stateOf(empty.id)).toEqual({ state: 'NONE', questionCount: null, durationMin: null });
   });

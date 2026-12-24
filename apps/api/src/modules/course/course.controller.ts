@@ -15,7 +15,6 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { CourseService } from './course.service.js';
-import { CreateCourseDto } from './dto/create-course.dto.js';
 import { GenerateCourseDto } from './dto/generate-course.dto.js';
 import { AssignCourseDto } from './dto/assign-course.dto.js';
 import { AiCourseService } from './ai-course.service.js';
@@ -52,41 +51,6 @@ export class CourseController {
   @Get()
   async findAll(@Req() req: AuthenticatedRequest) {
     return await this.courseService.findAll(req.user.workspaceId);
-  }
-
-  @Roles('PM')
-  @Post()
-  async create(
-    @Req() req: AuthenticatedRequest,
-    @Body() createCourseDto: CreateCourseDto,
-  ) {
-    const course = await this.courseService.createCourse(req.user.workspaceId, {
-      title: createCourseDto.title,
-      slug: createCourseDto.slug,
-      description: createCourseDto.description,
-      targetSkills: createCourseDto.targetSkills,
-      createdById: req.user.sub,
-      modules: createCourseDto.modules.map((mod) => ({
-        title: mod.title,
-        description: mod.description,
-        order: mod.order,
-        videos: mod.videos ?? [],
-        lessons: mod.lessons.map((lesson) => ({
-          title: lesson.title,
-          order: lesson.order,
-          codeExamples: lesson.codeExamples,
-          references: lesson.references,
-        })),
-      })),
-    });
-    // A course made by hand gets its final assessment written now, not when the first learner finishes it.
-    // A failure here must not hide the course that was made: the learner paths queue the task later.
-    try {
-      await this.assessments.requestForNewCourse(req.user.workspaceId, course.id, req.user.sub);
-    } catch (error) {
-      this.logger.error(`Queuing the final assessment of a new course failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    return course;
   }
 
   /** The state of the course's final assessment, for the PM's course page. Counts only: never a question or an answer. */

@@ -1,6 +1,6 @@
 /**
  * A course can be assigned only once its final assessment is written, against REAL PostgreSQL: 409 without a set (an AI course or one
- * made by hand), allowed with one, and an assignment that already exists is left alone.
+ * made with `CourseService.createCourse`), allowed with one, and an assignment that already exists is left alone.
  *
  * NOT RUN BY DEFAULT. TEST_DATABASE_URL must name a database containing "test" and E2E_CONFIRM_TEST_DB must be "yes".
  */
@@ -11,6 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { CourseModule } from '../src/modules/course/course.module.js';
+import { CourseService } from '../src/modules/course/course.service.js';
 import { validAssessmentResult } from '../src/modules/course/course-assessment.fixture.js';
 import { LearningModule } from '../src/modules/learning/learning.module.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
@@ -107,11 +108,11 @@ describe.skipIf(!url)('assigning a course needs its final assessment, against Po
     expect(await prisma.notification.count({ where: { workspaceId, userId: users[0] } })).toBe(0);
   });
 
-  it('refuses a course a PM made by hand until the set is written, then allows it', async () => {
-    const made = (await http('post', '/courses', pm).send({
-      title: `By hand ${run.slice(0, 8)}`, slug: `by-hand-${run.slice(0, 8)}`, description: 'd', targetSkills: [],
+  it('refuses a course made with CourseService.createCourse until the set is written, then allows it', async () => {
+    const made = await app.get(CourseService, { strict: false }).createCourse(workspaceId, {
+      title: `New course ${run.slice(0, 8)}`, slug: `new-course-${run.slice(0, 8)}`, description: 'd', targetSkills: [], createdById: pmId,
       modules: [{ title: 'Basics', order: 1, lessons: [{ title: 'Intro', order: 1 }] }],
-    }).expect(201)).body as { id: string };
+    });
     await assign(made.id, users[0]!).expect(409);
     await prisma.course.update({ where: { id: made.id }, data: { finalAssessment: validAssessmentResult(['Basics']).questions as never, finalAssessmentDurationMin: 48 } });
     await assign(made.id, users[0]!).expect(201);
