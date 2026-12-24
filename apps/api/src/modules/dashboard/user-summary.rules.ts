@@ -17,7 +17,7 @@ interface SprintInput {
   holidays: ReadonlySet<string>;
   /** The days the user submitted, 'YYYY-MM-DD'. */
   submittedDates: readonly string[];
-  tasks: readonly { done: boolean; verification: 'PENDING' | 'VERIFIED' | 'NOT_CONFIRMED' | null }[];
+  tasks: readonly { done: boolean }[];
 }
 
 /** The sprint figures of one user for the last two weeks. */
@@ -39,8 +39,6 @@ export function sprintSummary(input: SprintInput): UserProgressSummary['sprint']
     submittedDays: submittedDays.size,
     tasks: input.tasks.length,
     tasksDone: input.tasks.filter((t) => t.done).length,
-    verified: input.tasks.filter((t) => t.verification === 'VERIFIED').length,
-    awaiting: input.tasks.filter((t) => t.verification === 'PENDING').length,
   };
 }
 

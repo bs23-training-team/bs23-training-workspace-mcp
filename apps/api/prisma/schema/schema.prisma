@@ -1242,6 +1242,7 @@ enum TaskCategory {
   LND 
 }
 
+// No longer used: task owner verification was removed. The enum stays until a later migration drops it.
 enum TaskVerification {
   PENDING
   VERIFIED
@@ -1289,6 +1290,10 @@ model SprintTask {
   done               Boolean           @default(false)
   carriedFromId      String? // DB: partial unique index where carriedFromId IS NOT NULL
   ownerId            String? 
+  // Task owner verification was removed (E11 decision). No code writes or reads `verification`, `ownerRequestedAt`,
+  // `ownerReplyById` or `pendingAlertSentAt` any more, and the enum TaskVerification is unused. `ownerRepliedAt` is
+  // read only by the guard that keeps an already answered task from being edited or carried forward. All of them stay
+  // until a later migration drops them; existing rows are not changed.
   verification       TaskVerification?
   ownerRequestedAt   DateTime? 
   ownerRepliedAt     DateTime? 

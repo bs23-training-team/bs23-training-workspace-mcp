@@ -46,7 +46,7 @@ export class UserSummaryService {
     const [tasks, submissions, holidays, days] = await Promise.all([
       this.prisma.sprintTask.findMany({
         where: { workspaceId, userId: { in: ids }, date: window, deletedAt: null },
-        select: { userId: true, done: true, verification: true },
+        select: { userId: true, done: true },
       }),
       this.prisma.sprintSubmission.findMany({
         where: { workspaceId, userId: { in: ids }, date: window },

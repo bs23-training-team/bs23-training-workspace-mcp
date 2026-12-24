@@ -114,9 +114,6 @@ export interface UserProgressSummary {
     submittedDays: number;
     tasks: number;
     tasksDone: number;
-    /** Tasks the owner confirmed, and tasks still waiting for the owner's answer. */
-    verified: number;
-    awaiting: number;
   };
 }
 
