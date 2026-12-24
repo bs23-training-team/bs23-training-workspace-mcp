@@ -125,7 +125,7 @@ export interface RoadmapCourse {
     finalAssessment: CourseFinalAssessmentView;
 }
 
-/** Answer of GET /learning/roadmap. */
+/** Every course a learner is assigned, with the progress of each. Read by the trainee dashboard, the user summary and the PM learner roadmap. */
 export interface LearnerRoadmap {
     courses: RoadmapCourse[];
     /** The progress over every assigned course. */

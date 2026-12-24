@@ -261,7 +261,7 @@ describe.skipIf(!url)('course final assessment against PostgreSQL', () => {
 
   it('the answers never reach a learner or a PM reading a course', async () => {
     for (const [path, token] of [
-      [`/courses/${courseId}`, tokens[u1]!], [`/courses/${courseId}`, tokens.pm!], ['/courses', tokens.pm!], ['/learning/roadmap', tokens[u1]!],
+      [`/courses/${courseId}`, tokens[u1]!], [`/courses/${courseId}`, tokens.pm!], ['/courses', tokens.pm!],
       [`/learning/roadmap/${courseId}`, tokens[u1]!],
     ] as const) {
       const text = JSON.stringify((await http('get', path, token).expect(200)).body);

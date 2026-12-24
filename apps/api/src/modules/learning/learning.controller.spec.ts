@@ -11,7 +11,6 @@ const learnerReq = {
 
 describe('LearningController', () => {
     const learning = {
-        getRoadmap: vi.fn(),
         getCourse: vi.fn(),
         getTopic: vi.fn(),
         getLesson: vi.fn(),
@@ -30,13 +29,6 @@ describe('LearningController', () => {
     });
 
     it('takes the learner only from req.user', async () => {
-        await controller.getRoadmap(learnerReq);
-        expect(learning.getRoadmap).toHaveBeenCalledWith({
-            role: 'USER',
-            userId: 'BS23001',
-            workspaceId: 'ws1',
-        });
-
         await controller.getCourse(learnerReq, 'c1');
         expect(learning.getCourse).toHaveBeenCalledWith(
             { role: 'USER', userId: 'BS23001', workspaceId: 'ws1' },
@@ -58,6 +50,10 @@ describe('LearningController', () => {
         );
     });
 
+    it('has no route that reads every course at once (the dashboard uses the service)', () => {
+        expect((LearningController.prototype as unknown as Record<string, unknown>)['getRoadmap']).toBeUndefined();
+    });
+
     it('passes the video flag to the service', async () => {
         await controller.completeLesson(learnerReq, 'l1', { videoCompleted: true });
         expect(learning.completeLesson).toHaveBeenCalledWith(
@@ -75,13 +71,12 @@ describe('LearningController', () => {
     });
 
     it('answers 401 when there is no req.user', () => {
-        expect(() => controller.getRoadmap({})).toThrow(UnauthorizedException);
         expect(() => controller.getCourse({}, 'c1')).toThrow(UnauthorizedException);
         expect(() => controller.getTopic({}, 'c1', 'm1')).toThrow(UnauthorizedException);
         expect(() => controller.getLesson({}, 'c1', 'l1')).toThrow(UnauthorizedException);
         expect(() => controller.completeLesson({}, 'l1', {})).toThrow(UnauthorizedException);
 
-        expect(learning.getRoadmap).not.toHaveBeenCalled();
+        expect(learning.getCourse).not.toHaveBeenCalled();
         expect(learning.completeLesson).not.toHaveBeenCalled();
     });
 });

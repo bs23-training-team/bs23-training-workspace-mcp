@@ -132,8 +132,8 @@ describe.skipIf(!url)('assigning a course needs its final assessment, against Po
     expect(again.status).toBeLessThan(300);
     expect(again.body.id).toBe(before.id);
     expect(await prisma.courseAssignment.count({ where: { courseId: id } })).toBe(1);
-    const roadmap = (await http('get', '/learning/roadmap', learner).expect(200)).body as { courses: { id: string }[] };
-    expect(roadmap.courses.map((c) => c.id)).toContain(id);
+    const roadmap = (await http('get', `/learning/roadmap/${id}`, learner).expect(200)).body as { id: string };
+    expect(roadmap.id).toBe(id);
   });
 
   it('the course list tells the PM which courses cannot be assigned yet', async () => {

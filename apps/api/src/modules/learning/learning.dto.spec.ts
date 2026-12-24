@@ -49,7 +49,6 @@ describe('the learning request bodies', () => {
     ensureLearningTestJwtSecrets();
 
     const learning = {
-        getRoadmap: vi.fn(),
         getCourse: vi.fn(),
         getTopic: vi.fn(),
         getLesson: vi.fn(),

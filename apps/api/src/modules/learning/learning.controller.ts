@@ -9,7 +9,6 @@ import {
 } from '@nestjs/common';
 
 import type {
-    LearnerRoadmap,
     LessonCompletionResult,
     RoadmapCourse,
     RoadmapLesson,
@@ -37,12 +36,6 @@ import { LearningService } from './learning.service.js';
 @Roles('USER')
 export class LearningController {
     constructor(private readonly learning: LearningService) {}
-
-    /** Every course the learner is assigned, with the progress of each. */
-    @Get('roadmap')
-    getRoadmap(@Req() req: RequestWithActor): Promise<LearnerRoadmap> {
-        return this.learning.getRoadmap(requireLearnerActor(req));
-    }
 
     /** One assigned course of the learner. */
     @Get('roadmap/:courseId')

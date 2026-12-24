@@ -198,7 +198,7 @@ describe.skipIf(!url)('course final assessment is asked for up front, against Po
     await prisma.courseAssignment.create({ data: { workspaceId: wsA, courseId: id, userId, assignedById: pmId } });
     for (const [path, token] of [
       [`/courses/${id}`, pm], [`/courses/${id}`, learner],
-      ['/courses', pm], [`/courses/${id}/final-assessment`, pm], ['/learning/roadmap', learner], [`/learning/roadmap/${id}`, learner],
+      ['/courses', pm], [`/courses/${id}/final-assessment`, pm], [`/learning/roadmap/${id}`, learner],
     ] as const) {
       const text = JSON.stringify((await http('get', path, token).expect(200)).body);
       for (const forbidden of [SECRET_TEXT, 'correctOption', 'expectedPoints', 'Alpha']) expect(text, `${path} leaked ${forbidden}`).not.toContain(forbidden);
