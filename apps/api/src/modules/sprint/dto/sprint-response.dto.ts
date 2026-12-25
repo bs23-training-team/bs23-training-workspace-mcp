@@ -21,5 +21,4 @@ export type {
   SprintSubmissionView,
   SprintSummaryView,
   SprintTaskView,
-  TaskOwnerView,
 } from '@bs23/contracts';

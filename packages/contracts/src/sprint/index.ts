@@ -48,10 +48,6 @@ export interface SprintFigure {
 // The board (U2) and the tasks (U3, U4)
 // -----------------------------------------------------------------------------
 
-/** The kind of owner a task can be done for. The same words as the `TaskCategory` enum. */
-export const SPRINT_TASK_CATEGORIES = ['LND', 'SBU'] as const;
-export type SprintTaskCategory = (typeof SPRINT_TASK_CATEGORIES)[number];
-
 /** One task on the board. */
 export interface SprintTaskView {
   id: string;
@@ -63,11 +59,6 @@ export interface SprintTaskView {
   actualHours: number;
   blocker: string;
   done: boolean;
-  /** 'LND' or 'SBU' for a task done for someone else; null for a task done for oneself. */
-  category: SprintTaskCategory | null;
-  /** The owner the task was done for; null for a task done for oneself. */
-  ownerId: string | null;
-  ownerName: string | null;
   /** The id of the task this one was carried forward from, when it was. */
   carriedFromId: string | null;
   createdAt: string;
@@ -85,14 +76,6 @@ export interface SprintBoardView {
    * by reading the board.
    */
   carryCandidates: SprintTaskView[];
-}
-
-/** The owners a task can be done for. */
-export interface TaskOwnerView {
-  id: string;
-  name: string;
-  kind: SprintTaskCategory;
-  email: string;
 }
 
 // -----------------------------------------------------------------------------

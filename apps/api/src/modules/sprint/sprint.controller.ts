@@ -16,7 +16,6 @@ import {
   CarryForwardDto,
   CreateTaskDto,
   HistoryQueryDto,
-  TaskOwnerQueryDto,
   UpdateTaskDto,
 } from './dto/sprint.dto.js';
 import { CurrentActor } from './http/actor.guard.js';
@@ -30,7 +29,6 @@ import type {
   SprintSubmissionView,
   SprintSummaryView,
   SprintTaskView,
-  TaskOwnerView,
 } from './dto/sprint-response.dto.js';
 
 /**
@@ -49,15 +47,6 @@ import type {
 @Roles('USER')
 export class SprintController {
   constructor(private readonly sprint: SprintService) {}
-
-  /** U1 — the owners a task can be done for. */
-  @Get('task-owners')
-  listTaskOwners(
-    @CurrentActor() actor: SprintActor,
-    @Query(sprintValidation(TaskOwnerQueryDto)) query: TaskOwnerQueryDto,
-  ): Promise<TaskOwnerView[]> {
-    return this.sprint.listTaskOwners(actor, query.kind);
-  }
 
   /** U2 — the board of one day, with the tasks that could be carried forward. */
   @Get('board')

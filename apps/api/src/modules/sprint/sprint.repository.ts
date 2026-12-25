@@ -2,10 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { isUniqueViolation } from './errors.js';
 import type { Db } from './ports/db.js';
-import type {
-  Prisma,
-  TaskCategory,
-} from '../../generated/prisma/client.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 
 /**
  * The database queries of the sprint module.
@@ -45,13 +42,9 @@ export class SprintRepository {
     actualHours: true,
     blocker: true,
     done: true,
-    category: true,
-    ownerId: true,
     carriedFromId: true,
-    ownerRepliedAt: true,
     createdAt: true,
     updatedAt: true,
-    owner: { select: { name: true } },
   } as const;
 
   /** The user row of the caller, so the service can check the account is not archived. */
@@ -59,23 +52,6 @@ export class SprintRepository {
     return this.db.user.findFirst({
       where: { workspaceId, userId },
       select: { userId: true, name: true, resource: true, archivedAt: true },
-    });
-  }
-
-  /** The active owners of the caller's workspace with the given kind. */
-  findActiveOwners(workspaceId: string, kind: 'LND' | 'SBU') {
-    return this.db.taskOwner.findMany({
-      where: { workspaceId, kind, isActive: true },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, kind: true, email: true },
-    });
-  }
-
-  /** One owner by id, inside the workspace. */
-  findOwner(workspaceId: string, ownerId: string) {
-    return this.db.taskOwner.findFirst({
-      where: { id: ownerId, workspaceId },
-      select: { id: true, name: true, kind: true, email: true, isActive: true },
     });
   }
 
@@ -138,8 +114,6 @@ export class SprintRepository {
     plannedHours: number;
     actualHours: number;
     blocker: string;
-    category: 'LND' | 'SBU' | null;
-    ownerId: string | null;
     carriedFromId: string | null;
   }) {
     return this.db.sprintTask.create({
@@ -152,8 +126,6 @@ export class SprintRepository {
         plannedHours: data.plannedHours,
         actualHours: data.actualHours,
         blocker: data.blocker,
-        category: data.category,
-        ownerId: data.ownerId,
         carriedFromId: data.carriedFromId,
       },
       select: SprintRepository.taskSelect,
@@ -247,7 +219,6 @@ export class SprintRepository {
         deletedAt: null,
         done: false,
         carriedFromId: null,
-        ownerRepliedAt: null,
         // A carried task is not carried again.
         sprintTasksAsCarriedFrom: { none: {} },
       },
@@ -283,8 +254,6 @@ export class SprintRepository {
         description: string;
         plannedHours: Prisma.Decimal | number | string;
         blocker: string;
-        category: TaskCategory | null;
-        ownerId: string | null;
       };
     },
   ): Promise<unknown> {
@@ -302,8 +271,6 @@ export class SprintRepository {
               plannedHours: copy.plannedHours,
               actualHours: 0,
               blocker: copy.blocker,
-              category: copy.category,
-              ownerId: copy.ownerId,
               carriedFromId: copy.id,
             },
             select: SprintRepository.taskSelect,

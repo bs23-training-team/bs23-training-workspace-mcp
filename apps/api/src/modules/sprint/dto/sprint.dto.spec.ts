@@ -2,11 +2,11 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateTaskDto, UpdateTaskDto, HistoryQueryDto } from './sprint.dto.js';
 import { SaveCellDto, CreateSprintWeekDto } from './pm-sprint.dto.js';
+import { sprintValidation } from './base.dto.js';
 
 /**
  * The DTO rules are business rules of the PRD, so they are tested like any other rule:
  * - a task's hours are >= 0,
- * - a category is 'LND' or 'SBU',
  * - a day is a real calendar date in the form YYYY-MM-DD,
  * - the page size is at most 100 (SRS 5.2),
  * - `expectedVersion` is 0 or more: 0 means the cell has no stored row yet (DS-06.8).
@@ -25,17 +25,19 @@ describe('CreateTaskDto', () => {
     plannedHours: 2,
   };
 
-  it('accepts a task for oneself: no category and no owner', async () => {
+  it('accepts a task with a title, a description, a day and planned hours', async () => {
     expect(await errorsFor(Object.assign(new CreateTaskDto(), valid))).toEqual([]);
   });
 
-  it('accepts an L&D task: a category and an owner', async () => {
-    const dto = Object.assign(new CreateTaskDto(), {
-      ...valid,
-      category: 'LND',
-      ownerId: 'owner-1',
-    });
-    expect(await errorsFor(dto)).toEqual([]);
+  it('drops a category and an owner that an old client still sends, instead of refusing the task', async () => {
+    const pipe = sprintValidation(CreateTaskDto);
+    const body = await pipe.transform(
+      { ...valid, category: 'LND', ownerId: 'owner-1' },
+      { type: 'body', metatype: CreateTaskDto },
+    );
+    expect(body).toMatchObject(valid);
+    expect(body).not.toHaveProperty('category');
+    expect(body).not.toHaveProperty('ownerId');
   });
 
   it('refuses a title that is empty or only spaces', async () => {
@@ -61,11 +63,6 @@ describe('CreateTaskDto', () => {
   it('refuses a day that does not exist', async () => {
     const dto = Object.assign(new CreateTaskDto(), { ...valid, date: '2026-02-30' });
     expect(await errorsFor(dto)).toContain('date');
-  });
-
-  it('refuses a category that is not LND or SBU', async () => {
-    const dto = Object.assign(new CreateTaskDto(), { ...valid, category: 'SBO' });
-    expect(await errorsFor(dto)).toContain('category');
   });
 });
 

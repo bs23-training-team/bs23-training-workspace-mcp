@@ -64,8 +64,6 @@ describe('SprintErrorFilter', () => {
   it('answers 422 for the rule failures the SRS lists', () => {
     for (const code of [
       'VALIDATION_ERROR',
-      'OWNER_INACTIVE',
-      'CATEGORY_OWNER_MISMATCH',
       'WEEK_START_NOT_MONDAY',
       'USER_ARCHIVED',
     ] as const) {
