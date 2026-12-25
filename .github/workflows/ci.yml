@@ -166,6 +166,7 @@ jobs:
           echo "WEB_APP_URL=http://localhost:3000" >> "$GITHUB_ENV"
           echo "MAIL_PROVIDER=console" >> "$GITHUB_ENV"
           echo "LESSON_STORAGE=local" >> "$GITHUB_ENV"
+          echo "SCHEDULED_JOBS=off" >> "$GITHUB_ENV"
 
       # The identity e2e tests write rows, so they run on their own throwaway database
       # (name contains "test", required by the test itself), never on bs23_ci. Without
@@ -207,6 +208,43 @@ jobs:
           echo "::error::API did not become ready in 30s"
           cat api.log
           exit 1
+
+  # Fails when knip finds an unused file, export, type or dependency. knip.json says where it looks and why
+  # each ignore is there. Run `pnpm knip` locally to see the same list.
+  dead-code:
+    name: Dead code (knip)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # Only so `prisma generate` can read prisma.config.ts. It does not connect to anything.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/bs23_ci
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/bs23_ci
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm (version from package.json "packageManager")
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (the v6 tag on 2026-12-05)
+        with:
+          cache: true
+
+      - name: Set up Node.js (version from .nvmrc)
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install dependencies (locked)
+        run: pnpm install --frozen-lockfile
+
+      # The generated client is not in git. Without it knip cannot follow the imports of it.
+      - name: Generate the Prisma client
+        run: pnpm db:generate
+
+      - name: Dead code (knip)
+        run: pnpm knip
 
   # Fails when the dependency tree has a high or critical advisory, and writes the list to the job
   # summary. Moderate and low advisories are not checked. To unblock a PR, update the package

@@ -21,9 +21,11 @@
     "db:status": "pnpm --filter api exec prisma migrate status",
     "db:seed": "pnpm --filter api exec prisma db seed",
     "db:studio": "pnpm --filter api exec prisma studio",
-    "setup:local": "bash scripts/setup-local.sh"
+    "setup:local": "bash scripts/setup-local.sh",
+    "knip": "knip"
   },
   "devDependencies": {
+    "knip": "6.58.0",
     "turbo": "^2.11.17"
   }
 }

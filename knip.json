@@ -1,0 +1,26 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Knip runs in its normal mode: spec and e2e files are entry points, so code that only tests use is not reported.
+  "workspaces": {
+    ".": {
+      "entry": ["load-tests/k6/*.js"],
+      "project": ["load-tests/**/*.js"],
+      // k6 is a separate program, not an npm package; its scripts import "k6/http" and "k6/metrics".
+      "ignoreDependencies": ["k6"]
+    },
+    "apps/api": {
+      "entry": ["src/**/*.{spec,e2e-spec}.ts", "test/**/*.ts", "src/modules/identity/cli/provision-initial-pm.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts", "prisma/**/*.{ts,prisma}"]
+    },
+    "apps/web": {
+      "project": ["src/**/*.{ts,tsx,css}"]
+    },
+    "packages/contracts": {
+      "project": ["src/**/*.ts"]
+    }
+  },
+  "ignoreIssues": {
+    // The badge controller returns these types without naming them; TypeScript needs them exported to write the declaration files.
+    "apps/api/src/modules/growth-core/badges/badges-query.service.ts": ["types"]
+  }
+}
