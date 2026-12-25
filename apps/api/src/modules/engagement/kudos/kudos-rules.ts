@@ -1,4 +1,4 @@
-import { addDays, weekStart, type DayString } from '../../growth-core/index.js';
+import { addDays, type DayString } from '../../growth-core/index.js';
 
 export const FLAG_SUSPICIOUS = 'Suspicious exchange';
 export const FLAG_CAP = 'Weekly received cap reached';
@@ -40,9 +40,4 @@ export function cooldownActive(lastSentOn: DayString | null, today: DayString, c
     return false;
   }
   return lastSentOn > addDays(today, -cooldownDays);
-}
-
-/** Two days are in the same Monday-to-Sunday week. */
-export function sameWeek(a: DayString, b: DayString): boolean {
-  return weekStart(a) === weekStart(b);
 }

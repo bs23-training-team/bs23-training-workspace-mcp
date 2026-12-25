@@ -1,60 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Tx } from './db.js';
-import type { XpAwardInput, XpLedgerPort } from './xp-ledger.port.js';
 import type { CalendarPort } from './calendar.port.js';
 import { isWeekend, previousDaySkippingWeekend } from '../time/org-time.js';
-
-/**
- * The local implementations of the sprint module's ports.
- *
- * Each one writes through the **transaction handle it is given**, so the row it writes and the
- * change it reports succeed or fail together (DS-02.1).
- *
- * The table this writes belongs to another module (`XpEvent` to E09). This module must not write it directly
- * (architecture.md section 3.3, rule 5), so the writes go through `OutboxEvent`, the sanctioned
- * cross-module channel, and the owning module picks them up. When that module ships a real
- * service, the provider in `sprint.module.ts` is swapped and nothing else changes.
- */
-
-/**
- * The outbox event type this module emits. The owning module reads it by type.
- * - `xp.sprint_on_time` -> E09 (growth-core)
- */
-const OUTBOX_TYPES = {
-  xpOnTimeSprint: 'xp.sprint_on_time',
-} as const;
-
-async function writeOutbox(
-  tx: Tx,
-  workspaceId: string,
-  type: string,
-  payload: Record<string, unknown>,
-): Promise<void> {
-  await tx.outboxEvent.create({
-    data: { workspaceId, type, payload: payload as never },
-  });
-}
-
-/**
- * The on-time sprint XP event.
- *
- * The XP amount itself is read from `XpRule.onTimeSprint` by the caller (reading another
- * module's table is allowed); this port only records that the award is due.
- */
-@Injectable()
-export class OutboxXpLedger implements XpLedgerPort {
-  async awardOnTimeSprint(tx: Tx, input: XpAwardInput): Promise<void> {
-    await writeOutbox(tx, input.workspaceId, OUTBOX_TYPES.xpOnTimeSprint, {
-      userId: input.userId,
-      day: input.day,
-      amount: input.amount,
-      submissionId: input.submissionId,
-      source: 'ON_TIME_SPRINT',
-      // The key E09 uses to make the award once.
-      key: `sprint:${input.userId}:${input.day}`,
-    });
-  }
-}
 
 /**
  * The working-day rule.

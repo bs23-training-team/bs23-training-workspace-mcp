@@ -4,7 +4,7 @@
  */
 
 /** The organisation's time zone. The two daily jobs run at night here. */
-export const ORG_TIME_ZONE = 'Asia/Dhaka';
+const ORG_TIME_ZONE = 'Asia/Dhaka';
 
 /** "off" turns every scheduled job off (tests, a second API instance). Anything else, or nothing, leaves them on. */
 export const SCHEDULED_JOBS_ENV = 'SCHEDULED_JOBS';

@@ -7,9 +7,6 @@ import {
 } from '@bs23/contracts';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-// Same matches as /^[^\s@]+@[^\s@]+\.[^\s@]+$/ (a dot with a character on both sides in the domain), written so a long
-// input without a dot cannot make the engine retry the same text again and again.
-export const EMAIL_RE = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]*[^\s@]$/;
 
 const VALID_PERIOD_TYPES: ReadonlySet<string> = new Set<ReportPeriodTypeDto>([
   'WEEKLY',

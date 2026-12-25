@@ -9,8 +9,7 @@ import type { Tx } from './db.js';
  * submission awards no XP.
  *
  * The provider in `sprint.module.ts` is `GrowthXpLedger` (`growth-ports.ts`), which reports the
- * submission to growth-core's reward core. `OutboxXpLedger` (`local-ports.ts`) was the stand-in
- * before that; nothing reads its event, and it is no longer wired.
+ * submission to growth-core's reward core.
  */
 export interface XpAwardInput {
   workspaceId: string;

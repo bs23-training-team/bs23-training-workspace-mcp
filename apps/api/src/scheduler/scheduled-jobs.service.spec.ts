@@ -23,6 +23,7 @@ function setup(env: Record<string, string | undefined> = {}) {
 describe('ScheduledJobsService', () => {
   let log: ReturnType<typeof vi.spyOn>;
   let warn: ReturnType<typeof vi.spyOn>;
+  let error: ReturnType<typeof vi.spyOn>;
   let live: ScheduledJobsService | undefined;
 
   beforeEach(() => {
@@ -30,7 +31,7 @@ describe('ScheduledJobsService', () => {
     vi.setSystemTime(new Date('2026-12-24T17:59:50.000Z'));
     log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     live = undefined;
   });
 
@@ -119,7 +120,7 @@ describe('ScheduledJobsService', () => {
     await vi.advanceTimersByTimeAsync(11 * SECOND + MINUTE);
 
     expect(sweep.sweep).toHaveBeenCalledTimes(2);
-    expect(Logger.prototype.error).toHaveBeenCalledWith(expect.stringContaining('Assessment deadline sweep: failed'));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Assessment deadline sweep: failed'));
   });
 
   it('skips a sweep while the previous sweep is still running', async () => {

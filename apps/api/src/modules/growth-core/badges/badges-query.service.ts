@@ -10,7 +10,7 @@ import { orgToday } from '../time/org-time.js';
 import { pmVisibleUsers } from '../visibility/pm-visible-users.js';
 import type { BadgeMeasures } from './badge-rules.js';
 
-export interface BadgeRuleView {
+interface BadgeRuleView {
   type: BadgeRuleType;
   threshold: number;
 }
@@ -27,7 +27,7 @@ interface BadgeBase {
 }
 
 /** A user's own award of a badge. The revoke reason is not here: the user gets it in the notice. */
-export interface MyBadgeAwardView {
+interface MyBadgeAwardView {
   awardId: string;
   source: BadgeAwardSource;
   /** What the badge was awarded for: the PM's words, or the system's for an automatic award (FR-GRW-50). */

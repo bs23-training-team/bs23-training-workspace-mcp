@@ -5,7 +5,7 @@ import { AiAssessmentService, questionCount } from './ai-assessment.service.js';
 import { buildReport, writtenItems } from './ai-assessment-report.js';
 import { REPORT_FIXTURE } from './ai-assessment-report.fixture.js';
 import { combineLikelihood, measureAiUse } from './ai-use-signals.js';
-import { validateReportRequest, validateStart } from './ai-assessment.validation.js';
+import { validateStart } from './ai-assessment.validation.js';
 
 const setup: AiAssessmentSetup = {
   candidate: { fullName: 'Rafi', employeeId: 'BS23001', totalExperience: 'In training since 2026-10-01' },
@@ -67,15 +67,6 @@ describe('validation', () => {
     expect(() => validateStart({ userId: 'BS23001', period: 'DAILY', depth: 'DEEP', durationMin: 30 })).toThrow(BadRequestException);
     expect(() => validateStart({ period: 'WEEKLY', depth: 'DEEP', durationMin: 30 })).toThrow(BadRequestException);
     expect(() => validateStart({ userId: 'u', period: 'WEEKLY', depth: 'EASY', durationMin: 30 })).toThrow(BadRequestException);
-  });
-
-  it('rejects an answer for an unknown question', () => {
-    expect(() =>
-      validateReportRequest({
-        setup, assessmentDate: '2026-12-04', questions,
-        answers: [{ questionId: 99, answer: 'a', selectedOption: null, secondsTaken: 1, pasteCount: 0, tabLeaveCount: 0 }],
-      }),
-    ).toThrow(BadRequestException);
   });
 });
 

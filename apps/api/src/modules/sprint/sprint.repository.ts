@@ -25,11 +25,6 @@ export class SprintRepository {
     return this.prisma;
   }
 
-  /** The handle to use inside a transaction. */
-  get tx(): Db {
-    return this.prisma;
-  }
-
   /** The task columns the board and the history need. */
   static readonly taskSelect = {
     id: true,
@@ -64,15 +59,6 @@ export class SprintRepository {
     });
   }
 
-  /** The caller's own tasks of one day, oldest first — inside a transaction. */
-  findUserTasksForDayTx(tx: Db, workspaceId: string, userId: string, date: Date) {
-    return tx.sprintTask.findMany({
-      where: { workspaceId, userId, date, deletedAt: null },
-      orderBy: { createdAt: 'asc' },
-      select: SprintRepository.taskSelect,
-    });
-  }
-
   /**
    * The caller's own open tasks of one day — the candidates for a carry forward.
    *
@@ -100,34 +86,6 @@ export class SprintRepository {
   findOwnTask(workspaceId: string, userId: string, taskId: string) {
     return this.db.sprintTask.findFirst({
       where: { id: taskId, workspaceId, userId, deletedAt: null },
-      select: SprintRepository.taskSelect,
-    });
-  }
-
-  /** Creates a task. */
-  createTask(data: {
-    workspaceId: string;
-    userId: string;
-    date: Date;
-    title: string;
-    description: string;
-    plannedHours: number;
-    actualHours: number;
-    blocker: string;
-    carriedFromId: string | null;
-  }) {
-    return this.db.sprintTask.create({
-      data: {
-        workspaceId: data.workspaceId,
-        userId: data.userId,
-        date: data.date,
-        title: data.title,
-        description: data.description,
-        plannedHours: data.plannedHours,
-        actualHours: data.actualHours,
-        blocker: data.blocker,
-        carriedFromId: data.carriedFromId,
-      },
       select: SprintRepository.taskSelect,
     });
   }
@@ -186,15 +144,6 @@ export class SprintRepository {
       orderBy: { date: 'desc' },
       take,
       select: { date: true, submittedAt: true, onTime: true },
-    });
-  }
-
-  /** The caller's own tasks of one day, inside a transaction. */
-  findUserTasksOfDayTx(tx: Db, workspaceId: string, userId: string, date: Date) {
-    return tx.sprintTask.findMany({
-      where: { workspaceId, userId, date, deletedAt: null },
-      orderBy: { createdAt: 'asc' },
-      select: SprintRepository.taskSelect,
     });
   }
 
@@ -297,34 +246,6 @@ export class SprintRepository {
     return this.db.xpRule.findUnique({
       where: { workspaceId },
       select: { sprintCutoff: true, onTimeSprint: true },
-    });
-  }
-
-  /** The caller's own submission of one day, if there is one. */
-  findSubmission(workspaceId: string, userId: string, date: Date) {
-    return this.db.sprintSubmission.findUnique({
-      where: { userId_date: { userId, date } },
-      select: { id: true, date: true, submittedAt: true, onTime: true, workspaceId: true },
-    });
-  }
-
-  /** Creates a submission. The `@@unique([userId, date])` index refuses a second one. */
-  createSubmission(data: {
-    workspaceId: string;
-    userId: string;
-    date: Date;
-    submittedAt: Date;
-    onTime: boolean;
-  }) {
-    return this.db.sprintSubmission.create({
-      data: {
-        workspaceId: data.workspaceId,
-        userId: data.userId,
-        date: data.date,
-        submittedAt: data.submittedAt,
-        onTime: data.onTime,
-      },
-      select: { id: true, date: true, submittedAt: true, onTime: true },
     });
   }
 

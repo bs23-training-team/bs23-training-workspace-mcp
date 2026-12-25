@@ -1,4 +1,4 @@
-import { cooldownActive, FLAG_CAP, FLAG_SUSPICIOUS, kudosOutcome, sameWeek } from './kudos-rules.js';
+import { cooldownActive, FLAG_CAP, FLAG_SUSPICIOUS, kudosOutcome } from './kudos-rules.js';
 
 // November 2026: Sun 15, Mon 16 ... Sat 21, Sun 22, Mon 23 (weeks start on Monday)
 
@@ -51,18 +51,5 @@ describe('cooldownActive', () => {
   });
   it('a cooldown of 0 days never blocks', () => {
     expect(cooldownActive('2026-11-23', '2026-11-23', 0)).toBe(false);
-  });
-});
-
-describe('sameWeek (Monday to Sunday)', () => {
-  it('Monday and the following Sunday are the same week', () => {
-    expect(sameWeek('2026-11-16', '2026-11-22')).toBe(true);
-  });
-  it('Sunday and the next Monday are NOT the same week', () => {
-    expect(sameWeek('2026-11-22', '2026-11-23')).toBe(false);
-  });
-  it('is true for the same day and for midweek days', () => {
-    expect(sameWeek('2026-11-18', '2026-11-18')).toBe(true);
-    expect(sameWeek('2026-11-17', '2026-11-20')).toBe(true);
   });
 });

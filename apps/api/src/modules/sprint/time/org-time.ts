@@ -49,17 +49,6 @@ export function parseDay(day: DayString): Date {
   return date;
 }
 
-/** True when the string is a real 'YYYY-MM-DD' calendar date. */
-export function isDayString(value: unknown): value is DayString {
-  if (typeof value !== 'string') return false;
-  try {
-    parseDay(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** The local Dhaka day, hour, minute and second of a UTC instant. */
 export function toOrgLocal(instant: Date): OrgLocal {
   const local = new Date(instant.getTime() + ORG_UTC_OFFSET_MS);
@@ -95,12 +84,6 @@ export function weekStart(day: DayString): DayString {
 /** The Sunday of the week that contains the day. */
 export function weekEnd(day: DayString): DayString {
   return addDays(weekStart(day), 6);
-}
-
-/** The seven days of the sprint week that contains the day, Monday first. */
-export function weekDays(day: DayString): DayString[] {
-  const monday = weekStart(day);
-  return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
 }
 
 /** Friday and Saturday are the weekend; Sunday is a working day. */
@@ -144,11 +127,6 @@ function reportWeekday(day: DayString): number {
   return weekday(day);
 }
 
-/** True when the day is a Saturday — the only off day of a report week. */
-export function isReportVacationDay(day: DayString): boolean {
-  return reportWeekday(day) === 6;
-}
-
 /**
  * The Sunday that starts the report week that contains the day.
  *
@@ -166,17 +144,6 @@ export function reportWeekStart(day: DayString): DayString {
  */
 export function reportWeekEnd(day: DayString): DayString {
   return addDays(reportWeekStart(day), 5);
-}
-
-/**
- * The active days of the report week that contains the day — Sunday to Friday, Saturday
- * excluded.
- *
- * Six days: Sunday, Monday, Tuesday, Wednesday, Thursday and Friday.
- */
-export function reportWeekDays(day: DayString): DayString[] {
-  const sunday = reportWeekStart(day);
-  return Array.from({ length: 6 }, (_, index) => addDays(sunday, index));
 }
 
 /**

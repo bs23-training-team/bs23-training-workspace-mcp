@@ -6,13 +6,11 @@ import {
   AI_ASSESSMENT_TYPES,
   FINAL_ASSESSMENT_RULES,
   MCQ_OPTION_COUNT,
-  type AiAssessmentAnswer,
   type AiAssessmentQuestion,
   type AssignFinalAssessmentRequest,
   type AssignFromDraftRequest,
   type FinalAssessmentSavedAnswer,
   type RecordFinalAssessmentEventRequest,
-  type AiAssessmentReportRequest,
   type AiAssessmentSetup,
   type AiAssessmentStart,
   type AiAssessmentType,
@@ -209,28 +207,4 @@ export function validateEvent(input: unknown): RecordFinalAssessmentEventRequest
   if (!rule) throw new BadRequestException('Unsupported proctoring rule.');
   const questionId = input.questionId === undefined || input.questionId === null ? undefined : count(input.questionId, 'questionId', 1000);
   return { eventId, rule: rule as RecordFinalAssessmentEventRequest['rule'], ...(questionId === undefined ? {} : { questionId }) };
-}
-
-export function validateReportRequest(input: unknown): AiAssessmentReportRequest {
-  if (!isObject(input)) throw new BadRequestException('The report request is required.');
-  const setup = validateSetup(input.setup);
-  const assessmentDate = text(input.assessmentDate, 'assessmentDate', 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(assessmentDate)) throw new BadRequestException('assessmentDate must be YYYY-MM-DD.');
-  const questions = parseQuestions(input.questions);
-  if (!Array.isArray(input.answers)) throw new BadRequestException('answers are required.');
-  const ids = new Set(questions.map((q) => q.id));
-  const answers: AiAssessmentAnswer[] = input.answers.map((a, i) => {
-    if (!isObject(a)) throw new BadRequestException(`Answer ${i + 1} is not valid.`);
-    const questionId = count(a.questionId, 'questionId', 1000);
-    if (!ids.has(questionId)) throw new BadRequestException(`Answer ${i + 1} is for an unknown question.`);
-    return {
-      questionId,
-      answer: text(a.answer, 'answer', AI_ASSESSMENT_LIMITS.answer, false),
-      selectedOption: typeof a.selectedOption === 'number' && Number.isInteger(a.selectedOption) ? a.selectedOption : null,
-      secondsTaken: count(a.secondsTaken, 'secondsTaken', 24 * 3600),
-      pasteCount: count(a.pasteCount, 'pasteCount', 1000),
-      tabLeaveCount: count(a.tabLeaveCount, 'tabLeaveCount', 1000),
-    };
-  });
-  return { setup, assessmentDate, questions, answers };
 }
