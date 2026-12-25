@@ -3,8 +3,8 @@
   // Knip runs in its normal mode: spec and e2e files are entry points, so code that only tests use is not reported.
   "workspaces": {
     ".": {
-      "entry": ["load-tests/k6/*.js"],
-      "project": ["load-tests/**/*.js"],
+      "entry": ["scripts/*.mjs", "load-tests/k6/*.js"],
+      "project": ["scripts/**/*.mjs", "load-tests/**/*.js"],
       // k6 is a separate program, not an npm package; its scripts import "k6/http" and "k6/metrics".
       "ignoreDependencies": ["k6"]
     },

@@ -246,6 +246,35 @@ jobs:
       - name: Dead code (knip)
         run: pnpm knip
 
+  # Fails when a production dependency has a license outside the allowlist in scripts/check-licenses.mjs
+  # (permissive licenses only; the repository is public). There are no per-package exceptions.
+  # `pnpm run licenses`, because `pnpm licenses` alone is pnpm's own command.
+  license-check:
+    name: License check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm (version from package.json "packageManager")
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (the v6 tag on 2026-12-05)
+        with:
+          cache: true
+
+      - name: Set up Node.js (version from .nvmrc)
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install dependencies (locked)
+        run: pnpm install --frozen-lockfile
+
+      - name: License check
+        run: pnpm run licenses
+
   # Fails when the dependency tree has a high or critical advisory, and writes the list to the job
   # summary. Moderate and low advisories are not checked. To unblock a PR, update the package
   # (or add an override in pnpm-workspace.yaml with a comment saying why).

@@ -22,7 +22,8 @@
     "db:seed": "pnpm --filter api exec prisma db seed",
     "db:studio": "pnpm --filter api exec prisma studio",
     "setup:local": "bash scripts/setup-local.sh",
-    "knip": "knip"
+    "knip": "knip",
+    "licenses": "node scripts/check-licenses.mjs"
   },
   "devDependencies": {
     "knip": "6.58.0",
