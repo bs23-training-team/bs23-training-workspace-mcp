@@ -184,8 +184,10 @@ pnpm dev
 Open in your browser:
 
 - http://localhost:3000 → Next.js page
-- http://localhost:4000 → `Hello World!`
+- http://localhost:4000/health/live → `{"status":"ok"}` (the API is running)
 - http://localhost:4000/health/ready → status `ok` (the API can reach the database)
+
+While it runs, the API also runs three background jobs: the Skill Assessment deadline sweep (every 10 minutes), the archive of departed users and the streak refresh (both at night, Asia/Dhaka time). To switch them off on your machine, set `SCHEDULED_JOBS=off` in `apps/api/.env`. The times and the other settings are in `apps/api/README.md`, "Background jobs".
 
 In a second terminal, check the database:
 
@@ -241,6 +243,8 @@ Rules for branches, commits and PRs: [CONTRIBUTING.md](../CONTRIBUTING.md). The 
 | `pnpm infra:logs` | show their logs (Ctrl+C to exit) |
 | `pnpm dev` | run web + API with auto-reload |
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm build` | the same checks CI runs |
+| `pnpm knip` | the dead code check CI runs (unused files, exports, types and dependencies; settings in `knip.json`) |
+| `pnpm run licenses` | the license check CI runs: every production dependency must have a permissive license (`scripts/check-licenses.mjs`). Write `pnpm run licenses`: `pnpm licenses` alone is pnpm's own command |
 | `pnpm --filter api test:e2e` | API tests that need the local database |
 | `pnpm db:status` | are all migrations applied? |
 | `pnpm db:studio` | browse the local database in the browser |

@@ -102,7 +102,10 @@ just edit the PR title on GitHub; you do not need a new commit. Allowed types: `
    pnpm lint
    pnpm test
    pnpm build
+   pnpm knip
+   pnpm run licenses
    ```
+   `pnpm knip` is the dead code check (an unused file, export, type or dependency fails it; the settings are in `knip.json`). `pnpm run licenses` is the license check (a production dependency needs a permissive license; write it with `run`, because `pnpm licenses` alone is pnpm's own command). Both run in CI too.
 5. CI must be green (CI checks are being added). **Red CI = no merge**, no exceptions.
 6. You need **1 approval from E11**. E11 is the reviewer for every PR and is requested
    automatically (see CODEOWNERS). E11's own PRs may be merged without an approval (repository

@@ -35,7 +35,7 @@ auth/
 └── index.ts           # what other features import: homeFor, logout, useApiSession, useSessionUser, PasswordCard
 ```
 
-Routes: `/login`, `/forgot-password`, `/reset-password`, `/change-password` (folder `src/app/(auth)/`).
+Routes: `/login`, `/forgot-password`, `/reset-password`, `/change-password` (folder `src/app/(auth)/`). The footer of that layout links to the public `/privacy` page (feature `privacy`).
 
 ## Rules
 

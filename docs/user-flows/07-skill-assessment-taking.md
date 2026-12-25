@@ -8,7 +8,7 @@ sequenceDiagram
     participant W as Web /trainee/onboarding (SkillQuiz)
     participant A as API /assessment/intakes/:id
     participant D as DB (ExpertiseVersion, ExpertiseAnswer, ProctoringViolation)
-    participant J as Worker: cli/submit-expired-assessments.ts (separate process)
+    participant J as API scheduler: deadline sweep (ExpertiseSubmissionJob.sweep)
 
     T->>W: Press Start
     W->>A: POST /intakes/:id/start
@@ -49,9 +49,9 @@ sequenceDiagram
         A->>D: status SUBMITTED, missing answers stored as skipped, grading starts in the same transaction (see 08)
     else Time runs out while the page is open
         W->>A: POST /intakes/:id/submit
-    else Page is closed, time runs out, and the worker is running
-        J-->>D: unverified that it runs: every 5 seconds find IN_PROGRESS versions past the deadline
-        J-->>D: unverified that it runs: submitExpired sets SUBMITTED, endReason TIME_UP, grading starts
+    else Page is closed and time runs out
+        J-->>D: every 10 minutes find IN_PROGRESS versions past the deadline
+        J-->>D: submitExpired sets SUBMITTED, endReason TIME_UP, grading starts
     end
 ```
 
@@ -60,11 +60,11 @@ Details from the code:
 - Roles: all routes here are for the trainee (`@Roles('USER')`).
 - `GET /intakes/:id/timer` returns the remaining time; the deadline is `startedAt + durationMin`.
 - A question set without questions makes the submit fail with 409 "Assessment has no allocated questions."
-- The deadline sweep is not part of the API process. It is the operator command `apps/api/src/modules/assessment/cli/submit-expired-assessments.ts` (package script `assessment:worker`, which runs the built file): with `--once` it sweeps one time, without it it keeps sweeping every 5 seconds (`ExpertiseSubmissionJob.run`). Whether and where it runs in a deployment is not defined in the repo (unverified). Without it, a trainee who closes the tab is submitted when the page is opened again (the page sends the submit when the timer is over).
+- The deadline sweep runs inside the API: `ExpertiseSubmissionJob.sweep`, started by the scheduler every 10 minutes (`ASSESSMENT_SWEEP_CRON`; `SCHEDULED_JOBS=off` turns it off, see `apps/api/README.md`, "Background jobs"). It logs `Assessment deadline sweep: done in N ms (submitted=N)`. A trainee who closes the tab is therefore submitted within about ten minutes of the deadline, or earlier when the page is opened again (the page sends the submit when the timer is over).
 
 ## Source
 
 - Web: `apps/web/src/features/assessment/components/skill-quiz.tsx`, `pages/OnboardingPage.tsx`, `api.ts`
 - API routes (`assessment.controller.ts`): `POST /assessment/intakes/:id/start`, `GET /assessment/intakes/:id/timer`, `GET /assessment/intakes/:id/question-set`, `GET /assessment/intakes/:id/answers`, `PUT` and `DELETE /assessment/intakes/:id/answers/:questionId`, `POST /assessment/intakes/:id/proctoring`, `POST /assessment/intakes/:id/submit`
-- Services: `expertise-timer.service.ts`, `expertise-answers.service.ts`, `expertise-proctoring.service.ts`, `expertise-submission.service.ts`, `expertise-submission.job.ts`, `cli/submit-expired-assessments.ts`
+- Services: `expertise-timer.service.ts`, `expertise-answers.service.ts`, `expertise-proctoring.service.ts`, `expertise-submission.service.ts`, `expertise-submission.job.ts`, `apps/api/src/scheduler/scheduled-jobs.service.ts`
 - DB: `ExpertiseVersion`, `ExpertiseAnswer`, `ExpertiseQuestion`, `ProctoringViolation`

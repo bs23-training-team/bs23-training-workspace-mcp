@@ -140,7 +140,7 @@ The 10-minute rule (`AGENT_WAIT_MS`) only changes what the PM sees. The task sta
 | `get_task_context` | Live claim by the same PM | `not_found`, `already_completed`, `not_claimed_by_you`, `unsupported_kind`, handler codes (for example batch errors, `target_not_ready`) |
 | `save_task_result` | Live claim by the same PM | the same, plus `validation_failed` and other handler codes |
 
-The schema also lists the task kind `LESSON_QUIZ`. No handler is registered for it, so `claim_ai_task` answers `unsupported_kind` and a PM retry answers 409 "This kind of task is no longer used."
+If a task ever has a kind with no registered handler, `claim_ai_task` answers `unsupported_kind` and a PM retry answers 409 "This kind of task is no longer used." The old kind `LESSON_QUIZ`, which was the only one without a handler, was dropped from the schema by the migration `drop_unused_schema`.
 
 An unexpected server error is logged on the server and the agent only gets `internal_error` ("Server error. Try again later."). A `GET` or `DELETE` on `/mcp` answers 405 "Method not allowed. Use POST."
 

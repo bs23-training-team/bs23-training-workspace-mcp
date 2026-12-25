@@ -1,6 +1,6 @@
 # k6 load tests (local only)
 
-Read-only load tests for the API: `/health/live`, trainee reads (dashboard, sprint summary and history, notifications, roadmap) and PM reads (directory list, sprint weeks, sheet and reports, PM dashboard). Not in scope: AI generation, writes, E05 quiz and assignment routes, repeated logins.
+Read-only load tests for the API: `/health/live`, trainee reads (dashboard, sprint summary and history, notifications) and PM reads (directory list, sprint weeks, sheet and reports, PM dashboard). Not in scope: AI generation, writes, E05 quiz and assignment routes, repeated logins.
 
 **Run these only against your own machine.** `lib.js` refuses any `BASE_URL` that is not `host.docker.internal`, `localhost` or `127.0.0.1`. Never point them at Render, Vercel or Neon.
 
@@ -59,7 +59,7 @@ Outputs: an HTML report (`results/<run>.html`) and a summary JSON (`results/<run
 
 ## Latency check on the perf database (`latency.js`)
 
-A light steady run (5 VUs, 60 s) of the six endpoints of the latency work. It needs the local `bs23_perf`
+A light steady run (5 VUs, 60 s) of the five endpoints of the latency work. It needs the local `bs23_perf`
 database, seeded with `pnpm --filter api db:seed:perf` (refuses any other database), and the API started on it
 (port 4100, `ATTENDANCE_DUMMY_BOOT=false`). The seed needs `PERF_PM_PASSWORD` and `PERF_MEMBER_PASSWORD` (any local-only
 values you choose; the seed stops without them). Use the same two values for k6.

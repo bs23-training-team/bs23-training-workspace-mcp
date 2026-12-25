@@ -85,6 +85,5 @@ sequenceDiagram
 - Web: `apps/web/src/features/ai-assessment/pages/MyFinalAssessmentPage.tsx`, `FinalAssessmentPage.tsx`, `components/review-grades.tsx`, `review-marks.ts`, `report-state.ts`; `features/course-roadmap/components/CourseFinalAssessments.tsx`, `final-assessment-state.ts`
 - API routes: `GET /courses/:id/final-assessment` (`course.controller.ts`); `POST /pm/ai-assessment/assessments/:id/confirm`, `/report`, `/close`, `DELETE /assessments/:id`; `GET`, `POST`, `PUT` under `/me/final-assessments` (`ai-assessment.controller.ts`)
 - Services: `course/course-assessment.service.ts` (`ensureForLearner`, `createForWaitingLearners`, `viewsFor`), `ai-assessment/final-assessment.service.ts` (`confirm`), `course-final-review.ts`
-- Not called by any route: `requestForNewCourse` (queues the task for a new course with a lesson and no set). It was the follow-up of `POST /courses`, which was removed; every course now comes from the AI pipeline.
 - AI tasks: `COURSE_ASSESSMENT` (`course/course-assessment.handler.ts`), `PROGRESS_REPORT` (`ai-assessment/progress-report.handler.ts`)
 - DB: `Course`, `FinalAssessment`, `FinalAssessmentEvent`, `AiTask`, `AiTaskEvent`, `Notification`

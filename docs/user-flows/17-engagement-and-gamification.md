@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart TD
-    S["Trainee submits the sprint on time (flow 14)"] --> E["XpEvent source ON_TIME_SPRINT, status PENDING"]
+    S["Trainee submits the sprint on time (flow 14)"] --> E["XpEvent source ON_TIME_SPRINT, status AWARDED at once"]
     K["Trainee sends kudos"] --> E2["XpEvent source KUDOS, status PENDING (HELD when the kudos is suspicious)"]
     Q["PM verifies a quest"] --> E3["XpEvent source QUEST, status AWARDED at once"]
     M["PM adjusts XP by hand (POST /pm/xp-adjustments)"] --> E4["XpEvent source MANUAL_ADJUSTMENT, AWARDED. Refused when the total would go below 0 (422 NEGATIVE_TOTAL)"]
@@ -73,7 +73,7 @@ flowchart LR
     T --> T3["GET /leaderboard, /me/leaderboard-standing, GET and PUT /me/leaderboard-preference"]
 ```
 
-Automatic behaviours (no screen): after a sprint is submitted, a kudos is decided or a freeze is granted, `GrowthTriggersService` re-checks the streak and the automatic badges after the change is saved and never throws (a failure is logged and the nightly run catches up). `GrowthTriggersService.nightly` is "called nightly at the day change by the platform scheduler" according to `growth-core/index.ts`; no scheduler or command that calls it exists in the repo (unverified).
+Automatic behaviours (no screen): after a sprint is submitted, a kudos is decided or a freeze is granted, `GrowthTriggersService` re-checks the streak and the automatic badges after the change is saved and never throws (a failure is logged). The API scheduler runs the streak refresh (`StreakService.runStreakRefresh`) every night at 00:10 Asia/Dhaka (`STREAK_REFRESH_CRON`; `SCHEDULED_JOBS=off` turns it off). `GrowthTriggersService.nightly`, which also re-checks every user's automatic badges, is not called by the scheduler or by anything else in the repo.
 
 Quest rules from `quests.service.ts`: `POST /pm/quests/:id/verify` is refused with the code `NO_PROGRESS` ("No progress has been recorded for this user") when nothing was recorded; an unknown quest or user is 404 and an archived user 422.
 

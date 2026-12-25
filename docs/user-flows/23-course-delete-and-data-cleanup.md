@@ -63,27 +63,29 @@ flowchart TD
     G -->|yes| H[409: wait for the agent or cancel the task first]
 ```
 
-## Operator commands (no HTTP, run from a terminal)
+## Operator command (no HTTP, run from a terminal)
 
-These are command-line programs. None of them is reachable from the web app or from `/mcp`.
+One command-line program is left. It is not reachable from the web app or from `/mcp`.
 
 ```mermaid
 flowchart TD
-    OP[Operator with access to the server and its database settings] --> C1[ai-tasks/cli/cleanup-cancelled-course-tasks.ts]
-    C1 --> C1a{--apply given?}
-    C1a -->|no, default| C1b[Dry run: prints cancelled COURSE_OUTLINE and COURSE_LESSON tasks whose draft is gone, their events, and the kept final-assessment tasks. Changes nothing]
-    C1a -->|yes| C1c[Deletes those tasks and their events. Cancelled COURSE_ASSESSMENT tasks are never deleted]
-    OP --> C2[identity/cli/archive-departed-users.ts]
-    C2 --> C2a{--yes given?}
-    C2a -->|no| C2b[Counts the users it would archive]
-    C2a -->|yes| C2c[Archives users whose departure date has passed and signs them out]
-    C2 -.-> C2d[unverified: the file says to schedule it once a day, but no scheduler for it exists in the repo]
-    OP --> C3[assessment/cli/submit-expired-assessments.ts]
-    C3 --> C3a[Worker that submits Skill Assessment attempts whose deadline passed, see 07-skill-assessment-taking.md]
-    C3 -.-> C3b[unverified: how and where it runs in a deployed environment]
-    OP --> C4[identity/cli/provision-initial-pm.ts]
+    OP[Operator with access to the server and its database settings] --> C4[identity/cli/provision-initial-pm.ts]
     C4 --> C4a[Creates the first PM and workspace. Refuses once any PM exists. Needs --yes]
 ```
+
+There is no command that cleans up cancelled AI tasks any more. A cancelled `COURSE_OUTLINE` or `COURSE_LESSON` task whose draft is gone stays in the table. Nothing deletes it.
+
+## Background jobs inside the API
+
+Three jobs run on a timer inside the API (`apps/api/src/scheduler`, started with the API; `SCHEDULED_JOBS=off` turns them off, see `apps/api/README.md`, "Background jobs"):
+
+| Job | When | What it does | Flow |
+|---|---|---|---|
+| Assessment deadline sweep | every 10 minutes (`ASSESSMENT_SWEEP_CRON`) | Submits Skill Assessment attempts whose deadline passed | 07-skill-assessment-taking.md |
+| Archive departed users | every day at 00:05 Asia/Dhaka (`ARCHIVE_DEPARTED_CRON`) | Archives users whose departure date has passed and signs them out | 05-pm-archives-and-activates-users.md |
+| Streak refresh | every day at 00:10 Asia/Dhaka (`STREAK_REFRESH_CRON`) | Refreshes every active user's streak | 17-engagement-and-gamification.md |
+
+The ERP sync is not scheduled: the ERP client is not connected.
 
 ## Clean-up that happens inside the API
 
@@ -103,5 +105,6 @@ sequenceDiagram
 
 - Web: `apps/web/src/features/course-roadmap/components/DeleteCourseDialog.tsx`, `CourseRoadmapView.tsx` (`DeleteCourseControl`), `delete-course.ts` (`canDeleteCourse`, `impactSentence`), `api.ts` (`fetchCourseDeleteImpact`, `deleteCourse`)
 - API: `apps/api/src/modules/course/course.controller.ts` (`GET /courses/:id/delete-impact`, `DELETE /courses/:id`, both `@Roles('PM')`), `course-deletion.service.ts` (`impact`, `delete`, `BUSY_DRAFT_STATUSES`), `supabase-storage.service.ts` (`deleteLessonFiles`), `course-draft-cancel.ts`
-- CLI: `apps/api/src/modules/ai-tasks/cli/cleanup-cancelled-course-tasks.ts` with `ai-tasks/cleanup-cancelled-course-tasks.ts` (`planCleanup`, `applyCleanup`), `identity/cli/archive-departed-users.ts`, `assessment/cli/submit-expired-assessments.ts`, `identity/cli/provision-initial-pm.ts`
+- CLI: `apps/api/src/modules/identity/cli/provision-initial-pm.ts`
+- Jobs: `apps/api/src/scheduler/` (`scheduled-jobs.service.ts`, `scheduled-jobs.config.ts`, `job-runner.ts`)
 - API: `apps/api/src/modules/mcp-tokens/mcp-tokens.service.ts` (`purgeUnusable`)
