@@ -24,7 +24,7 @@ function setup() {
   };
   const aiCourseService = { start: vi.fn(), listOpenDrafts: vi.fn() };
   const storageService = { downloadLessonMarkdown: vi.fn() };
-  const assessments = { requestForNewCourse: vi.fn().mockResolvedValue(undefined), stateForPm: vi.fn(), viewsFor: vi.fn().mockResolvedValue(new Map([['c1', { state: 'LOCKED' }]])) };
+  const assessments = { stateForPm: vi.fn(), viewsFor: vi.fn().mockResolvedValue(new Map([['c1', { state: 'LOCKED' }]])) };
   const deletion = { impact: vi.fn(), delete: vi.fn() };
   const controller = new CourseController(
     courseService as never,
