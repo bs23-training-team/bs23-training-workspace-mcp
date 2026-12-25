@@ -1,0 +1,45 @@
+/**
+ * The settings of the scheduled jobs. Every value can be changed with an environment variable; the defaults are what
+ * the pilot runs with. Documented in apps/api/README.md and apps/api/.env.example.
+ */
+
+/** The organisation's time zone. The two daily jobs run at night here. */
+export const ORG_TIME_ZONE = 'Asia/Dhaka';
+
+/** "off" turns every scheduled job off (tests, a second API instance). Anything else, or nothing, leaves them on. */
+export const SCHEDULED_JOBS_ENV = 'SCHEDULED_JOBS';
+
+export function scheduledJobsAreOn(value: string | undefined): boolean {
+  return (value ?? '').trim().toLowerCase() !== 'off';
+}
+
+export interface ScheduledJobSetting {
+  /** The name used in the log. */
+  name: string;
+  /** The environment variable that overrides the schedule. */
+  env: string;
+  /** A five-field cron expression. */
+  defaultCron: string;
+  /** Unset means the time zone of the server. */
+  timeZone?: string;
+}
+
+export const ASSESSMENT_SWEEP: ScheduledJobSetting = {
+  name: 'Assessment deadline sweep',
+  env: 'ASSESSMENT_SWEEP_CRON',
+  defaultCron: '*/10 * * * *',
+};
+
+export const ARCHIVE_DEPARTED: ScheduledJobSetting = {
+  name: 'Archive departed users',
+  env: 'ARCHIVE_DEPARTED_CRON',
+  defaultCron: '5 0 * * *',
+  timeZone: ORG_TIME_ZONE,
+};
+
+export const STREAK_REFRESH: ScheduledJobSetting = {
+  name: 'Streak refresh',
+  env: 'STREAK_REFRESH_CRON',
+  defaultCron: '10 0 * * *',
+  timeZone: ORG_TIME_ZONE,
+};

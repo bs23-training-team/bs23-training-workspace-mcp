@@ -8,5 +8,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    // No test may start a timer that runs a job: the scheduler reads this variable.
+    env: { SCHEDULED_JOBS: 'off' },
   },
 });
