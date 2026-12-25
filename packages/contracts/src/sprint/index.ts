@@ -345,36 +345,15 @@ export interface SprintSavedCellView {
 /**
  * The outbox event types the sprint module emits. The owning module reads them by type.
  *
- * These are the **only** channels the sprint module uses to reach another module's tables
- * (architecture.md section 3.3, rule 5). It never writes `Notification` or
- * `XpEvent` directly.
+ * This is the **only** channel the sprint module uses to reach another module's tables
+ * (architecture.md section 3.3, rule 5). It never writes `XpEvent` directly.
  */
 export const SPRINT_OUTBOX_TYPES = {
   /** -> E09 (growth-core): the on-time sprint XP award. */
   xpOnTimeSprint: 'xp.sprint_on_time',
-  /** -> E01 (the notification worker): the sprint notices. */
-  notification: 'notification.sprint',
 } as const;
 
 export type SprintOutboxType = (typeof SPRINT_OUTBOX_TYPES)[keyof typeof SPRINT_OUTBOX_TYPES];
-
-/** Who a sprint notice is for. */
-export type SprintNoticeRecipient =
-  | { kind: 'PM'; pmId: string }
-  | { kind: 'USER'; userId: string };
-
-/** The notice categories the sprint module uses. Treat them as shared constants. */
-export const SPRINT_NOTICE_CATEGORIES = ['Sprint awaiting review', 'Sprint verified'] as const;
-export type SprintNoticeCategory = (typeof SPRINT_NOTICE_CATEGORIES)[number];
-
-/** The payload of a `notification.sprint` outbox event. */
-export interface SprintNotificationPayload {
-  recipient: SprintNoticeRecipient;
-  category: SprintNoticeCategory;
-  title: string;
-  message: string;
-  link: string | null;
-}
 
 /** The payload of an `xp.sprint_on_time` outbox event. */
 export interface SprintXpAwardPayload {

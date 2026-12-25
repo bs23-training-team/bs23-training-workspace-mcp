@@ -1,4 +1,4 @@
-import { OutboxNotification, OutboxXpLedger, PrismaCalendar } from './local-ports.js';
+import { OutboxXpLedger, PrismaCalendar } from './local-ports.js';
 import type { Tx } from './db.js';
 
 /**
@@ -59,43 +59,6 @@ describe('OutboxXpLedger', () => {
       submissionId: 'sub-1',
       source: 'ON_TIME_SPRINT',
       key: 'sprint:BS23001:2026-11-23',
-    });
-  });
-});
-
-describe('OutboxNotification', () => {
-  it('records a PM notice with the PM as the recipient', async () => {
-    const { tx, outbox } = fakeTx();
-    await new OutboxNotification().notifyPm(tx, {
-      workspaceId: 'w1',
-      pmId: 'PM001',
-      category: 'Sprint awaiting review',
-      title: 'A sprint is awaiting review',
-      message: 'A sprint is waiting for review.',
-      link: '/pm/sprint',
-    });
-
-    expect(outbox[0].type).toBe('notification.sprint');
-    expect(outbox[0].payload).toMatchObject({
-      recipient: { kind: 'PM', pmId: 'PM001' },
-      category: 'Sprint awaiting review',
-      link: '/pm/sprint',
-    });
-  });
-
-  it('records a user notice with the user as the recipient', async () => {
-    const { tx, outbox } = fakeTx();
-    await new OutboxNotification().notifyUser(tx, {
-      workspaceId: 'w1',
-      userId: 'BS23001',
-      category: 'Sprint verified',
-      title: 'Your sprint was verified',
-      message: 'Your sprint was verified.',
-    });
-
-    expect(outbox[0].payload).toMatchObject({
-      recipient: { kind: 'USER', userId: 'BS23001' },
-      category: 'Sprint verified',
     });
   });
 });

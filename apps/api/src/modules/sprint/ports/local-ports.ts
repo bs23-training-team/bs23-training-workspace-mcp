@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import type { Tx } from './db.js';
-import type { NoticeInput, NotificationPort } from './notification.port.js';
 import type { XpAwardInput, XpLedgerPort } from './xp-ledger.port.js';
 import type { CalendarPort } from './calendar.port.js';
 import { isWeekend, previousDaySkippingWeekend } from '../time/org-time.js';
@@ -11,21 +10,18 @@ import { isWeekend, previousDaySkippingWeekend } from '../time/org-time.js';
  * Each one writes through the **transaction handle it is given**, so the row it writes and the
  * change it reports succeed or fail together (DS-02.1).
  *
- * The tables these write belong to other modules (`XpEvent` to E09,
- * `Notification` to E01). This module must not write them directly
+ * The table this writes belongs to another module (`XpEvent` to E09). This module must not write it directly
  * (architecture.md section 3.3, rule 5), so the writes go through `OutboxEvent`, the sanctioned
  * cross-module channel, and the owning module picks them up. When that module ships a real
  * service, the provider in `sprint.module.ts` is swapped and nothing else changes.
  */
 
 /**
- * The outbox event types this module emits. The owning module reads them by type.
+ * The outbox event type this module emits. The owning module reads it by type.
  * - `xp.sprint_on_time` -> E09 (growth-core)
- * - `notification.sprint` -> E01 (the notification worker)
  */
 const OUTBOX_TYPES = {
   xpOnTimeSprint: 'xp.sprint_on_time',
-  notification: 'notification.sprint',
 } as const;
 
 async function writeOutbox(
@@ -56,45 +52,6 @@ export class OutboxXpLedger implements XpLedgerPort {
       source: 'ON_TIME_SPRINT',
       // The key E09 uses to make the award once.
       key: `sprint:${input.userId}:${input.day}`,
-    });
-  }
-}
-
-/**
- * The notices the sprint module creates.
- *
- * The recipient and the notice itself are written as one outbox event, so the notice is
- * created only when the change it reports is committed.
- */
-@Injectable()
-export class OutboxNotification implements NotificationPort {
-  async notifyPm(tx: Tx, notice: NoticeInput & { pmId: string }): Promise<void> {
-    await writeOutbox(tx, notice.workspaceId, OUTBOX_TYPES.notification, {
-      recipient: { kind: 'PM', pmId: notice.pmId },
-      category: notice.category,
-      title: notice.title,
-      message: notice.message,
-      link: notice.link ?? null,
-    });
-  }
-
-  async notifyAllPms(tx: Tx, notice: NoticeInput): Promise<void> {
-    // The Pm table has no active/inactive marker, so every PM of the workspace gets the notice.
-    const pms = await tx.pm.findMany({
-      where: { workspaceId: notice.workspaceId },
-      select: { pmId: true },
-      orderBy: { pmId: 'asc' },
-    });
-    for (const { pmId } of pms) await this.notifyPm(tx, { ...notice, pmId });
-  }
-
-  async notifyUser(tx: Tx, notice: NoticeInput & { userId: string }): Promise<void> {
-    await writeOutbox(tx, notice.workspaceId, OUTBOX_TYPES.notification, {
-      recipient: { kind: 'USER', userId: notice.userId },
-      category: notice.category,
-      title: notice.title,
-      message: notice.message,
-      link: notice.link ?? null,
     });
   }
 }

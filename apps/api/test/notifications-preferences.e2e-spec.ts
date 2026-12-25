@@ -105,7 +105,7 @@ suite('notification check boxes against real PostgreSQL', () => {
 
   it('with nothing saved every box is on and every notice shows', async () => {
     const { items } = await preferences.list(a());
-    expect(items).toHaveLength(7);
+    expect(items).toHaveLength(6);
     expect(items.every((i) => i.enabled)).toBe(true);
     expect(await titlesOf(a())).toEqual(['assessment', 'course', 'retake', 'security']);
   });
@@ -167,5 +167,26 @@ suite('notification check boxes against real PostgreSQL', () => {
     });
     expect(await titlesOf(b())).toContain('security');
     expect((await preferences.list(b())).items.find((i) => i.group === 'Account security')).toMatchObject({ enabled: true, locked: true });
+  });
+
+  it('a notice and a saved switch of a removed sprint type still load', async () => {
+    // "Sprint awaiting review" and "Sprint verified" are no longer types, but old rows may still hold them.
+    await notice({ pmId: pmB, category: 'Sprint awaiting review', title: 'old sprint pm notice' });
+    await notice({ userId: user, category: 'Sprint verified', title: 'old sprint user notice' });
+    await prisma.notificationPreference.create({
+      data: { workspaceId, pmId: pmB, category: 'Sprint awaiting review', enabled: false },
+    });
+
+    expect(await titlesOf(b())).toContain('old sprint pm notice');
+    expect(await titlesOf({ workspaceId, userId: user })).toContain('old sprint user notice');
+    expect((await bell.unreadCount(b())).count).toBeGreaterThan(0);
+
+    const { items } = await preferences.list(b());
+    expect(items).toHaveLength(6);
+    expect(items.map((i) => i.group)).not.toContain('Sprint awaiting review');
+    expect(await preferences.switchedOffGroups(b())).toContain('Sprint awaiting review');
+
+    await prisma.notification.deleteMany({ where: { workspaceId, title: { in: ['old sprint pm notice', 'old sprint user notice'] } } });
+    await prisma.notificationPreference.deleteMany({ where: { workspaceId, pmId: pmB, category: 'Sprint awaiting review' } });
   });
 });

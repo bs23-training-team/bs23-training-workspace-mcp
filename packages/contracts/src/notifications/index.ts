@@ -37,9 +37,6 @@ export const NOTIFICATION_TYPES = [
   { category: 'Leave requested', audience: 'PM', group: 'Leave requested' },
   { category: 'Leave decided', audience: 'USER', group: 'Leave decided' },
   { category: 'DS meeting scheduled', audience: 'USER', group: 'DS meeting scheduled' },
-  // E06 sprint
-  { category: 'Sprint awaiting review', audience: 'PM', group: 'Sprint awaiting review' },
-  { category: 'Sprint verified', audience: 'USER', group: 'Sprint verified' },
   // E10 engagement
   { category: 'Kudos received', audience: 'USER', group: 'Kudos received' },
   { category: 'Suspicious kudos', audience: 'PM', group: 'Suspicious kudos' },
