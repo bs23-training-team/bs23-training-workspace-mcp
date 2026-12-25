@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { GraduationCap } from "lucide-react";
 
 export default function AuthLayout({ children }: LayoutProps<"/">) {
@@ -20,7 +21,14 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         <p className="text-sm text-brand-200">Brain Station 23 — Training &amp; Development</p>
       </div>
       <main className="flex items-center justify-center px-4 py-10 sm:px-8">
-        <div className="w-full max-w-md">{children}</div>
+        <div className="w-full max-w-md">
+          {children}
+          <footer className="mt-8 text-center text-sm">
+            <Link href="/privacy" className="font-medium text-brand-600 underline">
+              Privacy
+            </Link>
+          </footer>
+        </div>
       </main>
     </div>
   );
