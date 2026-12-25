@@ -1,5 +1,4 @@
 import { Logger } from '@nestjs/common';
-import { setInterval } from 'node:timers/promises';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { ExpertiseSubmissionService } from './expertise-submission.service.js';
 import { expertiseDeadline } from './expertise-timer.service.js';
@@ -52,27 +51,6 @@ export class ExpertiseSubmissionJob {
       }
       if (assessments.length < 100) return submitted;
       lastId = assessments.at(-1)!.id;
-    }
-  }
-
-  async run(signal: AbortSignal, intervalMs = 5_000): Promise<void> {
-    const sweep = async () => {
-      try {
-        await this.sweep();
-      } catch {
-        this.logger.error(
-          'Assessment deadline sweep failed. A later sweep will retry it.',
-        );
-      }
-    };
-    if (signal.aborted) return;
-    await sweep();
-    try {
-      for await (const _ of setInterval(intervalMs, undefined, { signal })) {
-        await sweep();
-      }
-    } catch (error) {
-      if (!signal.aborted) throw error;
     }
   }
 }

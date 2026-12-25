@@ -8,8 +8,8 @@
  * kept; a PM reactivates a user later by giving a new departure date after
  * today (FR-DIR-07, E02).
  *
- * Plain functions with no Nest dependency so the command in
- * cli/archive-departed-users.ts and a scheduler can both use them. NOTHING here
+ * Plain functions with no Nest dependency, so the scheduler (src/scheduler, through
+ * AccountLifecycleService) and the tests can both use them. NOTHING here
  * is reachable over HTTP. It is safe to run any number of times (idempotent)
  * and from several instances at once (every write is conditional on
  * `archivedAt IS NULL` / `endedAt IS NULL`).
