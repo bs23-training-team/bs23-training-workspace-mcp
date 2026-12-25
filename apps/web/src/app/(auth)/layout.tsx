@@ -19,9 +19,9 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         </div>
         <p className="text-sm text-brand-200">Brain Station 23 — Training &amp; Development</p>
       </div>
-      <div className="flex items-center justify-center px-4 py-10 sm:px-8">
+      <main className="flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-md">{children}</div>
-      </div>
+      </main>
     </div>
   );
 }
