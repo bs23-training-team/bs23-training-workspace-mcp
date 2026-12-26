@@ -35,9 +35,7 @@ function setup() {
     user: { findMany: many(), groupBy: many(), findFirst: vi.fn().mockResolvedValue(person('BS0001')) },
     sprintSubmission: { findMany: many() },
     courseAssignment: { findMany: many() },
-    attempt: { findMany: many(), groupBy: many() },
     expertiseVersion: { findMany: many() },
-    questionSet: { findMany: many() },
     attendance: { findMany: many() },
     finalAssessment: { findMany: many() },
     publicHoliday: { findMany: many(), findFirst: vi.fn().mockResolvedValue(null) },
@@ -114,7 +112,7 @@ describe('DashboardService.pmDashboard', () => {
     expect(result.attendance).toMatchObject({ late: 1, wfh: 1, present: 0, absent: 0, rate: 100 });
   });
 
-  it('counts completed courses and exam states', async () => {
+  it('counts active and completed courses', async () => {
     const { service, prisma, learning } = setup();
     prisma.user.findMany.mockResolvedValue([person('BS0001')]);
     prisma.courseAssignment.findMany.mockResolvedValue([
@@ -122,12 +120,6 @@ describe('DashboardService.pmDashboard', () => {
       { userId: 'BS0001', courseId: 'c2', dueDate: date('2026-12-01') },
       { userId: 'BS0001', courseId: 'c3', dueDate: null },
     ]);
-    prisma.questionSet.findMany.mockResolvedValue([
-      { id: 's1', courseId: 'c1' },
-      { id: 's2', courseId: 'c2' },
-      { id: 's3', courseId: 'c3' },
-    ]);
-    prisma.attempt.groupBy.mockResolvedValue([{ userId: 'BS0001', questionSetId: 's1' }]);
     learning.getContentProgress.mockResolvedValue(
       new Map([
         ['BS0001:c1', 100],
@@ -139,7 +131,6 @@ describe('DashboardService.pmDashboard', () => {
     const result = await service.pmDashboard(PM);
 
     expect(result.courses).toEqual({ active: 2, completed: 1 });
-    expect(result.exams).toEqual({ submitted: 1, inProgress: 1, overdue: 1 });
   });
 
   it('ranks the newest evaluation of each user', async () => {
@@ -163,7 +154,7 @@ describe('DashboardService.pmDashboard', () => {
     const { service, prisma } = setup();
     prisma.user.findMany.mockResolvedValue([person('BS0001'), person('BS0002', { archivedAt: date('2026-11-30') })]);
     const result = await service.pmDashboard(PM);
-    expect(Object.keys(result).sort()).toEqual(['attendance', 'courses', 'exams', 'isHoliday', 'sectors', 'sprint', 'today', 'topPerformers', 'users']);
+    expect(Object.keys(result).sort()).toEqual(['attendance', 'courses', 'isHoliday', 'sectors', 'sprint', 'today', 'topPerformers', 'users']);
     expect(result.users).toEqual({ total: 2, active: 1, inactive: 1 });
     expect(prisma).not.toHaveProperty('courseRequest');
     expect(prisma).not.toHaveProperty('sectorSnapshot');
@@ -176,7 +167,8 @@ describe('DashboardService.traineeDashboard', () => {
     const result = await service.traineeDashboard(USER);
     expect(result.courses.total).toBe(0);
     expect(result.current).toBeNull();
-    expect(result.assessments).toMatchObject({ total: 0, average: null, next: null });
+    expect(result.finalAssessments).toMatchObject({ total: 0, waiting: 0, resultsReady: 0, items: [] });
+    expect(result).not.toHaveProperty('assessments');
     expect(result.attendance.from).toBe('2026-12-01');
   });
 
@@ -237,24 +229,10 @@ describe('DashboardService.traineeDashboard', () => {
     await service.traineeDashboard(USER);
     expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ userId: 'BS0001', workspaceId: 'ws1' });
     expect(learning.getRoadmap).toHaveBeenCalledWith({ role: 'USER', userId: 'BS0001', workspaceId: 'ws1' });
-    expect(prisma.attempt.findMany.mock.calls[0][0].where).toMatchObject({ userId: 'BS0001', workspaceId: 'ws1' });
   });
 
-  it('counts an offline attempt as submitted but leaves it out of the average', async () => {
-    const { service, prisma, learning } = setup();
-    learning.getRoadmap.mockResolvedValue({ overall: { contentPct: 0 }, courses: [course('c1', 0)] });
-    prisma.questionSet.findMany.mockResolvedValue([{ id: 's1', courseId: 'c1', title: 'Quiz 1' }]);
-    prisma.attempt.findMany.mockResolvedValue([
-      { questionSetId: 's1', status: 'PENDING_OFFLINE', finalScore: null, objectiveScore: 0, objectiveTotal: 4 },
-    ]);
-
-    const result = await service.traineeDashboard(USER);
-
-    expect(result.assessments).toMatchObject({ completed: 1, upcoming: 0, attempts: 1, average: null });
-  });
-
-  it('picks the current course, its next lesson and the next assessment', async () => {
-    const { service, prisma, learning } = setup();
+  it('picks the current course, and its next lesson', async () => {
+    const { service, learning } = setup();
     const lesson = (id: string, completed: boolean) => ({ id, title: `Lesson ${id}`, completed });
     learning.getRoadmap.mockResolvedValue({
       overall: { contentPct: 50, masteryPct: 0 },
@@ -263,19 +241,9 @@ describe('DashboardService.traineeDashboard', () => {
         course('c2', 0),
       ],
     });
-    prisma.questionSet.findMany.mockResolvedValue([
-      { id: 's1', courseId: 'c1', title: 'Quiz 1' },
-      { id: 's2', courseId: 'c2', title: 'Quiz 2' },
-    ]);
-    prisma.attempt.findMany.mockResolvedValue([
-      { questionSetId: 's1', finalScore: null, objectiveScore: 3, objectiveTotal: 4 },
-    ]);
-
     const result = await service.traineeDashboard(USER);
 
     expect(result.courses).toEqual({ total: 2, completed: 0, inProgress: 1, upcoming: 1, overall: 50 });
     expect(result.current?.nextUp).toEqual({ moduleId: 'm1', lessonId: 'l2', title: 'Lesson l2' });
-    expect(result.assessments).toMatchObject({ total: 2, completed: 1, upcoming: 1, average: 75 });
-    expect(result.assessments.next).toEqual({ setId: 's2', title: 'Course c2 – Quiz 2' });
   });
 });

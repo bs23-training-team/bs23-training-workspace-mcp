@@ -6,6 +6,7 @@ import { lockUser } from '../locks.js';
 import { CALENDAR_SOURCE, type CalendarSourcePort } from '../ports/calendar-source.port.js';
 import type { Db, Tx } from '../ports/db.js';
 import { SPRINT_SOURCE, type SprintSourcePort } from '../ports/sprint-source.port.js';
+import { RewardService } from '../xp/reward.service.js';
 import { CLOCK, type ClockPort } from '../time/clock.port.js';
 import { isWeekend, orgToday, parseDay, sundayWeek, type DayString } from '../time/org-time.js';
 import { computeStreak, type StreakResult } from './compute-streak.js';
@@ -36,7 +37,8 @@ const dayOf = (date: Date): DayString => date.toISOString().slice(0, 10);
 /**
  * The sprint streak and PM freezes. The Streak row is a CACHE: it is always recomputed from
  * the sprint submissions, the calendar (leave, holidays) and the PM freezes, never counted up.
- * A streak creates no XP (D-03).
+ * The only XP a streak earns is the milestone XP: every recomputation (a sprint, a freeze, the nightly run) asks the reward core
+ * to pay the multiples the current streak has reached, and the reward core pays each one once.
  */
 @Injectable()
 export class StreakService {
@@ -47,11 +49,13 @@ export class StreakService {
     @Inject(SPRINT_SOURCE) private readonly sprints: SprintSourcePort,
     @Inject(CALENDAR_SOURCE) private readonly calendar: CalendarSourcePort,
     @Inject(CLOCK) private readonly clock: ClockPort,
+    @Inject(RewardService) private readonly rewards: Pick<RewardService, 'recordStreakMilestones'>,
   ) {}
 
   /**
    * Recomputes one user's streak and saves the cache row, in a transaction under the per-user
-   * lock. Pass `tx` to join the caller's transaction. Safe to call any number of times.
+   * lock, then pays the streak-milestone XP the streak has reached (each is paid once, in the same transaction).
+   * Pass `tx` to join the caller's transaction. Safe to call any number of times.
    */
   async recalc(workspaceId: string, userId: string, asOf?: DayString, tx?: Tx): Promise<StreakResult> {
     const today = asOf ?? orgToday(this.clock.now());
@@ -65,6 +69,7 @@ export class StreakService {
         create: { workspaceId, userId, current: result.current, longest: result.longest, lastSubmissionDate: last },
         update: { current: result.current, longest: result.longest, lastSubmissionDate: last },
       });
+      await this.rewards.recordStreakMilestones({ workspaceId, userId, runDays: result.currentRunDays, asOf: today }, t);
       return result;
     };
     return tx ? run(tx) : this.prisma.$transaction(run);

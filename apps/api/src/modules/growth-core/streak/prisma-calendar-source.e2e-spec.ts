@@ -6,6 +6,7 @@ import { parseDay } from '../time/org-time.js';
 import { PrismaCalendarSource } from './prisma-calendar-source.js';
 import { PrismaSprintSource } from './prisma-sprint-source.js';
 import { StreakService } from './streak.service.js';
+import { NO_STREAK_MILESTONES } from '../testing/no-streak-milestones.js';
 
 // Needs the local database (pnpm infra:up, db:deploy, db:seed). Run: pnpm --filter api test:e2e
 // Own temporary workspaces and users, removed afterwards. The leave and holiday rows are written
@@ -100,7 +101,7 @@ describe('PrismaCalendarSource (database)', () => {
     }
     await leave(USER, '17', '17');
     await holiday('18');
-    const streaks = new StreakService(prisma, new PrismaSprintSource(), source, { now: () => new Date(`${d('19')}T06:00:00Z`) });
+    const streaks = new StreakService(prisma, new PrismaSprintSource(), source, { now: () => new Date(`${d('19')}T06:00:00Z`) }, NO_STREAK_MILESTONES);
     expect(await streaks.recalc(workspaceId, USER)).toMatchObject({ current: 3, longest: 3 });
   });
 });

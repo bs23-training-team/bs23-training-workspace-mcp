@@ -3,6 +3,7 @@ import type { PrismaService } from '../../../prisma/prisma.service.js';
 import type { ActiveLevel } from '../levels/level-set.js';
 import { FakeLevelsPort } from '../testing/fake-levels-port.js';
 import { FakeNotificationPort } from '../testing/fake-notification-port.js';
+import { FakeXpRules } from '../testing/fake-xp-rules.js';
 import { createTestPrisma, loadSeed } from '../testing/test-db.js';
 import { parseDay } from '../time/org-time.js';
 import { manualKey } from './xp-keys.js';
@@ -22,6 +23,7 @@ describe('XpReviewService (database)', () => {
   let ledger: XpLedgerService;
   let notices: FakeNotificationPort;
   let review: XpReviewService;
+  let rules: FakeXpRules;
   let workspaceId: string;
   const OWN_USER = 'BS23003'; // PM001's user, used only by this file
   const OTHER_PM_USER = 'BS23004'; // PM002's user
@@ -61,7 +63,8 @@ describe('XpReviewService (database)', () => {
 
   beforeEach(() => {
     notices = new FakeNotificationPort();
-    review = new XpReviewService(prisma, notices, ledger, new FakeLevelsPort(notices, levelSet));
+    rules = new FakeXpRules(); // multiplier 1: the seeded rules are not touched
+    review = new XpReviewService(prisma, notices, ledger, new FakeLevelsPort(notices, levelSet), rules);
   });
 
   afterEach(async () => {
@@ -88,6 +91,21 @@ describe('XpReviewService (database)', () => {
     expect(notices.userNotices).toHaveLength(1);
     expect(notices.userNotices[0]).toMatchObject({ userId: OWN_USER, category: 'XP decisions' });
     expect(notices.userNotices[0]?.message).toContain('On-time sprint confirmed');
+  });
+
+  it('awards a pending kudos event of 5 as 8 when the multiplier is 1.5, and a sprint event awarded at once keeps its amount', async () => {
+    rules.values = { ...rules.values, pmReviewMultiplier: 1.5 };
+    const kudosEvent = await makeEvent({ source: 'KUDOS', amount: 5 });
+    const before = await ledger.awardedTotal(OWN_USER);
+    const result = await decide(kudosEvent, 'AWARDED', 'Verified');
+    expect(result).toMatchObject({ amount: 8, baseAmount: 5, multiplier: 1.5 });
+    expect(await row(kudosEvent)).toMatchObject({ status: 'AWARDED', amount: 8, reason: 'Verified (base 5 XP × 1.5 = 8 XP)' });
+    expect((await prisma.xpReview.findMany({ where: { xpEventId: kudosEvent } }))[0]?.reason).toBe('Verified (base 5 XP × 1.5 = 8 XP)');
+    expect(await ledger.awardedTotal(OWN_USER)).toBe(before + 8);
+
+    const atOnce = await makeEvent({ status: 'AWARDED', amount: 20 }); // an on-time sprint, awarded when it was created
+    await decide(atOnce, 'REVERSED', 'Awarded by mistake');
+    expect(await row(atOnce)).toMatchObject({ status: 'REVERSED', amount: 20 });
   });
 
   it('walks hold -> award, and hold -> reject, keeping one review row per decision', async () => {
@@ -262,8 +280,8 @@ describe('XpReviewService (database)', () => {
 
   it('rolls everything back when the notice fails', async () => {
     const id = await makeEvent();
-    notices.failNext(new Error('outbox down'));
-    await expect(decide(id, 'AWARDED')).rejects.toThrow('outbox down');
+    notices.failNext(new Error('notice write failed'));
+    await expect(decide(id, 'AWARDED')).rejects.toThrow('notice write failed');
     expect((await row(id)).status).toBe('PENDING');
     expect(await prisma.xpReview.count({ where: { xpEventId: id } })).toBe(0);
   });

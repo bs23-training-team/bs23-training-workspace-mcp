@@ -28,8 +28,23 @@ export class FakeXpLedger implements XpLedger {
       .reduce((sum, e) => sum + e.amount, 0);
   }
 
+  /** AWARDED totals per user, limited to the days between from and to (both inclusive) when they are given. */
   async awardedTotals(query: AwardedTotalsQuery): Promise<Map<string, number>> {
-    return new Map(query.userIds.map((id) => [id, 0]));
+    return new Map(
+      query.userIds.map((id) => [
+        id,
+        this.events
+          .filter(
+            (e) =>
+              e.workspaceId === query.workspaceId &&
+              e.userId === id &&
+              e.status === 'AWARDED' &&
+              (!query.from || e.occurredOn >= query.from) &&
+              (!query.to || e.occurredOn <= query.to),
+          )
+          .reduce((sum, e) => sum + e.amount, 0),
+      ]),
+    );
   }
 
   async sumXp(query: SumXpQuery): Promise<number> {

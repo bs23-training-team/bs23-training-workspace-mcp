@@ -87,7 +87,7 @@ describe.skipIf(!url)('course XP against PostgreSQL', () => {
     configureApp(app);
     await app.init();
 
-    courseId = (await prisma.course.create({ data: { workspaceId, title: `Course XP ${short}`, slug: `cxp-${short}`, description: 'd', targetSkills: [], isApproved: true } })).id;
+    courseId = (await prisma.course.create({ data: { workspaceId, title: `Course XP ${short}`, slug: `cxp-${short}`, description: 'd', targetSkills: [] } })).id;
     // Module 1 has two lessons, module 2 has one.
     for (const [i, count] of [2, 1].entries()) {
       const moduleId = (await prisma.courseModule.create({ data: { workspaceId, courseId, title: `Module ${i + 1}`, order: i + 1 } })).id;

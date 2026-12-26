@@ -20,7 +20,7 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { normalizeEmail } from './email.js';
 import { exposeDevTokens, webAppUrl } from './identity-env.js';
-import { recordAuthEvent, SECURITY_CATEGORY } from './auth-events.js';
+import { recordAccountNotice, SECURITY_CATEGORY } from './account-notices.js';
 import {
     DUMMY_PASSWORD_HASH,
     hashPassword,
@@ -673,8 +673,7 @@ export class IdentityService {
                 data: { endedAt: new Date() },
             });
 
-            await recordAuthEvent(tx, {
-                type: 'auth.password_changed',
+            await recordAccountNotice(tx, {
                 workspaceId,
                 account: { role, id },
                 notification: {
@@ -916,8 +915,7 @@ export class IdentityService {
                 data: { endedAt: now },
             });
 
-            await recordAuthEvent(tx, {
-                type: 'auth.password_reset_completed',
+            await recordAccountNotice(tx, {
                 workspaceId: record.workspaceId,
                 account: owner,
                 notification: {

@@ -2,7 +2,7 @@
 
 **Owner:** E09
 
-XP, levels, streaks, badges, XP history, PM rules and reward review.
+XP, levels, streaks, badges, XP history, PM rules and reward review. The PM rules form (`xp-rules-form.tsx`) shows five working fields with a help text each: the module XP daily cap, the streak milestone XP and days, the PM review multiplier and the engagement drop percent. `?tab=trainees&trainee=<id>` on `/pm/gamification` opens that trainee (the link of the Engagement drop notice).
 
 ## Suggested layout
 

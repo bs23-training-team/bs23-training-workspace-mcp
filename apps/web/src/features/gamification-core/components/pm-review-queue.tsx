@@ -54,7 +54,8 @@ export function PmReviewQueue({ waiting, onXpChanged }: PmReviewQueueProps) {
     awarded.reload();
     if (!result.ok) return setError(result.error);
     setDecision(null);
-    toast("Decision saved.");
+    const multiplied = result.data && result.data.amount !== result.data.baseAmount;
+    toast(multiplied ? `Decision saved. ${result.data?.baseAmount} XP × ${result.data?.multiplier} = ${result.data?.amount} XP awarded.` : "Decision saved.");
     onXpChanged?.();
   }
 

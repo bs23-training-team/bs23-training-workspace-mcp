@@ -7,13 +7,14 @@
  *     pnpm --filter api test:e2e
  */
 import { randomBytes } from 'node:crypto';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { PmActor, UserActor } from '../src/modules/reports/reports.actor.js';
 import { ReportsAggregator } from '../src/modules/reports/reports.aggregator.js';
 import { ReportsRepository } from '../src/modules/reports/reports.repository.js';
 import { ReportsService } from '../src/modules/reports/reports.service.js';
+import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
 
 const url = process.env['TEST_DATABASE_URL'];
 const confirmed = process.env['E2E_CONFIRM_TEST_DB'] === 'yes';
@@ -35,6 +36,7 @@ suite('reports against real PostgreSQL', () => {
   const otherPmId = `PM9${Math.floor(100000 + Math.random() * 899999)}`; // a PM of ANOTHER workspace
   const peerPmId = `PM9${Math.floor(100000 + Math.random() * 899999)}`; // a second PM of the SAME workspace
   const userId = `BS239${Math.floor(100000 + Math.random() * 899999)}`;
+  const peerUserId = `BS239${Math.floor(100000 + Math.random() * 899999)}`; // a second trainee of the same workspace
 
   let prisma: PrismaService;
   let service: ReportsService;
@@ -44,12 +46,13 @@ suite('reports against real PostgreSQL', () => {
   let peerPmActor: PmActor;
   let otherWorkspaceId: string;
   let userActor: UserActor;
+  let peerUserActor: UserActor;
 
   beforeAll(async () => {
     prisma = new PrismaService(new ConfigService({ DATABASE_URL: url }));
     const repo = new ReportsRepository(prisma);
     const aggregator = new ReportsAggregator(prisma);
-    service = new ReportsService(repo, aggregator);
+    service = new ReportsService(repo, aggregator, new NotificationsService());
 
     workspaceId = (
       await prisma.workspace.create({
@@ -91,16 +94,32 @@ suite('reports against real PostgreSQL', () => {
       },
     });
 
+    await prisma.user.create({
+      data: {
+        userId: peerUserId,
+        workspaceId,
+        name: 'Reports Peer User',
+        email: `${peerUserId.toLowerCase()}@reports-e2e.test`,
+        emailVerified: true,
+        resource: 'TRAINEE',
+        pmId,
+        position: 'BACKEND',
+        attendanceMode: 'ONLINE',
+        onboardDate: new Date('2026-10-01T00:00:00.000Z'),
+      },
+    });
+
     pmActor = { role: 'PM', pmId, workspaceId };
     peerPmActor = { role: 'PM', pmId: peerPmId, workspaceId };
     otherPmActor = { role: 'PM', pmId: otherPmId, workspaceId: otherWorkspaceId };
     userActor = { role: 'USER', userId, workspaceId };
+    peerUserActor = { role: 'USER', userId: peerUserId, workspaceId };
   });
 
   afterAll(async () => {
-    await prisma.reportFile.deleteMany({ where: { workspaceId } });
     await prisma.reportVersion.deleteMany({ where: { workspaceId } });
     await prisma.report.deleteMany({ where: { workspaceId } });
+    await prisma.notification.deleteMany({ where: { workspaceId } });
     await prisma.user.deleteMany({ where: { workspaceId } });
     await prisma.pm.deleteMany({ where: { workspaceId: { in: [workspaceId, otherWorkspaceId] } } });
     await prisma.workspace.deleteMany({ where: { id: { in: [workspaceId, otherWorkspaceId] } } });
@@ -154,8 +173,52 @@ suite('reports against real PostgreSQL', () => {
     const live = await service.getMyLiveReport(userActor);
     expect(live.sections.length).toBeGreaterThan(0);
     expect(live.sections.every((s) => !s.pmNote)).toBe(true);
+  });
 
-    const pdf = await service.generatePdfRecord(pmActor, prepared.id, v1.id);
-    expect(pdf.filePath).toBe(`reports/${userId}_weekly_2026-11-01_2026-11-07.pdf`);
+  it('a trainee sees only their own published versions, newest first, and every publish sends "Report published"', async () => {
+    const reportNotices = () => prisma.notification.findMany({ where: { workspaceId, userId, category: 'Report published' }, orderBy: { createdAt: 'asc' } });
+    const before = (await service.listMyPublishedReports(userActor)).items;
+    const noticesBefore = (await reportNotices()).length;
+
+    const report = await service.prepareReport(pmActor, { userId, periodType: 'WEEKLY', periodStart: '2026-11-08', periodEnd: '2026-11-14' });
+    const draft = await service.saveVersion(pmActor, report.id, { sections: report.sections.map((s, i) => (i === 0 ? { ...s, pmNote: 'First draft' } : s)), note: 'internal note' });
+
+    // A saved draft is not listed, cannot be opened, and sends no notice.
+    expect((await service.listMyPublishedReports(userActor)).items).toHaveLength(before.length);
+    await expect(service.getMyPublishedReport(userActor, draft.id)).rejects.toBeInstanceOf(NotFoundException);
+    expect(await reportNotices()).toHaveLength(noticesBefore);
+
+    // Publishing it sends one notice to the trainee, whose link opens that version.
+    const published = await service.publishReport(pmActor, report.id, { sections: report.sections.map((s, i) => (i === 0 ? { ...s, pmNote: 'First draft' } : s)) });
+    expect(published.id).toBe(draft.id);
+    const notices = await reportNotices();
+    expect(notices).toHaveLength(noticesBefore + 1);
+    expect(notices[notices.length - 1]).toMatchObject({
+      userId,
+      pmId: null,
+      title: 'Report published',
+      link: `/trainee/reports?version=${draft.id}`,
+      readAt: null,
+    });
+    expect(notices[notices.length - 1]?.message).toBe('Your weekly report for 2026-11-08 to 2026-11-14 (version 1.0) was published.');
+
+    // Publishing the same version again changes nothing and sends nothing.
+    await service.publishReport(pmActor, report.id, {});
+    expect(await reportNotices()).toHaveLength(noticesBefore + 1);
+
+    // The list has it first, and opening it shows the sections, read only, without the PM's internal version note.
+    const list = (await service.listMyPublishedReports(userActor)).items;
+    expect(list).toHaveLength(before.length + 1);
+    expect(list[0]).toMatchObject({ versionId: draft.id, reportId: report.id, version: '1.0', periodType: 'WEEKLY', periodStart: '2026-11-08', periodEnd: '2026-11-14', publishedByName: 'Reports PM' });
+    expect(list.map((i) => i.publishedAt)).toEqual(list.map((i) => i.publishedAt).sort().reverse());
+    const opened = await service.getMyPublishedReport(userActor, draft.id);
+    expect(opened.sections[0]?.pmNote).toBe('First draft');
+    expect(Object.keys(opened)).not.toContain('note');
+
+    // Another trainee of the same workspace sees none of it: not in their list, and the id answers "not found".
+    expect((await service.listMyPublishedReports(peerUserActor)).items).toEqual([]);
+    await expect(service.getMyPublishedReport(peerUserActor, draft.id)).rejects.toBeInstanceOf(NotFoundException);
+    expect(await prisma.notification.count({ where: { workspaceId, userId: peerUserId, category: 'Report published' } })).toBe(0);
+    await expect(service.getMyPublishedReport(userActor, '00000000-0000-4000-8000-000000000000')).rejects.toBeInstanceOf(NotFoundException);
   });
 });

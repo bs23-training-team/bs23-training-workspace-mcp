@@ -5,6 +5,7 @@ import { createTestPrisma } from '../testing/test-db.js';
 import { parseDay } from '../time/org-time.js';
 import { PrismaSprintSource } from './prisma-sprint-source.js';
 import { StreakService } from './streak.service.js';
+import { NO_STREAK_MILESTONES } from '../testing/no-streak-milestones.js';
 
 // Needs the local database (pnpm infra:up, db:deploy). Run: pnpm --filter api test:e2e
 // Own temporary workspace and users, removed afterwards. The sprint rows are written here as the
@@ -80,7 +81,7 @@ describe('PrismaSprintSource (database)', () => {
     await submit(USER, '17');
     await submit(USER, '18', false);
     await submit(USER, '19');
-    const streaks = new StreakService(prisma, source, new FakeCalendarSource(), { now: () => new Date(`${d('19')}T06:00:00Z`) });
+    const streaks = new StreakService(prisma, source, new FakeCalendarSource(), { now: () => new Date(`${d('19')}T06:00:00Z`) }, NO_STREAK_MILESTONES);
 
     expect(await streaks.recalc(workspaceId, USER)).toMatchObject({ current: 1, longest: 2, lastSubmissionDate: d('19') });
     expect(await prisma.streak.findUnique({ where: { userId: USER } })).toMatchObject({ current: 1, longest: 2 });

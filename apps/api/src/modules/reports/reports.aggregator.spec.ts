@@ -10,7 +10,6 @@ function createMockPrisma() {
     courseAssignment: { findMany: vi.fn().mockResolvedValue([]) },
     lessonProgress: { findMany: vi.fn().mockResolvedValue([]) },
     learnerTopicState: { findMany: vi.fn().mockResolvedValue([]) },
-    attempt: { findMany: vi.fn().mockResolvedValue([]) },
     feedbackVersion: { findMany: vi.fn().mockResolvedValue([]) },
     attendance: { findMany: vi.fn().mockResolvedValue([]) },
     meetingAttendance: { findMany: vi.fn().mockResolvedValue([]) },
@@ -48,8 +47,6 @@ describe('ReportsAggregator', () => {
     expect(evidence.visualSummary).toEqual({
       contentCompletionPct: 0,
       modulesMasteredPct: 0,
-      assessmentAveragePct: null,
-      finalResultsCount: 0,
       sprintOnTimeRatePct: null,
       officeLateMinutes: [],
       meetingLateMinutes: [],
@@ -84,19 +81,6 @@ describe('ReportsAggregator', () => {
     ]);
     prisma.lessonProgress.findMany.mockResolvedValue([{ lessonId: 'l1' }, { lessonId: 'l2' }, { lessonId: 'l3' }]);
     prisma.learnerTopicState.findMany.mockResolvedValue([{ moduleId: 'm1', state: 'MASTERED' }]);
-    prisma.attempt.findMany.mockResolvedValue([
-      {
-        questionSet: { title: 'Git basics' },
-        attemptNo: 1,
-        mastered: true,
-        submittedAt: new Date('2026-11-04T10:00:00.000Z'),
-        status: 'FINAL',
-        finalScore: 88,
-        objectiveScore: 8,
-        objectiveTotal: 10,
-        integrityEvents: [{ id: 'ie-1' }],
-      },
-    ]);
     prisma.feedbackVersion.findMany.mockResolvedValue([
       { version: 3, text: 'Solid PR reviews', author: { name: 'Sarah PM' } },
     ]);
@@ -130,8 +114,6 @@ describe('ReportsAggregator', () => {
     expect(evidence.visualSummary).toEqual({
       contentCompletionPct: 75,
       modulesMasteredPct: 50,
-      assessmentAveragePct: 88,
-      finalResultsCount: 1,
       sprintOnTimeRatePct: 50,
       officeLateMinutes: [
         { date: '2026-11-02', lateMinutes: 10 },
@@ -154,7 +136,8 @@ describe('ReportsAggregator', () => {
     expect(gamification?.lines.find((l) => l.label.startsWith('Total XP and level'))?.value).toBe('150 XP · Level: Builder');
 
     const courses = evidence.sections.find((s) => s.name === 'Courses result');
-    expect(courses?.lines.find((l) => l.label === 'Assessment: Git basics (attempt 1)')?.value).toBe('88% · final · mastered');
+    // The course lines come from the lessons and modules only: no assessment attempt lines.
+    expect(courses?.lines.map((l) => l.label)).toEqual(['Assigned courses', 'Content completion', 'Modules mastered']);
 
     const skill = evidence.sections.find((s) => s.name === 'Skill analysis result');
     expect(skill?.lines[0]?.value).toBe('v2 · Intermediate (85.5/100)');
@@ -163,11 +146,11 @@ describe('ReportsAggregator', () => {
     expect(rnd?.lines[0]?.value).toBe('Solid PR reviews');
     expect(rnd?.lines[0]?.source).toBe('PM-entered');
 
-    // The proctoring section shows the two review signals and no appeals figure; the attempts are read without appeals.
+    // The proctoring section shows the skill quiz warnings only.
     const proctoring = evidence.sections.find((s) => s.name === 'Proctoring result');
-    expect(proctoring?.lines.map((l) => l.label)).toEqual(['Skill quiz proctoring warnings', 'Course assessment integrity events']);
-    expect(proctoring?.lines.map((l) => l.value)).toEqual(['0', '1']);
-    expect(prisma.attempt.findMany.mock.calls[0]![0].include).toEqual({ integrityEvents: true, questionSet: { select: { title: true } } });
+    expect(proctoring?.lines.map((l) => l.label)).toEqual(['Skill quiz proctoring warnings']);
+    expect(proctoring?.lines.map((l) => l.value)).toEqual(['0']);
+    expect(prisma).not.toHaveProperty('attempt');
 
     const attendance = evidence.sections.find((s) => s.name === 'Attendance');
     expect(attendance?.lines[0]?.source).toBe('connected');

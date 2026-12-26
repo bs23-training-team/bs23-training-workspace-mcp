@@ -2,17 +2,17 @@
 
 **Owner:** E08
 
-Evaluation report views for PMs (`/pm/reports`) and trainees (`/trainee/reports`) covering the 7 report areas, `VisualSummaryCard` metrics & daily late charts, draft/published versioning, print-friendly `Make PDF`.
+Evaluation report views for PMs (`/pm/reports`) and trainees (`/trainee/reports`) covering the 7 report areas, `VisualSummaryCard` metrics & daily late charts, draft/published versioning, and the trainee's published versions (read only, with the browser's print dialog). `Make PDF` and `Print / Save PDF` only open the browser print dialog: the API stores no PDF.
 
 ## Layout
 
 ```
 reports/
 ├── components/
-│   ├── PmReportView.tsx         # PM report editor, draft saving, version viewer, publish & PDF actions
-│   ├── TraineeReportView.tsx    # The signed-in USER's own live report (GET /me/reports/live)
+│   ├── PmReportView.tsx         # PM report editor, draft saving, version viewer, publish & Make PDF (browser print)
+│   ├── TraineeReportView.tsx    # The signed-in USER's live report (GET /me/reports/live) beside the published versions (GET /me/reports/published, ?version=<id> opens one)
 │   ├── ReportHeader.tsx         # Managed user selector (GET /directory/users), period filters & version picker
-│   ├── VisualSummaryCard.tsx    # Progress bars, metrics & daily office/meeting late charts
+│   ├── VisualSummaryCard.tsx    # Progress bars (content, modules mastered), sprint on-time and daily office/meeting late charts
 │   ├── ReportSectionItem.tsx    # Section evidence lines, source badges & PM notes (print-formatted)
 │   ├── SectionNav.tsx           # Sticky 7-section index (hidden on print)
 ├── api.ts                       # API client using shared @/lib/api-client (Bearer auth + token refresh)

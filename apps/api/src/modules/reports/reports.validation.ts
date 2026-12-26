@@ -196,19 +196,6 @@ export function nextVersionString(existingVersions: string[]): string {
   return `${maxMajor + 1}.0`;
 }
 
-/**
- * PRD FR-RPT-05 & design.md §8.6 PDF filename convention:
- * `<userId>_<periodType>_<start>_<end>.pdf`
- */
-export function buildReportPdfFilePath(
-  userId: string,
-  periodType: ReportPeriodTypeDto,
-  periodStart: string,
-  periodEnd: string,
-): string {
-  return `reports/${userId}_${periodType.toLowerCase()}_${periodStart}_${periodEnd}.pdf`;
-}
-
 export function sectionsEqual(a: ReportSectionData[], b: ReportSectionData[]): boolean {
   if (a.length !== b.length) return false;
   return a.every((secA, i) => {

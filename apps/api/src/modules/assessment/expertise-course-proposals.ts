@@ -99,11 +99,11 @@ export function validateCourseSuggestions(
 export function matchCatalogCourse(
   title: string,
   skill: string,
-  approved: CatalogCourse[],
+  courses: CatalogCourse[],
 ) {
   const titleKey = normalized(title);
   const skillKey = normalized(skill);
-  const matches = approved.filter(
+  const matches = courses.filter(
     (course) =>
       normalized(course.title) === titleKey &&
       course.targetSkills.some((target) => normalized(target) === skillKey),

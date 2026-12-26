@@ -10,8 +10,8 @@ import { ScheduledJobsService } from './scheduled-jobs.service.js';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 
-/** What `GrowthTriggersService.nightly` returns: the six counts of one run. */
-const NIGHT = { streaksHandled: 5, streaksFailed: 1, badgesChecked: 6, badgesFailed: 0, awarded: 2, revoked: 1 };
+/** What `GrowthTriggersService.nightly` returns: the eight counts of one run. */
+const NIGHT = { streaksHandled: 5, streaksFailed: 1, badgesChecked: 6, badgesFailed: 0, awarded: 2, revoked: 1, dropAlerts: 3, dropAlertsFailed: 0 };
 
 function setup(env: Record<string, string | undefined> = {}) {
   const sweep = { sweep: vi.fn().mockResolvedValue(2) };
@@ -101,12 +101,12 @@ describe('ScheduledJobsService', () => {
     expect(log).toHaveBeenCalledWith(expect.stringMatching(/^Assessment deadline sweep: done in \d+ ms \(submitted=2\)$/));
   });
 
-  it('logs the six counts of the nightly run', async () => {
+  it('logs the eight counts of the nightly run', async () => {
     start({ NIGHTLY_GROWTH_CRON: '* * * * *' });
     await vi.advanceTimersByTimeAsync(11 * SECOND + MINUTE);
     expect(log).toHaveBeenCalledWith(
       expect.stringMatching(
-        /^Nightly streak and badge check: done in \d+ ms \(streaksHandled=5, streaksFailed=1, badgesChecked=6, badgesFailed=0, awarded=2, revoked=1\)$/,
+        /^Nightly streak and badge check: done in \d+ ms \(streaksHandled=5, streaksFailed=1, badgesChecked=6, badgesFailed=0, awarded=2, revoked=1, dropAlerts=3, dropAlertsFailed=0\)$/,
       ),
     );
   });

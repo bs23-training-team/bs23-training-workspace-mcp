@@ -3,6 +3,8 @@ import { vi } from 'vitest';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { BadgesService } from '../badges/badges.service.js';
 import { StreakService } from '../streak/streak.service.js';
+import { NO_STREAK_MILESTONES } from '../testing/no-streak-milestones.js';
+import { NO_DROP_ALERTS } from '../testing/no-drop-alerts.js';
 import { FakeCalendarSource } from '../testing/fake-calendar-source.js';
 import { FakeKudosPort } from '../testing/fake-kudos-port.js';
 import { FakeNotificationPort } from '../testing/fake-notification-port.js';
@@ -75,9 +77,9 @@ describe('GrowthTriggersService (database)', () => {
     calendar = new FakeCalendarSource();
     kudos = new FakeKudosPort();
     const clock = { now: () => now };
-    streaks = new StreakService(prisma, sprints, calendar, clock);
+    streaks = new StreakService(prisma, sprints, calendar, clock, NO_STREAK_MILESTONES);
     badges = new BadgesService(prisma, notices, streaks, kudos, clock);
-    triggers = new GrowthTriggersService(prisma, streaks, badges);
+    triggers = new GrowthTriggersService(prisma, streaks, badges, NO_DROP_ALERTS);
   });
 
   afterEach(async () => {
@@ -197,7 +199,7 @@ describe('GrowthTriggersService (database)', () => {
       sprints.set(U1, run([15, 16, 17]));
       sprints.set(UA, run([15, 16, 17])); // archived: must be left alone
       const result = await triggers.nightly(now, workspaceId);
-      expect(result).toEqual({ streaksHandled: 2, streaksFailed: 0, badgesChecked: 2, badgesFailed: 0, awarded: 1, revoked: 0 });
+      expect(result).toEqual({ streaksHandled: 2, streaksFailed: 0, badgesChecked: 2, badgesFailed: 0, awarded: 1, revoked: 0, dropAlerts: 0, dropAlertsFailed: 0 });
       expect(await streakRow(U1)).toMatchObject({ longest: 3 });
       expect(await streakRow(UA)).toBeNull();
       expect(await awardRow(badge.badgeId, U1)).not.toBeNull();

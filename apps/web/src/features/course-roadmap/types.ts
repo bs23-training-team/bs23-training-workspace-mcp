@@ -12,7 +12,6 @@ export type Course = {
   track: string | null;
   description: string;
   targetSkills: string[];
-  isApproved: boolean;
   createdAt: string;
   updatedAt: string;
   /**

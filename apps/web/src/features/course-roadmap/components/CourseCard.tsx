@@ -17,16 +17,12 @@ const ASSIGN_BLOCKED = "The final assessment is not written yet, so this course 
  * The card itself is the same in both places; only the link differs.
  *
  * `assignable` adds the PM's "assign to user" control to the card. It is off for a trainee.
- *
- * `showApproval` shows the Approved / Awaiting approval badge. It is off by default: nothing in the app sets a course to approved, so
- * the badge would say "Awaiting approval" on every course.
  */
 export function CourseCard({
   course,
   basePath,
   mode,
   assignable = false,
-  showApproval = false,
   onAssigneeCountChange,
 }: {
   /** A trainee's course (from `GET /courses/:id`) also carries `dueDate` and `finalAssessment`. */
@@ -35,7 +31,6 @@ export function CourseCard({
   /** "user" shows the due date of the learner's assignment. The PM's card never does. */
   mode?: CourseMode;
   assignable?: boolean;
-  showApproval?: boolean;
   /** Called when the PM assigns or unassigns a trainee, so the list can update the count. */
   onAssigneeCountChange?: (courseId: string, count: number) => void;
 }) {
@@ -51,9 +46,6 @@ export function CourseCard({
             {course.title}
           </Link>
         </h2>
-        {showApproval && (
-          <Badge tone={course.isApproved ? "green" : "amber"}>{course.isApproved ? "Approved" : "Awaiting approval"}</Badge>
-        )}
       </div>
 
       {course.description && <p className="mt-2 line-clamp-2 text-sm text-muted">{course.description}</p>}

@@ -3,18 +3,38 @@
 // The PM's gamification page: the review queue, the users list and the badges, with engagement's quests, leaderboard
 // and suspicious kudos panels. Only the open tab is shown, so a tab reads again each time it is opened.
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { PmBadges } from "../components/pm-badges";
 import { PmReviewQueue } from "../components/pm-review-queue";
 import { PmUsers } from "../components/pm-users";
 import { useWaitingXp } from "../hooks";
 import { LeaderboardPanel, QuestsPanel, SuspiciousKudosAlert } from "@/features/engagement";
-import { PageHeader, Tabs } from "@/components/ui/ui";
+import { Loading, PageHeader, Tabs } from "@/components/ui/ui";
 
 type Tab = "queue" | "trainees" | "quests";
 
 export default function PMGamificationPage() {
-  const [tab, setTab] = useState<Tab>("queue");
+  return (
+    <Suspense fallback={<Loading />}>
+      <PmGamification />
+    </Suspense>
+  );
+}
+
+function PmGamification() {
+  // `?tab=trainees&trainee=BS23001` (the "Engagement drop" notice in the bell) opens the users tab with that trainee marked. The address
+  // is read with useSearchParams, not window.location: after a click in the app the address is not changed yet when the page is first drawn.
+  const params = useSearchParams();
+  const wantedTab = params.get("tab");
+  const focusUserId = params.get("trainee");
+  const [tab, setTab] = useState<Tab>(wantedTab === "trainees" ? "trainees" : "queue");
+  // A notice clicked while this page is already open changes the address only: follow it (set during the render, not in an effect).
+  const [seenTab, setSeenTab] = useState(wantedTab);
+  if (seenTab !== wantedTab) {
+    setSeenTab(wantedTab);
+    if (wantedTab === "trainees") setTab("trainees");
+  }
   const waiting = useWaitingXp();
   // Counts the XP changes made here, so a panel next to the change reads again.
   const [xpChanges, setXpChanges] = useState(0);
@@ -44,7 +64,7 @@ export default function PMGamificationPage() {
       {tab === "trainees" && (
         // One under the other: beside each other, the users table would hide its buttons off screen.
         <div className="space-y-6">
-          <PmUsers onXpChanged={onXpChanged} />
+          <PmUsers onXpChanged={onXpChanged} focusUserId={focusUserId} />
           <LeaderboardPanel variant="pm" refreshKey={xpChanges} />
         </div>
       )}

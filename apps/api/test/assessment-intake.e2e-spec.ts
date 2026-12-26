@@ -497,7 +497,7 @@ describe.skipIf(!url)('assessment intake HTTP routes against PostgreSQL', () => 
 
     const course = await prisma.course.create({ data: {
       workspaceId: workspaceId!, title: 'SQL Practice', slug: 'sql-practice',
-      description: 'Practise SQL fundamentals.', targetSkills: ['SQL'], isApproved: true,
+      description: 'Practise SQL fundamentals.', targetSkills: ['SQL'],
     } });
     const suggested = await agentSaves('COURSE_SUGGESTIONS', ready.body.id, (context) => ({
       recommendations: (context as { skills: { reference: number; skill: string }[] }).skills.map(({ reference, skill }) => ({

@@ -122,7 +122,7 @@ export interface SprintHistoryView {
 }
 
 // -----------------------------------------------------------------------------
-// The submit (U5) and the meeting banner (U10)
+// The submit (U5)
 // -----------------------------------------------------------------------------
 
 /**
@@ -141,31 +141,6 @@ export interface SprintSubmissionView {
   onTime: boolean;
   /** The XP the submission earned, from `XpRule.onTimeSprint`. Zero when it was late. */
   xpAwarded: number;
-}
-
-/** The meeting banner's meeting. */
-export interface SprintMeetingView {
-  id: string;
-  title: string;
-  /** The day of the meeting, 'YYYY-MM-DD' in org time. */
-  date: string;
-  /** The local time of the meeting, 'HH:MM'. */
-  time: string;
-  /** The Teams link; https only. Null when the meeting has none. */
-  teamsLink: string | null;
-  /** Where the meeting came from: a Teams sync, the seed, ... */
-  source: string | null;
-}
-
-/**
- * The answer of the meeting banner.
- *
- * The meeting is wrapped in an object rather than answered as a bare `null`, because a JSON body
- * of `null` is not something the client can tell apart from an empty body. `{ meeting: null }` is
- * unambiguous: there is no meeting.
- */
-export interface SprintMeetingBannerView {
-  meeting: SprintMeetingView | null;
 }
 
 // -----------------------------------------------------------------------------

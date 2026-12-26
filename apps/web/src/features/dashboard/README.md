@@ -2,7 +2,7 @@
 
 **Owner:** E01
 
-PM and trainee dashboards.
+PM and trainee dashboards. No exam figures (removed with the unused quiz tables, E11): the trainee's Assessments panel lists the final assessments and Progress Checks only.
 
 ## Suggested layout
 

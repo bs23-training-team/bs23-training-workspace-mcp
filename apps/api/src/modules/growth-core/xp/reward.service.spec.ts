@@ -123,13 +123,78 @@ describe('RewardService.recordVerifiedModule', () => {
     expect(ledger.events).toHaveLength(0);
   });
 
-  it('pays the full amount for four modules in one day: the daily cap is not enforced in v1', async () => {
-    const { reward, ledger } = setup();
-    for (const moduleId of ['m1', 'm2', 'm3', 'm4']) {
-      await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
-    }
-    expect(ledger.events).toHaveLength(4);
-    expect(ledger.events.every((e) => e.amount === DEFAULT_RULES.verifiedModule)).toBe(true);
+  describe('the daily cap', () => {
+    it('awards three modules of 10 XP at once and sends the fourth to PM review as PENDING (cap 30)', async () => {
+      const { reward, ledger } = setup();
+      const outcomes = [];
+      for (const moduleId of ['m1', 'm2', 'm3', 'm4']) {
+        outcomes.push(await reward.recordVerifiedModule({ ...base, moduleId, mastered: true }));
+      }
+      expect(outcomes.map((o) => o.status)).toEqual(['AWARDED', 'AWARDED', 'AWARDED', 'PENDING']);
+      expect(outcomes.every((o) => o.created)).toBe(true); // the module is still completed: the event exists
+      expect(ledger.events.map((e) => e.status)).toEqual(['AWARDED', 'AWARDED', 'AWARDED', 'PENDING']);
+      expect(ledger.events[3]).toMatchObject({ amount: DEFAULT_RULES.verifiedModule, key: `module:${USER}:m4` });
+      expect(ledger.events[3]?.evidence).toContain('Module completed: m4');
+      expect(ledger.events[3]?.evidence).toContain('Over the daily limit of 30 XP (30 XP already awarded that day)');
+      expect(await ledger.awardedTotal(USER)).toBe(30);
+    });
+
+    it('keeps the whole event for review instead of splitting it when only part of it fits', async () => {
+      const { reward, rules, ledger } = setup();
+      rules.values = { ...rules.values, verifiedModule: 12, verifiedModuleDailyCap: 30 };
+      for (const moduleId of ['m1', 'm2', 'm3']) {
+        await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
+      }
+      expect(ledger.events.map((e) => [e.amount, e.status])).toEqual([[12, 'AWARDED'], [12, 'AWARDED'], [12, 'PENDING']]);
+    });
+
+    it('does not announce a level for the pending event', async () => {
+      const { reward, rules, notices } = setup();
+      rules.values = { ...rules.values, verifiedModule: 250, verifiedModuleDailyCap: 0 };
+      await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
+      expect(notices.userNotices).toEqual([]);
+    });
+
+    it('counts each org day on its own', async () => {
+      const { reward, ledger } = setup();
+      for (const moduleId of ['m1', 'm2', 'm3', 'm4']) {
+        await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
+      }
+      await reward.recordVerifiedModule({ ...base, moduleId: 'm5', mastered: true, occurredAt: new Date('2026-11-19T05:00:00Z') });
+      expect(ledger.events.map((e) => e.status)).toEqual(['AWARDED', 'AWARDED', 'AWARDED', 'PENDING', 'AWARDED']);
+    });
+
+    it('counts only AWARDED module XP of the day: pending and other sources do not use up the cap', async () => {
+      const { reward, ledger } = setup();
+      for (const moduleId of ['m1', 'm2', 'm3', 'm4', 'm5']) {
+        await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
+      }
+      await reward.recordSprint({ workspaceId: WS, userId: USER, submittedAt: at('03:00') });
+      expect(ledger.events.filter((e) => e.source === 'VERIFIED_MODULE').map((e) => e.status)).toEqual([
+        'AWARDED', 'AWARDED', 'AWARDED', 'PENDING', 'PENDING',
+      ]);
+      expect(ledger.events.find((e) => e.source === 'ON_TIME_SPRINT')?.status).toBe('AWARDED');
+    });
+
+    it('follows a changed cap, and a raised cap lets the next module through', async () => {
+      const { reward, rules, ledger } = setup();
+      rules.values = { ...rules.values, verifiedModuleDailyCap: 10 };
+      await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
+      await reward.recordVerifiedModule({ ...base, moduleId: 'm2', mastered: true });
+      rules.values = { ...rules.values, verifiedModuleDailyCap: 20 };
+      await reward.recordVerifiedModule({ ...base, moduleId: 'm3', mastered: true });
+      expect(ledger.events.map((e) => e.status)).toEqual(['AWARDED', 'PENDING', 'AWARDED']);
+    });
+
+    it('creates one pending event when the over-cap module is reported twice', async () => {
+      const { reward, ledger } = setup();
+      for (const moduleId of ['m1', 'm2', 'm3', 'm4']) {
+        await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
+      }
+      const again = await reward.recordVerifiedModule({ ...base, moduleId: 'm4', mastered: true });
+      expect(again.created).toBe(false);
+      expect(ledger.events).toHaveLength(4);
+    });
   });
 
   it('creates one event when the same module is reported twice', async () => {
@@ -153,7 +218,7 @@ describe('RewardService.recordVerifiedModule', () => {
 
   it('announces a level once when the module XP crosses it, and not when reported again', async () => {
     const { reward, rules, notices } = setup();
-    rules.values = { ...rules.values, verifiedModule: 250 }; // exactly the Builder threshold
+    rules.values = { ...rules.values, verifiedModule: 250, verifiedModuleDailyCap: 250 }; // exactly the Builder threshold, within the cap
     await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
     await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
     expect(notices.userNotices.map((n) => n.category)).toEqual(['Level up']);
@@ -180,7 +245,6 @@ describe('RewardService.recordFinalAssessment', () => {
       key: `final:${USER}:fa-9`,
       status: 'AWARDED',
     });
-    expect(ledger.events[0]?.attemptId).toBeUndefined();
     expect(await ledger.awardedTotal(USER)).toBe(DEFAULT_RULES.finalAssessment);
   });
 
@@ -216,8 +280,137 @@ describe('RewardService.recordFinalAssessment', () => {
   });
 });
 
+describe('RewardService.recordStreakMilestones', () => {
+  // Working days of a streak, oldest first. Dhaka weekend = Fri + Sat: Nov 15 is a Sunday.
+  const run = (n: number, from = '2026-11-15'): string[] => {
+    const days: string[] = [];
+    for (let day = from; days.length < n; day = nextDay(day)) {
+      const dow = new Date(`${day}T00:00:00Z`).getUTCDay();
+      if (dow !== 5 && dow !== 6) days.push(day);
+    }
+    return days;
+  };
+  const nextDay = (day: string) => new Date(new Date(`${day}T00:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
+  const milestones = (ledger: FakeXpLedger) => ledger.events.filter((e) => e.source === 'STREAK_MILESTONE');
+
+  it('awards 25 XP at once when the streak reaches 5 days, and nothing before', async () => {
+    const { reward, ledger } = setup();
+    const four = await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: run(4), asOf: run(4)[3]! });
+    expect(four).toEqual({ created: 0 });
+    const days = run(5);
+    const five = await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days, asOf: days[4]! });
+    expect(five).toEqual({ created: 1 });
+    expect(milestones(ledger)).toHaveLength(1);
+    expect(milestones(ledger)[0]).toMatchObject({
+      userId: USER,
+      amount: DEFAULT_RULES.streakMilestone,
+      status: 'AWARDED',
+      key: `streak:${USER}:2026-11-15:5`,
+      evidence: 'Streak milestone: 5 working days in a row since 2026-11-15',
+    });
+    expect(milestones(ledger)[0]?.occurredOn.toISOString()).toBe('2026-11-19T00:00:00.000Z');
+    expect(await ledger.awardedTotal(USER)).toBe(25);
+  });
+
+  it('awards the 5-day and the 10-day milestone once each as the streak grows', async () => {
+    const { reward, ledger } = setup();
+    for (let n = 1; n <= 10; n += 1) {
+      const days = run(n);
+      await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days, asOf: days[n - 1]! });
+    }
+    expect(milestones(ledger).map((e) => e.key)).toEqual([`streak:${USER}:2026-11-15:5`, `streak:${USER}:2026-11-15:10`]);
+    expect(await ledger.awardedTotal(USER)).toBe(50);
+  });
+
+  it('awards nothing when the same streak is checked again: a recompute, the nightly run or a repeat submit', async () => {
+    const { reward, ledger } = setup();
+    const days = run(10);
+    const first = await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days, asOf: days[9]! });
+    expect(first.created).toBe(2);
+    for (let again = 0; again < 3; again += 1) {
+      const repeat = await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days, asOf: days[9]! });
+      expect(repeat).toEqual({ created: 0 });
+    }
+    await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days, asOf: '2026-11-28' }); // a later night, same streak
+    expect(milestones(ledger)).toHaveLength(2);
+  });
+
+  it('awards nothing a second time after a PM reversed the first one', async () => {
+    const { reward, ledger } = setup();
+    const days = run(5);
+    await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days, asOf: days[4]! });
+    milestones(ledger)[0]!.status = 'REVERSED';
+    await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days, asOf: days[4]! });
+    expect(milestones(ledger)).toHaveLength(1);
+    expect(await ledger.awardedTotal(USER)).toBe(0);
+  });
+
+  it('starts again from 0 after a broken streak: the new streak earns its own milestones, the old key is not reused', async () => {
+    const { reward, ledger } = setup();
+    const first = run(5); // Nov 15-19
+    await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: first, asOf: first[4]! });
+    // Sun 22 missed: the streak restarts on Mon 23 and has 4 days by Sun 29.
+    const restart = run(4, '2026-11-23');
+    const early = await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: restart, asOf: restart[3]! });
+    expect(early.created).toBe(0);
+    const fifth = run(5, '2026-11-23');
+    await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: fifth, asOf: fifth[4]! });
+    expect(milestones(ledger).map((e) => e.key)).toEqual([`streak:${USER}:2026-11-15:5`, `streak:${USER}:2026-11-23:5`]);
+  });
+
+  it('awards nothing for an empty streak', async () => {
+    const { reward, ledger } = setup();
+    expect(await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: [], asOf: '2026-11-19' })).toEqual({ created: 0 });
+    expect(ledger.events).toHaveLength(0);
+  });
+
+  it('follows the milestone amount and the milestone days of the rules', async () => {
+    const { reward, rules, ledger } = setup();
+    rules.values = { ...rules.values, streakMilestone: 40, streakMilestoneDays: 3 };
+    const days = run(7);
+    await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days, asOf: days[6]! });
+    expect(milestones(ledger).map((e) => [e.key, e.amount])).toEqual([
+      [`streak:${USER}:2026-11-15:3`, 40],
+      [`streak:${USER}:2026-11-15:6`, 40],
+    ]);
+  });
+
+  it('awards nothing when the milestone XP is set to 0', async () => {
+    const { reward, rules, ledger } = setup();
+    rules.values = { ...rules.values, streakMilestone: 0 };
+    const days = run(10);
+    await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days, asOf: days[9]! });
+    expect(ledger.events).toHaveLength(0);
+  });
+
+  it('pays a milestone a missed run left behind (reached within the last 7 days), but not an old one', async () => {
+    const { reward, ledger } = setup();
+    const days = run(10); // 5th day Thu Nov 19, 10th day Thu Nov 26
+    // The check ran late: on Nov 30 the 5-day milestone is 11 days old, the 10-day one is 4 days old.
+    await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days, asOf: '2026-11-30' });
+    expect(milestones(ledger).map((e) => e.key)).toEqual([`streak:${USER}:2026-11-15:10`]);
+  });
+
+  it('announces a level once when the milestone XP crosses it', async () => {
+    const { reward, rules, notices } = setup();
+    rules.values = { ...rules.values, streakMilestone: 250 };
+    const days = run(10);
+    await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days.slice(0, 5), asOf: days[4]! });
+    await reward.recordStreakMilestones({ workspaceId: WS, userId: USER, runDays: days.slice(0, 5), asOf: days[4]! });
+    expect(notices.userNotices.map((n) => n.category)).toEqual(['Level up']);
+  });
+
+  it('creates nothing for an unknown or archived user', async () => {
+    const { reward, ledger } = setup();
+    const days = run(5);
+    const out = await reward.recordStreakMilestones({ workspaceId: WS, userId: 'BS99999', runDays: days, asOf: days[4]! });
+    expect(out).toEqual({ created: 0 });
+    expect(ledger.events).toHaveLength(0);
+  });
+});
+
 describe('RewardService: no other sources', () => {
-  it('never creates a streak-milestone or manual event on its own', async () => {
+  it('never creates a quest or manual event on its own, and the streak milestone only through recordStreakMilestones', async () => {
     const { reward, ledger } = setup();
     await reward.recordSprint({ workspaceId: WS, userId: USER, submittedAt: at('03:00') });
     await reward.recordVerifiedModule({ workspaceId: WS, userId: USER, moduleId: 'm', mastered: true, occurredAt: at('05:00') });

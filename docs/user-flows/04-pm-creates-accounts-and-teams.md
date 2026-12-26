@@ -32,7 +32,7 @@ sequenceDiagram
         else Email or ID already used
             P-->>W: 409 "Email is already in use." or "Trainee ID already exists." or "PM ID already exists."
         else OK
-            P->>D: Transaction: create User or Pm, Membership rows for the teams, Credential (temporary password), mustChangePassword = true, auth event and notice
+            P->>D: Transaction: create User or Pm, Membership rows for the teams, Credential (temporary password), mustChangePassword = true and the notice
             P-->>M: Send the credentials email (best effort)
             P-->>W: 201 with the new account, the temporary password and emailSent
             W-->>PM: Credentials dialog. It says whether the sign-in email was sent, or to share the details yourself.

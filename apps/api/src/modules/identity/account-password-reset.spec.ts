@@ -77,17 +77,11 @@ describe('AccountProvisioningService.resetTraineePassword', () => {
         expect((h.db.rows('authToken') as Record<string, any>[]).every((t) => t.usedAt !== null)).toBe(true);
     });
 
-    it('records an event with the PM id and the user id only, and a notice for the trainee', async () => {
+    it('records one notice for the trainee', async () => {
         const { h, actor, user, workspace } = await setup();
 
         await h.provisioning.resetTraineePassword(actor, user.userId);
 
-        expect(h.db.rows('outboxEvent')).toHaveLength(1);
-        expect(h.db.rows('outboxEvent')[0]).toMatchObject({
-            workspaceId: workspace.id,
-            type: 'auth.password_reset_by_pm',
-            payload: { accountRole: 'USER', accountId: user.userId, actorPmId: 'PM001' },
-        });
         expect(h.db.rows('notification')).toHaveLength(1);
         expect(h.db.rows('notification')[0]).toMatchObject({
             workspaceId: workspace.id,
@@ -106,7 +100,7 @@ describe('AccountProvisioningService.resetTraineePassword', () => {
 
         const { temporaryPassword } = await h.provisioning.resetTraineePassword(actor, user.userId);
 
-        const stored = JSON.stringify([h.db.rows('notification'), h.db.rows('outboxEvent'), h.db.rows('authToken'), h.db.rows('session'), h.db.rows('user')]);
+        const stored = JSON.stringify([h.db.rows('notification'), h.db.rows('authToken'), h.db.rows('session'), h.db.rows('user')]);
         expect(stored).not.toContain(temporaryPassword);
         expect(JSON.stringify(h.db.rows('credential'))).not.toContain(temporaryPassword);
         // Since R12 the trainee gets a notice by email; it must never carry the password.
@@ -128,7 +122,7 @@ describe('AccountProvisioningService.resetTraineePassword', () => {
         const error = await h.provisioning.resetTraineePassword(actor, foreign.userId).catch((e: Error) => e);
         expect((error as Error).message).toBe('Trainee not found.');
         expect(h.db.rows('credential').find((c: Record<string, any>) => c.userId === foreign.userId)!.passwordHash).toBe(h.passwordHash);
-        expect(h.db.rows('outboxEvent')).toHaveLength(0);
+        expect(h.db.rows('notification')).toHaveLength(0);
         expect(user.mustChangePassword).not.toBe(true);
     });
 
@@ -141,7 +135,7 @@ describe('AccountProvisioningService.resetTraineePassword', () => {
             await expect(h.provisioning.resetTraineePassword(actor, target.userId)).rejects.toThrow(ConflictException);
             expect(h.db.rows('credential').find((c: Record<string, any>) => c.userId === target.userId)!.passwordHash).toBe(h.passwordHash);
         }
-        expect(h.db.rows('outboxEvent')).toHaveLength(0);
+        expect(h.db.rows('notification')).toHaveLength(0);
         expect(user.userId).toBe('BS23001');
     });
 
@@ -150,13 +144,13 @@ describe('AccountProvisioningService.resetTraineePassword', () => {
         const other = h.db.addWorkspace({ slug: 'other' });
         await expect(h.provisioning.resetTraineePassword({ sub: user.userId, role: 'USER' as never, workspaceId: user.workspaceId }, user.userId)).rejects.toThrow(ForbiddenException);
         await expect(h.provisioning.resetTraineePassword({ sub: pm.pmId, role: 'PM', workspaceId: other.id }, user.userId)).rejects.toThrow(ForbiddenException);
-        expect(h.db.rows('outboxEvent')).toHaveLength(0);
+        expect(h.db.rows('notification')).toHaveLength(0);
     });
 
     it('any PM of the workspace may reset any user of it (not only the one who created the account)', async () => {
         const { h, user, workspace } = await setup();
         const second = h.db.addPm(h.passwordHash, { pmId: 'PM002', email: 'pm002@bs23.test', workspaceId: workspace.id });
         await expect(h.provisioning.resetTraineePassword(actorOf(second), user.userId)).resolves.toHaveProperty('temporaryPassword');
-        expect(h.db.rows('outboxEvent')[0]).toMatchObject({ payload: { actorPmId: 'PM002' } });
+        expect(h.db.rows('notification')).toHaveLength(1);
     });
 });

@@ -5,6 +5,7 @@
  * Formats:
  *   sprint:<userId>:<day>        module:<userId>:<moduleId>     final:<userId>:<finalAssessmentId>
  *   kudos:<kudosId>              quest:<questId>:<userId>       manual:<uuid>
+ *   streak:<userId>:<firstDay>:<length>
  */
 
 import { parseDay, type DayString } from '../time/org-time.js';
@@ -42,6 +43,19 @@ export function kudosKey(kudosId: string): string {
 
 export function questKey(questId: string, userId: string): string {
   return `quest:${part('questId', questId)}:${part('userId', userId)}`;
+}
+
+/**
+ * One streak milestone: unique per learner, per streak (the first counted day of the run) and per length reached (a multiple
+ * of the milestone days). A recompute of the same streak builds the same key, so it never pays twice; a broken streak that
+ * starts again has another first day, so its milestones are new.
+ */
+export function streakMilestoneKey(userId: string, firstDay: DayString, length: number): string {
+  parseDay(firstDay);
+  if (!Number.isInteger(length) || length < 1) {
+    throw new Error('Streak length must be a whole number of 1 or more');
+  }
+  return `streak:${part('userId', userId)}:${firstDay}:${length}`;
 }
 
 export function manualKey(uuid: string): string {

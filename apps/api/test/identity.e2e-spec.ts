@@ -125,7 +125,6 @@ suite('identity against real PostgreSQL', () => {
     afterAll(async () => {
         for (const id of [workspaceId, otherWorkspaceId].filter(Boolean)) {
             await prisma.notification.deleteMany({ where: { workspaceId: id } });
-            await prisma.outboxEvent.deleteMany({ where: { workspaceId: id } });
             await prisma.session.deleteMany({ where: { workspaceId: id } });
             await prisma.authToken.deleteMany({ where: { workspaceId: id } });
             await prisma.credential.deleteMany({ where: { workspaceId: id } });
@@ -260,7 +259,7 @@ suite('identity against real PostgreSQL', () => {
         expect(await prisma.pm.findUnique({ where: { pmId: ghost } })).toBeNull();
     });
 
-    it('Add PM creates a PM in the actor\'s workspace with a notification and an outbox event; an unrelated actor is refused', async () => {
+    it('Add PM creates a PM in the actor\'s workspace with a notification; an unrelated actor is refused', async () => {
         const actor = { sub: pmId, role: 'PM' as const, workspaceId };
         const newId = accountId();
         const email = `added-${run}@example.test`;
@@ -268,11 +267,10 @@ suite('identity against real PostgreSQL', () => {
         const created = await provisioning.createPm(actor, { pmId: newId, name: 'Added PM', email, password: PASSWORD });
         expect(created).toMatchObject({ pmId: newId, workspaceId, mustChangePassword: true });
         expect((await prisma.pm.findUniqueOrThrow({ where: { pmId: newId } })).emailVerified).toBe(true);
-        // Real tables: Notification (recipient = the new PM) and OutboxEvent were written in the same transaction.
-        expect(await prisma.notification.findFirstOrThrow({ where: { pmId: newId } })).toMatchObject({ workspaceId, userId: null });
-        const outbox = await prisma.outboxEvent.findFirstOrThrow({ where: { workspaceId, type: 'auth.account_created' } });
-        expect(outbox).toMatchObject({ status: 'PENDING', attempts: 0 });
-        expect(JSON.stringify(outbox.payload)).not.toContain(email);
+        // Real table: the Notification (recipient = the new PM) was written in the same transaction, with no email address in it.
+        const notice = await prisma.notification.findFirstOrThrow({ where: { pmId: newId } });
+        expect(notice).toMatchObject({ workspaceId, userId: null });
+        expect(JSON.stringify(notice)).not.toContain(email);
 
         expect((await service.login({ identifier: email, password: PASSWORD })).user.mustChangePassword).toBe(true);
 
@@ -281,7 +279,7 @@ suite('identity against real PostgreSQL', () => {
         ).rejects.toThrow('Only a PM of this workspace');
     }, 30_000);
 
-    it('Add Trainee writes User + Membership + Credential + Notification + OutboxEvent in one real transaction; the account is active at once', async () => {
+    it('Add Trainee writes User + Membership + Credential + Notification in one real transaction; the account is active at once', async () => {
         const actor = { sub: pmId, role: 'PM' as const, workspaceId };
         const team = await prisma.team.create({ data: { workspaceId, name: `Team ${run}`, pmId } });
         const foreignTeam = await prisma.team.create({ data: { workspaceId: otherWorkspaceId, name: `Foreign ${run}`, pmId: otherPmId } });
@@ -384,15 +382,15 @@ suite('identity against real PostgreSQL', () => {
         ).rejects.toThrow('One or more teams were not found.');
     }, 30_000);
 
-    it('the first-login password change and a password reset write their outbox events in the real database', async () => {
+    it('the first-login password change writes its notice in the real database', async () => {
         const trainee = await service.login({ identifier: userId, password: PASSWORD });
         const session = await prisma.session.findFirstOrThrow({ where: { userId, workspaceId }, orderBy: { createdAt: 'desc' } });
-        const before = await prisma.outboxEvent.count({ where: { workspaceId, type: 'auth.password_changed' } });
+        const before = await prisma.notification.count({ where: { workspaceId, userId, title: 'Password changed' } });
 
         await service.changePassword('USER', userId, workspaceId, session.id, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD });
 
         expect(trainee.user.id).toBe(userId);
-        expect(await prisma.outboxEvent.count({ where: { workspaceId, type: 'auth.password_changed' } })).toBe(before + 1);
+        expect(await prisma.notification.count({ where: { workspaceId, userId, title: 'Password changed' } })).toBe(before + 1);
         await prisma.credential.update({ where: { userId }, data: { passwordHash: await hashPassword(PASSWORD) } });
     }, 30_000);
 

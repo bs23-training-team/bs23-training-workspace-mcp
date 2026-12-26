@@ -14,7 +14,7 @@ type XpStatus = (typeof XP_STATUSES)[number];
 const XP_DECISIONS = ['AWARDED', 'HELD', 'REJECTED', 'REVERSED'] as const;
 export type XpDecision = (typeof XP_DECISIONS)[number];
 
-const XP_SOURCES = ['ON_TIME_SPRINT', 'VERIFIED_MODULE', 'FINAL_ASSESSMENT', 'KUDOS', 'QUEST', 'MANUAL_ADJUSTMENT'] as const;
+const XP_SOURCES = ['ON_TIME_SPRINT', 'VERIFIED_MODULE', 'FINAL_ASSESSMENT', 'KUDOS', 'QUEST', 'MANUAL_ADJUSTMENT', 'STREAK_MILESTONE'] as const;
 export type XpSource = (typeof XP_SOURCES)[number];
 
 /** One XP event as a PM sees it (review queue and history). Only AWARDED XP counts toward the total. */
@@ -92,6 +92,12 @@ export interface DecideXpResponse {
   eventId: string;
   fromStatus: XpStatus;
   toStatus: XpStatus;
+  /** The XP amount of the event after the decision (the base amount times the multiplier when pending or held XP was awarded). */
+  amount: number;
+  /** The amount the event was created with. */
+  baseAmount: number;
+  /** The PM review multiplier that was applied (1 when none). */
+  multiplier: number;
 }
 
 /** Body of POST /pm/xp-adjustments. A whole number that is not 0; the total can never go below 0. */

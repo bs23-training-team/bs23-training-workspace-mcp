@@ -34,7 +34,7 @@ describe('FakeNotificationPort', () => {
 
   it('can be told to fail, to test that a failed notice rolls the change back', async () => {
     const notifications = new FakeNotificationPort();
-    notifications.failNext(new Error('outbox down'));
+    notifications.failNext(new Error('notice write failed'));
     await expect(
       notifications.notifyUser(db, {
         workspaceId: 'w1',
@@ -43,7 +43,7 @@ describe('FakeNotificationPort', () => {
         title: 't',
         message: 'm',
       }),
-    ).rejects.toThrow('outbox down');
+    ).rejects.toThrow('notice write failed');
     expect(notifications.userNotices).toHaveLength(0);
   });
 });

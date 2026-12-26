@@ -279,8 +279,8 @@ describe('QuestsService (database)', () => {
     it('rolls the XP and the verification back when the notice fails', async () => {
       const { questId } = await newQuest({ target: 1, reward: 60 });
       await progress(questId, U1, 1);
-      notices.failNext(new Error('outbox down'));
-      await expect(verify(questId, U1)).rejects.toThrow('outbox down');
+      notices.failNext(new Error('notice write failed'));
+      await expect(verify(questId, U1)).rejects.toThrow('notice write failed');
       expect(await eventsOf(U1)).toHaveLength(0);
       expect((await prisma.questProgress.findFirstOrThrow({ where: { questId, userId: U1 } })).verifiedAt).toBeNull();
     });

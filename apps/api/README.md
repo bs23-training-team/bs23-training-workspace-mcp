@@ -41,7 +41,7 @@ The API runs three jobs itself (`src/scheduler/`, `@nestjs/schedule`). No separa
 |---|---|---|
 | Assessment deadline sweep | every 10 minutes | submits every skill assessment that is in progress and past its deadline (`ExpertiseSubmissionJob.sweep`) |
 | Archive departed users | 00:05 Asia/Dhaka | archives the users past their departure date, signs them out and cancels their unused reset links (`archiveDepartedUsers`) |
-| Nightly streak and badge check | 00:10 Asia/Dhaka | recalculates the streak of every active user and re-checks their automatic badges (`GrowthTriggersService.nightly`) |
+| Nightly streak and badge check | 00:10 Asia/Dhaka | recalculates the streak of every active user (a new 5-day milestone adds its XP), re-checks their automatic badges, and on a Monday sends the engagement drop alerts to the PMs (`GrowthTriggersService.nightly`) |
 
 Each run logs its start, its result counts and any error (the error class and code only, never data from a row). A failed run does not
 stop the next one, and a run that starts while the previous one is still going is skipped. The jobs are safe to run twice, so a second API

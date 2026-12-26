@@ -92,7 +92,7 @@ describe.skipIf(!url)('assigning a course needs its final assessment, against Po
   async function course(name: string, set: boolean) {
     const id = (await prisma.course.create({
       data: {
-        workspaceId, title: `${name} ${run.slice(0, 8)}`, slug: `${name}-${run.slice(0, 8)}`.toLowerCase(), description: 'd', targetSkills: [], isApproved: true,
+        workspaceId, title: `${name} ${run.slice(0, 8)}`, slug: `${name}-${run.slice(0, 8)}`.toLowerCase(), description: 'd', targetSkills: [],
         ...(set ? { finalAssessment: validAssessmentResult(['M1']).questions as never, finalAssessmentDurationMin: 48 } : {}),
       },
     })).id;

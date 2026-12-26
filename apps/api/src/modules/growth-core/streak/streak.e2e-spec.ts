@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import { FakeCalendarSource } from '../testing/fake-calendar-source.js';
 import { FakeSprintSource } from '../testing/fake-sprint-source.js';
+import { NO_STREAK_MILESTONES } from '../testing/no-streak-milestones.js';
 import { createTestPrisma } from '../testing/test-db.js';
+import { testReward } from '../testing/test-reward.js';
 import { parseDay } from '../time/org-time.js';
 import { StreakService } from './streak.service.js';
 
@@ -54,16 +56,18 @@ describe('StreakService (database)', () => {
     sprints = new FakeSprintSource();
     calendar = new FakeCalendarSource();
     now = new Date('2026-11-19T06:00:00Z');
-    streaks = new StreakService(prisma, sprints, calendar, { now: () => now });
+    streaks = new StreakService(prisma, sprints, calendar, { now: () => now }, testReward(prisma));
   });
 
   afterEach(async () => {
+    await prisma.xpEvent.deleteMany({ where: { workspaceId } });
     await prisma.streakFreeze.deleteMany({ where: { workspaceId } });
     await prisma.streak.deleteMany({ where: { workspaceId } });
   });
 
   afterAll(async () => {
     await prisma.xpEvent.deleteMany({ where: { workspaceId } });
+    await prisma.xpRule.deleteMany({ where: { workspaceId } });
     await prisma.streakFreeze.deleteMany({ where: { workspaceId } });
     await prisma.streak.deleteMany({ where: { workspaceId } });
     await prisma.user.deleteMany({ where: { workspaceId } });
@@ -109,13 +113,51 @@ describe('StreakService (database)', () => {
       expect((await streaks.recalc(workspaceId, USER, d('19'))).current).toBe(2); // today is not over
       expect((await streaks.recalc(workspaceId, USER, d('22'))).current).toBe(0); // Thu 19 counts as missed
     });
+  });
 
-    it('creates no XP, even for a run of 10 working days', async () => {
-      const days = ['15', '16', '17', '18', '19', '22', '23', '24', '25', '26'];
-      sprints.set(USER, days.map((n) => sub(n)));
-      const result = await streaks.recalc(workspaceId, USER, d('26'));
-      expect(result.current).toBe(10);
-      expect(await prisma.xpEvent.count({ where: { userId: USER } })).toBe(0);
+  describe('streak milestone XP', () => {
+    // Ten working days in a row: Sun 15 to Thu 19 and Sun 22 to Thu 26 (Fri and Sat are the weekend).
+    const TEN = ['15', '16', '17', '18', '19', '22', '23', '24', '25', '26'];
+    const milestones = () => prisma.xpEvent.findMany({ where: { userId: USER, source: 'STREAK_MILESTONE' }, orderBy: { occurredOn: 'asc' } });
+
+    it('pays 25 XP at 5 working days and again at 10, each once, AWARDED at once', async () => {
+      sprints.set(USER, TEN.map((n) => sub(n)));
+      await streaks.recalc(workspaceId, USER, d('18'));
+      expect(await milestones()).toHaveLength(0); // 4 days: not yet
+      await streaks.recalc(workspaceId, USER, d('19'));
+      expect((await milestones()).map((e) => [e.amount, e.status, e.key])).toEqual([[25, 'AWARDED', `streak:${USER}:${d('15')}:5`]]);
+      await streaks.recalc(workspaceId, USER, d('26'));
+      expect((await milestones()).map((e) => [e.amount, e.status, e.key])).toEqual([
+        [25, 'AWARDED', `streak:${USER}:${d('15')}:5`],
+        [25, 'AWARDED', `streak:${USER}:${d('15')}:10`],
+      ]);
+    });
+
+    it('pays nothing more when the same streak is recomputed, by a sprint, a freeze, the nightly run or six at once', async () => {
+      sprints.set(USER, TEN.map((n) => sub(n)));
+      await streaks.recalc(workspaceId, USER, d('26'));
+      await streaks.recalc(workspaceId, USER, d('26'));
+      await streaks.runStreakRefresh(new Date('2026-11-26T18:30:00Z'), workspaceId); // 00:30 Fri 27 in Dhaka
+      await Promise.all(Array.from({ length: 6 }, () => streaks.recalc(workspaceId, USER, d('26'))));
+      expect(await milestones()).toHaveLength(2);
+    });
+
+    it('starts again from 0 after a missed day: the new streak earns its own milestones', async () => {
+      // Sun 15 to Thu 19 is 5 days (paid), Sun 22 is missed, then Mon 23 to Thu 26 and Sun 29 are a new run of 5.
+      sprints.set(USER, ['15', '16', '17', '18', '19', '23', '24', '25', '26', '29'].map((n) => sub(n)));
+      await streaks.recalc(workspaceId, USER, d('19'));
+      const afterBreak = await streaks.recalc(workspaceId, USER, d('26'));
+      expect(afterBreak.current).toBe(4); // the run restarted on Mon 23
+      expect(await milestones()).toHaveLength(1);
+      const restarted = await streaks.recalc(workspaceId, USER, d('29'));
+      expect(restarted.current).toBe(5);
+      expect((await milestones()).map((e) => e.key)).toEqual([`streak:${USER}:${d('15')}:5`, `streak:${USER}:${d('23')}:5`]);
+    });
+
+    it('does not pay for a late sprint day: the streak counts on-time sprints only', async () => {
+      sprints.set(USER, TEN.map((n) => sub(n, n !== '19')));
+      await streaks.recalc(workspaceId, USER, d('19'));
+      expect(await milestones()).toHaveLength(0);
     });
   });
 
@@ -142,7 +184,7 @@ describe('StreakService (database)', () => {
         if (userId === USER) throw new Error('boom');
         return [];
       } };
-      const service = new StreakService(prisma, failing as never, calendar, { now: () => now });
+      const service = new StreakService(prisma, failing as never, calendar, { now: () => now }, NO_STREAK_MILESTONES);
       expect(await service.runStreakRefresh(now, workspaceId)).toEqual({ handled: 1, failed: 1 });
     });
   });
@@ -203,7 +245,7 @@ describe('StreakService (database)', () => {
 
     it('rolls the freeze back if the streak recalculation fails', async () => {
       const failing = { submissionsOf: async () => { throw new Error('sprint source down'); } };
-      const service = new StreakService(prisma, failing as never, calendar, { now: () => now });
+      const service = new StreakService(prisma, failing as never, calendar, { now: () => now }, NO_STREAK_MILESTONES);
       await expect(
         service.grantFreeze({ workspaceId, pmId: 'PM001', userId: USER, date: d('17'), source: 'LEAVE', reason: 'x' }),
       ).rejects.toThrow('sprint source down');

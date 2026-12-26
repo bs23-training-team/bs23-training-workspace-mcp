@@ -18,7 +18,7 @@ workspace on each API instance.
 
 **Owner:** E03 · **Requirements:** SRS INIT-01–06, AI-01–05, EXAM-01–04 · PRD US07–US12, US18
 
-Expertise survey, initial test and retest, course exams engine, AI evaluation adapter, results, catalog-only recommendations.
+Expertise survey, initial test and retest, AI evaluation adapter, results, catalog-only recommendations (the old course exam engine and its quiz tables were removed, E11).
 
 ## Suggested layout
 
@@ -35,7 +35,7 @@ assessment/
 
 - Business rules live here, not in `apps/web` (SRS: NestJS owns authority).
 - Check role, workspace and record access on every route.
-- Talk to another module only through its exported service or an outbox event, never by writing
+- Talk to another module only through its exported service, never by writing
   to its tables.
 - Imports between our own files end in `.js` (ESM): `import { AssessmentService } from './assessment.service.js';`
 - Database models for this module: your section in `apps/api/prisma/schema/` (see its README).
@@ -48,7 +48,7 @@ Every path that sets a version to `SUBMITTED` (trainee submit, the time-up job a
 - **F3 grading.** With no non-skipped written answer the server grades at once (MCQ marks, skipped = 0). Otherwise it queues one
   `ASSESSMENT_GRADING` task; the agent saves the written grades and the server does the rest in the same transaction.
 - **F4 skill analysis** is a server rule (`expertise-skill-rule.ts`), no AI. STRONG at 90% or more gets "apply", other STRONG "maintain".
-- **F5 course suggestions.** Weak skills queue one `COURSE_SUGGESTIONS` task; none to suggest is final at once.
+- **F5 course suggestions.** Weak skills queue one `COURSE_SUGGESTIONS` task; none to suggest is final at once. A suggestion is matched to an existing course of the same workspace when the title and a target skill are the same (`matchCatalogCourse`): any course of the workspace can match, there is no approval step (the `Course.isApproved` filter, which nothing could ever satisfy, was removed, E11).
 - `POST intakes/:id/grade`, `/skill-analysis` and `/recommendations` run no AI: they answer `READY` (with `data`), `PREPARING` or
   `WAITING_FOR_PM`, and queue a task only when none is open and the latest did not fail.
 

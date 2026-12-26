@@ -4,11 +4,12 @@ import type {
   PmReportResponse,
   PrepareReportInput,
   PublishReportInput,
-  ReportFileDto,
   ReportPeriodTypeDto,
   ReportVersionDetail,
   SaveReportVersionInput,
   MyLiveReport,
+  MyPublishedReport,
+  MyPublishedReportList,
 } from '@bs23/contracts';
 import { Roles } from '../identity/decorators/access.decorators.js';
 import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
@@ -80,22 +81,11 @@ export class ReportsController {
     const actor = requirePmActor(req);
     return this.reports.publishReport(actor, reportId, body ?? {});
   }
-
-  @Post(':id/versions/:versionId/pdf')
-  generatePdf(
-    @Req() req: RequestWithActor,
-    @Param('id') reportId: string,
-    @Param('versionId') versionId: string,
-  ): Promise<ReportFileDto> {
-    const actor = requirePmActor(req);
-    return this.reports.generatePdfRecord(actor, reportId, versionId);
-  }
-
 }
 
 /**
- * Thin User (trainee / resource) HTTP controller: the user's own live report.
- * Saved versions and drafts are never exposed here.
+ * Thin User (trainee / resource) HTTP controller: the user's own live report and the versions a PM published for them.
+ * Drafts (versions never published) are never exposed here, and nothing here writes.
  */
 @Controller('me/reports')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -107,5 +97,19 @@ export class MyReportsController {
   getMyLiveReport(@Req() req: RequestWithActor): Promise<MyLiveReport> {
     const actor = requireUserActor(req);
     return this.reports.getMyLiveReport(actor);
+  }
+
+  /** The user's own published report versions, newest first. */
+  @Get('published')
+  listMyPublishedReports(@Req() req: RequestWithActor): Promise<MyPublishedReportList> {
+    const actor = requireUserActor(req);
+    return this.reports.listMyPublishedReports(actor);
+  }
+
+  /** One published version of the user's own report. Another user's version, a draft or an unknown id is 404. */
+  @Get('published/:versionId')
+  getMyPublishedReport(@Req() req: RequestWithActor, @Param('versionId') versionId: string): Promise<MyPublishedReport> {
+    const actor = requireUserActor(req);
+    return this.reports.getMyPublishedReport(actor, versionId);
   }
 }

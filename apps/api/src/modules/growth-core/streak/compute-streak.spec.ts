@@ -8,12 +8,12 @@ const none = new Set<string>();
 
 describe('computeStreak', () => {
   it('is 0 with no submissions', () => {
-    expect(computeStreak([], none, day('17'))).toEqual({ current: 0, longest: 0, lastSubmissionDate: null });
+    expect(computeStreak([], none, day('17'))).toEqual({ current: 0, longest: 0, currentRunDays: [], lastSubmissionDate: null });
   });
 
   it('counts consecutive working days with a submission', () => {
     const result = computeStreak([sub('15'), sub('16'), sub('17')], none, day('17'));
-    expect(result).toEqual({ current: 3, longest: 3, lastSubmissionDate: day('17') });
+    expect(result).toEqual({ current: 3, longest: 3, currentRunDays: [day('15'), day('16'), day('17')], lastSubmissionDate: day('17') });
   });
 
   it('does not break over the weekend (Friday and Saturday)', () => {
@@ -90,5 +90,28 @@ describe('computeStreak', () => {
     // Nov 15..19 (5), weekend, 22..24 (3) plus 25, 26 -> 10 working days
     const days = ['15', '16', '17', '18', '19', '22', '23', '24', '25', '26'];
     expect(computeStreak(days.map((d) => sub(d)), none, day('26')).current).toBe(10);
+  });
+
+  describe('the days of the current run', () => {
+    it('lists the counted working days, oldest first, so the first one is the day the streak started', () => {
+      const result = computeStreak([sub('15'), sub('16'), sub('18'), sub('19'), sub('22')], none, day('22'));
+      expect(result.currentRunDays).toEqual([day('18'), day('19'), day('22')]); // Tue 17 was missed
+      expect(result.currentRunDays).toHaveLength(result.current);
+    });
+
+    it('starts again after a missed day', () => {
+      const result = computeStreak([sub('15'), sub('16'), sub('18')], none, day('18'));
+      expect(result.currentRunDays).toEqual([day('18')]);
+    });
+
+    it('is empty when the run is broken or nothing counted', () => {
+      expect(computeStreak([sub('15'), sub('16')], none, day('22')).currentRunDays).toEqual([]);
+      expect(computeStreak([sub('15', false)], none, day('15'), 'ON_TIME').currentRunDays).toEqual([]);
+    });
+
+    it('does not list a frozen day or a weekend day, which neither count nor break the run', () => {
+      const result = computeStreak([sub('16'), sub('19'), sub('22')], new Set([day('17'), day('18')]), day('22'));
+      expect(result.currentRunDays).toEqual([day('16'), day('19'), day('22')]);
+    });
   });
 });

@@ -84,8 +84,9 @@ export class CourseSuggestionsTaskHandler implements AiTaskHandler, OnModuleInit
       data: { recommendationsGeneratedAt: new Date() },
     });
     if (count === 0) throw new AiTaskRejection('target_not_ready', NOT_READY, true);
-    const approved = await tx.course.findMany({
-      where: { workspaceId, isApproved: true },
+    // Any course of the workspace can match a suggestion (there is no approval step for a course).
+    const workspaceCourses = await tx.course.findMany({
+      where: { workspaceId },
       select: { id: true, title: true, targetSkills: true },
     });
     // The titles this workspace already uses for these skills: trainees with the same weak skill then land in one board row.
@@ -109,7 +110,7 @@ export class CourseSuggestionsTaskHandler implements AiTaskHandler, OnModuleInit
         return {
           ...choice,
           proposedTitle,
-          courseId: matchCatalogCourse(proposedTitle, choice.proposedSkill, approved),
+          courseId: matchCatalogCourse(proposedTitle, choice.proposedSkill, workspaceCourses),
           workspaceId,
           expertiseVersionId: id,
           userId: version.userId,

@@ -37,7 +37,7 @@ sequenceDiagram
         A-->>W: 409 "This course is still being built by your Claude agent. Wait for it to finish, or cancel the task, then delete the course."
     else OK
         S->>D: Delete, children first: AI tasks and events, course drafts and lesson drafts, notifications, final assessments and events
-        S->>D: Attempts with integrity events and responses, questions, options, rubrics, completion events, question sets
+        S->>D: Completion events of the course's modules and lessons
         S->>D: Lesson progress, learner topic states, module prerequisites, lessons, modules, assignments
         S->>D: Recommendations deleted, unlinked or reset to SUGGESTED, then the course row
         D-->>S: Counts per table

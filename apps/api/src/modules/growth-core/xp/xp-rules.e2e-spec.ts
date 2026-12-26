@@ -117,7 +117,7 @@ describe('XpRulesService update (database)', () => {
     expect(events.map((e) => e.amount)).toEqual([20, 50]);
   });
 
-  it('changing the five unenforced rules has no effect on any event', async () => {
+  it('a sprint is paid in full whatever the cap, the multiplier, the alert and the milestone are set to: they apply to other XP', async () => {
     const ledger = new XpLedgerService(prisma);
     const reward = new RewardService(ledger, rules, new PrismaUserDirectory(prisma), new FakeLevelsPort(new FakeNotificationPort()), prisma);
     await rules.update(workspaceId, 'PM001', { onTimeSprint: 20 });
@@ -131,7 +131,21 @@ describe('XpRulesService update (database)', () => {
     const before = await prisma.xpEvent.count({ where: { workspaceId } });
     const out = await reward.recordSprint({ workspaceId, userId: USER, submittedAt: new Date('2031-09-03T03:00:00Z') });
     const row = await prisma.xpEvent.findUniqueOrThrow({ where: { id: out.eventId as string } });
-    expect(row.amount).toBe(20); // not multiplied, not capped, no streak XP
+    expect(row).toMatchObject({ amount: 20, status: 'AWARDED' }); // not multiplied, not capped, no streak XP
     expect(await prisma.xpEvent.count({ where: { workspaceId } })).toBe(before + 1);
+    await rules.update(workspaceId, 'PM001', { pmReviewMultiplier: 1, engagementDropAlertPct: 30, verifiedModuleDailyCap: 30, streakMilestone: 25, streakMilestoneDays: 5 });
+  });
+
+  it('module XP over the daily cap is saved PENDING with its full amount, and the cap follows the rule', async () => {
+    const reward = new RewardService(new XpLedgerService(prisma), rules, new PrismaUserDirectory(prisma), new FakeLevelsPort(new FakeNotificationPort()), prisma);
+    await rules.update(workspaceId, 'PM001', { verifiedModule: 10, verifiedModuleDailyCap: 20 });
+    const at = new Date('2031-10-05T05:00:00Z');
+    for (const moduleId of ['cap-a', 'cap-b', 'cap-c']) {
+      await reward.recordVerifiedModule({ workspaceId, userId: USER, moduleId, mastered: true, occurredAt: at });
+    }
+    const events = await prisma.xpEvent.findMany({ where: { workspaceId, userId: USER, source: 'VERIFIED_MODULE' }, orderBy: { key: 'asc' } });
+    expect(events.map((e) => [e.key.split(':')[2], e.amount, e.status])).toEqual([['cap-a', 10, 'AWARDED'], ['cap-b', 10, 'AWARDED'], ['cap-c', 10, 'PENDING']]);
+    expect(events[2]?.evidence).toContain('Over the daily limit of 20 XP');
+    await rules.update(workspaceId, 'PM001', { verifiedModule: 10, verifiedModuleDailyCap: 30 });
   });
 });

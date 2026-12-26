@@ -36,7 +36,7 @@ describe('NotificationPreferenceService', () => {
     prisma.notificationPreference.upsert.mockReset().mockResolvedValue({});
   });
 
-  it('lists the six check boxes of a PM, all on when nothing is saved', async () => {
+  it('lists the seven check boxes of a PM, all on when nothing is saved', async () => {
     const { items } = await service.list(PM);
     expect(items.map((i) => i.group)).toEqual([
       'Account security',
@@ -44,6 +44,7 @@ describe('NotificationPreferenceService', () => {
       'Course request',
       'Leave requested',
       'Suspicious kudos',
+      'Engagement drop',
       'Progress Check',
     ]);
     expect(items.every((i) => i.enabled)).toBe(true);

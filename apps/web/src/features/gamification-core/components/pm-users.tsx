@@ -109,9 +109,11 @@ function BadgeDialog({ user, badges, onClose, onAnswer }: DialogProps & { badges
 export type PmUsersProps = {
   /** Called after a saved XP adjustment, so the page can reload whatever else shows XP. */
   onXpChanged?: () => void;
+  /** A user to mark in the list (opened from a notice about that user). */
+  focusUserId?: string | null;
 };
 
-export function PmUsers({ onXpChanged }: PmUsersProps) {
+export function PmUsers({ onXpChanged, focusUserId }: PmUsersProps) {
   const users = usePmGrowthSummary();
   const badges = usePmBadges();
   const [open, setOpen] = useState<{ change: Change; user: PmGrowthSummaryRow } | null>(null);
@@ -134,7 +136,7 @@ export function PmUsers({ onXpChanged }: PmUsersProps) {
             ) : (
               <Table head={["User", "XP", "Level", "Streak", ""]}>
                 {rows.map((u) => (
-                  <tr key={u.userId}>
+                  <tr key={u.userId} className={u.userId === focusUserId ? "bg-amber-50" : undefined} aria-current={u.userId === focusUserId ? "true" : undefined}>
                     <Td className="font-medium">{u.name}</Td>
                     <Td>
                       {u.awardedXp}

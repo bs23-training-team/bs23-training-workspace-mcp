@@ -22,8 +22,13 @@ export class XpRulesService implements XpRulesReader {
     return {
       onTimeSprint: rule.onTimeSprint,
       verifiedModule: rule.verifiedModule,
+      verifiedModuleDailyCap: rule.verifiedModuleDailyCap,
       finalAssessment: rule.finalAssessment,
       kudos: rule.kudos,
+      streakMilestone: rule.streakMilestone,
+      streakMilestoneDays: rule.streakMilestoneDays,
+      pmReviewMultiplier: rule.pmReviewMultiplier.toNumber(),
+      engagementDropAlertPct: rule.engagementDropAlertPct,
       sprintCutoff: rule.sprintCutoff,
     };
   }
@@ -54,9 +59,9 @@ export class XpRulesService implements XpRulesReader {
 
   /**
    * A PM edits any subset of the rules; the PM is recorded in updatedById. Only future events
-   * use the new amounts (an amount is read when the event is created). The five rules that are
-   * stored but not enforced (pmReviewMultiplier, engagementDropAlertPct, verifiedModuleDailyCap,
-   * streakMilestone, streakMilestoneDays) are saved like the rest and read by no other code.
+   * use the new amounts (an amount is read when the event is created). The daily module cap, the
+   * streak milestone, the PM review multiplier and the engagement drop alert are read by the reward
+   * core, the streak service, the XP review and the Monday alert.
    */
   async update(workspaceId: string, pmId: string, patch: Record<string, unknown>): Promise<XpRulesAll> {
     const edit = validateRuleEdit(patch);

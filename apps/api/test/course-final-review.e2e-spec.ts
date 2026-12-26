@@ -71,7 +71,7 @@ describe.skipIf(!url)('PM confirms the grades of a course final against PostgreS
         data: { userId: id, workspaceId: wsA, pmId: pmA, name: id === trainee ? 'Rina Zebrowski' : 'Other', email: `${id}@example.test`, resource: 'TRAINEE', position: 'BACKEND', attendanceMode: 'ONLINE', onboardDate: new Date('2026-01-01'), mustChangePassword: false },
       });
     }
-    courseId = (await prisma.course.create({ data: { workspaceId: wsA, title: `Git for Beginners ${run.slice(0, 6)}`, slug: `git-${run.slice(0, 8)}`, description: 'd', targetSkills: [], isApproved: true } })).id;
+    courseId = (await prisma.course.create({ data: { workspaceId: wsA, title: `Git for Beginners ${run.slice(0, 6)}`, slug: `git-${run.slice(0, 8)}`, description: 'd', targetSkills: [] } })).id;
     // The trainee reads the final assessment of a course only while the course is assigned to them.
     await prisma.courseAssignment.create({ data: { workspaceId: wsA, courseId, userId: trainee, assignedById: pmA } });
     const jwt = new JwtService();
@@ -243,7 +243,7 @@ describe.skipIf(!url)('PM confirms the grades of a course final against PostgreS
   });
 
   it('the migration backfill turns a reported course final into one waiting for review', async () => {
-    const oldCourse = await prisma.course.create({ data: { workspaceId: wsA, title: 'Old course', slug: `old-${run.slice(0, 8)}`, description: 'd', targetSkills: [], isApproved: true } });
+    const oldCourse = await prisma.course.create({ data: { workspaceId: wsA, title: 'Old course', slug: `old-${run.slice(0, 8)}`, description: 'd', targetSkills: [] } });
     await prisma.courseAssignment.create({ data: { workspaceId: wsA, courseId: oldCourse.id, userId: trainee, assignedById: pmA } });
     const stale = await submitted('COURSE', trainee, {
       courseId: oldCourse.id,

@@ -20,6 +20,7 @@ import { SPRINT_SOURCE } from './ports/sprint-source.port.js';
 import { PrismaCalendarSource } from './streak/prisma-calendar-source.js';
 import { PrismaSprintSource } from './streak/prisma-sprint-source.js';
 import { StreakService } from './streak/streak.service.js';
+import { EngagementDropAlertService } from './alerts/engagement-drop-alert.service.js';
 import { GrowthTriggersService } from './triggers/growth-triggers.service.js';
 import { USER_DIRECTORY } from './ports/user-directory.port.js';
 import { CLOCK, systemClock } from './time/clock.port.js';
@@ -53,6 +54,8 @@ import { XpRulesService } from './xp/xp-rules.service.js';
     LevelsService,
     { provide: LEVELS, useExisting: LevelsService },
     StreakService,
+    // Every Monday (inside the nightly run): tells the PMs about a trainee whose weekly XP fell.
+    EngagementDropAlertService,
     // Re-checks streaks and automatic badges after sprints, kudos decisions, freezes and nightly.
     GrowthTriggersService,
     // Read only: sprint days from E06's table; approved leave and public holidays from E07's tables.

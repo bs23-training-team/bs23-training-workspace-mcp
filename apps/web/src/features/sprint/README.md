@@ -2,7 +2,7 @@
 
 **Owner:** E06
 
-Trainee Daily Sprint, PM team sheet with week tabs, DS meetings, code quality view.
+Trainee Daily Sprint, PM team sheet with week tabs, code quality view. There is no meeting banner any more (E11).
 
 ## Suggested layout
 

@@ -4,7 +4,7 @@ import type { NoticeInput, NotificationPort } from '../ports/notification.port.j
 export type UserNotice = NoticeInput & { userId: string };
 export type PmNotice = NoticeInput & { pmId: string };
 
-/** Records notices in memory instead of writing Notification and OutboxEvent rows. */
+/** Records notices in memory instead of writing Notification rows. */
 export class FakeNotificationPort implements NotificationPort {
   readonly userNotices: UserNotice[] = [];
   readonly pmNotices: PmNotice[] = [];

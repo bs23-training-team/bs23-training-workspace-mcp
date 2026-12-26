@@ -24,7 +24,7 @@ flowchart TD
     AG2 --> S2["Agent: save_task_result with course proposals"]
     S2 --> V2{"Valid?"}
     V2 -- "No" --> R2["Rejected like above"]
-    V2 -- Yes --> W["Recommendation rows (status SUGGESTED), recommendationsGeneratedAt set, notice to the trainee and to every PM"]
+    V2 -- Yes --> W["Recommendation rows (status SUGGESTED, linked to an existing course of the workspace when the title and a target skill match: any course, no approval step), recommendationsGeneratedAt set, notice to the trainee and to every PM"]
     W --> B["Suggested courses board for PMs (see 11)"]
 ```
 

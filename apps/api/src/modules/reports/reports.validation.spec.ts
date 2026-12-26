@@ -1,7 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { REPORT_SECTION_NAMES } from '@bs23/contracts';
 import {
-  buildReportPdfFilePath,
   canonicalSections,
   evaluateTrainingPeriod,
   nextVersionString,
@@ -107,12 +106,6 @@ describe('reports.validation', () => {
     expect(nextVersionString([])).toBe('1.0');
     expect(nextVersionString(['1.0'])).toBe('2.0');
     expect(nextVersionString(['1.0', '2.0'])).toBe('3.0');
-  });
-
-  it('formats PDF file paths per PRD FR-RPT-05', () => {
-    expect(buildReportPdfFilePath('BS23001', 'WEEKLY', '2026-11-02', '2026-11-08')).toBe(
-      'reports/BS23001_weekly_2026-11-02_2026-11-08.pdf',
-    );
   });
 
   it('validates period types', () => {

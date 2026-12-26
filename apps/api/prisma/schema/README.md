@@ -18,14 +18,14 @@ Do not create new `.prisma` files. Ask E11 if you think one is needed.
 
 | Section | Module | Main models |
 |---|---|---|
-| E01 · identity | E01 | Workspace, Pm, User, Credential, AuthToken, Session, Notification, OutboxEvent, Integration |
+| E01 · identity | E01 | Workspace, Pm, User, Credential, AuthToken, Session, Notification, Integration |
 | E02 · directory | E02 | UserSkill, Team, Membership, FeedbackVersion |
-| E03 · assessment | E03 | Skill, QuestionSet, Question, ExpertiseVersion, Attempt, Response, RetakeRequest |
+| E03 · assessment | E03 | Skill, Question, ExpertiseVersion, RetakeRequest |
 | E04 · catalog | E04 | Course, CourseModule, LessonContent, CourseAssignment |
 | E05 · learning | E05 | LearnerTopicState, LessonProgress, CompletionEvent |
-| E06 · sprint | E06 | SprintTask, SprintSubmission, SprintWeek, DsSheetCell, DsMeeting |
+| E06 · sprint | E06 | SprintTask, SprintSubmission, SprintWeek, DsSheetCell |
 | E07 · attendance | E07 | IdentityMapping, Attendance, MeetingAttendance, PublicHoliday, LeaveRequest |
-| E08 · reports | E08 | Report, ReportVersion, ReportFile |
+| E08 · reports | E08 | Report, ReportVersion |
 | E09 · growth-core | E09 | XpRule, Level, XpEvent, Streak, Badge, BadgeAward |
 | E10 · engagement | E10 | Quest, QuestProgress, LeaderboardPreference, Kudos |
 | MCP · mcp (pilot) | E11 | McpToken, AiTask, AiTaskEvent |

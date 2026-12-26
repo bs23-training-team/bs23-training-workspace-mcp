@@ -25,6 +25,19 @@ const RULE_LABELS: [RuleName, string][] = [
   ["sprintCutoff", "Sprint cutoff (HH:MM)"],
 ];
 
+/** What a rule does, shown under its box. Only the rules that are easy to misread have one. */
+const RULE_HINTS: Partial<Record<RuleName, string>> = {
+  verifiedModuleDailyCap:
+    "The most module XP a trainee is awarded at once in one day. A module that would go over it is sent to the review queue with its full XP, and the module still counts as completed. 0 sends every module to review.",
+  streakMilestone:
+    "XP a trainee gets, added at once, each time their streak of on-time sprints reaches a multiple of the milestone days (5, 10, 15 ...). Each milestone is paid once per streak. 0 turns it off.",
+  streakMilestoneDays: "How many working days in a row make one streak milestone.",
+  engagementDropAlertPct:
+    "Every Monday, each PM gets a notice about every trainee whose XP last week (Monday to Sunday) was at least this many percent lower than the week before. Nothing is sent when the week before had no XP. 0 reports any fall.",
+  pmReviewMultiplier:
+    "When you award XP that was waiting in the review queue (kudos, or module XP over the daily limit), the amount is multiplied by this number, rounded to a whole number and never less than 1. XP that is added at once is never multiplied. 1 leaves the amount as it is.",
+};
+
 type Message = { tone: "red" | "green"; text: string } | null;
 
 /** What the boxes hold while the PM types: text, so that a box can be empty. */
@@ -75,7 +88,7 @@ function RulesCard({ onMessage }: { onMessage: (message: Message) => void }) {
         {error && <ErrorState message={error} onRetry={reload} />}
         <fieldset disabled={saving} className="grid gap-3 sm:grid-cols-2">
           {RULE_LABELS.map(([name, label]) => (
-            <Field key={name} label={label} htmlFor={`r-${name}`}>
+            <Field key={name} label={label} htmlFor={`r-${name}`} hint={RULE_HINTS[name]}>
               <Input id={`r-${name}`} type={name === "sprintCutoff" ? "time" : "number"} min={0} value={shown[name]} onChange={(e) => setDraft({ ...shown, [name]: e.target.value })} />
             </Field>
           ))}

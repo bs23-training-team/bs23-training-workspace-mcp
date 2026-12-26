@@ -6,6 +6,7 @@ import { FakeNotificationPort } from '../testing/fake-notification-port.js';
 import { FakeSprintSource } from '../testing/fake-sprint-source.js';
 import { createTestPrisma } from '../testing/test-db.js';
 import { StreakService } from '../streak/streak.service.js';
+import { NO_STREAK_MILESTONES } from '../testing/no-streak-milestones.js';
 import { parseDay } from '../time/org-time.js';
 import { BadgesService } from './badges.service.js';
 
@@ -65,7 +66,7 @@ describe('BadgesService (database)', () => {
     sprints = new FakeSprintSource();
     kudos = new FakeKudosPort();
     const clock = { now: () => new Date('2026-11-19T06:00:00Z') };
-    const streaks = new StreakService(prisma, sprints, new FakeCalendarSource(), clock);
+    const streaks = new StreakService(prisma, sprints, new FakeCalendarSource(), clock, NO_STREAK_MILESTONES);
     badges = new BadgesService(prisma, notices, streaks, kudos, clock);
   });
 
@@ -182,8 +183,8 @@ describe('BadgesService (database)', () => {
 
     it('rolls the award back when the notice fails', async () => {
       const s = await special();
-      notices.failNext(new Error('outbox down'));
-      await expect(award(s.badgeId)).rejects.toThrow('outbox down');
+      notices.failNext(new Error('notice write failed'));
+      await expect(award(s.badgeId)).rejects.toThrow('notice write failed');
       expect(await awardRow(s.badgeId)).toBeNull();
     });
   });
@@ -299,8 +300,8 @@ describe('BadgesService (database)', () => {
     it('rolls the award back when the notice fails', async () => {
       const b = await behavioral('SPRINT_STREAK', 1);
       sprints.set(U1, run([15]));
-      notices.failNext(new Error('outbox down'));
-      await expect(badges.evaluateAuto(workspaceId, U1)).rejects.toThrow('outbox down');
+      notices.failNext(new Error('notice write failed'));
+      await expect(badges.evaluateAuto(workspaceId, U1)).rejects.toThrow('notice write failed');
       expect(await awardRow(b.badgeId)).toBeNull();
     });
 

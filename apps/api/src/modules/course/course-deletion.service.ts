@@ -19,9 +19,6 @@ export interface CourseDeleteCounts {
   notifications: number;
   finalAssessments: number;
   finalAssessmentEvents: number;
-  questionSets: number;
-  questions: number;
-  attempts: number;
   lessonProgress: number;
   assignments: number;
   modules: number;
@@ -38,7 +35,7 @@ const BUSY_DRAFT_STATUSES = ['ASSEMBLING', 'WRITING_ASSESSMENT'] as const;
 /**
  * Deletes a whole course with everything that hangs on it. Every foreign key of the schema is Restrict,
  * so each table is emptied by hand, children first, in ONE transaction, and always scoped by the workspace.
- * XP and badges stay (their attemptId is set to null). The lesson files in storage are deleted after the
+ * XP and badges stay. The lesson files in storage are deleted after the
  * commit; a file that cannot be deleted is logged and never fails the delete.
  */
 @Injectable()
@@ -122,8 +119,6 @@ export class CourseDeletionService {
       select: { id: true },
     });
     const finalIds = finalAssessments.map((f) => f.id);
-    const questionSets = await tx.questionSet.findMany({ where: { workspaceId, courseId }, select: { id: true } });
-    const questionSetIds = questionSets.map((q) => q.id);
 
     // 1. The AI task history of the course: its tasks and their events.
     const taskTargets = [courseId, ...lessonIds, ...draftIds, ...lessonDrafts.map((l) => l.id), ...finalIds];
@@ -156,50 +151,10 @@ export class CourseDeletionService {
     });
     const finalDeleted = await tx.finalAssessment.deleteMany({ where: { workspaceId, id: { in: finalIds } } });
 
-    // 5. The older quiz tables: attempts and questions of the course's question sets.
-    const attempts = await tx.attempt.findMany({
-      where: { workspaceId, questionSetId: { in: questionSetIds } },
-      select: { id: true },
-    });
-    const attemptIds = attempts.map((a) => a.id);
-    // XP, badges and completion rows are kept: only their link to the attempt goes.
-    await tx.xpEvent.updateMany({ where: { workspaceId, attemptId: { in: attemptIds } }, data: { attemptId: null } });
-    await tx.badgeAward.updateMany({ where: { workspaceId, attemptId: { in: attemptIds } }, data: { attemptId: null } });
-    await tx.completionEvent.updateMany({
-      where: { workspaceId, attemptId: { in: attemptIds } },
-      data: { attemptId: null },
-    });
-    await tx.integrityEvent.deleteMany({ where: { workspaceId, attemptId: { in: attemptIds } } });
-    await tx.response.deleteMany({ where: { workspaceId, attemptId: { in: attemptIds } } });
-    const attemptsDeleted = await tx.attempt.deleteMany({ where: { workspaceId, id: { in: attemptIds } } });
-
-    const questions = await tx.question.findMany({
-      where: { workspaceId, questionSetId: { in: questionSetIds } },
-      select: { id: true },
-    });
-    const questionIds = questions.map((q) => q.id);
-    // A question that the expertise tables still use stays, without a question set; the others go.
-    const [usedByQuestions, usedByAnswers] = await Promise.all([
-      tx.expertiseQuestion.findMany({ where: { questionId: { in: questionIds } }, select: { questionId: true } }),
-      tx.expertiseAnswer.findMany({ where: { questionId: { in: questionIds } }, select: { questionId: true } }),
-    ]);
-    const kept = new Set([...usedByQuestions, ...usedByAnswers].map((r) => r.questionId));
-    const goneIds = questionIds.filter((id) => !kept.has(id));
-    await tx.question.updateMany({ where: { workspaceId, id: { in: [...kept] } }, data: { questionSetId: null } });
-    await tx.proctoringViolation.updateMany({
-      where: { workspaceId, questionId: { in: goneIds } },
-      data: { questionId: null },
-    });
-    await tx.response.deleteMany({ where: { workspaceId, questionId: { in: goneIds } } });
-    await tx.questionOption.deleteMany({ where: { workspaceId, questionId: { in: goneIds } } });
-    const questionsDeleted = await tx.question.deleteMany({ where: { workspaceId, id: { in: goneIds } } });
-    await tx.rubric.deleteMany({ where: { workspaceId, questionSetId: { in: questionSetIds } } });
-
-    // 6. Learning rows of the modules and lessons.
+    // 5. Learning rows of the modules and lessons.
     await tx.completionEvent.deleteMany({
       where: { workspaceId, OR: [{ moduleId: { in: moduleIds } }, { lessonId: { in: lessonIds } }] },
     });
-    const questionSetsDeleted = await tx.questionSet.deleteMany({ where: { workspaceId, id: { in: questionSetIds } } });
     const lessonProgress = await tx.lessonProgress.deleteMany({ where: { workspaceId, lessonId: { in: lessonIds } } });
     await tx.learnerTopicState.deleteMany({ where: { workspaceId, moduleId: { in: moduleIds } } });
     await tx.modulePrerequisite.deleteMany({
@@ -209,7 +164,7 @@ export class CourseDeletionService {
     const modulesDeleted = await tx.courseModule.deleteMany({ where: { workspaceId, id: { in: moduleIds } } });
     const assignments = await tx.courseAssignment.deleteMany({ where: { workspaceId, courseId } });
 
-    // 7. Recommendations. One that only existed for this course goes; a suggestion (it has a version, a title and a skill)
+    // 6. Recommendations. One that only existed for this course goes; a suggestion (it has a version, a title and a skill)
     //    stays without the course, and an approved one is open for approval again.
     const recommendationsDeleted = await tx.$executeRaw`
       DELETE FROM "Recommendation"
@@ -237,9 +192,6 @@ export class CourseDeletionService {
       notifications: notifications.count,
       finalAssessments: finalDeleted.count,
       finalAssessmentEvents: finalEvents.count,
-      questionSets: questionSetsDeleted.count,
-      questions: questionsDeleted.count,
-      attempts: attemptsDeleted.count,
       lessonProgress: lessonProgress.count,
       assignments: assignments.count,
       modules: modulesDeleted.count,
