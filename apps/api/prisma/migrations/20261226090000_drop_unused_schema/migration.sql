@@ -1,4 +1,4 @@
--- Drops the schema nothing reads or writes any more (E11 decision, PR "finish the pilot cleanup").
+-- Deletes the cancelled lesson quiz tasks, then drops the schema nothing reads or writes any more (E11 decision, PR "finish the pilot cleanup").
 --
 -- Sprint task owner and category: the TaskOwner table, the enums TaskCategory and TaskVerification, and the SprintTask
 -- columns category, ownerId, verification, ownerRequestedAt, ownerRepliedAt, ownerReplyById and pendingAlertSentAt,
@@ -9,8 +9,21 @@
 -- PROVISIONAL; SubmitReason OFFLINE; IntegrityEventType COPY_BLOCKED, CONTEXT_MENU_BLOCKED and OFFLINE; ProctorRule
 -- FULLSCREEN_EXIT, COPY_PASTE, RIGHT_CLICK, PAGE_RELOAD, WINDOW_BLUR, COPY, CUT and PASTE; AssignmentSource TEAM and REQUEST.
 --
+-- Cancelled lesson quiz tasks (E11 decision): the migration 20261214090000_cancel_lesson_quiz_tasks cancelled the open
+-- LESSON_QUIZ tasks but kept the rows. They are deleted here, events first, because AiTaskEvent.taskId is the only foreign key
+-- that points at AiTask (RESTRICT). AiQuestionBatch.taskId has no foreign key and only holds QUESTION_SET task ids. A LESSON_QUIZ
+-- task with any other status (QUEUED, CLAIMED, DONE, FAILED) is NOT deleted, so the AiTaskKind rebuild below fails on it: the
+-- migration stops, no schema change below is made, and only the two deletes above are saved (they were going to run anyway).
+--
 -- Run the "Before merge" SQL of the PR first: an enum value that a row still holds makes its AlterEnum below fail,
 -- and a column that holds data loses it. No foreign key here cascades a delete.
+
+-- DeleteCancelledLessonQuizTasks
+DELETE FROM "AiTaskEvent"
+WHERE "taskId" IN (SELECT "id" FROM "AiTask" WHERE "kind" = 'LESSON_QUIZ' AND "status" = 'CANCELLED');
+
+DELETE FROM "AiTask"
+WHERE "kind" = 'LESSON_QUIZ' AND "status" = 'CANCELLED';
 
 -- AlterEnum
 BEGIN;
