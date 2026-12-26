@@ -170,7 +170,6 @@ export class CourseDeletionService {
       data: { attemptId: null },
     });
     await tx.integrityEvent.deleteMany({ where: { workspaceId, attemptId: { in: attemptIds } } });
-    await tx.appeal.deleteMany({ where: { workspaceId, attemptId: { in: attemptIds } } });
     await tx.response.deleteMany({ where: { workspaceId, attemptId: { in: attemptIds } } });
     const attemptsDeleted = await tx.attempt.deleteMany({ where: { workspaceId, id: { in: attemptIds } } });
 

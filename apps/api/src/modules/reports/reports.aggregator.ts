@@ -113,7 +113,6 @@ export class ReportsAggregator {
         },
         include: {
           integrityEvents: true,
-          appeals: true,
           questionSet: { select: { title: true } },
         },
         orderBy: { submittedAt: 'asc' },
@@ -325,10 +324,6 @@ export class ReportsAggregator {
     // 3. Proctoring result
     const skillViolations = latestExpertise?.proctoringViolations.length ?? 0;
     const attemptIntegrityCount = attempts.reduce((sum, a) => sum + a.integrityEvents.length, 0);
-    const openAppeals = attempts.reduce(
-      (sum, a) => sum + a.appeals.filter((ap) => ap.status === 'OPEN').length,
-      0,
-    );
     const hasProctoringData = latestExpertise !== null || attempts.length > 0;
     const proctoringLines: ReportEvidenceLine[] = hasProctoringData
       ? [
@@ -343,11 +338,6 @@ export class ReportsAggregator {
             value: `${attemptIntegrityCount}`,
             source: 'connected',
             note: 'Review signals, not proof.',
-          },
-          {
-            label: 'Open assessment appeals',
-            value: `${openAppeals}`,
-            source: 'connected',
           },
         ]
       : [

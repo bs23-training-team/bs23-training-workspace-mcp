@@ -95,7 +95,6 @@ describe('ReportsAggregator', () => {
         objectiveScore: 8,
         objectiveTotal: 10,
         integrityEvents: [{ id: 'ie-1' }],
-        appeals: [{ status: 'OPEN' }],
       },
     ]);
     prisma.feedbackVersion.findMany.mockResolvedValue([
@@ -163,6 +162,12 @@ describe('ReportsAggregator', () => {
     const rnd = evidence.sections.find((s) => s.name === 'LND feedback');
     expect(rnd?.lines[0]?.value).toBe('Solid PR reviews');
     expect(rnd?.lines[0]?.source).toBe('PM-entered');
+
+    // The proctoring section shows the two review signals and no appeals figure; the attempts are read without appeals.
+    const proctoring = evidence.sections.find((s) => s.name === 'Proctoring result');
+    expect(proctoring?.lines.map((l) => l.label)).toEqual(['Skill quiz proctoring warnings', 'Course assessment integrity events']);
+    expect(proctoring?.lines.map((l) => l.value)).toEqual(['0', '1']);
+    expect(prisma.attempt.findMany.mock.calls[0]![0].include).toEqual({ integrityEvents: true, questionSet: { select: { title: true } } });
 
     const attendance = evidence.sections.find((s) => s.name === 'Attendance');
     expect(attendance?.lines[0]?.source).toBe('connected');
