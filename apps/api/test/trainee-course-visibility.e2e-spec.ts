@@ -105,7 +105,7 @@ describe.skipIf(!url)('trainee course visibility against PostgreSQL', () => {
 
   const get = (path: string, token: string) => request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`);
   const makeCourse = async (ws: string, title: string) => {
-    const course = await prisma.course.create({ data: { workspaceId: ws, title, slug: `${title}-${run}`.toLowerCase(), description: 'd', isApproved: false } });
+    const course = await prisma.course.create({ data: { workspaceId: ws, title, slug: `${title}-${run}`.toLowerCase(), description: 'd' } });
     const module = await prisma.courseModule.create({ data: { workspaceId: ws, courseId: course.id, title: 'M1', order: 1 } });
     const lesson = await prisma.lessonContent.create({
       data: { workspaceId: ws, moduleId: module.id, title: 'L1', order: 1, filePath: `${ws}/${course.id}/${randomUUID()}.md`, references: [] },
@@ -120,9 +120,8 @@ describe.skipIf(!url)('trainee course visibility against PostgreSQL', () => {
     expect((await get(`/courses/lessons/${mine.lesson.id}`, trainee).expect(200)).body.markdown).toBe('# The lesson');
   });
 
-  it('a trainee gets 404 on every read of a course that is not assigned to them, even a new one that is not approved', async () => {
+  it('a trainee gets 404 on every read of a course that is not assigned to them, even a new one', async () => {
     const other = await makeCourse(workspaceId, 'Unassigned');
-    expect(other.course.isApproved).toBe(false);
     await get(`/courses/${other.course.id}`, trainee).expect(404);
     await get(`/courses/lessons/${other.lesson.id}`, trainee).expect(404);
     await get('/courses/does-not-exist', trainee).expect(404);

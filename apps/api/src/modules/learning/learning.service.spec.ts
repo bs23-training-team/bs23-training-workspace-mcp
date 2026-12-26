@@ -63,7 +63,6 @@ describe('LearningService', () => {
         track: 'BACKEND',
         description: 'Learn TypeScript.',
         targetSkills: [],
-        isApproved: true,
         approvedById: 'PM001',
         approvedAt: null,
         createdById: 'PM001',

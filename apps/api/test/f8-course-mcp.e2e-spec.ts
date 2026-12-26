@@ -267,7 +267,7 @@ describe.skipIf(!url)('F8 AI course through MCP against PostgreSQL', () => {
       where: { id: draft.courseId },
       include: { modules: { orderBy: { order: 'asc' }, include: { lessons: { orderBy: { order: 'asc' } } } } },
     });
-    expect(course).toMatchObject({ workspaceId, title, isApproved: false, description: outline.description, targetSkills: outline.targetSkills });
+    expect(course).toMatchObject({ workspaceId, title, description: outline.description, targetSkills: outline.targetSkills });
     expect(course.modules.map((m) => m.lessons.map((l) => l.title))).toEqual([['What is Docker', 'Images and containers'], ['Volumes and networks', 'Docker Compose']]);
     for (const lesson of course.modules.flatMap((m) => m.lessons)) {
       expect(lesson.references).toEqual([]);

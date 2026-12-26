@@ -7,7 +7,7 @@
  * It writes rows only in its own two workspaces and removes them at the end.
  *
  * Cases: no progress, partial, all done, rounding (1/3, 2/3), a course with 0 lessons, a course with no modules,
- * an unapproved course (the roadmap does not filter on approval), an assigned course of another workspace,
+ * a course with one lesson that is done, an assigned course of another workspace,
  * a progress row of another workspace, a lesson or module of another workspace inside this workspace's course,
  * and a second workspace with its own learner. The schema has no archived / unpublished / deleted flag on
  * Course, CourseModule or LessonContent and no status on LessonProgress (a row means "completed"), so there is
@@ -58,9 +58,9 @@ suite('content progress equals the roadmap content percentage (real PostgreSQL)'
         onboardDate: new Date('2026-01-01T00:00:00Z'),
       },
     });
-  const course = (workspaceId: string, slug: string, over: { isApproved?: boolean } = {}) =>
+  const course = (workspaceId: string, slug: string) =>
     prisma.course.create({
-      data: { workspaceId, title: `${slug}-${run}`, slug: `${slug}-${run}`, description: 'x', ...over },
+      data: { workspaceId, title: `${slug}-${run}`, slug: `${slug}-${run}`, description: 'x' },
     });
   const module = (workspaceId: string, courseId: string, order: number) =>
     prisma.courseModule.create({ data: { workspaceId, courseId, title: `M${order}`, order } });
@@ -86,7 +86,7 @@ suite('content progress equals the roadmap content percentage (real PostgreSQL)'
     for (const id of learnersA) await user(id, wsA, pmA);
     await user(learnerB, wsB, pmB);
 
-    // Workspace A: a course of 3 lessons (m1: l1, l2; m2: l3), an empty module, a course without modules, an unapproved course.
+    // Workspace A: a course of 3 lessons (m1: l1, l2; m2: l3), an empty module, a course without modules, a course of one lesson.
     const cMain = await course(wsA, 'main');
     const m1 = await module(wsA, cMain.id, 1);
     const m2 = await module(wsA, cMain.id, 2);
@@ -96,8 +96,8 @@ suite('content progress equals the roadmap content percentage (real PostgreSQL)'
     const cEmptyModule = await course(wsA, 'emptymodule');
     await module(wsA, cEmptyModule.id, 1);
     const cNoModules = await course(wsA, 'nomodules');
-    const cUnapproved = await course(wsA, 'unapproved', { isApproved: false });
-    const mu = await module(wsA, cUnapproved.id, 1);
+    const cSingle = await course(wsA, 'single');
+    const mu = await module(wsA, cSingle.id, 1);
     const lu = await lesson(wsA, mu.id, 1);
     // Overlap with workspace B inside A's main course: a module and a lesson that belong to B.
     const mForeign = await prisma.courseModule.create({ data: { workspaceId: wsB, courseId: cMain.id, title: 'foreign', order: 3 } });
@@ -116,7 +116,7 @@ suite('content progress equals the roadmap content percentage (real PostgreSQL)'
 
     const [a1, a2, a3, a4, a5] = learnersA as [string, string, string, string, string];
     // A1: assigned, no progress at all. A2: 1 of 3. A3: 3 of 3. A4: 2 of 3 plus a foreign-workspace progress row.
-    // A5: empty-module course, no-modules course, unapproved course, and a course of workspace B.
+    // A5: empty-module course, no-modules course, one-lesson course, and a course of workspace B.
     for (const id of [a1, a2, a3, a4]) await assign(wsA, id, cMain.id, pmA);
     await done(wsA, a2, l1.id);
     for (const l of [l1, l2, l3]) await done(wsA, a3, l.id);
@@ -125,7 +125,7 @@ suite('content progress equals the roadmap content percentage (real PostgreSQL)'
     await done(wsB, a4, l3.id); // progress row written in another workspace: must not count
     await done(wsA, a4, lForeignInMain.id); // a lesson of workspace B: not a lesson of this course for A
     await done(wsA, a4, lInForeignModule.id); // a module of workspace B: not a topic of this course for A
-    for (const c of [cEmptyModule, cNoModules, cUnapproved]) await assign(wsA, a5, c.id, pmA);
+    for (const c of [cEmptyModule, cNoModules, cSingle]) await assign(wsA, a5, c.id, pmA);
     await done(wsA, a5, lu.id);
     await assign(wsA, a5, cB.id, pmA); // course of another workspace: the roadmap leaves it out
     // Workspace B learner: 1 of 2 lessons, and the same course also assigned to A's learner A1 above is NOT shared.
@@ -176,7 +176,7 @@ suite('content progress equals the roadmap content percentage (real PostgreSQL)'
     expect(await pct(a2)).toEqual([33]); // 1 of 3 rounds down
     expect(await pct(a3)).toEqual([100]);
     expect(await pct(a4)).toEqual([67]); // 2 of 3 rounds up; the foreign rows and lessons do not count
-    expect((await pct(a5)).sort((a, b) => a - b)).toEqual([0, 0, 100]); // empty module, no modules, unapproved with 1 of 1 done
+    expect((await pct(a5)).sort((a, b) => a - b)).toEqual([0, 0, 100]); // empty module, no modules, one lesson with 1 of 1 done
     expect([...bulk.keys()].some((k) => k.startsWith(`${a5}:`) && k.endsWith(':nope'))).toBe(false);
     expect(bulk.size).toBe((await pairsOf(wsA, learnersA)).length - 1); // the course of workspace B has no entry
     const b = await service.getContentProgress(wsB, await pairsOf(wsB, [learnerB]));

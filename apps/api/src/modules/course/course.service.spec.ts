@@ -83,22 +83,6 @@ describe('CourseService', () => {
     });
   });
 
-  it('createCourse saves isApproved false', async () => {
-    const { prisma, service } = setup();
-    prisma.course.create.mockResolvedValue({ id: 'c1', modules: [] });
-
-    await service.createCourse('w1', {
-      title: 'T',
-      slug: 't-1',
-      description: 'd',
-      targetSkills: ['React'],
-      modules: [],
-    });
-
-    const arg = prisma.course.create.mock.calls[0]?.[0];
-    expect(arg.data.isApproved).toBe(false);
-  });
-
   it('createCourse builds the course id, the lesson ids and the file paths on the server', async () => {
     const { prisma, service } = setup();
     prisma.course.create.mockResolvedValue({ id: 'c1', modules: [] });

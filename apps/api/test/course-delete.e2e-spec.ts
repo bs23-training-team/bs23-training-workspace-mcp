@@ -123,7 +123,7 @@ describe.skipIf(!url)('course delete against PostgreSQL', () => {
 
   /** A course with a row in every table the delete has to empty. */
   async function build(ws: string, owner: string, learner: string | null, title: string, draftStatus: 'DONE' | 'ASSEMBLING' | null = 'DONE') {
-    const course = await prisma.course.create({ data: { workspaceId: ws, title, slug: `${title}-${randomUUID()}`.toLowerCase(), description: 'd', isApproved: true } });
+    const course = await prisma.course.create({ data: { workspaceId: ws, title, slug: `${title}-${randomUUID()}`.toLowerCase(), description: 'd' } });
     const module = await prisma.courseModule.create({ data: { workspaceId: ws, courseId: course.id, title: 'M1', order: 1 } });
     const lessons = await Promise.all(
       [1, 2].map((order) =>

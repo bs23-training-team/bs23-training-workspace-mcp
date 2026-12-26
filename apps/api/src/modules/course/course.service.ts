@@ -179,7 +179,6 @@ export class CourseService {
         slug: input.slug,
         description: input.description,
         targetSkills: input.targetSkills,
-        isApproved: false,
         ...(input.createdById ? { createdById: input.createdById } : {}),
         modules: {
           create: input.modules.map((mod) => ({

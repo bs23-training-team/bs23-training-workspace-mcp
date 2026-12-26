@@ -3,18 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { Course } from "../types";
 import { CourseCard } from "./CourseCard";
 
-const course = { id: "c1", title: "React Basics", description: "d", targetSkills: [], isApproved: false, assigneeCount: 0 } as unknown as Course;
+const course = { id: "c1", title: "React Basics", description: "d", targetSkills: [], assigneeCount: 0 } as unknown as Course;
 
 describe("CourseCard", () => {
-  it("shows no Awaiting approval badge by default", () => {
+  it("shows the course title and no approval badge", () => {
     const html = renderToStaticMarkup(<CourseCard course={course} basePath="/pm/courses" />);
     expect(html).toContain("React Basics");
-    expect(html).not.toContain("Awaiting approval");
+    expect(html).not.toContain("approval");
     expect(html).not.toContain("Approved");
-  });
-
-  it("still shows the badge when asked to", () => {
-    expect(renderToStaticMarkup(<CourseCard course={course} basePath="/pm/courses" showApproval />)).toContain("Awaiting approval");
   });
 
   const trainee = (patch: object) => ({ ...course, ...patch }) as unknown as Course;

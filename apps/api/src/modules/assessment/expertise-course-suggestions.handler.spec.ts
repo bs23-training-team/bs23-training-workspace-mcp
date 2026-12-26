@@ -171,8 +171,7 @@ describe('CourseSuggestionsTaskHandler', () => {
 
     it('uses the newest course that targets the skill when there is no earlier suggestion', async () => {
       const { handler, tx, db } = setup(version());
-      db.course.findMany.mockImplementation(async (args: { where: { isApproved?: boolean } }) =>
-        args.where.isApproved ? [] : [{ title: 'SQL Mastery', targetSkills: ['sql'], createdAt: new Date('2026-12-01T00:00:00Z') }]);
+      db.course.findMany.mockResolvedValue([{ title: 'SQL Mastery', targetSkills: ['sql'], createdAt: new Date('2026-12-01T00:00:00Z') }]);
       await handler.save(task, valid(), tx);
       expect(titles(db)[0]).toBe('SQL Mastery');
     });
@@ -184,6 +183,16 @@ describe('CourseSuggestionsTaskHandler', () => {
       expect(titles(db)).toEqual(['SQL and Docker Together', 'Docker Networking Basics']);
     });
   });
+  it('matches a suggestion to any course of the same workspace: the course query has no approval condition and stays in the workspace', async () => {
+    const { handler, tx, db } = setup(version());
+    await handler.save(task, valid(), tx);
+    const calls = db.course.findMany.mock.calls.map((call) => (call[0] as { where: object }).where);
+    expect(calls.length).toBeGreaterThan(0);
+    for (const where of calls) expect(where).toEqual({ workspaceId: 'W1' });
+    const created = db.recommendation.createMany.mock.calls[0]?.[0] as { data: { proposedSkill: string; courseId: string | null }[] };
+    expect(created.data.find((r) => r.proposedSkill === 'SQL')?.courseId).toBe('C1');
+  });
+
   it('reuses titles only from suggestions that are still SUGGESTED or APPROVED, never a DISMISSED one', async () => {
     const { handler, tx, db } = setup(version());
     await handler.save(task, valid(), tx);

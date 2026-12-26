@@ -90,7 +90,7 @@ describe.skipIf(!url)('course final assessment against PostgreSQL', () => {
     await app.listen(0, '127.0.0.1');
     const storage = app.get(SupabaseStorageService);
 
-    courseId = (await prisma.course.create({ data: { workspaceId: wsA, title: `Git for Beginners ${run.slice(0, 6)}`, slug: `git-${run.slice(0, 8)}`, description: 'd', targetSkills: [], isApproved: true } })).id;
+    courseId = (await prisma.course.create({ data: { workspaceId: wsA, title: `Git for Beginners ${run.slice(0, 6)}`, slug: `git-${run.slice(0, 8)}`, description: 'd', targetSkills: [] } })).id;
     for (const [i, title] of MODULES.entries()) {
       const moduleId = (await prisma.courseModule.create({ data: { workspaceId: wsA, courseId, title, order: i + 1 } })).id;
       const lesson = await prisma.lessonContent.create({

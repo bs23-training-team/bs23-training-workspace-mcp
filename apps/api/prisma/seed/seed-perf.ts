@@ -178,7 +178,6 @@ async function main(): Promise<void> {
       slug: `perf-course-${c + 1}`,
       track: POSITIONS[c % POSITIONS.length]!,
       description: `Course ${c + 1} of the performance seed.`,
-      isApproved: true,
       approvedById: PERF_PM.pmId,
       approvedAt: at(-100, 9),
       createdById: PERF_PM.pmId,
