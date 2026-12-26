@@ -32,7 +32,7 @@ sequenceDiagram
         else Another reset runs for this trainee
             P-->>W: 409 "A reset for this trainee is already in progress."
         else OK
-            P->>D: One transaction: new Credential hash, mustChangePassword = true, end sessions, spend reset links, auth event and notice
+            P->>D: One transaction: new Credential hash, mustChangePassword = true, end sessions, spend reset links and the notice
             P-->>W: 200 temporaryPassword (only here, never logged)
             W-->>PM: Show the password once, Copy button, only Done closes the dialog
         end
@@ -66,4 +66,4 @@ The new PM or trainee created in [04](04-pm-creates-accounts-and-teams.md) has `
 
 - Web: `apps/web/src/features/directory/pages/UserProfilePage.tsx` (opens the dialog), `components/reset-password-dialog.tsx`, `reset-password-state.ts`; `apps/web/src/features/auth/pages/ChangePasswordPage.tsx`, `change-password-redirect.ts`, `api.ts` (`changePassword`)
 - API: `POST /auth/accounts/trainees/:userId/reset-password`, `POST /auth/password/change` in `identity.controller.ts`; `account-provisioning.service.ts` (`resetTraineePassword`); `identity.service.ts` (`changePassword`); `guards/no-store.guard.ts`, `guards/jwt-auth.guard.ts` (`AllowMustChangePassword`)
-- DB: `Credential`, `User`, `Session`, `AuthToken`, `Notification` (through `recordAuthEvent` in `auth-events.ts`)
+- DB: `Credential`, `User`, `Session`, `AuthToken`, `Notification` (through `recordAccountNotice` in `account-notices.ts`)

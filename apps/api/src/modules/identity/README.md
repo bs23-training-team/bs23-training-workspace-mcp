@@ -2,7 +2,7 @@
 
 **Owner:** E01 · **Requirements:** SRS AUTH-01–03, ACCOUNT-01 · PRD US01, US02, US34
 
-Login, PM signup, sessions, sign-out, password/recovery, current user (`/me`), account and photo.
+Login, PM signup, sessions, sign-out, password/recovery, current user (`/me`), account and photo. Account changes (account created, password changed or reset) write one bell notice in the same transaction (`account-notices.ts`); the `OutboxEvent` table that used to get an extra row was never read and was dropped (E11).
 
 There is no route that lists the sessions of an account or ends one chosen session. A session ends at sign-out, at a password change (the other sessions), at a password reset (by link or by a PM) or when a refresh replay is detected.
 
@@ -21,7 +21,7 @@ identity/
 
 - Business rules live here, not in `apps/web` (SRS: NestJS owns authority).
 - Check role, workspace and record access on every route.
-- Talk to another module only through its exported service or an outbox event, never by writing
+- Talk to another module only through its exported service, never by writing
   to its tables.
 - Imports between our own files end in `.js` (ESM): `import { IdentityService } from './identity.service.js';`
 - Database models for this module: your section in `apps/api/prisma/schema/` (see its README).
@@ -75,8 +75,8 @@ There are two ways to get back into an account. Both end with the person choosin
 2. **PM reset** (a PM does it for a trainee): `POST /auth/accounts/trainees/:userId/reset-password`, PM only, any PM of the trainee's workspace.
    The server makes a random temporary password (12 or more characters, no `0 O 1 l I`) and returns it once as `{ temporaryPassword }` with
    `Cache-Control: no-store`. The PM never types it. In one transaction it replaces the credential, sets `mustChangePassword`, ends the
-   trainee's sessions, spends their open reset links, writes the event `auth.password_reset_by_pm` (PM id and user id only) and notifies the
-   trainee. The password is never logged, mailed, or stored in an event or a notice. A PM id, an unknown id or a user of another workspace
+   trainee's sessions, spends their open reset links and notifies the
+   trainee (`recordAccountNotice`, `account-notices.ts`; there is no outbox event any more, E11). The password is never logged, mailed, or stored in a notice. A PM id, an unknown id or a user of another workspace
    gets `404 Trainee not found.`; an archived or departed user gets `409`. The route has its own rate limit, `account-password-reset`
    (`AUTH_RATE_LIMIT_ACCOUNT_PASSWORD_RESET_MAX` and `..._WINDOW_SECONDS`). The web app offers it on the trainee's profile as "Reset password".
    Two resets of the same trainee never run at once (a per-trainee advisory lock): the second answers `409 A reset for this trainee is already in

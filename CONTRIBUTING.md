@@ -17,7 +17,7 @@ Each member owns one module. Work **inside your own folders**:
 
 | Owner | API (`apps/api/src/modules/`) | Web (`apps/web/src/features/`) |
 |---|---|---|
-| E01 | `identity`, `notifications`, `outbox`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` |
+| E01 | `identity`, `notifications`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` |
 | E02 | `directory` | `directory` |
 | E03 | `assessment` | `assessment` |
 | E04 | `catalog` | `catalog` |
@@ -31,7 +31,7 @@ Each member owns one module. Work **inside your own folders**:
 
 - Changing another person's folder is allowed, but **tell that owner before you open the PR**.
 - A module never writes directly to another module's database tables. Use that module's exported
-  service or an outbox event.
+  service.
 - Business rules (permissions, scores, approvals, XP) live **only in the NestJS API**. Next.js
   only displays and forwards (SRS p.9).
 

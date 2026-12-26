@@ -20,7 +20,7 @@ as "SRS" or user-story IDs (US13, COURSE-02) point to those documents; ask E11 f
 | # | Decision | Section |
 |---|---|---|
 | 1 | One monorepo with pnpm workspaces + Turborepo | §2 |
-| 2 | Each of E01–E10 owns one module end to end; modules talk only through exported services or outbox events | §3 |
+| 2 | Each of E01–E10 owns one module end to end; modules talk only through exported services | §3 |
 | 3 | Inside a module: thin controller → service with the rules → Prisma; web has no business rules | §3 |
 | 4 | Login IDs (`PM002`, `BS23001`) are primary keys and never change or get reused | §4 |
 | 5 | One `schema.prisma`, one migration history, at most one new migration per PR, no cascade deletes | §5 |
@@ -44,10 +44,10 @@ Constraints from the SRS that these decisions respect:
 - **One schema:** one canonical Prisma schema and one migration history under the NestJS app.
 - **Workers:** AI, ERP/Teams sync, PDF and mail run as durable jobs with status, timeout, retry and
   stale-result checks. In-memory events alone are not enough.
-- **Outbox:** domain state and its outbox event are committed together; consumers deduplicate.
-  Today only `identity` writes `OutboxEvent` rows (account and sign-in events) and no module reads
-  them yet. The sprint module no longer writes any: its XP is awarded through growth-core's exported
-  service inside the submission's transaction.
+- **No outbox:** there is no `OutboxEvent` table and no outbox module. It was removed (E11) because
+  no code ever read its rows. A change and its bell notice are committed together in one transaction
+  (`recordAccountNotice` in identity, `NotificationsService` for the others). If a consumer is needed
+  later, add the table and the reader together.
 - **Scheduled jobs:** the API itself runs three jobs with `@nestjs/schedule` (`ScheduledJobsService`):
   the assessment sweep every 10 minutes, the archive of departed users at 00:05 and the nightly
   streak and badge check at 00:10 (Asia/Dhaka). `SCHEDULED_JOBS=off` stops all three, and the cron
@@ -111,7 +111,7 @@ rejected because it would duplicate modules, the Prisma client and config.
 
 | Owner | API module (`apps/api/src/modules/`) | Web feature (`apps/web/src/features/`) | Section in `schema.prisma` |
 |---|---|---|---|
-| E01 | `identity`, `notifications`, `outbox`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` | `E01: identity` |
+| E01 | `identity`, `notifications`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` | `E01: identity` |
 | E02 | `directory` (trainees, teams, RND feedback) | `directory` | `E02: directory` |
 | E03 | `assessment` (expertise, attempts, evaluation, AI adapter) | `assessment` | `E03: assessment` |
 | E04 (Hridrita for `course` and `course-roadmap`) | `course` (courses, modules, lessons, assigning a course to a user, AI course generation) | `course-roadmap` | `E04: catalog` (the `Course*` tables) |
@@ -158,7 +158,7 @@ web view ──HTTP──▶ controller ──▶ service ──▶ repository /
    repositories, never in controllers, never in `apps/web`.
 4. **The web has no business rules.** `apps/web` shows data and sends user actions to the API.
 5. **Modules talk through exports.** To use another module, import its NestJS module and call its
-   exported service, or emit an outbox event. Reading another module's tables is allowed; writing to
+   exported service. Reading another module's tables is allowed; writing to
    them is not (for example, only growth-core writes XP and awards; engagement asks growth-core).
 6. **Shared shapes go to `packages/contracts`.** A type both web and API need lives in
    `packages/contracts/src/<m>/`.
@@ -558,3 +558,4 @@ Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQub
 | 2026-12-10 | 4.3 rewritten: every PM of a workspace views and manages every user and team of that workspace; `User.pmId` only records who created the user (`managedByYou` is always `true`); PM notices go to every PM of the workspace. |
 | 2026-12-13 | The browser mock store (`apps/web/src/lib/mock`, localStorage key `bs23-workspace-db`) was removed. The web shows API data only: the shell, the landing page and the dashboard read the signed-in account from `GET /auth/me`, "Reset demo data", the browser archive sweep and the browser stale-approval alert are gone, and the old localStorage keys are deleted on load. |
 | 2026-12-26 | Pilot cleanup finished (PR #67). The sprint task owner and category, the sprint notices, the outbox write of the sprint module and the unused code and schema are gone; migration `20261226090000_drop_unused_schema` drops the tables, columns and enum values and deletes the cancelled lesson quiz AI tasks. The API runs the assessment sweep, the archive of departed users and the nightly streak and badge check itself (`@nestjs/schedule`); the `assessment:worker` and the CLI scripts were removed. Completing the last lesson of a module marks it `MASTERED` and awards the module XP at once, and a confirmed course final with the verdict `READY_FOR_INDUSTRY` awards the final XP at once (each once; a PM can reverse it). Kudos XP still waits for a PM. CI also runs `knip`, `knip --production` and the license check. |
+| 2026-12-26 | The 11 partial stories were finished (E11). Four XP rules now work: the daily cap on module XP (over it the event waits for a PM), the streak milestone XP (25 XP at every 5 days of a streak, once), the PM review multiplier (applied when a PM awards XP that waited) and the Monday engagement drop alert (a new "Engagement drop" notice for the PMs). Trainees see the reports a PM published, read only and printable, and a "Report published" notice tells them. The parts that could never show data were removed: the course approval filter and `Course.isApproved`, the dashboard exam counts, the sprint meeting banner (`GET /sprint/meeting`), the report PDF record route and the outbox. Migration `20261226145800_finish_partial_stories` drops the tables `Attempt`, `Response`, `QuestionSet`, `Rubric`, `IntegrityEvent`, `DsMeeting`, `ReportFile` and `OutboxEvent`, the column `Course.isApproved` and the attempt and question set columns that pointed at them, and adds the `STREAK_MILESTONE` XP source. |

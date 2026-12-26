@@ -26,7 +26,7 @@ Module folder names and owners:
 
 | Owner | API (`apps/api/src/modules/`) | Web (`apps/web/src/features/`) | Contracts (`packages/contracts/src/`) |
 |---|---|---|---|
-| E01 | `identity`, `notifications`, `outbox`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` | `identity`, `notifications`, `outbox`, `dashboard` |
+| E01 | `identity`, `notifications`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` | `identity`, `notifications`, `dashboard` |
 | E02 | `directory` | `directory` | `directory` |
 | E03 | `assessment` | `assessment` | `assessment` |
 | E04 | `course` | `course-roadmap` | `course` |
@@ -133,7 +133,7 @@ Facts about the tree today (checked 2026-12-22), where it differs from the rules
 
 | Module (writes) | Tables of another module | Where |
 |---|---|---|
-| `course` | assessment: `Attempt`, `IntegrityEvent`, `ProctoringViolation`, `Question`, `QuestionOption`, `QuestionSet`, `Recommendation`, `Response`, `Rubric`; learning: `CompletionEvent`, `LearnerTopicState`, `LessonProgress`; growth-core: `BadgeAward`, `XpEvent`; identity: `Notification`; ai-assessment: `FinalAssessment`, `FinalAssessmentEvent`; ai-tasks: `AiTask`, `AiTaskEvent` | mostly `course-deletion.service.ts` (deleting a course removes what depends on it) |
+| `course` | assessment: `Recommendation`; learning: `CompletionEvent`, `LearnerTopicState`, `LessonProgress`; identity: `Notification`; ai-assessment: `FinalAssessment`, `FinalAssessmentEvent`; ai-tasks: `AiTask`, `AiTaskEvent` | mostly `course-deletion.service.ts` (deleting a course removes what depends on it) |
 | `course` | ai-tasks: `AiCourseDraft`, `AiCourseLessonDraft` | `ai-course.service.ts`, `course-draft-cancel.ts`, the course outline and lesson handlers |
 | `course` | ai-assessment: `FinalAssessment` | `course-assessment.service.ts` |
 | `ai-assessment` | ai-tasks: `AiQuestionDraft`, `AiTaskEvent` | `ai-assessment.service.ts`, `final-assessment.service.ts`, `progress-questions.handler.ts` |
@@ -145,7 +145,7 @@ Facts about the tree today (checked 2026-12-22), where it differs from the rules
 
 **File naming in `apps/web` is mixed.** Component files (`.tsx`) are PascalCase in some features and kebab-case in others, sometimes inside one feature (PascalCase / kebab-case counts per feature: `course-roadmap` 21 / 0, `reports` 6 / 0, `assessment` 6 / 5, `directory` 3 / 15, `gamification-core` 2 / 7, `engagement` 0 / 6). Files of `apps/api` are kebab-case.
 
-**Contracts folders without types.** `packages/contracts/src/` has a `catalog` folder (the E04 starter name) but no `course` folder, which is the name of the API module. `catalog`, `identity` and `outbox` each hold only an empty `export {}`.
+**Contracts folders without types.** `packages/contracts/src/` has a `catalog` folder (the E04 starter name) but no `course` folder, which is the name of the API module. `catalog` and `identity` each hold only an empty `export {}`.
 
 ## Folders you will see locally but never commit
 

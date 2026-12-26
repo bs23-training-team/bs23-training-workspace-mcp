@@ -48,9 +48,9 @@ sequenceDiagram
         L->>D: Transaction (one writer per learner): LessonProgress (first time only), CompletionEvent LESSON_COMPLETED
         L->>D: If this was the first completion: ensureForLearner (the final assessment, see 13)
         L->>D: If it was the last open lesson of the module (any order): LearnerTopicState MASTERED and CompletionEvent TOPIC_MASTERED, in the same transaction
-        L->>D: After the commit, once for this learner and module: XpEvent VERIFIED_MODULE, AWARDED at once (through growth-core's RewardService, see 17)
+        L->>D: After the commit, once for this learner and module: XpEvent VERIFIED_MODULE (through growth-core's RewardService, see 17). AWARDED at once while the day's module XP stays within the daily cap (default 30 XP); the event that would pass the cap is saved PENDING for a PM to decide, whole and never split.
         L-->>W: completed, completedAt
-        Note over W: A second press changes nothing: the first completion time is kept, and no second mastery or XP is written. A failure to add the XP is logged and the lesson stays completed.
+        Note over W: A second press changes nothing: the first completion time is kept, and no second mastery or XP is written. The module stays MASTERED even when its XP waits for a PM. A failure to add the XP is logged and the lesson stays completed.
     end
 ```
 

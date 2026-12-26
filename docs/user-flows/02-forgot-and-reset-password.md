@@ -45,7 +45,7 @@ sequenceDiagram
         alt Account archived or removed meanwhile
             S-->>W: 400 "Invalid or already used reset token." (link stays spent)
         else Account active
-            S->>D: Update Credential, mustChangePassword = false, end all sessions, write auth event and notice
+            S->>D: Update Credential, mustChangePassword = false, end all sessions, write the notice
             S-->>W: 200
             W-->>U: Page shows a done message with a link to /login
         end

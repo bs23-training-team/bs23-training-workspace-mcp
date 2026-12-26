@@ -43,6 +43,6 @@ and `managedByYou` is always `true`. A user or team of another workspace is "not
   with Edit user or `POST /directory/users/:userId/activate`; a departure date after today is needed when the old one has passed.
 - The archive and activate lines are saved in the RND feedback history, starting with `[System] `. All Users and the feedback
   box skip them when they show the latest feedback of the PM.
-- Talk to another module only through its exported service or an outbox event, never by writing to its tables.
+- Talk to another module only through its exported service, never by writing to its tables.
 - Imports between our own files end in `.js` (ESM): `import { DirectoryService } from './directory.service.js';`
 - Database models for this module: your section in `apps/api/prisma/schema/` (see its README).

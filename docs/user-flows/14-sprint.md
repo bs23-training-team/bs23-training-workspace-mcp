@@ -17,7 +17,7 @@ sequenceDiagram
     W->>A: POST /sprint/carry-forward (today)
     S->>D: Copy yesterday's open tasks (once, the unique carriedFromId decides)
     A-->>W: 422 "This account is archived" for an archived trainee. The board still loads.
-    W->>A: GET /sprint/board, GET /sprint/meeting, GET /sprint/summary, GET /sprint/history
+    W->>A: GET /sprint/board, GET /sprint/summary, GET /sprint/history
 
     T->>W: Add a task (title, description, planned hours)
     W->>A: POST /sprint/tasks
@@ -47,7 +47,7 @@ sequenceDiagram
         alt On time
             S->>X: awardOnTimeSprint in the same transaction (XP event, see 17)
         end
-        S->>X: After commit: afterSprint re-checks the streak and automatic badges (never throws)
+        S->>X: After commit: afterSprint re-checks the streak (a new 5-day milestone adds its XP at once, see 17) and the automatic badges (never throws)
         A-->>W: 201 date, submittedAt, onTime, xpAwarded
     end
 ```
@@ -101,9 +101,13 @@ sequenceDiagram
 
 The PM also reads one trainee's sprint on the trainee profile: `GET /pm/sprint/users/:userId/summary` and `/board`.
 
+## No meeting banner
+
+The banner of the next DS meeting on the daily sprint page and on the trainee dashboard, and its route `GET /sprint/meeting`, were removed (E11). It read the `DsMeeting` table, which nothing ever wrote, so it never showed a meeting; the route now answers 404 and the table is dropped. `GET /attendance/meetings`, the list of meetings a trainee attended (see [15](15-attendance-leave-and-reconciliation.md)), is a different thing and stays.
+
 ## Source
 
-- Web: `apps/web/src/features/sprint/pages/DailySprintPage.tsx`, `PmDailySprintsPage.tsx`, `components/excel-sheet.tsx`, `meeting-banner.tsx`, `api.ts`
-- API routes: `GET /sprint/board`, `POST /sprint/tasks`, `PATCH` and `DELETE /sprint/tasks/:id`, `POST /sprint/carry-forward`, `POST /sprint/submit`, `GET /sprint/summary`, `/history`, `/meeting` (`sprint/sprint.controller.ts`); `GET` and `POST /pm/sprint/weeks`, `GET /pm/sprint/weeks/:id/sheet`, `PUT /pm/sprint/cells`, `GET /pm/sprint/weeks/:id/export` (`pm-sheet.controller.ts`); `GET /pm/sprint/reports` (`pm-reports.controller.ts`); `GET /pm/sprint/users/:userId/summary` and `/board` (`pm-user-sprint.controller.ts`)
+- Web: `apps/web/src/features/sprint/pages/DailySprintPage.tsx`, `PmDailySprintsPage.tsx`, `components/excel-sheet.tsx`, `api.ts`
+- API routes: `GET /sprint/board`, `POST /sprint/tasks`, `PATCH` and `DELETE /sprint/tasks/:id`, `POST /sprint/carry-forward`, `POST /sprint/submit`, `GET /sprint/summary`, `/history` (`sprint/sprint.controller.ts`); `GET` and `POST /pm/sprint/weeks`, `GET /pm/sprint/weeks/:id/sheet`, `PUT /pm/sprint/cells`, `GET /pm/sprint/weeks/:id/export` (`pm-sheet.controller.ts`); `GET /pm/sprint/reports` (`pm-reports.controller.ts`); `GET /pm/sprint/users/:userId/summary` and `/board` (`pm-user-sprint.controller.ts`)
 - Services: `sprint.service.ts`, `pm-sheet.service.ts`, `pm-user-sprint.service.ts`, `http/sprint-error.filter.ts`
 - DB: `SprintTask`, `SprintSubmission`, `SprintWeek`, `DsSheetCell`, `XpEvent` (written through the XP ledger port)

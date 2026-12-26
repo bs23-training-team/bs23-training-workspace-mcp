@@ -21,7 +21,7 @@ learning/
 
 - Business rules live here, not in `apps/web` (SRS: NestJS owns authority).
 - Check role, workspace and record access on every route.
-- Talk to another module only through its exported service or an outbox event, never by writing
+- Talk to another module only through its exported service, never by writing
   to its tables.
 - Imports between our own files end in `.js` (ESM): `import { LearningService } from './learning.service.js';`
 - Database models for this module: your section in `apps/api/prisma/schema/` (see its README).
