@@ -8,6 +8,7 @@ import { ExpertiseRecommendationsService } from './expertise-recommendations.ser
 import { ExpertiseSkillResultsService } from './expertise-skill-results.service.js';
 import { ExpertiseSkillAnalysisService } from './expertise-skill-analysis.service.js';
 import { ExpertiseGradingService } from './expertise-grading.service.js';
+import { ExpertiseSubmissionJob } from './expertise-submission.job.js';
 import { ExpertiseSubmissionService } from './expertise-submission.service.js';
 import { ExpertiseProctoringService } from './expertise-proctoring.service.js';
 import { ExpertiseAnswersService } from './expertise-answers.service.js';
@@ -50,10 +51,17 @@ import { AssessmentOverviewService } from './assessment-overview.service.js';
       useFactory: (prisma: PrismaService, skillResults: ExpertiseSkillResultsService, aiTasks: AiTaskService) =>
         new ExpertiseResultsPipeline(prisma, skillResults, aiTasks),
     },
+    // The deadline sweep. The scheduler (src/scheduler) runs it; it is a plain class, so a factory builds it.
+    {
+      provide: ExpertiseSubmissionJob,
+      inject: [PrismaService, ExpertiseSubmissionService],
+      useFactory: (prisma: PrismaService, submissions: ExpertiseSubmissionService) => new ExpertiseSubmissionJob(prisma, submissions),
+    },
     ExpertiseTimerService,
     ExpertiseSkillProfileService,
     AssessmentOverviewService,
     SuggestedCoursesService,
   ],
+  exports: [ExpertiseSubmissionJob],
 })
 export class AssessmentModule {}

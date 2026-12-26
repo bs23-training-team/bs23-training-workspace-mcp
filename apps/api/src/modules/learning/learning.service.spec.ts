@@ -1,8 +1,9 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CourseAssessmentService } from '../course/course-assessment.service.js';
+import { RewardService } from '../growth-core/index.js';
 import { LearningService } from './learning.service.js';
 
 const LEARNER = { role: 'USER', userId: 'BS23001', workspaceId: 'ws1' } as const;
@@ -17,12 +18,14 @@ describe('LearningService', () => {
         learnerTopicState: {
             findMany: vi.fn(),
             findUnique: vi.fn(),
+            upsert: vi.fn(),
         },
         lessonProgress: {
             findMany: vi.fn(),
             findUnique: vi.fn(),
             create: vi.fn(),
             updateMany: vi.fn(),
+            count: vi.fn(),
         },
         completionEvent: { create: vi.fn() },
         /** The advisory lock: a no-op in the unit test, the real lock in the database test. */
@@ -33,6 +36,8 @@ describe('LearningService', () => {
          */
         $transaction: vi.fn(),
     };
+
+    const rewards = { recordVerifiedModule: vi.fn() };
 
     let service: LearningService;
 
@@ -125,12 +130,16 @@ describe('LearningService', () => {
                 }),
         );
         prisma.lessonProgress.updateMany.mockResolvedValue({ count: 1 });
+        prisma.lessonProgress.count.mockResolvedValue(0);
+        prisma.learnerTopicState.upsert.mockResolvedValue({ id: 'lts1' });
         prisma.completionEvent.create.mockResolvedValue({ id: 'ce1' });
+        rewards.recordVerifiedModule.mockResolvedValue({ created: true, eventId: 'xp1' });
 
         const moduleRef = await Test.createTestingModule({
             providers: [
                 LearningService,
                 { provide: PrismaService, useValue: prisma },
+                { provide: RewardService, useValue: rewards },
                 {
                     provide: CourseAssessmentService,
                     useValue: {
@@ -207,7 +216,7 @@ describe('LearningService', () => {
             expect(roadmap.overall).toEqual({ contentPct: 100, masteryPct: 0 });
         });
 
-        it('reports mastery from the topics a PM has verified', async () => {
+        it('reports mastery from the topics that are mastered', async () => {
             prisma.learnerTopicState.findMany.mockResolvedValue([
                 { moduleId: 'm1', state: 'MASTERED' },
             ]);
@@ -427,6 +436,182 @@ describe('LearningService', () => {
             const lockOrder = prisma.$executeRaw.mock.invocationCallOrder[0];
             const readOrder = prisma.lessonProgress.findUnique.mock.invocationCallOrder[0];
             expect(lockOrder).toBeLessThan(readOrder);
+        });
+    });
+
+    // ------------------------------------------------------------------
+    // The last lesson of a module
+    // ------------------------------------------------------------------
+
+    describe('completeLesson: a module with every lesson done', () => {
+        /** A module of two lessons. `done` follows the lessons the learner has completed in this test. */
+        const twoLessons = () => {
+            const done = new Set<string>();
+            prisma.lessonContent.findMany.mockResolvedValue([{ id: 'l1' }, { id: 'l2' }]);
+            prisma.lessonContent.findFirst.mockImplementation(({ where }: { where: { id: string } }) =>
+                Promise.resolve(lesson({ id: where.id })),
+            );
+            prisma.lessonProgress.create.mockImplementation((args: { data: Record<string, unknown> }) => {
+                done.add(args.data.lessonId as string);
+                return Promise.resolve({
+                    id: 'lp',
+                    lessonId: args.data.lessonId as string,
+                    completedAt: args.data.completedAt as Date,
+                    videoCompletedAt: null,
+                });
+            });
+            prisma.lessonProgress.count.mockImplementation(() => Promise.resolve(done.size));
+        };
+
+        const eventTypes = () =>
+            prisma.completionEvent.create.mock.calls.map((call: { data: { type: string } }[]) => call[0].data.type);
+
+        it.each([
+            ['first lesson first', ['l1', 'l2']],
+            ['last lesson first', ['l2', 'l1']],
+        ])('masters the topic and adds the module XP on the last lesson (%s)', async (_name, order) => {
+            twoLessons();
+
+            await service.completeLesson(LEARNER, order[0]);
+
+            expect(prisma.learnerTopicState.upsert).not.toHaveBeenCalled();
+            expect(rewards.recordVerifiedModule).not.toHaveBeenCalled();
+
+            await service.completeLesson(LEARNER, order[1]);
+
+            expect(prisma.learnerTopicState.upsert).toHaveBeenCalledTimes(1);
+            expect(prisma.learnerTopicState.upsert).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    create: { workspaceId: 'ws1', userId: 'BS23001', moduleId: 'm1', state: 'MASTERED' },
+                    update: { state: 'MASTERED' },
+                }),
+            );
+            expect(eventTypes()).toEqual(['LESSON_COMPLETED', 'LESSON_COMPLETED', 'TOPIC_MASTERED']);
+            expect(prisma.completionEvent.create).toHaveBeenLastCalledWith({
+                data: expect.objectContaining({ type: 'TOPIC_MASTERED', moduleId: 'm1', lessonId: null }),
+            });
+            // One call, with no transaction handle: the XP is added after the lesson has been saved.
+            expect(rewards.recordVerifiedModule).toHaveBeenCalledTimes(1);
+            expect(rewards.recordVerifiedModule).toHaveBeenCalledWith({
+                workspaceId: 'ws1',
+                userId: 'BS23001',
+                moduleId: 'm1',
+                moduleTitle: 'Basics',
+                mastered: true,
+                occurredAt: expect.any(Date),
+            });
+        });
+
+        it('writes the topic state inside the transaction of the lesson and adds the XP after it has committed', async () => {
+            twoLessons();
+            let open = 0;
+            prisma.$transaction.mockImplementation(async (work: (tx: typeof prisma) => Promise<unknown>) => {
+                open += 1;
+                try {
+                    return await work(prisma);
+                } finally {
+                    open -= 1;
+                }
+            });
+            const openAt: Record<string, number> = {};
+            prisma.learnerTopicState.upsert.mockImplementation(() => {
+                openAt.state = open;
+                return Promise.resolve({ id: 'lts1' });
+            });
+            rewards.recordVerifiedModule.mockImplementation(() => {
+                openAt.xp = open;
+                return Promise.resolve({ created: true, eventId: 'xp1' });
+            });
+
+            await service.completeLesson(LEARNER, 'l1');
+            await service.completeLesson(LEARNER, 'l2');
+
+            expect(openAt.state).toBeGreaterThan(0);
+            expect(openAt.xp).toBe(0);
+        });
+
+        it('does nothing for the module while a lesson is still open', async () => {
+            twoLessons();
+
+            await service.completeLesson(LEARNER, 'l1');
+
+            expect(prisma.learnerTopicState.upsert).not.toHaveBeenCalled();
+            expect(eventTypes()).toEqual(['LESSON_COMPLETED']);
+            expect(rewards.recordVerifiedModule).not.toHaveBeenCalled();
+        });
+
+        it('adds nothing when the learner completes a lesson that was already done', async () => {
+            twoLessons();
+            prisma.lessonProgress.findUnique.mockResolvedValue({
+                id: 'lp1',
+                lessonId: 'l2',
+                completedAt: new Date('2026-11-10T00:00:00Z'),
+                videoCompletedAt: null,
+            });
+            prisma.lessonProgress.count.mockResolvedValue(2);
+
+            const result = await service.completeLesson(LEARNER, 'l2');
+
+            expect(result.completed).toBe(false);
+            expect(prisma.learnerTopicState.upsert).not.toHaveBeenCalled();
+            expect(prisma.completionEvent.create).not.toHaveBeenCalled();
+            expect(rewards.recordVerifiedModule).not.toHaveBeenCalled();
+        });
+
+        it('does not master a topic that is MASTERED already, and adds no XP', async () => {
+            twoLessons();
+            prisma.learnerTopicState.findUnique.mockResolvedValue({ state: 'MASTERED' });
+            await service.completeLesson(LEARNER, 'l1');
+
+            await service.completeLesson(LEARNER, 'l2');
+
+            expect(prisma.learnerTopicState.upsert).not.toHaveBeenCalled();
+            expect(eventTypes()).toEqual(['LESSON_COMPLETED', 'LESSON_COMPLETED']);
+            expect(rewards.recordVerifiedModule).not.toHaveBeenCalled();
+        });
+
+        it('masters a topic that was SELF_DONE or SKIPPED in old data', async () => {
+            twoLessons();
+            prisma.learnerTopicState.findUnique.mockResolvedValue({ state: 'SKIPPED' });
+            await service.completeLesson(LEARNER, 'l1');
+
+            await service.completeLesson(LEARNER, 'l2');
+
+            expect(prisma.learnerTopicState.upsert).toHaveBeenCalledTimes(1);
+            expect(rewards.recordVerifiedModule).toHaveBeenCalledTimes(1);
+        });
+
+        it('never masters a module that has no lessons', async () => {
+            prisma.lessonContent.findMany.mockResolvedValue([]);
+
+            await service.completeLesson(LEARNER, 'l1');
+
+            expect(prisma.learnerTopicState.upsert).not.toHaveBeenCalled();
+            expect(rewards.recordVerifiedModule).not.toHaveBeenCalled();
+        });
+
+        it('logs a failed XP award and still completes the lesson, with the topic mastered', async () => {
+            twoLessons();
+            const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+            rewards.recordVerifiedModule.mockRejectedValue(new Error('ledger is down'));
+            await service.completeLesson(LEARNER, 'l1');
+
+            const result = await service.completeLesson(LEARNER, 'l2');
+
+            expect(result.completed).toBe(true);
+            expect(prisma.learnerTopicState.upsert).toHaveBeenCalledTimes(1);
+            expect(logged).toHaveBeenCalledTimes(1);
+            expect(String(logged.mock.calls[0][0])).toContain('ledger is down');
+            logged.mockRestore();
+        });
+
+        it('adds no XP when the lesson cannot be saved', async () => {
+            twoLessons();
+            prisma.completionEvent.create.mockRejectedValue(new Error('the event cannot be written'));
+
+            await expect(service.completeLesson(LEARNER, 'l1')).rejects.toThrow(/the event cannot be written/);
+
+            expect(rewards.recordVerifiedModule).not.toHaveBeenCalled();
         });
     });
 

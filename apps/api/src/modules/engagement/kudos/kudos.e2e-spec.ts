@@ -406,15 +406,18 @@ describe('KudosService (database)', () => {
   describe('who sees what', () => {
     // The read rule of a PM: every user of the workspace, archived ones too.
     const readable = () => pmReadableUsers(workspaceId);
-    const list = () => query.listForPm(workspaceId, readable());
+    const listFor = async (workspace: string, readableUsers: ReturnType<typeof pmReadableUsers>) =>
+      (await query.page({ workspaceId: workspace, viewer: { role: 'PM', readable: readableUsers } })).kudos as unknown as { id: string; managedByYou: boolean }[];
+    const list = () => listFor(workspaceId, readable());
+    const kudosOf = async (userId: string) => (await query.page({ workspaceId, viewer: { role: 'USER', userId } })).kudos;
 
     it('a user sees only the kudos they sent or received', async () => {
       const own = await send(U[0]!, U[1]!);
       await send(X1, U[2]!);
       await send(U[3]!, U[4]!);
 
-      expect((await query.listForUser(workspaceId, U[0]!)).map((k) => k.id)).toEqual([own.kudosId]);
-      expect(await query.listForUser(workspaceId, U[5]!)).toEqual([]);
+      expect((await kudosOf(U[0]!)).map((k) => k.id)).toEqual([own.kudosId]);
+      expect(await kudosOf(U[5]!)).toEqual([]);
     });
 
     it('a PM reads the kudos of every user of the workspace, and managedByYou is always true', async () => {
@@ -441,7 +444,7 @@ describe('KudosService (database)', () => {
       });
 
       expect((await list()).find((k) => k.id === old.id)).toMatchObject({ managedByYou: true });
-      expect(await query.listForPm(randomUUID(), pmReadableUsers(randomUUID()))).toEqual([]);
+      expect(await listFor(randomUUID(), pmReadableUsers(randomUUID()))).toEqual([]);
     });
 
     it('the paged list gives a PM the same rows, and a user never gets managedByYou or a PM id', async () => {

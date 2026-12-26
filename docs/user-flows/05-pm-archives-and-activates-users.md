@@ -49,23 +49,22 @@ The archived list is `GET /directory/archive` (`/pm/archive`).
 
 ## Departure-date job
 
-A trainee whose departure date has passed is refused by the guard at once (`isUserInactive` in `identity/account.ts`), even before any job runs. The operator command makes the data match:
+A trainee whose departure date has passed is refused by the guard at once (`isUserInactive` in `identity/account.ts`), even before any job runs. A job inside the API makes the data match:
 
 ```mermaid
 flowchart TD
-    CMD["Operator: pnpm exec tsx src/modules/identity/cli/archive-departed-users.ts"] --> Q{"--yes given"}
-    Q -- No --> DRY["Dry run: prints how many users are past their departure date, then Nothing was changed. Run again with --yes"]
-    Q -- Yes --> B["Batches of 200 users with departureDate before today"]
+    CRON["API scheduler: ARCHIVE_DEPARTED_CRON, every day at 00:05 Asia/Dhaka"] --> LIFE["AccountLifecycleService.archiveDepartedUsers"]
+    LIFE --> B["Batches of 200 users with departureDate before today"]
     B --> TX[("Transaction: archivedAt = now, sessions ended, unused reset links spent")]
-    TX --> N["Prints Archived N user(s) and ended their sessions."]
+    TX --> N["Logs: Archive departed users: done in N ms (archived=N)"]
 ```
 
-The command is not an HTTP route. How it is scheduled (cron or a platform scheduler) is not defined in the repo (unverified).
+The job is not an HTTP route. `SCHEDULED_JOBS=off` turns every scheduled job off (see `apps/api/README.md`, "Background jobs"). Running it twice, or from two API instances at once, is safe: every write is conditional on `archivedAt IS NULL` and `endedAt IS NULL`.
 
 ## Source
 
 - Web: `apps/web/src/features/directory/components/archive-user-dialog.tsx`, `activate-user-dialog.tsx`, `pages/ArchivePage.tsx`, `pages/UserProfilePage.tsx`
 - API: `POST /directory/users/:userId/archive` (`user-archive.controller.ts`, `user-archive.service.ts`), `POST /directory/users/:userId/activate` (`user-activate.*`), `GET /directory/archive` (`archive.controller.ts`)
-- Job: `apps/api/src/modules/identity/cli/archive-departed-users.ts`, `identity/lifecycle.ts`
+- Job: `apps/api/src/scheduler/scheduled-jobs.service.ts`, `identity/account-lifecycle.service.ts`, `identity/lifecycle.ts`
 - Guard: `identity/guards/jwt-auth.guard.ts`, `identity/account.ts` (`signInBlockMessage`)
 - DB: `User`, `FeedbackVersion`, `Session`, `AuthToken`

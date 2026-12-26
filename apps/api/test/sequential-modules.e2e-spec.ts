@@ -1,12 +1,11 @@
 /**
  * Modules unlock in order, against REAL PostgreSQL: the server refuses a locked module on every learner path, topic states
- * SELF_DONE and SKIPPED never unlock the next one, PMs are never locked, and an assignment queues no lesson quiz.
- * The migration that cancels the open LESSON_QUIZ tasks is run against seeded rows.
+ * SELF_DONE and SKIPPED never unlock the next one, PMs are never locked, and an assignment queues no AI task.
  *
  * NOT RUN BY DEFAULT. TEST_DATABASE_URL must name a database containing "test" and E2E_CONFIRM_TEST_DB must be "yes".
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readFile, rm } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -105,6 +104,9 @@ describe.skipIf(!url)('sequential modules against PostgreSQL', () => {
         await prisma.lessonContent.deleteMany({ where: { workspaceId } });
         await prisma.courseModule.deleteMany({ where: { workspaceId } });
         await prisma.course.deleteMany({ where: { workspaceId } });
+        await prisma.xpReview.deleteMany({ where: { workspaceId } });
+        await prisma.xpEvent.deleteMany({ where: { workspaceId } });
+        await prisma.xpRule.deleteMany({ where: { workspaceId } });
         await prisma.user.deleteMany({ where: { workspaceId } });
         await prisma.pm.deleteMany({ where: { workspaceId } });
         await prisma.workspace.delete({ where: { id: workspaceId } });
@@ -128,7 +130,7 @@ describe.skipIf(!url)('sequential modules against PostgreSQL', () => {
     });
   const roadmap = async () => (await http('get', `/learning/roadmap/${courseId}`, learner).expect(200)).body as { topics: { id: string; locked: boolean }[] };
 
-  it('an assignment queues no LESSON_QUIZ task', async () => {
+  it('an assignment queues no AI task', async () => {
     await http('post', `/courses/${courseId}/assignments`, pm).send({ userId }).expect(201);
     expect(await prisma.aiTask.count({ where: { workspaceId } })).toBe(0);
   });
@@ -184,29 +186,5 @@ describe.skipIf(!url)('sequential modules against PostgreSQL', () => {
     const course = (await http('get', `/courses/${courseId}`, learner).expect(200)).body as { modules: { completed: boolean }[] };
     expect(course.modules.map((m) => m.completed)).toEqual([true, true, false]);
     await http('get', `/courses/lessons/${lessons[3]}`, learner).expect(200);
-  });
-
-  it('the migration cancels open LESSON_QUIZ tasks, with one CANCELLED event each, and touches nothing else', async () => {
-    const make = (kind: 'LESSON_QUIZ' | 'COURSE_OUTLINE', status: 'QUEUED' | 'CLAIMED' | 'DONE' | 'FAILED') =>
-      prisma.aiTask.create({ data: { workspaceId, kind, targetId: randomUUID(), status } });
-    const [queued, claimed, done, failed, other] = [
-      await make('LESSON_QUIZ', 'QUEUED'), await make('LESSON_QUIZ', 'CLAIMED'), await make('LESSON_QUIZ', 'DONE'),
-      await make('LESSON_QUIZ', 'FAILED'), await make('COURSE_OUTLINE', 'QUEUED'),
-    ];
-
-    const sql = await readFile(join(process.cwd(), 'prisma/migrations/20261214090000_cancel_lesson_quiz_tasks/migration.sql'), 'utf-8');
-    await prisma.$executeRawUnsafe(sql);
-
-    const status = async (id: string) => (await prisma.aiTask.findUniqueOrThrow({ where: { id } })).status;
-    expect([await status(queued.id), await status(claimed.id), await status(done.id), await status(failed.id), await status(other.id)])
-      .toEqual(['CANCELLED', 'CANCELLED', 'DONE', 'FAILED', 'QUEUED']);
-    const events = await prisma.aiTaskEvent.findMany({ where: { workspaceId } });
-    expect(events.map((e) => e.taskId).toSorted((a, b) => a.localeCompare(b))).toEqual([claimed.id, queued.id].toSorted((a, b) => a.localeCompare(b)));
-    expect(events.every((e) => e.action === 'CANCELLED')).toBe(true);
-    expect(events.every((e) => e.pmId === null && e.tokenId === null)).toBe(true);
-
-    // Running it again changes nothing.
-    await prisma.$executeRawUnsafe(sql);
-    expect(await prisma.aiTaskEvent.count({ where: { workspaceId } })).toBe(2);
   });
 });

@@ -2,7 +2,7 @@
 
 **Owner:** E05 · **Requirements:** SRS LEARN-01–03 · PRD US16–US18
 
-Learning Roadmap: entitled courses, lessons, per-trainee topic state (read only: no route sets a topic state any more, and existing states stay as they are), progress. Mounts E03 exams.
+Learning Roadmap: entitled courses, lessons, per-trainee topic state, progress. Mounts E03 exams. No route sets a topic state; `LearningService.completeLesson` sets it to `MASTERED` (with one `TOPIC_MASTERED` completion event) in the same transaction as the lesson that completes the last lesson of a module, in any order. After that commit it reports the module to growth-core's exported `RewardService`, which adds the module XP at once, once per learner and module; a failure there is logged and never fails the lesson. A PM reversing that XP leaves the topic mastered.
 
 The learner routes read one assigned course at a time: `GET /learning/roadmap/:courseId` and its topic and lesson routes. There is no route that returns every course at once; `LearningService.getRoadmap` stays for the trainee dashboard, the user summary and the PM learner roadmap (`GET /learning/users/:userId/roadmap`).
 

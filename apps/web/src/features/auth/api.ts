@@ -191,11 +191,6 @@ export function retrySession() {
   return restoreSession();
 }
 
-/** The current answer outside React (the shell reads it through `useApiSession`). */
-export function getSessionState(): SessionState {
-  return session;
-}
-
 /** True when the automatic checks are used up and the person has to press "Try again". */
 export function useSessionRetriesUsedUp() {
   return useSyncExternalStore(watchSession, () => session === "unavailable" && retries >= SESSION_RETRY_LIMIT, () => false);

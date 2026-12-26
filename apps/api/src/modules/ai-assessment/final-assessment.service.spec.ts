@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Logger, NotFoundException } from '@nestjs/common';
 import type { AiAssessmentQuestion, AiAssessmentSetup, AssignFinalAssessmentRequest } from '@bs23/contracts';
 import { vi } from 'vitest';
 import { FinalAssessmentService } from './final-assessment.service.js';
@@ -33,7 +33,8 @@ describe('FinalAssessmentService', () => {
     courseAssignment: { findFirst: vi.fn(), findMany: vi.fn() },
     finalAssessment: { findFirst: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     finalAssessmentEvent: { findMany: vi.fn(), count: vi.fn(), createMany: vi.fn(), groupBy: vi.fn() },
-    aiTask: { findMany: vi.fn() },
+    aiTask: { findMany: vi.fn(), findFirst: vi.fn() },
+    aiTaskEvent: { create: vi.fn() },
     aiQuestionDraft: { updateMany: vi.fn(), findFirst: vi.fn() },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
@@ -41,7 +42,8 @@ describe('FinalAssessmentService', () => {
   };
   const notifications = { notifyUser: vi.fn(), notifyAllPms: vi.fn() };
   const aiTasks = { enqueue: vi.fn() };
-  const service = new FinalAssessmentService(prisma as never, notifications as never, aiTasks as never);
+  const rewards = { recordFinalAssessment: vi.fn() };
+  const service = new FinalAssessmentService(prisma as never, notifications as never, aiTasks as never, rewards as never);
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -55,7 +57,7 @@ describe('FinalAssessmentService', () => {
 
   describe('recordEvent limit', () => {
     it('refuses the 901st event of one user within a minute, and counts each user on their own', async () => {
-      const limited = new FinalAssessmentService(prisma as never, notifications as never, aiTasks as never);
+      const limited = new FinalAssessmentService(prisma as never, notifications as never, aiTasks as never, rewards as never);
       prisma.finalAssessment.findFirst.mockResolvedValue(null); // every call that passes the limit then stops at "not found"
       const send = (userId: string) => limited.recordEvent({ userId, workspaceId: 'ws-1' }, 'fa-1', { eventId: 'e', rule: 'AWAY' });
       for (let i = 0; i < 900; i++) await expect(send('BS23001')).rejects.toBeInstanceOf(NotFoundException);
@@ -419,6 +421,67 @@ describe('FinalAssessmentService', () => {
         expect(aiTasks.enqueue).not.toHaveBeenCalled();
         prisma.finalAssessment.findFirst.mockResolvedValue(row({ status: 'IN_PROGRESS', startedAt: new Date() }));
         await expect(service.regrade(pm, 'fa-1')).rejects.toBeInstanceOf(ConflictException);
+      });
+    });
+
+    describe('confirm: the course-final XP', () => {
+      const draft = (scores: [number, number]) => ({
+        score: 0,
+        verdict: 'NEED_IMPROVEMENT',
+        transcript: [
+          { questionId: 2, type: 'THEORY', topic: 'Git', question: 'Q2', options: [], correctOption: null, answer: 'a', score: scores[0], comment: 'c' },
+          { questionId: 3, type: 'THEORY', topic: 'Git', question: 'Q3', options: [], correctOption: null, answer: 'b', score: scores[1], comment: 'c' },
+        ],
+        aiUse: { likelihood: 'LOW', signals: [], protections: [], disclaimer: '' },
+        gaps: [], lessonPlan: [], summary: '',
+      });
+      const waiting = (over: Record<string, unknown> = {}) =>
+        row({ status: 'SUBMITTED', courseId: 'c-1', course: { title: 'Git' }, report: draft([50, 50]), reportConfirmedAt: null, confirmedBy: null, ...over });
+      const marks = (a: number, b: number) => ({ marks: [{ questionId: 2, score: a, comment: 'x' }, { questionId: 3, score: b, comment: 'x' }] });
+
+      beforeEach(() => {
+        prisma.finalAssessment.findFirst.mockResolvedValue(waiting());
+        prisma.finalAssessment.updateMany.mockResolvedValue({ count: 1 });
+        prisma.aiTask.findFirst.mockResolvedValue(null);
+        rewards.recordFinalAssessment.mockResolvedValue({ created: true, eventId: 'xp-1' });
+      });
+
+      it('adds the course-final XP at once for READY_FOR_INDUSTRY (70 or more), after the grades are saved', async () => {
+        await service.confirm(pm, 'fa-1', marks(70, 70));
+        expect(rewards.recordFinalAssessment).toHaveBeenCalledTimes(1);
+        expect(rewards.recordFinalAssessment).toHaveBeenCalledWith({
+          workspaceId: 'ws-1', userId: 'BS23001', finalAssessmentId: 'fa-1', mastered: true, occurredAt: expect.any(Date),
+        });
+        expect(rewards.recordFinalAssessment.mock.invocationCallOrder[0]).toBeGreaterThan(prisma.finalAssessment.updateMany.mock.invocationCallOrder[0]!);
+        expect(rewards.recordFinalAssessment.mock.invocationCallOrder[0]).toBeGreaterThan(notifications.notifyUser.mock.invocationCallOrder[0]!);
+      });
+
+      it('adds no XP for a lower verdict (69)', async () => {
+        await service.confirm(pm, 'fa-1', marks(69, 69));
+        expect(prisma.finalAssessment.updateMany).toHaveBeenCalledTimes(1);
+        expect(rewards.recordFinalAssessment).not.toHaveBeenCalled();
+      });
+
+      it('logs a failed award and still confirms the grades', async () => {
+        const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+        rewards.recordFinalAssessment.mockRejectedValue(new Error('ledger is down'));
+        const detail = await service.confirm(pm, 'fa-1', marks(90, 90));
+        expect(detail).toBeDefined();
+        expect(prisma.finalAssessment.updateMany).toHaveBeenCalledTimes(1);
+        expect(logged).toHaveBeenCalledTimes(1);
+        expect(String(logged.mock.calls[0]?.[0])).toContain('ledger is down');
+        logged.mockRestore();
+      });
+
+      it('adds no XP on a second confirm (409), for a weekly check, or when the save loses the race', async () => {
+        prisma.finalAssessment.findFirst.mockResolvedValue(waiting({ reportConfirmedAt: new Date() }));
+        await expect(service.confirm(pm, 'fa-1', marks(90, 90))).rejects.toBeInstanceOf(ConflictException);
+        prisma.finalAssessment.findFirst.mockResolvedValue(waiting({ courseId: null }));
+        await expect(service.confirm(pm, 'fa-1', marks(90, 90))).rejects.toBeInstanceOf(ConflictException);
+        prisma.finalAssessment.findFirst.mockResolvedValue(waiting());
+        prisma.finalAssessment.updateMany.mockResolvedValue({ count: 0 });
+        await expect(service.confirm(pm, 'fa-1', marks(90, 90))).rejects.toBeInstanceOf(ConflictException);
+        expect(rewards.recordFinalAssessment).not.toHaveBeenCalled();
       });
     });
 

@@ -204,30 +204,6 @@ describe('CourseAssessmentService.viewsFor', () => {
   });
 });
 
-describe('CourseAssessmentService.requestForNewCourse', () => {
-  it('queues the task once for a course with a lesson and no set', async () => {
-    const s = setup();
-    s.tx.course.findFirst.mockResolvedValue({ finalAssessmentDurationMin: null });
-    await s.service.requestForNewCourse('W1', 'C1', 'PM1');
-    expect(s.aiTasks.enqueue).toHaveBeenCalledTimes(1);
-    expect(s.aiTasks.enqueue).toHaveBeenCalledWith('W1', 'COURSE_ASSESSMENT', 'C1', s.tx, 'PM1');
-    expect(s.tx.course.findFirst.mock.calls[0]![0].where).toEqual({ id: 'C1', workspaceId: 'W1' });
-  });
-
-  it('does nothing without a lesson, when the set exists, or for a course of another workspace', async () => {
-    const none = setup({ lessons: 0 });
-    none.tx.course.findFirst.mockResolvedValue({ finalAssessmentDurationMin: null });
-    await none.service.requestForNewCourse('W1', 'C1');
-    const has = setup();
-    has.tx.course.findFirst.mockResolvedValue({ finalAssessmentDurationMin: 48 });
-    await has.service.requestForNewCourse('W1', 'C1');
-    const other = setup();
-    other.tx.course.findFirst.mockResolvedValue(null);
-    await other.service.requestForNewCourse('W9', 'C1');
-    for (const s of [none, has, other]) expect(s.aiTasks.enqueue).not.toHaveBeenCalled();
-  });
-});
-
 describe('CourseAssessmentService.stateForPm', () => {
   const withTasks = (course: unknown, statuses: string[]) => {
     const s = setup();

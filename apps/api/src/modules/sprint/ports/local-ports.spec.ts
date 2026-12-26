@@ -1,28 +1,14 @@
-import { OutboxNotification, OutboxXpLedger, PrismaCalendar } from './local-ports.js';
+import { PrismaCalendar } from './local-ports.js';
 import type { Tx } from './db.js';
 
 /**
- * The local port implementations.
- *
- * Each one writes through the transaction handle it is given, so the change it reports and the
- * row it writes succeed or fail together. The fake transaction below records what was written
- * instead of touching a database.
+ * The local port implementation: the working-day rule. The fake transaction below answers the
+ * public holiday lookup instead of touching a database.
  */
 
 const fakeTx = () => {
-  const outbox: Array<{ workspaceId: string; type: string; payload: unknown }> = [];
   const holidays: string[] = [];
   const tx = {
-    outboxEvent: {
-      create: async ({
-        data,
-      }: {
-        data: { workspaceId: string; type: string; payload: unknown };
-      }) => {
-        outbox.push({ workspaceId: data.workspaceId, type: data.type, payload: data.payload });
-        return data;
-      },
-    },
     publicHoliday: {
       findFirst: async ({
         where,
@@ -34,71 +20,8 @@ const fakeTx = () => {
       },
     },
   };
-  return { tx: tx as unknown as Tx, outbox, holidays };
+  return { tx: tx as unknown as Tx, holidays };
 };
-
-describe('OutboxXpLedger', () => {
-  it('records the on-time sprint award with the key E09 uses', async () => {
-    const { tx, outbox } = fakeTx();
-    await new OutboxXpLedger().awardOnTimeSprint(tx, {
-      workspaceId: 'w1',
-      userId: 'BS23001',
-      submittedAt: new Date('2026-11-23T03:00:00.000Z'),
-      day: '2026-11-23',
-      amount: 20,
-      submissionId: 'sub-1',
-    });
-
-    expect(outbox).toHaveLength(1);
-    expect(outbox[0].type).toBe('xp.sprint_on_time');
-    expect(outbox[0].workspaceId).toBe('w1');
-    expect(outbox[0].payload).toMatchObject({
-      userId: 'BS23001',
-      day: '2026-11-23',
-      amount: 20,
-      submissionId: 'sub-1',
-      source: 'ON_TIME_SPRINT',
-      key: 'sprint:BS23001:2026-11-23',
-    });
-  });
-});
-
-describe('OutboxNotification', () => {
-  it('records a PM notice with the PM as the recipient', async () => {
-    const { tx, outbox } = fakeTx();
-    await new OutboxNotification().notifyPm(tx, {
-      workspaceId: 'w1',
-      pmId: 'PM001',
-      category: 'Sprint awaiting review',
-      title: 'A sprint is awaiting review',
-      message: 'A sprint is waiting for review.',
-      link: '/pm/sprint',
-    });
-
-    expect(outbox[0].type).toBe('notification.sprint');
-    expect(outbox[0].payload).toMatchObject({
-      recipient: { kind: 'PM', pmId: 'PM001' },
-      category: 'Sprint awaiting review',
-      link: '/pm/sprint',
-    });
-  });
-
-  it('records a user notice with the user as the recipient', async () => {
-    const { tx, outbox } = fakeTx();
-    await new OutboxNotification().notifyUser(tx, {
-      workspaceId: 'w1',
-      userId: 'BS23001',
-      category: 'Sprint verified',
-      title: 'Your sprint was verified',
-      message: 'Your sprint was verified.',
-    });
-
-    expect(outbox[0].payload).toMatchObject({
-      recipient: { kind: 'USER', userId: 'BS23001' },
-      category: 'Sprint verified',
-    });
-  });
-});
 
 describe('PrismaCalendar', () => {
   const calendar = new PrismaCalendar();

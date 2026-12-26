@@ -23,10 +23,7 @@ import type {
   SprintSubmissionView,
   SprintSummaryView,
   SprintTaskView,
-  TaskOwnerView,
 } from './dto/sprint-response.dto.js';
-import type { TaskCategoryValue } from './dto/sprint.dto.js';
-import type { TaskCategory } from '../../generated/prisma/client.js';
 
 /**
  * The business rules of the user-side sprint endpoints (U1 to U6, U8 to U10).
@@ -34,9 +31,6 @@ import type { TaskCategory } from '../../generated/prisma/client.js';
  * The rules come from the Daily Sprint SRS and the PRD:
  * - a user sees **only their own** tasks; another user's task is not found, not merely hidden
  *   (PRD BR-08),
- * - a task done for oneself has neither a category nor an owner; a task done for an L&D team
- *   or an SBU has both (DS-01.3),
- * - an owner has to be active and has to match the category of the task (DS-01.6),
  * - an archived user creates nothing; their history stays readable (SRS E-25),
  * - a deleted task never appears again, anywhere (PRD BR-09),
  * - a carry forward is idempotent: carrying twice does not create two copies (DS-04.4),
@@ -58,12 +52,9 @@ type TaskRow = {
   actualHours: unknown;
   blocker: string;
   done: boolean;
-  category: TaskCategory | null;
-  ownerId: string | null;
   carriedFromId: string | null;
   createdAt: Date;
   updatedAt: Date;
-  owner: { name: string } | null;
 };
 
 /** A figure that is really there. */
@@ -94,30 +85,6 @@ export class SprintService {
     @Inject(XP_LEDGER) private readonly xpLedger: XpLedgerPort,
     @Inject(GROWTH_TRIGGER) private readonly growth: GrowthTriggerPort,
   ) {}
-
-  // ---------------------------------------------------------------------------
-  // U1 — GET /sprint/task-owners?kind=
-  // ---------------------------------------------------------------------------
-
-  /**
-   * The owners a task can be done for.
-   *
-   * Only **active** owners of the caller's own workspace are returned: an owner that was
-   * deactivated cannot be picked for a new task (DS-01.6).
-   */
-  async listTaskOwners(actor: SprintActor, kind: TaskCategoryValue): Promise<TaskOwnerView[]> {
-    // A PM has no tasks of their own, so the owner list is a user-only endpoint. The route
-    // already says so with @Roles('TRAINEE'); this is the second line of defence.
-    userIdOf(actor);
-    const workspaceId = workspaceIdOf(actor);
-    const owners = await this.repository.findActiveOwners(workspaceId, kind);
-    return owners.map((owner) => ({
-      id: owner.id,
-      name: owner.name,
-      kind: owner.kind,
-      email: owner.email,
-    }));
-  }
 
   // ---------------------------------------------------------------------------
   // U2 — GET /sprint/board?date=
@@ -151,11 +118,7 @@ export class SprintService {
   // U3 — POST /sprint/tasks
   // ---------------------------------------------------------------------------
 
-  /**
-   * Creates a task for the caller.
-   *
-   * The owner only says who the task was done for: nobody is asked to confirm it.
-   */
+  /** Creates a task for the caller. */
   async createTask(
     actor: SprintActor,
     input: {
@@ -165,42 +128,12 @@ export class SprintService {
       plannedHours: number;
       actualHours?: number;
       blocker?: string;
-      category?: TaskCategoryValue;
-      ownerId?: string;
     },
   ): Promise<SprintTaskView> {
     const userId = userIdOf(actor);
     const workspaceId = workspaceIdOf(actor);
 
-    // A category and an owner go together (DS-01.3, E2). The database checks it too.
-    // This is checked before anything is looked up: it is a fact about the request itself.
-    const hasCategory = input.category !== undefined;
-    const hasOwner = input.ownerId !== undefined;
-    if (hasCategory !== hasOwner) {
-      throw new SprintError(
-        'CATEGORY_OWNER_MISMATCH',
-        'A task has either both a category and an owner, or neither',
-      );
-    }
-
     await this.assertUserCanWrite(workspaceId, userId);
-
-    let owner: { id: string; name: string; kind: string; email: string; isActive: boolean } | null = null;
-    if (input.ownerId !== undefined) {
-      owner = await this.repository.findOwner(workspaceId, input.ownerId);
-      if (!owner) {
-        throw new SprintError('NOT_FOUND', 'No such task owner');
-      }
-      if (!owner.isActive) {
-        throw new SprintError('OWNER_INACTIVE', 'That task owner is not active');
-      }
-      if (owner.kind !== input.category) {
-        throw new SprintError(
-          'CATEGORY_OWNER_MISMATCH',
-          'That task owner does not verify tasks of this category',
-        );
-      }
-    }
 
     const created = await this.repository.transaction(async (tx) => {
       const task = await tx.sprintTask.create({
@@ -213,8 +146,6 @@ export class SprintService {
           plannedHours: input.plannedHours,
           actualHours: input.actualHours ?? 0,
           blocker: input.blocker ?? '',
-          category: input.category ?? null,
-          ownerId: owner?.id ?? null,
           carriedFromId: null,
         },
         select: SprintRepository.taskSelect,
@@ -257,10 +188,6 @@ export class SprintService {
     }
 
     await this.assertUserCanWrite(workspaceId, userId);
-    // An old task that an owner already answered (no new task gets an answer any more) stays as it was.
-    if (task.ownerRepliedAt != null) {
-      throw new SprintError('VALIDATION_ERROR', 'Cannot edit a task after the owner has replied');
-    }
 
     const updated = await this.repository.updateTask(taskId, {
       ...(input.title !== undefined ? { title: input.title } : {}),
@@ -337,10 +264,6 @@ export class SprintService {
 
       const carried: TaskRow[] = [];
       for (const task of candidates) {
-        // An old task that an owner already answered is not carried.
-        if (task.ownerRepliedAt != null) {
-          continue;
-        }
         // The copy is written in a **savepoint**, so that one refused copy does not undo the
         // copies that already succeeded. The unique index on `carriedFromId` is what refuses
         // the second copy of the same source task: two requests at the same moment (a double
@@ -666,9 +589,6 @@ export class SprintService {
       actualHours: toNumber(task.actualHours),
       blocker: task.blocker,
       done: task.done,
-      category: (task.category as TaskCategoryValue | null) ?? null,
-      ownerId: task.ownerId,
-      ownerName: task.owner?.name ?? null,
       carriedFromId: task.carriedFromId,
       createdAt: task.createdAt.toISOString(),
       updatedAt: task.updatedAt.toISOString(),

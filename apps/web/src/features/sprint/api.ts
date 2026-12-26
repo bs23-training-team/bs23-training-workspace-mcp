@@ -11,16 +11,11 @@
 // The request and response types come from @bs23/contracts, so the web and the API cannot drift.
 
 import { request, requestBlob } from "@/lib/api-client";
-import type { SprintBoardView, SprintHistoryView, SprintMeetingBannerView, SprintReportType, SprintReportView, SprintSavedCellView, SprintSheetColumn, SprintSheetView, SprintSubmissionView, SprintSummaryView, SprintTaskCategory, SprintTaskView, SprintWeekView, TaskOwnerView } from "@bs23/contracts";
+import type { SprintBoardView, SprintHistoryView, SprintMeetingBannerView, SprintReportType, SprintReportView, SprintSavedCellView, SprintSheetColumn, SprintSheetView, SprintSubmissionView, SprintSummaryView, SprintTaskView, SprintWeekView } from "@bs23/contracts";
 
 // -------------------------------------------------------------------------------------------
 // The user side (SRS 5.3)
 // -------------------------------------------------------------------------------------------
-
-/** GET /sprint/task-owners?kind= — the owners a task can be done for (U1). */
-export function fetchTaskOwners(kind: SprintTaskCategory): Promise<TaskOwnerView[]> {
-  return request<TaskOwnerView[]>(`/sprint/task-owners?kind=${encodeURIComponent(kind)}`);
-}
 
 /** GET /sprint/board?date= — the board of one day (U2). Without a date the API answers today. */
 export function fetchBoard(date?: string): Promise<SprintBoardView> {
@@ -36,8 +31,6 @@ export function createTask(input: {
   plannedHours: number;
   actualHours?: number;
   blocker?: string;
-  category?: SprintTaskCategory;
-  ownerId?: string;
 }): Promise<SprintTaskView> {
   return request<SprintTaskView>("/sprint/tasks", { method: "POST", body: input });
 }

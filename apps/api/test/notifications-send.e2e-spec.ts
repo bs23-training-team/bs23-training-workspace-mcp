@@ -109,7 +109,7 @@ suite('notifications service against real PostgreSQL', () => {
 
   it('a notice written in a transaction that succeeds is saved', async () => {
     await prisma.$transaction(async (tx) => {
-      await service.notifyPm(tx, { workspaceId, pmId, category: 'Sprint awaiting review', title: 'T-commit', message: 'M' });
+      await service.notifyPm(tx, { workspaceId, pmId, category: 'Course request', title: 'T-commit', message: 'M' });
     });
     expect(await prisma.notification.count({ where: { workspaceId, title: 'T-commit' } })).toBe(1);
   });

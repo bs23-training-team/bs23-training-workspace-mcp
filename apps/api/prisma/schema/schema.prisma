@@ -46,7 +46,6 @@ model Workspace {
   learnerTopicStates         LearnerTopicState[]
   lessonProgresses           LessonProgress[]
   completionEvents           CompletionEvent[]
-  taskOwners                 TaskOwner[]
   sprintTasks                SprintTask[]
   sprintSubmissions          SprintSubmission[]
   sprintWeeks                SprintWeek[]
@@ -127,7 +126,6 @@ model Pm {
   teamsAsPm                          Team[]                  @relation("TeamPm")
   feedbackVersionsAsAuthor           FeedbackVersion[]       @relation("FeedbackAuthor")
   questionSetsAsApprovedBy           QuestionSet[]           @relation("QuestionSetApprover")
-  attemptsAsFinalisedBy              Attempt[]               @relation("AttemptFinaliser")
   appealsAsResolvedBy                Appeal[]                @relation("AppealResolver")
   recommendationsAsApprovedBy        Recommendation[]        @relation("RecommendationApprover")
   retakeRequestsAsDecidedBy          RetakeRequest[]         @relation("RetakeDecider")
@@ -139,7 +137,6 @@ model Pm {
   reconciliationRequestsAsResolvedBy ReconciliationRequest[] @relation("ReconciliationResolver")
   reportVersionsAsSavedBy            ReportVersion[]         @relation("ReportVersionSaver")
   reportVersionsAsPublishedBy        ReportVersion[]         @relation("ReportVersionPublisher")
-  sprintTasksAsOwnerReplyBy          SprintTask[]            @relation("SprintTaskOwnerReply")
   reportFilesAsGeneratedBy           ReportFile[]            @relation("ReportFileGenerator")
   xpRulesAsUpdatedBy                 XpRule[]                @relation("XpRuleUpdater")
   xpReviewsAsReviewer                XpReview[]              @relation("XpReviewer")
@@ -355,7 +352,6 @@ model NotificationPreference {
 
 enum OutboxStatus {
   PENDING
-  PROCESSING
   DONE
   FAILED
 }
@@ -535,7 +531,6 @@ enum QuestionType {
 
 enum QuestionSetType {
   SUBTOPIC
-  FULL_TOPIC
   COURSE_FINAL
 }
 
@@ -545,7 +540,6 @@ enum QuestionSetSource {
 }
 
 enum AttemptStatus {
-  PROVISIONAL
   FINAL
   PENDING_OFFLINE
 }
@@ -554,14 +548,10 @@ enum SubmitReason {
   SUBMITTED
   TIME_UP
   TAB_HIDDEN
-  OFFLINE
 }
 
 enum IntegrityEventType {
   TAB_HIDDEN
-  COPY_BLOCKED
-  CONTEXT_MENU_BLOCKED
-  OFFLINE
 }
 
 enum ProctorRule {
@@ -569,14 +559,6 @@ enum ProctorRule {
   QUESTION_COPY
   ANSWER_PASTE
   TAB_HIDDEN
-  FULLSCREEN_EXIT
-  COPY_PASTE
-  RIGHT_CLICK
-  PAGE_RELOAD
-  WINDOW_BLUR
-  COPY
-  CUT
-  PASTE
 }
 
 enum QuizEndReason {
@@ -880,8 +862,6 @@ model Attempt {
   status         AttemptStatus
   submitReason   SubmitReason
   mastered       Boolean       @default(false)
-  finalisedById  String?
-  finalisedAt    DateTime?
   startedAt      DateTime
   submittedAt    DateTime
   createdAt      DateTime      @default(now())
@@ -890,7 +870,6 @@ model Attempt {
   workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   user        User        @relation(fields: [userId], references: [userId], onDelete: Restrict)
   questionSet QuestionSet @relation(fields: [questionSetId], references: [id], onDelete: Restrict)
-  finalisedBy Pm?         @relation("AttemptFinaliser", fields: [finalisedById], references: [pmId], onDelete: Restrict)
 
   // back-relations (generated)
   integrityEvents  IntegrityEvent[]
@@ -927,9 +906,6 @@ model Response {
   selectedOptionId String?
   answerText       String?  @db.Text // SHORT
   isCorrect        Boolean?
-  aiScore          Decimal? @db.Decimal(6, 2)
-  aiRationale      String?  @db.Text
-  pmScore          Decimal? @db.Decimal(6, 2)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -1024,8 +1000,6 @@ model RetakeRequest {
 
 enum AssignmentSource {
   DIRECT
-  TEAM
-  REQUEST
 }
 
 
@@ -1237,18 +1211,6 @@ model CompletionEvent {
 // ===== E06 · sprint · Daily sprint, sheet, DS meeting ======================
 // ============================================================================
 
-enum TaskCategory {
-  SBU 
-  LND 
-}
-
-// No longer used: task owner verification was removed. The enum stays until a later migration drops it.
-enum TaskVerification {
-  PENDING
-  VERIFIED
-  NOT_CONFIRMED
-}
-
 enum SheetColumn {
   YESTERDAY
   HOURS
@@ -1258,24 +1220,6 @@ enum SheetColumn {
 }
 
 
-model TaskOwner {
-  id          String       @id @default(uuid())
-  workspaceId String
-  name        String
-  kind        TaskCategory
-  email       String
-  isActive    Boolean      @default(true)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-
-  // back-relations (generated)
-  sprintTasks SprintTask[]
-
-  @@unique([workspaceId, email])
-}
-
 model SprintTask {
   id                 String            @id @default(uuid())
   workspaceId        String
@@ -1283,22 +1227,11 @@ model SprintTask {
   date               DateTime          @db.Date
   title              String
   description        String            @db.Text
-  category           TaskCategory? // DB: CHECK (category IS NULL) = (ownerId IS NULL)
   plannedHours       Decimal           @db.Decimal(4, 1) // DB: CHECK >= 0
   actualHours        Decimal           @default(0) @db.Decimal(4, 1) // DB: CHECK >= 0
   blocker            String            @default("")
   done               Boolean           @default(false)
   carriedFromId      String? // DB: partial unique index where carriedFromId IS NOT NULL
-  ownerId            String? 
-  // Task owner verification was removed (E11 decision). No code writes or reads `verification`, `ownerRequestedAt`,
-  // `ownerReplyById` or `pendingAlertSentAt` any more, and the enum TaskVerification is unused. `ownerRepliedAt` is
-  // read only by the guard that keeps an already answered task from being edited or carried forward. All of them stay
-  // until a later migration drops them; existing rows are not changed.
-  verification       TaskVerification?
-  ownerRequestedAt   DateTime? 
-  ownerRepliedAt     DateTime? 
-  ownerReplyById     String? 
-  pendingAlertSentAt DateTime? 
   deletedAt          DateTime? 
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
@@ -1306,16 +1239,11 @@ model SprintTask {
   workspace    Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   user         User        @relation(fields: [userId], references: [userId], onDelete: Restrict)
   carriedFrom  SprintTask? @relation("SprintTaskCarry", fields: [carriedFromId], references: [id], onDelete: Restrict)
-  owner        TaskOwner?  @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  ownerReplyBy Pm?         @relation("SprintTaskOwnerReply", fields: [ownerReplyById], references: [pmId], onDelete: Restrict)
 
   // back-relations (generated)
   sprintTasksAsCarriedFrom SprintTask[]   @relation("SprintTaskCarry")
 
   @@index([userId, date])
-  @@index([verification, ownerRequestedAt])
-  @@index([ownerId])
-  // DB: CHECK chk_task_reply_state (verification/ownerRepliedAt/ownerReplyById consistency)
 }
 
 model SprintSubmission {
@@ -1949,8 +1877,6 @@ model BadgeAward {
   source          BadgeAwardSource
   evidence        String           @db.Text // required
   attemptId       String? 
-  projectUrl      String? 
-  projectReviewed Boolean          @default(false) 
   awardedById     String
   revokedById     String?
   revokeReason    String?          @db.Text
@@ -2220,7 +2146,6 @@ enum AiTaskKind {
   COURSE_SUGGESTIONS
   COURSE_OUTLINE
   COURSE_LESSON
-  LESSON_QUIZ
   COURSE_ASSESSMENT
 }
 

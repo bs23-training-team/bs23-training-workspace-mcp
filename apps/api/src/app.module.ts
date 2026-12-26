@@ -21,6 +21,7 @@ import { PolicyModule } from './modules/policy/policy.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { AiAssessmentModule } from './modules/ai-assessment/ai-assessment.module.js';
 import { SprintModule } from './modules/sprint/sprint.module.js';
+import { ScheduledJobsModule } from './scheduler/scheduled-jobs.module.js';
 
 @Module({
   imports: [
@@ -47,6 +48,8 @@ import { SprintModule } from './modules/sprint/sprint.module.js';
     PolicyModule,
     ReportsModule,
     SprintModule,
+    // The background jobs (deadline sweep, departed user archive, nightly streak and badge check). SCHEDULED_JOBS=off stops them.
+    ScheduledJobsModule,
   ],
 })
 export class AppModule {}

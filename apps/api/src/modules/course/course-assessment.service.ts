@@ -42,19 +42,6 @@ export class CourseAssessmentService {
   }
 
   /**
-   * A course a PM made by hand: if it has a lesson and no question set, an agent is asked to write it now (idempotent). The learner
-   * paths stay as a safety net when this does not run.
-   */
-  async requestForNewCourse(workspaceId: string, courseId: string, pmId?: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      const course = await tx.course.findFirst({ where: { id: courseId, workspaceId }, select: { finalAssessmentDurationMin: true } });
-      if (!course || course.finalAssessmentDurationMin !== null) return;
-      if ((await tx.lessonContent.count({ where: { workspaceId, module: { courseId } } })) === 0) return;
-      await this.requestQuestions(tx, workspaceId, courseId, pmId);
-    });
-  }
-
-  /**
    * For the PM's course page: WRITING while a task is open, READY once the set is saved (only the counts, never a question or an
    * answer), FAILED when the last task failed or was cancelled (the PM retries it on the AI tasks page), NONE before any task
    * or when the last task is DONE but the course has no set (nothing is waiting and nothing failed).

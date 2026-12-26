@@ -6,8 +6,7 @@ import { archiveDepartedUsers } from './lifecycle.js';
 /**
  * Nest wrapper around the departure-date job (PRD FR-AUTH-06, FR-DIR-06) so a
  * scheduler or another module can run it. It is NOT exposed over HTTP; the
- * production schedule (daily) is configured by whoever operates the
- * deployment, or by running cli/archive-departed-users.ts from a cron job.
+ * API runs it once a day (src/scheduler, ARCHIVE_DEPARTED_CRON).
  */
 @Injectable()
 export class AccountLifecycleService {

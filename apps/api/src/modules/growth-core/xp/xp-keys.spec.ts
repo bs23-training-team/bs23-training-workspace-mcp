@@ -15,12 +15,12 @@ describe('XP event keys', () => {
     expect(sprintKey('BS23001', '2026-11-18')).toBe('sprint:BS23001:2026-11-18');
   });
 
-  it('builds the verified-module key from the trainee and the topic', () => {
-    expect(moduleKey('BS23001', 'topic-1')).toBe('module:BS23001:topic-1');
+  it('builds the module key from the trainee and the module', () => {
+    expect(moduleKey('BS23001', 'module-1')).toBe('module:BS23001:module-1');
   });
 
-  it('builds the final-assessment key from the trainee and the question set', () => {
-    expect(finalAssessmentKey('BS23001', 'set-9')).toBe('final:BS23001:set-9');
+  it('builds the course-final key from the trainee and the final assessment', () => {
+    expect(finalAssessmentKey('BS23001', 'fa-9')).toBe('final:BS23001:fa-9');
   });
 
   it('builds the kudos key from the kudos id only', () => {

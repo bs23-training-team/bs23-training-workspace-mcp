@@ -63,7 +63,7 @@ export interface KudosPage<T extends KudosView = KudosView> {
 
 // ---------- Leaderboard ----------
 
-export const LEADERBOARD_WINDOWS = ['weekly', 'monthly', 'all'] as const;
+const LEADERBOARD_WINDOWS = ['weekly', 'monthly', 'all'] as const;
 export type LeaderboardWindow = (typeof LEADERBOARD_WINDOWS)[number];
 
 /** The name shown for a user who opted out of the board. */
@@ -98,8 +98,6 @@ export interface LeaderboardPreference {
   hidden: boolean;
 }
 
-export type SetLeaderboardPreferenceRequest = LeaderboardPreference;
-
 // ---------- Quests ----------
 
 /** Body of POST /pm/quests. Target at least 1, reward 0 or more, end date not before the start date. */
@@ -131,19 +129,8 @@ export interface QuestPage {
   nextCursor: string | null;
 }
 
-/** Body of POST /pm/quests/:id/progress: a PM records a user's count (0 or more). */
-export interface SetQuestProgressRequest {
-  userId: string;
-  count: number;
-}
-
 export interface SetQuestProgressResponse {
   count: number;
-}
-
-/** Body of POST /pm/quests/:id/verify. */
-export interface VerifyQuestRequest {
-  userId: string;
 }
 
 /** The XP is paid once: a second verify answers ALREADY_PAID. */

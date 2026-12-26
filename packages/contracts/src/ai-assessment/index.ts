@@ -42,7 +42,7 @@ export const AI_ASSESSMENT_LIMITS = {
   instruction: 1000,
 } as const;
 
-export interface AiAssessmentCandidate {
+interface AiAssessmentCandidate {
   fullName: string;
   /** Empty for someone without employment. */
   employeeId: string;
@@ -147,10 +147,10 @@ export interface AiAssessmentReportRequest {
   answers: AiAssessmentAnswer[];
 }
 
-export type AiAssessmentVerdict = 'READY_FOR_INDUSTRY' | 'NEED_IMPROVEMENT';
+type AiAssessmentVerdict = 'READY_FOR_INDUSTRY' | 'NEED_IMPROVEMENT';
 export type AiUseLikelihood = 'LOW' | 'MEDIUM' | 'HIGH';
 
-export interface AiAssessmentTranscriptItem {
+interface AiAssessmentTranscriptItem {
   questionId: number;
   type: AiAssessmentQuestion['type'];
   topic: string;
@@ -189,7 +189,7 @@ export interface AiUseSignal {
  * Probable use of AI in the answers. It is an indication, never proof: a fluent person can also write fluent answers.
  * `protections` tells how to make the next assessment harder to answer with AI.
  */
-export interface AiUseReport {
+interface AiUseReport {
   likelihood: AiUseLikelihood;
   signals: AiUseSignal[];
   protections: string[];
@@ -242,10 +242,6 @@ export interface FinalAssessmentSavedAnswer {
   answer: string;
   selectedOption: number | null;
   secondsTaken: number;
-}
-
-export interface SaveFinalAssessmentAnswersRequest {
-  answers: FinalAssessmentSavedAnswer[];
 }
 
 export interface RecordFinalAssessmentEventRequest {
@@ -342,7 +338,7 @@ export interface UserFinalAssessmentItem {
 }
 
 /** A question as the user sees it: never the right option or the expected points. */
-export interface UserFinalAssessmentQuestion {
+interface UserFinalAssessmentQuestion {
   id: number;
   type: AiAssessmentQuestion['type'];
   topic: string;

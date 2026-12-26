@@ -57,6 +57,9 @@ const nextConfig: NextConfig = {
       { source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
     ];
   },
+  // No image optimization: the app uses plain <img> tags only (lesson images come from the AI's markdown and cannot go through
+  // next/image anyway), and the optimizer needs the sharp package, which is not installed (see pnpm-workspace.yaml).
+  images: { unoptimized: true },
   cacheComponents: true,
   partialPrefetching: true,
   // Next.js checks every page for "instant navigation" and shows an error panel for each one it cannot render.

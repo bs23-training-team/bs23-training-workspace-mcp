@@ -1,6 +1,6 @@
 // Owner: E11. Response of GET /health/live and GET /health/ready.
 
-export type HealthCheckState = 'up' | 'down';
+type HealthCheckState = 'up' | 'down';
 
 export interface HealthResponse {
   status: 'ok' | 'error';

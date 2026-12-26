@@ -2,7 +2,7 @@
 // The routes belong to those modules; these types describe their answers for the web.
 
 /** One skill result of the first-login Skill Assessment. */
-export interface SkillResultItem {
+interface SkillResultItem {
   skillId: string;
   name: string;
   status: "STRONG" | "DEVELOPING" | "NEEDS_REVISION" | "NOT_ASSESSED";
@@ -15,10 +15,10 @@ export interface SkillResultItem {
 }
 
 /** One line of the saved skill analysis: a skill result and the comment written for it. */
-export type SkillAnalysisItem = SkillResultItem & { comment: string };
+type SkillAnalysisItem = SkillResultItem & { comment: string };
 
 /** A course suggested to the user after the Skill Assessment. */
-export interface CourseSuggestion {
+interface CourseSuggestion {
   id: string;
   courseId: string | null;
   title: string;

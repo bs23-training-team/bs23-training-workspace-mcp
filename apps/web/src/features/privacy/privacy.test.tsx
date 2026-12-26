@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import AuthLayout from "@/app/(auth)/layout";
+import PrivacyPage, { DRAFT_NOTICE } from "./pages/PrivacyPage";
+
+describe("PrivacyPage", () => {
+  // Rendered with no provider, no session and no API: the page must not need any of them, because nobody has to sign in to read it.
+  const html = renderToStaticMarkup(<PrivacyPage />);
+
+  it("renders without a sign-in and starts with the draft marker", () => {
+    expect(DRAFT_NOTICE).toBe("Draft. Pending review by Brain Station 23 before real use.");
+    expect(html).toContain(DRAFT_NOTICE);
+    expect(html.indexOf(DRAFT_NOTICE)).toBeLessThan(html.indexOf("<h1"));
+    expect(html).toContain("Privacy notice");
+  });
+
+  it("covers what is kept, who sees it, AI tasks, retention and who to ask", () => {
+    for (const heading of ["What we keep about you", "Who can see it", "AI tasks", "How long we keep it", "Questions and requests"]) {
+      expect(html).toContain(heading);
+    }
+    expect(html).toContain("The PMs of your workspace");
+    expect(html).toContain("Ask the PMs of your workspace.");
+    expect(html).toContain("archived");
+  });
+
+  it("links back to sign-in and asks for no data", () => {
+    expect(html).toContain('href="/login"');
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("<input");
+  });
+});
+
+describe("the sign-in layout", () => {
+  const html = renderToStaticMarkup(<AuthLayout params={Promise.resolve({})}>{<p>form</p>}</AuthLayout>);
+
+  it("links to the privacy notice in its footer and keeps the form in a main landmark", () => {
+    expect(html).toContain('<footer');
+    expect(html).toContain('href="/privacy"');
+    expect(html).toContain(">Privacy<");
+    expect(html).toMatch(/<main[^>]*>[\s\S]*<p>form<\/p>[\s\S]*<\/main>/);
+  });
+});

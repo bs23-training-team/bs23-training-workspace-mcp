@@ -1,10 +1,9 @@
-﻿import { randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SprintService } from '../src/modules/sprint/sprint.service.js';
 import { SprintRepository } from '../src/modules/sprint/sprint.repository.js';
-import { SprintError } from '../src/modules/sprint/errors.js';
 import { CLOCK } from '../src/modules/sprint/time/clock.port.js';
 import { CALENDAR } from '../src/modules/sprint/ports/calendar.port.js';
 import { XP_LEDGER } from '../src/modules/sprint/ports/xp-ledger.port.js';
@@ -24,11 +23,10 @@ if (testDbUrl) {
 
 const suite = testDbUrl ? describe : describe.skip;
 
-suite('SprintService owner-replied task rules (E2E)', () => {
+suite('SprintService task writes and carry forward (E2E)', () => {
   const run = randomBytes(4).toString('hex');
   const workspaceId = `ws-e2e-${run}`;
   const actorUserId = `user-e2e-${run}`;
-  const ownerId = `owner-e2e-${run}`;
   const pmId = `pm-e2e-${run}`;
 
   const actor = {
@@ -107,15 +105,6 @@ suite('SprintService owner-replied task rules (E2E)', () => {
         },
       ],
     });
-    await prisma.taskOwner.create({
-      data: {
-        id: ownerId,
-        workspaceId,
-        name: 'Task Owner',
-        kind: 'SBU',
-        email: `owner-${run}@test.local`,
-      },
-    });
   }, 30000);
 
   afterEach(async () => {
@@ -125,7 +114,6 @@ suite('SprintService owner-replied task rules (E2E)', () => {
   afterAll(async () => {
     if (!prisma) return;
     await prisma.sprintTask.deleteMany({ where: { workspaceId } });
-    await prisma.taskOwner.deleteMany({ where: { id: ownerId } });
     await prisma.user.deleteMany({ where: { userId: { in: [actorUserId, pmId] } } });
     await prisma.pm.deleteMany({ where: { pmId } });
     await prisma.workspace.deleteMany({ where: { id: workspaceId } });
@@ -133,87 +121,52 @@ suite('SprintService owner-replied task rules (E2E)', () => {
   }, 30000);
 
   it(
-    'skips open tasks with ownerRepliedAt set during carryForward while carrying other open tasks, and rejects updateTask',
+    'carries only the open tasks of the previous working day, once, and keeps them editable',
     async () => {
-      const sourceDate = new Date('2026-11-24T00:00:00.000Z');
-
-      const answeredOpenTask = await prisma.sprintTask.create({
-        data: {
-          workspaceId,
-          userId: actorUserId,
-          date: sourceDate,
-          title: 'Answered open task',
-          description: 'Already replied by owner',
-          category: 'SBU',
-          plannedHours: 2,
-          actualHours: 1,
-          blocker: '',
-          done: false,
-          ownerId,
-          verification: 'VERIFIED',
-          ownerRequestedAt: new Date('2026-11-24T02:00:00.000Z'),
-          ownerRepliedAt: new Date('2026-11-24T04:00:00.000Z'),
-          ownerReplyById: pmId,
-        },
+      const created = await service.createTask(actor, {
+        title: 'Open task',
+        description: 'Not finished yesterday',
+        date: '2026-11-24',
+        plannedHours: 2,
       });
-
-      const normalOpenTask = await prisma.sprintTask.create({
-        data: {
-          workspaceId,
-          userId: actorUserId,
-          date: sourceDate,
-          title: 'Normal open task',
-          description: 'Should carry forward',
-          plannedHours: 3,
-          actualHours: 0,
-          blocker: '',
-          done: false,
-        },
+      const finished = await service.createTask(actor, {
+        title: 'Finished task',
+        description: 'Finished yesterday',
+        date: '2026-11-24',
+        plannedHours: 1,
       });
+      await service.updateTask(actor, finished.id, { done: true });
 
-      const carriedResult = await service.carryForward(actor, '2026-11-25');
-      const carriedTitles = carriedResult.carried.map((t) => t.title);
-      expect(carriedTitles).toContain('Normal open task');
-      expect(carriedTitles).not.toContain('Answered open task');
+      const first = await service.carryForward(actor, '2026-11-25');
+      expect(first.carried.map((task) => task.title)).toEqual(['Open task']);
+      expect(first.carried[0]).toMatchObject({ date: '2026-11-25', carriedFromId: created.id, done: false });
+
+      const second = await service.carryForward(actor, '2026-11-25');
+      expect(second.carried).toEqual([]);
+      expect(await prisma.sprintTask.count({ where: { carriedFromId: created.id } })).toBe(1);
 
       await expect(
-        service.updateTask(actor, answeredOpenTask.id, { title: 'Updated title' }),
-      ).rejects.toMatchObject({
-        code: 'VALIDATION_ERROR' satisfies SprintError['code'],
-      });
-
-      await expect(
-        service.updateTask(actor, normalOpenTask.id, { title: 'Updated normal task' }),
-      ).resolves.toMatchObject({
-        title: 'Updated normal task',
-      });
+        service.updateTask(actor, created.id, { title: 'Open task, renamed' }),
+      ).resolves.toMatchObject({ title: 'Open task, renamed' });
     },
     30000,
   );
 
   it(
-    'saves a task with an owner without asking for verification, and carries it forward the same way',
+    'saves a task and its carried copy with no category and no owner',
     async () => {
       const created = await service.createTask(actor, {
-        title: 'Task for an owner',
-        description: 'Done for the owner',
+        title: 'Plain task',
+        description: 'Done for oneself',
         date: '2026-11-24',
         plannedHours: 2,
-        category: 'SBU',
-        ownerId,
       });
-      expect(created.ownerId).toBe(ownerId);
+      expect(created).not.toHaveProperty('category');
+      expect(created).not.toHaveProperty('ownerId');
 
-      const saved = await prisma.sprintTask.findUniqueOrThrow({ where: { id: created.id } });
-      expect(saved.verification).toBeNull();
-      expect(saved.ownerRequestedAt).toBeNull();
-
-      const carried = await service.carryForward(actor, '2026-11-25');
+      await service.carryForward(actor, '2026-11-25');
       const copy = await prisma.sprintTask.findFirstOrThrow({ where: { carriedFromId: created.id } });
-      expect(carried.carried.map((task) => task.title)).toContain('Task for an owner');
-      expect(copy.ownerId).toBe(ownerId);
-      expect(copy.verification).toBeNull();
-      expect(copy.ownerRequestedAt).toBeNull();
+      expect(copy).toMatchObject({ title: 'Plain task', date: new Date('2026-11-25T00:00:00.000Z') });
     },
     30000,
   );

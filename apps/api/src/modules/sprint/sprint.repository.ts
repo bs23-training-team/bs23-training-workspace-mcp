@@ -2,10 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { isUniqueViolation } from './errors.js';
 import type { Db } from './ports/db.js';
-import type {
-  Prisma,
-  TaskCategory,
-} from '../../generated/prisma/client.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 
 /**
  * The database queries of the sprint module.
@@ -28,11 +25,6 @@ export class SprintRepository {
     return this.prisma;
   }
 
-  /** The handle to use inside a transaction. */
-  get tx(): Db {
-    return this.prisma;
-  }
-
   /** The task columns the board and the history need. */
   static readonly taskSelect = {
     id: true,
@@ -45,13 +37,9 @@ export class SprintRepository {
     actualHours: true,
     blocker: true,
     done: true,
-    category: true,
-    ownerId: true,
     carriedFromId: true,
-    ownerRepliedAt: true,
     createdAt: true,
     updatedAt: true,
-    owner: { select: { name: true } },
   } as const;
 
   /** The user row of the caller, so the service can check the account is not archived. */
@@ -62,35 +50,9 @@ export class SprintRepository {
     });
   }
 
-  /** The active owners of the caller's workspace with the given kind. */
-  findActiveOwners(workspaceId: string, kind: 'LND' | 'SBU') {
-    return this.db.taskOwner.findMany({
-      where: { workspaceId, kind, isActive: true },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, kind: true, email: true },
-    });
-  }
-
-  /** One owner by id, inside the workspace. */
-  findOwner(workspaceId: string, ownerId: string) {
-    return this.db.taskOwner.findFirst({
-      where: { id: ownerId, workspaceId },
-      select: { id: true, name: true, kind: true, email: true, isActive: true },
-    });
-  }
-
   /** The caller's own tasks of one day, oldest first. A deleted task is never returned. */
   findUserTasksForDay(workspaceId: string, userId: string, date: Date) {
     return this.db.sprintTask.findMany({
-      where: { workspaceId, userId, date, deletedAt: null },
-      orderBy: { createdAt: 'asc' },
-      select: SprintRepository.taskSelect,
-    });
-  }
-
-  /** The caller's own tasks of one day, oldest first — inside a transaction. */
-  findUserTasksForDayTx(tx: Db, workspaceId: string, userId: string, date: Date) {
-    return tx.sprintTask.findMany({
       where: { workspaceId, userId, date, deletedAt: null },
       orderBy: { createdAt: 'asc' },
       select: SprintRepository.taskSelect,
@@ -124,38 +86,6 @@ export class SprintRepository {
   findOwnTask(workspaceId: string, userId: string, taskId: string) {
     return this.db.sprintTask.findFirst({
       where: { id: taskId, workspaceId, userId, deletedAt: null },
-      select: SprintRepository.taskSelect,
-    });
-  }
-
-  /** Creates a task. */
-  createTask(data: {
-    workspaceId: string;
-    userId: string;
-    date: Date;
-    title: string;
-    description: string;
-    plannedHours: number;
-    actualHours: number;
-    blocker: string;
-    category: 'LND' | 'SBU' | null;
-    ownerId: string | null;
-    carriedFromId: string | null;
-  }) {
-    return this.db.sprintTask.create({
-      data: {
-        workspaceId: data.workspaceId,
-        userId: data.userId,
-        date: data.date,
-        title: data.title,
-        description: data.description,
-        plannedHours: data.plannedHours,
-        actualHours: data.actualHours,
-        blocker: data.blocker,
-        category: data.category,
-        ownerId: data.ownerId,
-        carriedFromId: data.carriedFromId,
-      },
       select: SprintRepository.taskSelect,
     });
   }
@@ -217,15 +147,6 @@ export class SprintRepository {
     });
   }
 
-  /** The caller's own tasks of one day, inside a transaction. */
-  findUserTasksOfDayTx(tx: Db, workspaceId: string, userId: string, date: Date) {
-    return tx.sprintTask.findMany({
-      where: { workspaceId, userId, date, deletedAt: null },
-      orderBy: { createdAt: 'asc' },
-      select: SprintRepository.taskSelect,
-    });
-  }
-
   /**
    * The tasks of one day that could still be carried forward, inside a transaction.
    *
@@ -247,7 +168,6 @@ export class SprintRepository {
         deletedAt: null,
         done: false,
         carriedFromId: null,
-        ownerRepliedAt: null,
         // A carried task is not carried again.
         sprintTasksAsCarriedFrom: { none: {} },
       },
@@ -283,8 +203,6 @@ export class SprintRepository {
         description: string;
         plannedHours: Prisma.Decimal | number | string;
         blocker: string;
-        category: TaskCategory | null;
-        ownerId: string | null;
       };
     },
   ): Promise<unknown> {
@@ -302,8 +220,6 @@ export class SprintRepository {
               plannedHours: copy.plannedHours,
               actualHours: 0,
               blocker: copy.blocker,
-              category: copy.category,
-              ownerId: copy.ownerId,
               carriedFromId: copy.id,
             },
             select: SprintRepository.taskSelect,
@@ -330,34 +246,6 @@ export class SprintRepository {
     return this.db.xpRule.findUnique({
       where: { workspaceId },
       select: { sprintCutoff: true, onTimeSprint: true },
-    });
-  }
-
-  /** The caller's own submission of one day, if there is one. */
-  findSubmission(workspaceId: string, userId: string, date: Date) {
-    return this.db.sprintSubmission.findUnique({
-      where: { userId_date: { userId, date } },
-      select: { id: true, date: true, submittedAt: true, onTime: true, workspaceId: true },
-    });
-  }
-
-  /** Creates a submission. The `@@unique([userId, date])` index refuses a second one. */
-  createSubmission(data: {
-    workspaceId: string;
-    userId: string;
-    date: Date;
-    submittedAt: Date;
-    onTime: boolean;
-  }) {
-    return this.db.sprintSubmission.create({
-      data: {
-        workspaceId: data.workspaceId,
-        userId: data.userId,
-        date: data.date,
-        submittedAt: data.submittedAt,
-        onTime: data.onTime,
-      },
-      select: { id: true, date: true, submittedAt: true, onTime: true },
     });
   }
 

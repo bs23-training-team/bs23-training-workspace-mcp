@@ -1,10 +1,9 @@
 # API module: `assessment`
 
-After building the API, start the deadline worker with
-`pnpm --filter api assessment:worker` or perform one sweep with
-`pnpm --filter api assessment:worker --once`. Until a worker runs, abandoned
-expired attempts remain in progress. The submit endpoint still finalizes them
-as `TIME_UP` when called.
+The API runs the deadline sweep itself: every 10 minutes (`ASSESSMENT_SWEEP_CRON`, see
+`apps/api/README.md`, "Background jobs") it submits the attempts whose time is over
+as `TIME_UP`. `SCHEDULED_JOBS=off` turns it off. The submit endpoint still finalizes
+an expired attempt as `TIME_UP` when it is called.
 
 The `ExpertiseVersion.intake` JSON is the source of truth for About you answers.
 Skill analysis should read it. The scalar fields `experience`, `joiningRole`,

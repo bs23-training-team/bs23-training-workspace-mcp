@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Pencil, Plus, Trash2, AlertTriangle, CheckCircle2, ClipboardCheck } from "lucide-react";
-import type { SprintTaskCategory, SprintTaskView, TaskOwnerView } from "@bs23/contracts";
+import type { SprintTaskView } from "@bs23/contracts";
 import {
   carryForward as carryForwardApi,
   createTask,
@@ -11,13 +11,12 @@ import {
   fetchHistory,
   fetchMeeting,
   fetchSummary,
-  fetchTaskOwners,
   submitSprint as submitSprintApi,
   updateTask,
 } from "../api";
 import { sprintErrorMessage, useSprintData } from "../hooks";
 import { MeetingBanner } from "../components/meeting-banner";
-import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Input, Loading, PageHeader, Select, StatCard, StatusBadge, Table, Tabs, Td, Textarea } from "@/components/ui/ui";
+import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Input, Loading, PageHeader, StatCard, StatusBadge, Table, Tabs, Td, Textarea } from "@/components/ui/ui";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { addDays, formatDay, isWeekend, todayISO } from "@/lib/utils";
@@ -25,11 +24,11 @@ import { addDays, formatDay, isWeekend, todayISO } from "@/lib/utils";
 /**
  * The trainee's Daily Sprint (SRS 5.3).
  *
- * Everything on this screen comes from the API: the board (`GET /sprint/board`), the task owners
- * (`GET /sprint/task-owners`), the two-week summary (`GET /sprint/summary`), the history
- * (`GET /sprint/history`) and the meeting banner (`GET /sprint/meeting`).
+ * Everything on this screen comes from the API: the board (`GET /sprint/board`), the two-week
+ * summary (`GET /sprint/summary`), the history (`GET /sprint/history`) and the meeting banner
+ * (`GET /sprint/meeting`).
  *
- * The rules live in the API (the cutoff, the on-time flag, the carry forward and the XP review).
+ * The rules live in the API (the cutoff, the on-time flag, the carry forward and the on-time XP).
  * The screen only asks and shows, and it shows the API's own message when a call fails.
  */
 
@@ -38,8 +37,6 @@ type TaskDraft = {
   id: string | null;
   title: string;
   description: string;
-  category: SprintTaskCategory;
-  ownerId: string;
   plannedHours: number;
   actualHours: number;
   blocker: string;
@@ -49,8 +46,6 @@ const blankDraft = (): TaskDraft => ({
   id: null,
   title: "",
   description: "",
-  category: "LND",
-  ownerId: "",
   plannedHours: 1,
   actualHours: 0,
   blocker: "",
@@ -80,25 +75,17 @@ export default function DailySprintPage() {
     }
     return fetchBoard(today);
   }, "Could not load your sprint board.", today);
-  // The owners a task can be done for. Both kinds are needed: the category decides which list.
-  const owners = useSprintData(() => Promise.all([fetchTaskOwners("LND"), fetchTaskOwners("SBU")]), "Could not load the task owners.");
   const meeting = useSprintData(() => fetchMeeting(), "Could not load the next meeting.");
   const summary = useSprintData(() => fetchSummary(), "Could not load the two-week summary.");
   const history = useSprintData(() => fetchHistory(), "Could not load your sprint history.");
 
   const tasks = board.data?.tasks ?? [];
-  const ownersByKind: Record<SprintTaskCategory, TaskOwnerView[]> = {
-    LND: owners.data?.[0] ?? [],
-    SBU: owners.data?.[1] ?? [],
-  };
 
   const save = async () => {
     if (!draft) return;
     setBusy(true);
     setActionError("");
     try {
-      // A category and an owner go together (DS-01.3): a task for oneself has neither.
-      const forOther = draft.ownerId !== "";
       const payload = {
         title: draft.title.trim(),
         description: draft.description.trim(),
@@ -106,7 +93,6 @@ export default function DailySprintPage() {
         plannedHours: draft.plannedHours,
         actualHours: draft.actualHours,
         blocker: draft.blocker.trim(),
-        ...(forOther ? { category: draft.category, ownerId: draft.ownerId } : {}),
       };
       if (draft.id) await updateTask(draft.id, payload);
       else await createTask(payload);
@@ -162,7 +148,7 @@ export default function DailySprintPage() {
       setSubmitted(true);
       toast(
         result.onTime
-          ? "Sprint submitted on time. The on-time XP is pending PM verification."
+          ? "Sprint submitted on time. Your on-time XP was added."
           : "Sprint recorded after the cutoff. Your streak is updated, but no on-time XP.",
         result.onTime ? "success" : "info",
       );
@@ -241,8 +227,6 @@ export default function DailySprintPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className={x.done ? "text-muted line-through" : "font-medium"}>{x.title}</span>
-                          {x.category && <Badge tone={x.category === "SBU" ? "purple" : "blue"}>{x.category === "SBU" ? "SBU" : "RND"}</Badge>}
-                          {x.ownerName && <Badge>{x.ownerName}</Badge>}
                           {x.carriedFromId && <Badge tone="amber">Carried forward</Badge>}
                         </div>
                         {x.description && <p className="text-sm text-muted">{x.description}</p>}
@@ -255,7 +239,7 @@ export default function DailySprintPage() {
                           </p>
                         )}
                       </div>
-                      <Button size="sm" variant="ghost" aria-label={`Edit ${x.title}`} onClick={() => { setActionError(""); setDraft({ id: x.id, title: x.title, description: x.description, category: x.category ?? "LND", ownerId: x.ownerId ?? "", plannedHours: x.plannedHours, actualHours: x.actualHours, blocker: x.blocker }); }}>
+                      <Button size="sm" variant="ghost" aria-label={`Edit ${x.title}`} onClick={() => { setActionError(""); setDraft({ id: x.id, title: x.title, description: x.description, plannedHours: x.plannedHours, actualHours: x.actualHours, blocker: x.blocker }); }}>
                         <Pencil className="h-4 w-4" />
                       </Button>
                       <Button size="sm" variant="ghost" aria-label={`Delete ${x.title}`} onClick={() => setToDelete(x)}>
@@ -389,22 +373,6 @@ export default function DailySprintPage() {
               <Textarea id="td" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Category" htmlFor="tc">
-                <Select id="tc" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value as SprintTaskCategory, ownerId: "" })}>
-                  <option value="LND">RND</option>
-                  <option value="SBU">SBU</option>
-                </Select>
-              </Field>
-              <Field label={draft.category === "SBU" ? "Which SBU?" : "Which RND?"} htmlFor="to" hint="Choose who this task was done for. Leave empty for your own work.">
-                <Select id="to" value={draft.ownerId} onChange={(e) => setDraft({ ...draft, ownerId: e.target.value })}>
-                  <option value="">For myself</option>
-                  {ownersByKind[draft.category].map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
               <Field label="Planned hours" htmlFor="tph">
                 <Input id="tph" type="number" min={0} step={0.5} value={draft.plannedHours} onChange={(e) => setDraft({ ...draft, plannedHours: Number(e.target.value) })} />
               </Field>

@@ -45,6 +45,14 @@ Constraints from the SRS that these decisions respect:
 - **Workers:** AI, ERP/Teams sync, PDF and mail run as durable jobs with status, timeout, retry and
   stale-result checks. In-memory events alone are not enough.
 - **Outbox:** domain state and its outbox event are committed together; consumers deduplicate.
+  Today only `identity` writes `OutboxEvent` rows (account and sign-in events) and no module reads
+  them yet. The sprint module no longer writes any: its XP is awarded through growth-core's exported
+  service inside the submission's transaction.
+- **Scheduled jobs:** the API itself runs three jobs with `@nestjs/schedule` (`ScheduledJobsService`):
+  the assessment sweep every 10 minutes, the archive of departed users at 00:05 and the nightly
+  streak and badge check at 00:10 (Asia/Dhaka). `SCHEDULED_JOBS=off` stops all three, and the cron
+  texts are set in `ASSESSMENT_SWEEP_CRON`, `ARCHIVE_DEPARTED_CRON` and `NIGHTLY_GROWTH_CRON`.
+  There are no separate worker processes or CLI scripts for them, and the ERP sync is not scheduled.
 - **Environments:** dev / test / staging / production are isolated with separate credentials; no
   production resets or seeds; tests run on real PostgreSQL, not SQLite.
 - **Neon + Prisma:** pinned versions and lockfiles; pooled connection at runtime, direct connection
@@ -549,3 +557,4 @@ Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQub
 | 2026-12-05 | Section 3.1 lists the modules added after the first skeletons: `course` and `course-roadmap` (E04, owner Hridrita), `ai-assessment` (E11, owner Isfak) and `policy` (already listed). |
 | 2026-12-10 | 4.3 rewritten: every PM of a workspace views and manages every user and team of that workspace; `User.pmId` only records who created the user (`managedByYou` is always `true`); PM notices go to every PM of the workspace. |
 | 2026-12-13 | The browser mock store (`apps/web/src/lib/mock`, localStorage key `bs23-workspace-db`) was removed. The web shows API data only: the shell, the landing page and the dashboard read the signed-in account from `GET /auth/me`, "Reset demo data", the browser archive sweep and the browser stale-approval alert are gone, and the old localStorage keys are deleted on load. |
+| 2026-12-26 | Pilot cleanup finished (PR #67). The sprint task owner and category, the sprint notices, the outbox write of the sprint module and the unused code and schema are gone; migration `20261226090000_drop_unused_schema` drops the tables, columns and enum values and deletes the cancelled lesson quiz AI tasks. The API runs the assessment sweep, the archive of departed users and the nightly streak and badge check itself (`@nestjs/schedule`); the `assessment:worker` and the CLI scripts were removed. Completing the last lesson of a module marks it `MASTERED` and awards the module XP at once, and a confirmed course final with the verdict `READY_FOR_INDUSTRY` awards the final XP at once (each once; a PM can reverse it). Kudos XP still waits for a PM. CI also runs `knip`, `knip --production` and the license check. |

@@ -9,7 +9,7 @@ import { PrismaModule } from '../../prisma/prisma.module.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ensureTestJwtSecrets } from '../growth-core/testing/test-env.js';
 import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
-import type { RequestUser } from '../growth-core/index.js';
+import type { RequestUser } from '../growth-core/http/actor.js';
 import { parseDay } from '../growth-core/time/org-time.js';
 import { EngagementModule } from './engagement.module.js';
 import { configureApp } from '../../config/configure-app.js';

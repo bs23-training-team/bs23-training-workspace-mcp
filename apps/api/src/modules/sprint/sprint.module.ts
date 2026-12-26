@@ -1,12 +1,11 @@
 import { Module } from '@nestjs/common';
 import { IdentityModule } from '../identity/identity.module.js';
 import { CALENDAR } from './ports/calendar.port.js';
-import { NOTIFICATIONS } from './ports/notification.port.js';
 import { XP_LEDGER } from './ports/xp-ledger.port.js';
 import { GROWTH_TRIGGER } from './ports/growth-trigger.port.js';
 import { GrowthSprintTrigger, GrowthXpLedger } from './ports/growth-ports.js';
 import { GrowthCoreModule } from '../growth-core/index.js';
-import { OutboxNotification, PrismaCalendar } from './ports/local-ports.js';
+import { PrismaCalendar } from './ports/local-ports.js';
 import { SprintActorGuard } from './http/actor.guard.js';
 import { PmReportsController } from './pm-reports.controller.js';
 import { PmSheetController } from './pm-sheet.controller.js';
@@ -50,9 +49,8 @@ import { CLOCK, systemClock } from './time/clock.port.js';
     // E09's reward core: the on-time sprint XP, and the streak and badge re-check after a sprint.
     { provide: XP_LEDGER, useClass: GrowthXpLedger },
     { provide: GROWTH_TRIGGER, useClass: GrowthSprintTrigger },
-    { provide: NOTIFICATIONS, useClass: OutboxNotification },
     { provide: CALENDAR, useClass: PrismaCalendar },
   ],
-  exports: [CLOCK, XP_LEDGER, NOTIFICATIONS, CALENDAR, IdentityModule],
+  exports: [CLOCK, XP_LEDGER, CALENDAR, IdentityModule],
 })
 export class SprintModule {}

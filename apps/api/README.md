@@ -28,6 +28,25 @@ variable is missing.
 | `DIRECT_URL` | Prisma CLI (migrations) | On Neon: the **direct** (non-pooled) connection string |
 | `REDIS_URL` | background jobs (coming later) | |
 | `PORT` | HTTP server | default 4000 |
+| `SCHEDULED_JOBS` | background jobs | `off` starts none of the jobs below; anything else, or unset, leaves them on. Tests run with `off` |
+| `ASSESSMENT_SWEEP_CRON` | background jobs | default `*/10 * * * *` (every 10 minutes) |
+| `ARCHIVE_DEPARTED_CRON` | background jobs | default `5 0 * * *` (00:05 Asia/Dhaka) |
+| `NIGHTLY_GROWTH_CRON` | background jobs | default `10 0 * * *` (00:10 Asia/Dhaka) |
+
+### Background jobs
+
+The API runs three jobs itself (`src/scheduler/`, `@nestjs/schedule`). No separate worker, cron service or script is needed.
+
+| Job | Default time | What it does |
+|---|---|---|
+| Assessment deadline sweep | every 10 minutes | submits every skill assessment that is in progress and past its deadline (`ExpertiseSubmissionJob.sweep`) |
+| Archive departed users | 00:05 Asia/Dhaka | archives the users past their departure date, signs them out and cancels their unused reset links (`archiveDepartedUsers`) |
+| Nightly streak and badge check | 00:10 Asia/Dhaka | recalculates the streak of every active user and re-checks their automatic badges (`GrowthTriggersService.nightly`) |
+
+Each run logs its start, its result counts and any error (the error class and code only, never data from a row). A failed run does not
+stop the next one, and a run that starts while the previous one is still going is skipped. The jobs are safe to run twice, so a second API
+instance would only repeat the work; set `SCHEDULED_JOBS=off` on it. The sweep wakes the database every 10 minutes, so check the
+database host's usage after turning it on. The ERP sync is not scheduled: the ERP client is not connected.
 
 ## Database (Prisma 7)
 
@@ -70,6 +89,7 @@ src/
   app.module.ts           root module (config, prisma, health, then your module)
   config/                 environment validation
   prisma/                 PrismaService (shared DB client)
+  scheduler/              the background jobs (deadline sweep, departed user archive, nightly streak and badge check)
   health/                 /health/live and /health/ready (E11)
   modules/<module>/       your module: controller, service, DTOs, tests
   generated/              Prisma client (generated, not committed)

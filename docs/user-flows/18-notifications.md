@@ -40,6 +40,8 @@ A trainee has no preferences and always gets every notice. Preference routes are
 
 Who writes notices (examples verified in code): About you submitted, course ready, AI task failed, Progress Check assigned and handed in, Final assessment result, XP decisions, kudos, password change and reset (security category), course assigned.
 
+The sprint has no notice of its own except the "XP decisions" notice a trainee gets when a PM reverses the on-time sprint XP. The categories "Sprint awaiting review" and "Sprint verified" were removed (E11): nothing ever sent them, and the PM settings list lost their check box (it has six). A notice or a saved switch that still carries one of those two names loads as before: an unknown category in an old row is shown as it is and does not break the list.
+
 ## Source
 
 - Web: `apps/web/src/features/notifications/components/notification-bell.tsx` (20 second poll), `notification-preferences-card.tsx`, `api.ts`; `features/shell/pages/SettingsPage.tsx`

@@ -114,10 +114,6 @@ export class RateLimitStore {
 
     constructor(private readonly maxKeys = 10_000) { }
 
-    get size(): number {
-        return this.buckets.size;
-    }
-
     hit(key: string, limit: number, windowMs: number, now = Date.now()): RateLimitResult {
         let bucket = this.buckets.get(key);
 

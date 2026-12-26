@@ -47,7 +47,7 @@ describe('ReportsAggregator', () => {
     expect(evidence.sections[6]?.lines[0]?.source).toBe('unavailable');
     expect(evidence.visualSummary).toEqual({
       contentCompletionPct: 0,
-      verifiedMasteryPct: 0,
+      modulesMasteredPct: 0,
       assessmentAveragePct: null,
       finalResultsCount: 0,
       sprintOnTimeRatePct: null,
@@ -130,7 +130,7 @@ describe('ReportsAggregator', () => {
 
     expect(evidence.visualSummary).toEqual({
       contentCompletionPct: 75,
-      verifiedMasteryPct: 50,
+      modulesMasteredPct: 50,
       assessmentAveragePct: 88,
       finalResultsCount: 1,
       sprintOnTimeRatePct: 50,

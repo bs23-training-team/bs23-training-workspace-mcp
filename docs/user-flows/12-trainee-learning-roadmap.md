@@ -8,7 +8,7 @@ sequenceDiagram
     participant W as Web /trainee/roadmap (pages under /trainee/roadmap/:courseId)
     participant C as API /courses (CourseController)
     participant L as API /learning (LearningController)
-    participant D as DB (CourseAssignment, LessonProgress, CompletionEvent)
+    participant D as DB (CourseAssignment, LessonProgress, CompletionEvent, LearnerTopicState, XpEvent)
 
     T->>W: Open My roadmap
     W->>C: GET /courses/assigned/ids (Roles USER)
@@ -47,8 +47,10 @@ sequenceDiagram
     else OK
         L->>D: Transaction (one writer per learner): LessonProgress (first time only), CompletionEvent LESSON_COMPLETED
         L->>D: If this was the first completion: ensureForLearner (the final assessment, see 13)
+        L->>D: If it was the last open lesson of the module (any order): LearnerTopicState MASTERED and CompletionEvent TOPIC_MASTERED, in the same transaction
+        L->>D: After the commit, once for this learner and module: XpEvent VERIFIED_MODULE, AWARDED at once (through growth-core's RewardService, see 17)
         L-->>W: completed, completedAt
-        Note over W: A second press changes nothing: the first completion time is kept.
+        Note over W: A second press changes nothing: the first completion time is kept, and no second mastery or XP is written. A failure to add the XP is logged and the lesson stays completed.
     end
 ```
 
@@ -64,7 +66,7 @@ flowchart LR
     S["Topic state SELF_DONE or SKIPPED"] --> NO["Never unlocks the next module"]
 ```
 
-Facts from `course/module-unlock.ts`: only a completed lesson counts. A PM never meets the lock (the PM pages `/pm/courses/:courseId/...` read the course directly). No route sets a topic state any more (`PUT /learning/topics/:moduleId/state` was removed). A state already stored in `LearnerTopicState` stays as it is and the roadmap still reads it.
+Facts from `course/module-unlock.ts`: only a completed lesson counts. A PM never meets the lock (the PM pages `/pm/courses/:courseId/...` read the course directly). No route sets a topic state (`PUT /learning/topics/:moduleId/state` was removed). Learning itself sets the state `MASTERED` and writes one `TOPIC_MASTERED` completion event at the moment the last lesson of a module is completed (a module with no lessons is never mastered this way). A PM reversing the module XP on the Gamification page takes back only the XP; the topic stays mastered, and the same learner never gets the module XP a second time. Module XP and mastery are not added for modules that were finished before this change. The roadmap and the PM's learner view read the state: the trainee roadmap shows lesson progress, the PM's learner view shows "Mastered", the "Modules mastered" count and "Modules mastered %". A state already stored as `SELF_DONE` or `SKIPPED` stays as it is.
 
 There is no route that reads every course of a trainee at once: the web reads one course at a time (`GET /learning/roadmap/:courseId`). `LearningService.getRoadmap` (all assigned courses) stays for the trainee dashboard, the user summary and the PM's learner roadmap below.
 

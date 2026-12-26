@@ -125,6 +125,9 @@ describe.skipIf(!url)('course final assessment against PostgreSQL', () => {
         await prisma.lessonContent.deleteMany({ where });
         await prisma.courseModule.deleteMany({ where });
         await prisma.course.deleteMany({ where });
+        await prisma.xpReview.deleteMany({ where });
+        await prisma.xpEvent.deleteMany({ where });
+        await prisma.xpRule.deleteMany({ where });
         await prisma.user.deleteMany({ where });
         await prisma.pm.deleteMany({ where });
         await prisma.workspace.delete({ where: { id: wsA } });

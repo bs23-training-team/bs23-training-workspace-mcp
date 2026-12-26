@@ -28,7 +28,7 @@ import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { AccountProvisioningService } from '../src/modules/identity/account-provisioning.service.js';
 import { IdentityService } from '../src/modules/identity/identity.service.js';
-import { archiveDepartedUsers, countDepartedUsers } from '../src/modules/identity/lifecycle.js';
+import { archiveDepartedUsers } from '../src/modules/identity/lifecycle.js';
 import type { MailService } from '../src/modules/identity/mail.service.js';
 import { hashPassword } from '../src/modules/identity/password.js';
 import { isEmailTriggerError, isUniqueViolation } from '../src/modules/identity/provisioning.js';
@@ -411,8 +411,7 @@ suite('identity against real PostgreSQL', () => {
             data: { workspaceId, userId: departedId, tokenHash: `e2e-${run}-${departedId}`, device: 'e2e', expiresAt: new Date(Date.now() + 3_600_000) },
         });
 
-        expect(await countDepartedUsers(prisma)).toBeGreaterThanOrEqual(1);
-        await archiveDepartedUsers(prisma);
+        expect((await archiveDepartedUsers(prisma)).archived).toBeGreaterThanOrEqual(1);
 
         const departed = await prisma.user.findUniqueOrThrow({ where: { userId: departedId } });
         expect(departed.archivedAt).not.toBeNull();

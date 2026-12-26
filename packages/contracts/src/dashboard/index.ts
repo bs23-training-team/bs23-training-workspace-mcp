@@ -59,7 +59,7 @@ export interface DashboardFinalAssessmentItem {
   score: number | null;
 }
 
-export interface DashboardFinalAssessments {
+interface DashboardFinalAssessments {
   /** Every assessment of the caller. `items` holds the newest 5. */
   total: number;
   /** Assigned or in progress. */

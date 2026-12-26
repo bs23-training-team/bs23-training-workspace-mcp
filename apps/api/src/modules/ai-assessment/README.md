@@ -37,6 +37,7 @@ return `403` to a PM.
 - The number of questions follows the amount of work found: weekly 3 to 8, monthly 6 to 15 (base 3 weekly or 6 monthly, plus one per 3 work items), at 5 minutes per question (the AI may change the time). A request may carry at most 20 questions. A score of 70
   or more is `READY_FOR_INDUSTRY`, otherwise `NEED_IMPROVEMENT`.
 - Proctoring events are capped at 200 per assessment.
+- When a PM confirms the grades of a **course final** (`POST /pm/ai-assessment/assessments/:id/confirm`) and the verdict is `READY_FOR_INDUSTRY` (70 points or more), `FinalAssessmentService.confirm` reports it to growth-core's exported `RewardService`, which adds the course-final XP at once, once per learner and final assessment. A lower verdict gives no XP. A failure to add the XP is logged and the confirm stands. The Progress Check above gives no XP.
 
 ## Environment
 

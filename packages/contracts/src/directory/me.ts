@@ -26,12 +26,6 @@ export interface MyDirectoryResponse {
   onboardDate: string;
 }
 
-/** Body of PUT /directory/me. */
-export interface UpdateMyProfileRequest {
-  name: string;
-  bio: string;
-}
-
 /** What a PM sees about themself on Settings > Account (GET and PUT /directory/pm-me). A PM changes only `name` and `bio`. */
 export interface MyPmProfileResponse {
   pmId: string;

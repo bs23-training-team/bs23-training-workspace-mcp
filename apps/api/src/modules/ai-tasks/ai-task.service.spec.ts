@@ -539,7 +539,7 @@ describe('AiTaskService handler hooks on cancel and requeue', () => {
 describe('AiTaskService for a kind with no handler', () => {
   it('requeue refuses it before changing anything', async () => {
     const { aiTask, service, events } = setup();
-    aiTask.findFirst.mockResolvedValue(task({ kind: 'LESSON_QUIZ', status: 'CANCELLED' }));
+    aiTask.findFirst.mockResolvedValue(task({ kind: 'COURSE_LESSON', status: 'CANCELLED' }));
     expect(await service.requeue(actor, 'A1')).toMatchObject({ ok: false, code: 'unsupported_kind' });
     expect(aiTask.updateMany).not.toHaveBeenCalled();
     expect(events()).toEqual([]);
@@ -547,7 +547,7 @@ describe('AiTaskService for a kind with no handler', () => {
 
   it('claim refuses it and leaves the task alone', async () => {
     const { aiTask, service, events } = setup();
-    aiTask.findFirst.mockResolvedValue(task({ kind: 'LESSON_QUIZ', status: 'QUEUED' }));
+    aiTask.findFirst.mockResolvedValue(task({ kind: 'COURSE_LESSON', status: 'QUEUED' }));
     expect(await service.claim(actor, 'A1')).toMatchObject({ ok: false, code: 'unsupported_kind' });
     expect(aiTask.updateMany).not.toHaveBeenCalled();
     expect(events()).toEqual([]);
@@ -559,7 +559,7 @@ describe('AiTaskService for a kind with no handler', () => {
     aiTask.findMany.mockResolvedValue([]);
     await service.list(actor);
     expect(aiTask.findMany.mock.calls[0][0].where.kind).toEqual({ in: ['QUESTION_SET'] });
-    await service.list(actor, { kind: 'LESSON_QUIZ' });
+    await service.list(actor, { kind: 'COURSE_LESSON' });
     expect(aiTask.findMany.mock.calls[1][0].where.kind).toEqual({ in: [] });
     await service.list(actor, { kind: 'QUESTION_SET' });
     expect(aiTask.findMany.mock.calls[2][0].where.kind).toBe('QUESTION_SET');

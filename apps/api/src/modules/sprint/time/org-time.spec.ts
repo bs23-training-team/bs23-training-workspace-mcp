@@ -1,19 +1,14 @@
 import {
   addDays,
-  cutoffMinutes,
   isBeforeCutoff,
-  isDayString,
   isMonday,
-  isReportVacationDay,
   isWeekend,
   orgToday,
   parseDay,
   previousDaySkippingWeekend,
-  reportWeekDays,
   reportWeekEnd,
   reportWeekStart,
   toOrgLocal,
-  weekDays,
   weekEnd,
   weekStart,
 } from './org-time.js';
@@ -33,19 +28,6 @@ describe('org-time', () => {
     it('refuses a day that is not a real date', () => {
       expect(() => parseDay('2026-02-30')).toThrow(/not a real calendar date/);
       expect(() => parseDay('2026-13-01')).toThrow(/not a real calendar date/);
-    });
-  });
-
-  describe('isDayString', () => {
-    it('accepts a real day', () => {
-      expect(isDayString('2026-11-23')).toBe(true);
-    });
-
-    it('refuses anything else', () => {
-      expect(isDayString('2026-02-30')).toBe(false);
-      expect(isDayString('nope')).toBe(false);
-      expect(isDayString(20261123)).toBe(false);
-      expect(isDayString(undefined)).toBe(false);
     });
   });
 
@@ -110,18 +92,6 @@ describe('org-time', () => {
       expect(weekStart('2026-11-30')).toBe('2026-11-30'); // the next Monday
     });
 
-    it('lists the seven days Monday first', () => {
-      expect(weekDays('2026-11-25')).toEqual([
-        '2026-11-23',
-        '2026-11-24',
-        '2026-11-25',
-        '2026-11-26',
-        '2026-11-27',
-        '2026-11-28',
-        '2026-11-29',
-      ]);
-    });
-
     it('knows Monday', () => {
       expect(isMonday('2026-11-23')).toBe(true);
       expect(isMonday('2026-11-24')).toBe(false);
@@ -167,31 +137,6 @@ describe('org-time', () => {
       expect(reportWeekEnd('2026-11-21')).toBe('2026-11-20'); // Saturday -> the Friday before
     });
 
-    it('has six active days, Sunday to Friday', () => {
-      expect(reportWeekDays('2026-11-23')).toEqual([
-        '2026-11-22', // Sunday
-        '2026-11-23', // Monday
-        '2026-11-24', // Tuesday
-        '2026-11-25', // Wednesday
-        '2026-11-26', // Thursday
-        '2026-11-27', // Friday
-      ]);
-    });
-
-    it('never includes a Saturday in its active days', () => {
-      const days = reportWeekDays('2026-11-23');
-      expect(days).not.toContain('2026-11-21');
-      expect(days).not.toContain('2026-11-28');
-    });
-
-    it('knows Saturday is the one vacation day', () => {
-      expect(isReportVacationDay('2026-11-21')).toBe(true); // Saturday
-      expect(isReportVacationDay('2026-11-28')).toBe(true); // Saturday
-      expect(isReportVacationDay('2026-11-22')).toBe(false); // Sunday
-      expect(isReportVacationDay('2026-11-23')).toBe(false); // Monday
-      expect(isReportVacationDay('2026-11-27')).toBe(false); // Friday
-    });
-
     it('is not the sprint week: the sprint week still starts on a Monday', () => {
       expect(weekStart('2026-11-23')).toBe('2026-11-23'); // Monday
       expect(weekEnd('2026-11-23')).toBe('2026-11-29'); // the Sunday
@@ -202,11 +147,11 @@ describe('org-time', () => {
     it('keeps the sprint weekend as it was: Friday and Saturday', () => {
       expect(isWeekend('2026-11-27')).toBe(true); // Friday
       expect(isWeekend('2026-11-28')).toBe(true); // Saturday
-      expect(isReportVacationDay('2026-11-27')).toBe(false); // Friday is a report day
     });
   });
 
-  describe('previousDaySkippingWeekend', () => {    it('steps back one day normally', () => {
+  describe('previousDaySkippingWeekend', () => {
+    it('steps back one day normally', () => {
       expect(previousDaySkippingWeekend('2026-11-24')).toBe('2026-11-23'); // Tuesday -> Monday
       expect(previousDaySkippingWeekend('2026-11-27')).toBe('2026-11-26'); // Friday -> Thursday
     });
@@ -257,20 +202,6 @@ describe('org-time', () => {
       expect(() => isBeforeCutoff(new Date(), '10:00:00')).toThrow(/expected HH:MM/);
       expect(() => isBeforeCutoff(new Date(), '25:00')).toThrow(/expected HH:MM/);
       expect(() => isBeforeCutoff(new Date(), '')).toThrow(/expected HH:MM/);
-    });
-  });
-
-  describe('cutoffMinutes', () => {
-    it('counts minutes after midnight', () => {
-      expect(cutoffMinutes('00:00')).toBe(0);
-      expect(cutoffMinutes('10:00')).toBe(600);
-      expect(cutoffMinutes('09:59')).toBe(599);
-      expect(cutoffMinutes('23:59')).toBe(1439);
-    });
-
-    it('refuses a bad format', () => {
-      expect(() => cutoffMinutes('9:00')).toThrow(/expected HH:MM/);
-      expect(() => cutoffMinutes('10:60')).toThrow(/expected HH:MM/);
     });
   });
 });

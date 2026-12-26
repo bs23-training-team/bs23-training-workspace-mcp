@@ -212,6 +212,7 @@ export function AppShell({ role, children }: { role: Role; children: ReactNode }
           {!hideNav && <NotificationBell key={user.id} userId={user.id} showAssessment={role === "PM"} />}
           <div className="relative" ref={menuRef}>
             <button onClick={() => setMenu((m) => !m)} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-100" aria-haspopup="menu" aria-expanded={menu}>
+              <span className="sr-only">Account menu</span>
               <Avatar name={pmProfile?.name ?? user.name} src={pmProfile?.photoPath ?? undefined} size={32} />
               <span className="hidden text-left sm:block">
                 <span className="block text-sm font-medium leading-tight">{pmProfile?.name ?? user.name}</span>

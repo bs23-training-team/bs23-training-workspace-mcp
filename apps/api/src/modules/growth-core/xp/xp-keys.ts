@@ -3,7 +3,7 @@
  * same fact twice must always build the same key and creates one event, never two.
  *
  * Formats:
- *   sprint:<userId>:<day>        module:<userId>:<topicId>      final:<userId>:<setId>
+ *   sprint:<userId>:<day>        module:<userId>:<moduleId>     final:<userId>:<finalAssessmentId>
  *   kudos:<kudosId>              quest:<questId>:<userId>       manual:<uuid>
  */
 
@@ -28,12 +28,12 @@ export function sprintKey(userId: string, day: DayString): string {
   return `sprint:${part('userId', userId)}:${day}`;
 }
 
-export function moduleKey(userId: string, topicId: string): string {
-  return `module:${part('userId', userId)}:${part('topicId', topicId)}`;
+export function moduleKey(userId: string, moduleId: string): string {
+  return `module:${part('userId', userId)}:${part('moduleId', moduleId)}`;
 }
 
-export function finalAssessmentKey(userId: string, questionSetId: string): string {
-  return `final:${part('userId', userId)}:${part('questionSetId', questionSetId)}`;
+export function finalAssessmentKey(userId: string, finalAssessmentId: string): string {
+  return `final:${part('userId', userId)}:${part('finalAssessmentId', finalAssessmentId)}`;
 }
 
 export function kudosKey(kudosId: string): string {

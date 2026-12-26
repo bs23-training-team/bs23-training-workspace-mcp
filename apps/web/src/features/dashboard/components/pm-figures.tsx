@@ -21,7 +21,7 @@ function Tile({ label, value, tone, hint }: { label: string; value: ReactNode; t
     <div className={cn("rounded-lg px-3 py-2.5", TONES[tone])}>
       <p className="text-2xl font-semibold leading-tight tabular-nums">{value}</p>
       <p className="mt-0.5 text-xs font-medium">{label}</p>
-      {hint && <p className="text-[11px] opacity-80">{hint}</p>}
+      {hint && <p className="text-[11px]">{hint}</p>}
     </div>
   );
 }

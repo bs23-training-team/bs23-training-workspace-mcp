@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EMAIL } from './user-edit.service.js';
-import { EMAIL_RE } from '../reports/reports.validation.js';
 
-// The pattern that was in both files before it was rewritten to avoid repeated backtracking.
+// The pattern that was in the directory and the reports module before it was rewritten to avoid repeated backtracking.
 const OLD = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const SAMPLES = [
@@ -22,10 +21,9 @@ function fuzz(count: number): string[] {
   });
 }
 
-describe.each([
-  ['directory EMAIL', EMAIL],
-  ['reports EMAIL_RE', EMAIL_RE],
-])('%s matches exactly what the old pattern matched', (_name, pattern) => {
+describe('the directory EMAIL pattern matches exactly what the old pattern matched', () => {
+  const pattern = EMAIL;
+
   it('agrees on fixed samples', () => {
     for (const sample of SAMPLES) expect(pattern.test(sample), JSON.stringify(sample)).toBe(OLD.test(sample));
   });

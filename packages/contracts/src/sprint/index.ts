@@ -30,7 +30,7 @@
 // -----------------------------------------------------------------------------
 
 /** Where a number came from, so the UI can label it. */
-export type SprintSource = 'TASK' | 'SUBMISSION' | 'DERIVED' | 'MISSING';
+type SprintSource = 'TASK' | 'SUBMISSION' | 'DERIVED' | 'MISSING';
 
 /**
  * A number that knows where it came from.
@@ -48,10 +48,6 @@ export interface SprintFigure {
 // The board (U2) and the tasks (U3, U4)
 // -----------------------------------------------------------------------------
 
-/** The kind of owner a task can be done for. The same words as the `TaskCategory` enum. */
-export const SPRINT_TASK_CATEGORIES = ['LND', 'SBU'] as const;
-export type SprintTaskCategory = (typeof SPRINT_TASK_CATEGORIES)[number];
-
 /** One task on the board. */
 export interface SprintTaskView {
   id: string;
@@ -63,11 +59,6 @@ export interface SprintTaskView {
   actualHours: number;
   blocker: string;
   done: boolean;
-  /** 'LND' or 'SBU' for a task done for someone else; null for a task done for oneself. */
-  category: SprintTaskCategory | null;
-  /** The owner the task was done for; null for a task done for oneself. */
-  ownerId: string | null;
-  ownerName: string | null;
   /** The id of the task this one was carried forward from, when it was. */
   carriedFromId: string | null;
   createdAt: string;
@@ -87,20 +78,12 @@ export interface SprintBoardView {
   carryCandidates: SprintTaskView[];
 }
 
-/** The owners a task can be done for. */
-export interface TaskOwnerView {
-  id: string;
-  name: string;
-  kind: SprintTaskCategory;
-  email: string;
-}
-
 // -----------------------------------------------------------------------------
 // The summary (U7) and the history (U9)
 // -----------------------------------------------------------------------------
 
 /** One day of the two-week summary. */
-export interface SprintSummaryDay {
+interface SprintSummaryDay {
   date: string;
   /** True when the day was submitted. */
   submitted: boolean;
@@ -255,7 +238,7 @@ export const SPRINT_SHEET_COLUMNS = [
 export type SprintSheetColumn = (typeof SPRINT_SHEET_COLUMNS)[number];
 
 /** Where a cell's value came from. */
-export type SprintCellSource = 'DERIVED' | 'STORED' | 'EMPTY';
+type SprintCellSource = 'DERIVED' | 'STORED' | 'EMPTY';
 
 /** One sprint week of a team. */
 export interface SprintWeekView {
@@ -353,85 +336,4 @@ export interface SprintSavedCellView {
   value: string;
   /** The version after this edit. It goes up by one every time. */
   version: number;
-}
-
-// -----------------------------------------------------------------------------
-// The cross-module payloads
-// -----------------------------------------------------------------------------
-
-/**
- * The outbox event types the sprint module emits. The owning module reads them by type.
- *
- * These are the **only** channels the sprint module uses to reach another module's tables
- * (architecture.md section 3.3, rule 5). It never writes `Notification` or
- * `XpEvent` directly.
- */
-export const SPRINT_OUTBOX_TYPES = {
-  /** -> E09 (growth-core): the on-time sprint XP award. */
-  xpOnTimeSprint: 'xp.sprint_on_time',
-  /** -> E01 (the notification worker): the sprint notices. */
-  notification: 'notification.sprint',
-} as const;
-
-export type SprintOutboxType = (typeof SPRINT_OUTBOX_TYPES)[keyof typeof SPRINT_OUTBOX_TYPES];
-
-/** Who a sprint notice is for. */
-export type SprintNoticeRecipient =
-  | { kind: 'PM'; pmId: string }
-  | { kind: 'USER'; userId: string };
-
-/** The notice categories the sprint module uses. Treat them as shared constants. */
-export const SPRINT_NOTICE_CATEGORIES = ['Sprint awaiting review', 'Sprint verified'] as const;
-export type SprintNoticeCategory = (typeof SPRINT_NOTICE_CATEGORIES)[number];
-
-/** The payload of a `notification.sprint` outbox event. */
-export interface SprintNotificationPayload {
-  recipient: SprintNoticeRecipient;
-  category: SprintNoticeCategory;
-  title: string;
-  message: string;
-  link: string | null;
-}
-
-/** The payload of an `xp.sprint_on_time` outbox event. */
-export interface SprintXpAwardPayload {
-  userId: string;
-  /** The org-local day of the submission, 'YYYY-MM-DD'. */
-  day: string;
-  amount: number;
-  submissionId: string;
-  source: 'ON_TIME_SPRINT';
-  /** `sprint:<userId>:<day>` — unique per workspace, so a retry cannot double-count. */
-  key: string;
-}
-
-/**
- * The working-day rule the sprint module asks E07 for.
- *
- * The sprint module calls this port in exactly two places (carry-forward and the board), and
- * swaps the implementation when E07's shared calendar service ships.
- */
-export interface SprintCalendarPort {
-  /** The last working day strictly before `day`, or null when there is none. */
-  previousWorkingDay(workspaceId: string, day: string): Promise<string | null>;
-  /** True when the day is a working day (not a weekend, not a public holiday). */
-  isWorkingDay(workspaceId: string, day: string): Promise<boolean>;
-}
-
-/**
- * The XP the sprint module hands to E09.
- *
- * `XpEvent` belongs to E09, so the sprint module does not write it; it calls this port inside
- * the submission's transaction.
- */
-export interface SprintXpLedgerPort {
-  /** Awards XP for an on-time sprint submission. */
-  awardOnTimeSprint(input: {
-    workspaceId: string;
-    userId: string;
-    /** The org-local day of the submission, 'YYYY-MM-DD'. */
-    day: string;
-    amount: number;
-    submissionId: string;
-  }): Promise<void>;
 }
