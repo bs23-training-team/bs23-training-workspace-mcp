@@ -120,7 +120,7 @@ suite('growth and engagement: any PM manages every user of the workspace (real P
     ledger = new XpLedgerService(prisma);
     const levels = new LevelsService(prisma, notices);
     adjust = new XpAdjustmentService(prisma, ledger, clock);
-    review = new XpReviewService(prisma, notices, ledger, levels);
+    review = new XpReviewService(prisma, notices, ledger, levels, new XpRulesService(prisma));
     streaks = new StreakService(prisma, new FakeSprintSource(), new FakeCalendarSource(), clock, NO_STREAK_MILESTONES);
     badges = new BadgesService(prisma, notices, streaks, new FakeKudosPort(), clock);
     quests = new QuestsService(prisma, ledger, levels, clock);

@@ -92,6 +92,12 @@ export interface DecideXpResponse {
   eventId: string;
   fromStatus: XpStatus;
   toStatus: XpStatus;
+  /** The XP amount of the event after the decision (the base amount times the multiplier when pending or held XP was awarded). */
+  amount: number;
+  /** The amount the event was created with. */
+  baseAmount: number;
+  /** The PM review multiplier that was applied (1 when none). */
+  multiplier: number;
 }
 
 /** Body of POST /pm/xp-adjustments. A whole number that is not 0; the total can never go below 0. */
