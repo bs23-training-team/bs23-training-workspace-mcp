@@ -117,7 +117,6 @@ suite('reports against real PostgreSQL', () => {
   });
 
   afterAll(async () => {
-    await prisma.reportFile.deleteMany({ where: { workspaceId } });
     await prisma.reportVersion.deleteMany({ where: { workspaceId } });
     await prisma.report.deleteMany({ where: { workspaceId } });
     await prisma.notification.deleteMany({ where: { workspaceId } });
@@ -174,9 +173,6 @@ suite('reports against real PostgreSQL', () => {
     const live = await service.getMyLiveReport(userActor);
     expect(live.sections.length).toBeGreaterThan(0);
     expect(live.sections.every((s) => !s.pmNote)).toBe(true);
-
-    const pdf = await service.generatePdfRecord(pmActor, prepared.id, v1.id);
-    expect(pdf.filePath).toBe(`reports/${userId}_weekly_2026-11-01_2026-11-07.pdf`);
   });
 
   it('a trainee sees only their own published versions, newest first, and every publish sends "Report published"', async () => {
@@ -214,7 +210,7 @@ suite('reports against real PostgreSQL', () => {
     const list = (await service.listMyPublishedReports(userActor)).items;
     expect(list).toHaveLength(before.length + 1);
     expect(list[0]).toMatchObject({ versionId: draft.id, reportId: report.id, version: '1.0', periodType: 'WEEKLY', periodStart: '2026-11-08', periodEnd: '2026-11-14', publishedByName: 'Reports PM' });
-    expect(list.map((i) => i.publishedAt)).toEqual([...list.map((i) => i.publishedAt)].sort().reverse());
+    expect(list.map((i) => i.publishedAt)).toEqual(list.map((i) => i.publishedAt).sort().reverse());
     const opened = await service.getMyPublishedReport(userActor, draft.id);
     expect(opened.sections[0]?.pmNote).toBe('First draft');
     expect(Object.keys(opened)).not.toContain('note');

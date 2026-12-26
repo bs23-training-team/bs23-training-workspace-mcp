@@ -28,7 +28,6 @@ describe('ReportsService', () => {
     createVersionAndUpdateReport: vi.fn(),
     markVersionPublished: vi.fn(),
     findVersionForReport: vi.fn(),
-    createReportFile: vi.fn(),
     findPublishedVersionsOf: vi.fn(),
     findPublishedVersionOf: vi.fn(),
   };
@@ -166,28 +165,6 @@ describe('ReportsService', () => {
     );
     expect(result.version).toBe('2.0');
     expect(result.publishedAt).not.toBeNull();
-  });
-
-  it('generates PDF metadata with the PRD filename format (FR-RPT-05)', async () => {
-    repo.findScopedReportById.mockResolvedValue({
-      id: 'rep-1',
-      userId: 'BS23001',
-      periodType: 'MONTHLY',
-      periodStart: new Date('2026-11-01'),
-      periodEnd: new Date('2026-11-30'),
-      reportVersions: [],
-    });
-    repo.findVersionForReport.mockResolvedValue({ id: 'v1' });
-    repo.createReportFile.mockResolvedValue({
-      id: 'file-1',
-      versionId: 'v1',
-      filePath: 'reports/BS23001_monthly_2026-11-01_2026-11-30.pdf',
-      generatedById: 'PM001',
-      generatedAt: new Date('2026-11-20T10:00:00Z'),
-    });
-
-    const file = await service.generatePdfRecord(pmActor, 'rep-1', 'v1');
-    expect(file.filePath).toBe('reports/BS23001_monthly_2026-11-01_2026-11-30.pdf');
   });
 
   describe('the "Report published" notice', () => {

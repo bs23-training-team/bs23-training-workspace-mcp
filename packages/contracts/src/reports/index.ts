@@ -60,14 +60,6 @@ export interface ReportVersionDetail extends ReportVersionSummary {
   sections: ReportSectionData[];
 }
 
-export interface ReportFileDto {
-  id: string;
-  versionId: string;
-  filePath: string;
-  generatedById: string;
-  generatedAt: string;
-}
-
 interface ReportUserSummary {
   userId: string;
   name: string;

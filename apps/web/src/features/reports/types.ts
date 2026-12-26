@@ -12,7 +12,6 @@ export {
   type PmReportRecord,
   type PmReportResponse,
   type ReportDailyLatePoint,
-  type ReportFileDto,
   type ReportPeriodTypeDto as ReportPeriodType,
   type ReportSectionData,
   type ReportSourceStatus as ReportLineSource,

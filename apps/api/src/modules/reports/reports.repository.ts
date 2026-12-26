@@ -208,20 +208,4 @@ export class ReportsRepository {
       },
     });
   }
-
-  createReportFile(params: {
-    workspaceId: string;
-    versionId: string;
-    filePath: string;
-    generatedById: string;
-  }) {
-    return this.prisma.reportFile.create({
-      data: {
-        workspaceId: params.workspaceId,
-        versionId: params.versionId,
-        filePath: params.filePath,
-        generatedById: params.generatedById,
-      },
-    });
-  }
 }

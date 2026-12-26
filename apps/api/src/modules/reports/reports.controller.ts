@@ -4,7 +4,6 @@ import type {
   PmReportResponse,
   PrepareReportInput,
   PublishReportInput,
-  ReportFileDto,
   ReportPeriodTypeDto,
   ReportVersionDetail,
   SaveReportVersionInput,
@@ -82,17 +81,6 @@ export class ReportsController {
     const actor = requirePmActor(req);
     return this.reports.publishReport(actor, reportId, body ?? {});
   }
-
-  @Post(':id/versions/:versionId/pdf')
-  generatePdf(
-    @Req() req: RequestWithActor,
-    @Param('id') reportId: string,
-    @Param('versionId') versionId: string,
-  ): Promise<ReportFileDto> {
-    const actor = requirePmActor(req);
-    return this.reports.generatePdfRecord(actor, reportId, versionId);
-  }
-
 }
 
 /**

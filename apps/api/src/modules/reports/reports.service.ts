@@ -9,7 +9,6 @@ import type {
   PmReportResponse,
   PrepareReportInput,
   PublishReportInput,
-  ReportFileDto,
   ReportPeriodTypeDto,
   ReportSectionData,
   ReportVersionDetail,
@@ -25,7 +24,6 @@ import type { PmActor, UserActor } from './reports.actor.js';
 import { ReportsAggregator } from './reports.aggregator.js';
 import { ReportsRepository, type OnPublished } from './reports.repository.js';
 import {
-  buildReportPdfFilePath,
   evaluateTrainingPeriod,
   canonicalSections,
   nextVersionString,
@@ -318,44 +316,6 @@ export class ReportsService {
         message: `Your ${PERIOD_WORDS[report.periodType] ?? 'training'} report for ${toIsoDate(report.periodStart)} to ${toIsoDate(report.periodEnd)} (version ${version.version}) was published.`,
         link: `/trainee/reports?version=${encodeURIComponent(version.id)}`,
       });
-  }
-
-  async generatePdfRecord(
-    actor: PmActor,
-    reportId: string,
-    versionId: string,
-  ): Promise<ReportFileDto> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
-    if (!report) {
-      throw new NotFoundException('Report not found in your scope.');
-    }
-
-    const version = await this.repo.findVersionForReport(actor.workspaceId, report.id, versionId);
-    if (!version) {
-      throw new NotFoundException('Report version not found.');
-    }
-
-    const filePath = buildReportPdfFilePath(
-      report.userId,
-      report.periodType as ReportPeriodTypeDto,
-      toIsoDate(report.periodStart),
-      toIsoDate(report.periodEnd),
-    );
-
-    const record = await this.repo.createReportFile({
-      workspaceId: actor.workspaceId,
-      versionId: version.id,
-      filePath,
-      generatedById: actor.pmId,
-    });
-
-    return {
-      id: record.id,
-      versionId: record.versionId,
-      filePath: record.filePath,
-      generatedById: record.generatedById,
-      generatedAt: record.generatedAt.toISOString(),
-    };
   }
 
   /**

@@ -8,7 +8,6 @@ import type {
   UserListItem,
 } from '../types';
 import {
-  generatePdf,
   getPmReport,
   getReportVersion,
   listManagedUsers,
@@ -75,7 +74,6 @@ export function PmReportView() {
   const [versionLoading, setVersionLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [pdfGenerating, setPdfGenerating] = useState(false);
   const [versionNote, setVersionNote] = useState('');
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -298,41 +296,17 @@ export function PmReportView() {
     }
   };
 
-  const handleMakePdf = async () => {
-    if (!reportData?.report?.id) {
-      setStatusMessage({ type: 'error', text: 'Please save a version first before generating PDF.' });
-      return;
-    }
-    const versionId = selectedVersionId ?? reportData.versions[0]?.id;
-    if (!versionId) {
-      setStatusMessage({ type: 'error', text: 'No saved version available to generate PDF.' });
-      return;
-    }
-    setPdfGenerating(true);
-    setStatusMessage(null);
-    try {
-      const pdf = await generatePdf(reportData.report.id, versionId);
-      setStatusMessage({
-        type: 'success',
-        text: `PDF generated: ${pdf.filePath}. Ready for export.`,
+  /** Make PDF: the browser's own print dialog, with the report's name as the file title. No file is stored. */
+  const handleMakePdf = () => {
+    document.title =
+      reportDocumentTitle ??
+      buildReportPdfDocumentTitle({
+        traineeName: reportData?.user.name || selectedUser?.name || userId,
+        periodType,
+        periodStart: resolvedPeriodStart,
+        periodEnd: resolvedPeriodEnd,
       });
-      document.title =
-        reportDocumentTitle ??
-        buildReportPdfDocumentTitle({
-          traineeName: reportData.user.name || selectedUser?.name || reportData.user.userId,
-          periodType,
-          periodStart: resolvedPeriodStart,
-          periodEnd: resolvedPeriodEnd,
-        });
-      window.print();
-    } catch (err: unknown) {
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'PDF generation failed.',
-      });
-    } finally {
-      setPdfGenerating(false);
-    }
+    window.print();
   };
 
   const isReadOnly = selectedVersionId !== null;
@@ -440,10 +414,10 @@ export function PmReportView() {
             <button
               type="button"
               onClick={handleMakePdf}
-              disabled={pdfGenerating || !hasUser}
+              disabled={!hasUser}
               className="border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-semibold px-4 py-2 rounded transition-colors disabled:opacity-50"
             >
-              {pdfGenerating ? 'Generating PDF...' : 'Make PDF'}
+              Make PDF
             </button>
 
             {!isReadOnly && (

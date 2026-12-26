@@ -3,7 +3,7 @@
  * Uses the shared E01 API client (@/lib/api-client) for Bearer auth and automatic token refresh.
  */
 
-import type { MyLiveReport, MyPublishedReport, MyPublishedReportList, PmReportRecord, PmReportResponse, ReportFileDto, ReportPeriodType, ReportSectionData, ReportVersionDetail, UserListItem, UserListResponse } from './types';
+import type { MyLiveReport, MyPublishedReport, MyPublishedReportList, PmReportRecord, PmReportResponse, ReportPeriodType, ReportSectionData, ReportVersionDetail, UserListItem, UserListResponse } from './types';
 import { request } from '@/lib/api-client';
 
 /** Every active user of the PM's workspace (any PM may work on any user's report). */
@@ -73,16 +73,6 @@ export async function publishReport(
     method: 'POST',
     body: params,
   });
-}
-
-export async function generatePdf(
-  reportId: string,
-  versionId: string,
-): Promise<ReportFileDto> {
-  return request<ReportFileDto>(
-    `/pm/reports/${encodeURIComponent(reportId)}/versions/${encodeURIComponent(versionId)}/pdf`,
-    { method: 'POST' },
-  );
 }
 
 /** The signed-in user's own live report: skill result, course and assessment results, XP and level. */
