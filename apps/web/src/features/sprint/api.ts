@@ -11,7 +11,7 @@
 // The request and response types come from @bs23/contracts, so the web and the API cannot drift.
 
 import { request, requestBlob } from "@/lib/api-client";
-import type { SprintBoardView, SprintHistoryView, SprintMeetingBannerView, SprintReportType, SprintReportView, SprintSavedCellView, SprintSheetColumn, SprintSheetView, SprintSubmissionView, SprintSummaryView, SprintTaskView, SprintWeekView } from "@bs23/contracts";
+import type { SprintBoardView, SprintHistoryView, SprintReportType, SprintReportView, SprintSavedCellView, SprintSheetColumn, SprintSheetView, SprintSubmissionView, SprintSummaryView, SprintTaskView, SprintWeekView } from "@bs23/contracts";
 
 // -------------------------------------------------------------------------------------------
 // The user side (SRS 5.3)
@@ -75,11 +75,6 @@ export function fetchHistory(cursor?: string, limit = 50): Promise<SprintHistory
   const params = new URLSearchParams({ limit: String(limit) });
   if (cursor) params.set("cursor", cursor);
   return request<SprintHistoryView>(`/sprint/history?${params.toString()}`);
-}
-
-/** GET /sprint/meeting — the next meeting, for the banner (U10). */
-export function fetchMeeting(): Promise<SprintMeetingBannerView> {
-  return request<SprintMeetingBannerView>("/sprint/meeting");
 }
 
 // -------------------------------------------------------------------------------------------

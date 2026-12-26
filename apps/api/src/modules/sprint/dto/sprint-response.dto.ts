@@ -15,7 +15,6 @@ export type {
   SprintFigure,
   SprintHistoryItem,
   SprintHistoryView,
-  SprintMeetingBannerView,
   SprintReportRow,
   SprintReportView,
   SprintSubmissionView,

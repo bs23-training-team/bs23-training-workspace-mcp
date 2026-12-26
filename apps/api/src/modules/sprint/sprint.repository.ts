@@ -569,30 +569,6 @@ export class SprintRepository {
     });
   }
 
-  /** The tasks of the caller's own teams' meetings: the next meeting from today on. */
-  findNextMeeting(workspaceId: string, userId: string, from: Date) {
-    return this.db.dsMeeting.findFirst({
-      where: {
-        workspaceId,
-        scheduledAt: { gte: from },
-        OR: [
-          // A meeting of a team the user is in.
-          { team: { memberships: { some: { userId, leftAt: null } } } },
-          // A meeting with no team is for everybody.
-          { teamId: null },
-        ],
-      },
-      orderBy: { scheduledAt: 'asc' },
-      select: {
-        id: true,
-        title: true,
-        scheduledAt: true,
-        teamsLink: true,
-        source: true,
-      },
-    });
-  }
-
   // ---------------------------------------------------------------------------
   // P6 — the sprint report
   // ---------------------------------------------------------------------------

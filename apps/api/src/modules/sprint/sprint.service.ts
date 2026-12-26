@@ -10,7 +10,6 @@ import {
   isBeforeCutoff,
   orgToday,
   parseDay,
-  toOrgLocal,
   type DayString,
 } from './time/org-time.js';
 import { userIdOf, workspaceIdOf, type SprintActor } from './http/actor.js';
@@ -19,14 +18,13 @@ import type {
   SprintFigure,
   SprintHistoryItem,
   SprintHistoryView,
-  SprintMeetingBannerView,
   SprintSubmissionView,
   SprintSummaryView,
   SprintTaskView,
 } from './dto/sprint-response.dto.js';
 
 /**
- * The business rules of the user-side sprint endpoints (U1 to U6, U8 to U10).
+ * The business rules of the user-side sprint endpoints (U1 to U6, U8 and U9).
  *
  * The rules come from the Daily Sprint SRS and the PRD:
  * - a user sees **only their own** tasks; another user's task is not found, not merely hidden
@@ -515,42 +513,6 @@ export class SprintService {
       submissions.length === limit && last ? this.dayOf(last.date) : null;
 
     return { data, meta: { nextCursor } };
-  }
-
-  // ---------------------------------------------------------------------------
-  // U10 — GET /sprint/meeting
-  // ---------------------------------------------------------------------------
-
-  /**
-   * The next meeting of a team the caller is in, for the banner (DS-08).
-   *
-   * "Upcoming" means the next meeting whose time has not passed yet (E7). When there is no
-   * meeting, `meeting` is `null` — the UI simply shows no banner.
-   */
-  async getMeetingBanner(actor: SprintActor): Promise<SprintMeetingBannerView> {
-    const userId = userIdOf(actor);
-    const workspaceId = workspaceIdOf(actor);
-
-    const meeting = await this.repository.findNextMeeting(
-      workspaceId,
-      userId,
-      this.clock.now(),
-    );
-    if (!meeting) {
-      return { meeting: null };
-    }
-
-    const local = toOrgLocal(meeting.scheduledAt);
-    return {
-      meeting: {
-        id: meeting.id,
-        title: meeting.title,
-        date: local.day,
-        time: `${String(local.hour).padStart(2, '0')}:${String(local.minute).padStart(2, '0')}`,
-        teamsLink: meeting.teamsLink,
-        source: meeting.source,
-      },
-    };
   }
 
   // ---------------------------------------------------------------------------

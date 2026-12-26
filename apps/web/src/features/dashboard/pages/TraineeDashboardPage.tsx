@@ -7,7 +7,7 @@ import { BookOpen, CalendarCheck, ClipboardCheck, Info, Play } from "lucide-reac
 import { useMe } from "@/features/shell";
 import { fetchTraineeDashboard } from "../api";
 import { MY_PROGRESS_CHECK_HREF, finalAssessmentLine } from "../final-assessment-status";
-import { MeetingBanner, fetchMeeting, useSprintData } from "@/features/sprint";
+import { useSprintData } from "@/features/sprint";
 import { Badge, EmptyState, ErrorState } from "@/components/ui/ui";
 import { cn, parseISODate, RESOURCE_LABEL, todayISO } from "@/lib/utils";
 
@@ -100,9 +100,6 @@ export default function TraineeDashboard() {
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const dashboard = useSprintData(() => fetchTraineeDashboard(), "Could not load your dashboard.");
-  // The next DS meeting comes from the sprint API (E06). When the call fails the banner is
-  // simply not shown: the rest of the dashboard does not depend on it.
-  const meeting = useSprintData(() => fetchMeeting(), "Could not load the next meeting.");
 
   return (
     <div>
@@ -115,7 +112,6 @@ export default function TraineeDashboard() {
           {user.resource && <Badge tone="blue">{RESOURCE_LABEL[user.resource]}</Badge>}
         </div>
       </div>
-      <MeetingBanner meeting={meeting.data?.meeting ?? null} />
       {dashboard.error && <ErrorState message={dashboard.error} onRetry={() => void dashboard.reload()} />}
       {dashboard.loading && <p className="text-sm text-muted">Loading your dashboard…</p>}
       {dashboard.data && <Figures d={dashboard.data} />}

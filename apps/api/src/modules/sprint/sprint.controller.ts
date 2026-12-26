@@ -25,7 +25,6 @@ import type { SprintActor } from './http/actor.js';
 import type {
   SprintBoardView,
   SprintHistoryView,
-  SprintMeetingBannerView,
   SprintSubmissionView,
   SprintSummaryView,
   SprintTaskView,
@@ -113,11 +112,5 @@ export class SprintController {
     @Query(sprintValidation(HistoryQueryDto)) query: HistoryQueryDto,
   ): Promise<SprintHistoryView> {
     return this.sprint.getHistory(actor, { cursor: query.cursor, limit: query.limit });
-  }
-
-  /** U10 — the next meeting, for the banner. `meeting` is null when there is none. */
-  @Get('meeting')
-  getMeeting(@CurrentActor() actor: SprintActor): Promise<SprintMeetingBannerView> {
-    return this.sprint.getMeetingBanner(actor);
   }
 }

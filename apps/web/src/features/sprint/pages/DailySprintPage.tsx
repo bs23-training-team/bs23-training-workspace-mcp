@@ -9,13 +9,11 @@ import {
   deleteTask as deleteTaskApi,
   fetchBoard,
   fetchHistory,
-  fetchMeeting,
   fetchSummary,
   submitSprint as submitSprintApi,
   updateTask,
 } from "../api";
 import { sprintErrorMessage, useSprintData } from "../hooks";
-import { MeetingBanner } from "../components/meeting-banner";
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Input, Loading, PageHeader, StatCard, StatusBadge, Table, Tabs, Td, Textarea } from "@/components/ui/ui";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
@@ -25,8 +23,7 @@ import { addDays, formatDay, isWeekend, todayISO } from "@/lib/utils";
  * The trainee's Daily Sprint (SRS 5.3).
  *
  * Everything on this screen comes from the API: the board (`GET /sprint/board`), the two-week
- * summary (`GET /sprint/summary`), the history (`GET /sprint/history`) and the meeting banner
- * (`GET /sprint/meeting`).
+ * summary (`GET /sprint/summary`) and the history (`GET /sprint/history`).
  *
  * The rules live in the API (the cutoff, the on-time flag, the carry forward and the on-time XP).
  * The screen only asks and shows, and it shows the API's own message when a call fails.
@@ -75,7 +72,6 @@ export default function DailySprintPage() {
     }
     return fetchBoard(today);
   }, "Could not load your sprint board.", today);
-  const meeting = useSprintData(() => fetchMeeting(), "Could not load the next meeting.");
   const summary = useSprintData(() => fetchSummary(), "Could not load the two-week summary.");
   const history = useSprintData(() => fetchHistory(), "Could not load your sprint history.");
 
@@ -192,7 +188,6 @@ export default function DailySprintPage() {
           </>
         }
       />
-      <MeetingBanner meeting={meeting.data?.meeting ?? null} />
       <Tabs label="Daily sprint views" value={tab} onChange={setTab} tabs={[{ id: "board", label: "Board" }, { id: "summary", label: "Two-week summary" }, { id: "history", label: "History" }]} />
 
       {tab === "board" && (
