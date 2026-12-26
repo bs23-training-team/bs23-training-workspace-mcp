@@ -1,5 +1,5 @@
 // ============================================================================
-// ===== E01 · identity · Identity, notification, outbox =====================
+// ===== E01 · identity · Identity, notification =============================
 // ============================================================================
 
 model Workspace {
@@ -17,24 +17,18 @@ model Workspace {
   sessions                   Session[]
   notifications              Notification[]
   notificationPreferences    NotificationPreference[]
-  outboxEvents               OutboxEvent[]
   integrations               Integration[]
   userSkills                 UserSkill[]
   teams                      Team[]
   memberships                Membership[]
   feedbackVersions           FeedbackVersion[]
   skills                     Skill[]
-  questionSets               QuestionSet[]
-  rubrics                    Rubric[]
   questions                  Question[]
   questionOptions            QuestionOption[]
   expertiseVersions          ExpertiseVersion[]
   proctoringViolations       ProctoringViolation[]
   expertiseTechnologyResults ExpertiseTechnologyResult[]
   expertiseAnswers           ExpertiseAnswer[]
-  attempts                   Attempt[]
-  integrityEvents            IntegrityEvent[]
-  responses                  Response[]
   recommendations            Recommendation[]
   retakeRequests             RetakeRequest[]
   courses                    Course[]
@@ -50,7 +44,6 @@ model Workspace {
   sprintWeeks                SprintWeek[]
   dssheetCells               DsSheetCell[]
   dssheetCellVersions        DsSheetCellVersion[]
-  dsMeetings                 DsMeeting[]
   identityMappings           IdentityMapping[]
   attendances                Attendance[]
   meetingAttendances         MeetingAttendance[]
@@ -63,7 +56,6 @@ model Workspace {
   reports                    Report[]
   reportVersions             ReportVersion[]
   publicHolidays             PublicHoliday[]
-  reportFiles                ReportFile[]
   xpRule                     XpRule?
   levels                     Level[]
   xpEvents                   XpEvent[]
@@ -124,18 +116,15 @@ model Pm {
   coursesCreated                     Course[]                @relation("CourseCreator")
   teamsAsPm                          Team[]                  @relation("TeamPm")
   feedbackVersionsAsAuthor           FeedbackVersion[]       @relation("FeedbackAuthor")
-  questionSetsAsApprovedBy           QuestionSet[]           @relation("QuestionSetApprover")
   recommendationsAsApprovedBy        Recommendation[]        @relation("RecommendationApprover")
   retakeRequestsAsDecidedBy          RetakeRequest[]         @relation("RetakeDecider")
   courseAssignmentsAsAssignedBy      CourseAssignment[]      @relation("AssignmentAssigner")
-  dsMeetingsAsCreatedBy              DsMeeting[]             @relation("DsMeetingCreator")
   identityMappingsAsMappedBy         IdentityMapping[]       @relation("IdentityMapper")
   attendancesAsEnteredBy             Attendance[]            @relation("AttendanceEnteredBy")
   leaveDecisionsAsDecidedBy          LeaveDecision[]         @relation("LeaveDecider")
   reconciliationRequestsAsResolvedBy ReconciliationRequest[] @relation("ReconciliationResolver")
   reportVersionsAsSavedBy            ReportVersion[]         @relation("ReportVersionSaver")
   reportVersionsAsPublishedBy        ReportVersion[]         @relation("ReportVersionPublisher")
-  reportFilesAsGeneratedBy           ReportFile[]            @relation("ReportFileGenerator")
   xpRulesAsUpdatedBy                 XpRule[]                @relation("XpRuleUpdater")
   xpReviewsAsReviewer                XpReview[]              @relation("XpReviewer")
   streakFreezesAsGrantedBy           StreakFreeze[]          @relation("StreakFreezeGrantor")
@@ -203,7 +192,6 @@ model User {
   memberships            Membership[]
   feedbackVersions       FeedbackVersion[]
   expertiseVersions      ExpertiseVersion[]
-  attempts               Attempt[]
   recommendations        Recommendation[]
   retakeRequests         RetakeRequest[]
   courseAssignments      CourseAssignment[]
@@ -347,29 +335,7 @@ model NotificationPreference {
   @@unique([userId, category])
 }
 
-enum OutboxStatus {
-  PENDING
-  DONE
-  FAILED
-}
 
-model OutboxEvent {
-  id          String       @id @default(uuid())
-  workspaceId String
-  type        String 
-  payload     Json
-  status      OutboxStatus @default(PENDING)
-  attempts    Int          @default(0)
-  lastError   String?
-  availableAt DateTime     @default(now())
-  processedAt DateTime?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-
-  @@index([status, availableAt])
-}
 
 enum IntegrationKey {
   ERP
@@ -458,7 +424,6 @@ model Team {
   // back-relations (generated)
   memberships Membership[]
   sprintWeeks SprintWeek[]
-  dsMeetings  DsMeeting[]
 
   @@unique([workspaceId, name])
 }
@@ -526,30 +491,10 @@ enum QuestionType {
   SHORT
 }
 
-enum QuestionSetType {
-  SUBTOPIC
-  COURSE_FINAL
-}
 
-enum QuestionSetSource {
-  AI_DRAFT
-  APPROVED_POOL
-}
 
-enum AttemptStatus {
-  FINAL
-  PENDING_OFFLINE
-}
 
-enum SubmitReason {
-  SUBMITTED
-  TIME_UP
-  TAB_HIDDEN
-}
 
-enum IntegrityEventType {
-  TAB_HIDDEN
-}
 
 enum ProctorRule {
   AWAY
@@ -577,13 +522,6 @@ enum RetakeStatus {
   USED
 }
 
-enum Sector {
-  FRONTEND
-  BACKEND
-  FULLSTACK
-  SQA
-}
-
 
 model Skill {
   id          String   @id @default(uuid())
@@ -605,57 +543,13 @@ model Skill {
 }
 
 
-model QuestionSet {
-  id             String            @id @default(uuid())
-  workspaceId    String
-  courseId       String
-  moduleId       String?
-  type           QuestionSetType
-  title          String
-  durationMin    Int
-  attemptLimit   Int // DB: CHECK >= 1
-  source         QuestionSetSource @default(AI_DRAFT)
-  contentVersion String
-  approvedById   String?
-  approvedAt     DateTime?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-
-  workspace  Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  course     Course        @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  module     CourseModule? @relation(fields: [moduleId], references: [id], onDelete: Restrict)
-  approvedBy Pm?           @relation("QuestionSetApprover", fields: [approvedById], references: [pmId], onDelete: Restrict)
-
-  // back-relations (generated)
-  rubrics   Rubric[]
-  questions Question[]
-  attempts  Attempt[]
-
-  @@index([courseId])
-  @@index([moduleId])
-}
 
 
-model Rubric {
-  id            String   @id @default(uuid())
-  workspaceId   String
-  questionSetId String
-  version       String
-  text          String   @db.Text
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  questionSet QuestionSet @relation(fields: [questionSetId], references: [id], onDelete: Restrict)
-
-  @@unique([questionSetId, version])
-}
 
 
 model Question {
   id            String         @id @default(uuid())
   workspaceId   String
-  questionSetId String?
   skillId       String?
   level         QuestionLevel? // skill bank questions only
   type          QuestionType
@@ -666,7 +560,6 @@ model Question {
   updatedAt     DateTime       @updatedAt
 
   workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  questionSet QuestionSet? @relation(fields: [questionSetId], references: [id], onDelete: Restrict)
   skill       Skill?       @relation(fields: [skillId], references: [id], onDelete: Restrict)
 
   // back-relations (generated)
@@ -674,9 +567,7 @@ model Question {
   expertiseAllocation ExpertiseQuestion?
   proctoringViolations ProctoringViolation[]
   expertiseAnswers ExpertiseAnswer[]
-  responses        Response[]
 
-  @@index([questionSetId])
   @@index([skillId, level])
 }
 
@@ -695,7 +586,6 @@ model QuestionOption {
 
   // back-relations (generated)
   expertiseAnswers ExpertiseAnswer[]
-  responses        Response[]
 
   @@unique([questionId, order])
 }
@@ -842,72 +732,8 @@ model ExpertiseAnswer {
 }
 
 
-model Attempt {
-  id             String        @id @default(uuid())
-  workspaceId    String
-  userId         String
-  questionSetId  String
-  attemptNo      Int // DB: must not pass QuestionSet.attemptLimit
-  objectiveScore Int
-  objectiveTotal Int
-  finalScore     Int? // percentage 0-100 after PM review (DB: CHECK)
-  status         AttemptStatus
-  submitReason   SubmitReason
-  mastered       Boolean       @default(false)
-  startedAt      DateTime
-  submittedAt    DateTime
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
 
-  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  user        User        @relation(fields: [userId], references: [userId], onDelete: Restrict)
-  questionSet QuestionSet @relation(fields: [questionSetId], references: [id], onDelete: Restrict)
 
-  // back-relations (generated)
-  integrityEvents  IntegrityEvent[]
-  responses        Response[]
-  completionEvents CompletionEvent[]
-  xpEvents         XpEvent[]
-  badgeAwards      BadgeAward[]
-
-  @@unique([userId, questionSetId, attemptNo])
-  @@index([questionSetId])
-}
-
-model IntegrityEvent {
-  id          String             @id @default(uuid())
-  workspaceId String
-  attemptId   String
-  type        IntegrityEventType
-  occurredAt  DateTime
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
-
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  attempt   Attempt   @relation(fields: [attemptId], references: [id], onDelete: Restrict)
-
-  @@index([attemptId])
-}
-
-model Response {
-  id               String   @id @default(uuid())
-  workspaceId      String
-  attemptId        String
-  questionId       String
-  selectedOptionId String?
-  answerText       String?  @db.Text // SHORT
-  isCorrect        Boolean?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-
-  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  attempt        Attempt         @relation(fields: [attemptId], references: [id], onDelete: Restrict)
-  question       Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
-  selectedOption QuestionOption? @relation(fields: [selectedOptionId], references: [id], onDelete: Restrict)
-
-  @@unique([attemptId, questionId])
-  @@index([questionId])
-}
 
 
 model Recommendation {
@@ -984,7 +810,6 @@ model Course {
   finalAssessment Json?
   /// Minutes for the final assessment (5 to 240), set together with finalAssessment.
   finalAssessmentDurationMin Int?
-  isApproved   Boolean   @default(false) 
   approvedById String? // PM user
   approvedAt   DateTime?
   createdById  String?
@@ -997,7 +822,6 @@ model Course {
 
   // back-relations (generated)
   modules           CourseModule[]
-  questionSets      QuestionSet[]
   recommendations   Recommendation[]
   courseAssignments CourseAssignment[]
   finalAssessments  FinalAssessment[]
@@ -1025,7 +849,6 @@ model CourseModule {
   requiredBy ModulePrerequisite[] @relation("ModuleRequiredBy")
 
   // back-relations (generated)
-  questionSets       QuestionSet[]
   lessons            LessonContent[]
   learnerTopicStates LearnerTopicState[]
   completionEvents   CompletionEvent[]
@@ -1162,7 +985,6 @@ model CompletionEvent {
   type        CompletionEventType
   moduleId    String?
   lessonId    String?
-  attemptId   String? 
   occurredAt  DateTime            @default(now())
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
@@ -1171,13 +993,12 @@ model CompletionEvent {
   user      User           @relation(fields: [userId], references: [userId], onDelete: Restrict)
   module    CourseModule?  @relation(fields: [moduleId], references: [id], onDelete: Restrict)
   lesson    LessonContent? @relation(fields: [lessonId], references: [id], onDelete: Restrict)
-  attempt   Attempt?       @relation(fields: [attemptId], references: [id], onDelete: Restrict)
 
   @@index([userId, occurredAt, moduleId])
   @@index([moduleId])
 }
 // ============================================================================
-// ===== E06 · sprint · Daily sprint, sheet, DS meeting ======================
+// ===== E06 · sprint · Daily sprint, sheet ==================================
 // ============================================================================
 
 enum SheetColumn {
@@ -1306,26 +1127,6 @@ model DsSheetCellVersion {
 }
 
 
-model DsMeeting {
-  id          String   @id @default(uuid())
-  workspaceId String
-  title       String
-  teamId      String?
-  scheduledAt DateTime
-  teamsLink   String? // DB: CHECK teamsLink IS NULL OR teamsLink ~* '^https://'
-  createdById String?
-  source      String?
-  externalId  String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  team      Team?     @relation(fields: [teamId], references: [id], onDelete: Restrict)
-  createdBy Pm?       @relation("DsMeetingCreator", fields: [createdById], references: [pmId], onDelete: Restrict)
-
-  @@unique([workspaceId, source, externalId])
-  @@index([scheduledAt])
-}
 
 // ============================================================================
 // ===== E07 · attendance · Attendance, ERP/Teams, leave =====================
@@ -1564,7 +1365,7 @@ model ReconciliationDate {
 }
 
 // ============================================================================
-// ===== E08 · reports · Report, PDF, mail ===================================
+// ===== E08 · reports · Report, versions ====================================
 // ============================================================================
 
 enum ReportPeriodType {
@@ -1616,29 +1417,12 @@ model ReportVersion {
   publishedBy Pm?       @relation("ReportVersionPublisher", fields: [publishedById], references: [pmId], onDelete: Restrict)
 
   // back-relations (generated)
-  reportFiles    ReportFile[]
 
   @@unique([reportId, version])
   @@index([reportId, publishedAt])
 }
 
 
-model ReportFile {
-  id            String   @id @default(uuid())
-  workspaceId   String
-  versionId     String 
-  filePath      String
-  generatedById String
-  generatedAt   DateTime @default(now())
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  version     ReportVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
-  generatedBy Pm            @relation("ReportFileGenerator", fields: [generatedById], references: [pmId], onDelete: Restrict)
-
-  @@index([versionId])
-}
 
 
 // ============================================================================
@@ -1741,7 +1525,6 @@ model XpEvent {
   occurredOn  DateTime @db.Date
   kudosId     String?
   questId     String?
-  attemptId   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -1749,7 +1532,6 @@ model XpEvent {
   user      User      @relation(fields: [userId], references: [userId], onDelete: Restrict)
   kudos     Kudos?    @relation(fields: [kudosId], references: [id], onDelete: Restrict)
   quest     Quest?    @relation(fields: [questId], references: [id], onDelete: Restrict)
-  attempt   Attempt?  @relation(fields: [attemptId], references: [id], onDelete: Restrict)
 
   // back-relations (generated)
   xpReviews XpReview[]
@@ -1845,7 +1627,6 @@ model BadgeAward {
   userId          String
   source          BadgeAwardSource
   evidence        String           @db.Text // required
-  attemptId       String? 
   awardedById     String
   revokedById     String?
   revokeReason    String?          @db.Text
@@ -1859,7 +1640,6 @@ model BadgeAward {
   user      User      @relation(fields: [userId], references: [userId], onDelete: Restrict)
   awardedBy Pm        @relation("BadgeAwarder", fields: [awardedById], references: [pmId], onDelete: Restrict)
   revokedBy Pm?       @relation("BadgeRevoker", fields: [revokedById], references: [pmId], onDelete: Restrict)
-  attempt   Attempt?  @relation(fields: [attemptId], references: [id], onDelete: Restrict)
 
   @@unique([badgeId, userId]) // a badge is earned once
   @@index([userId, revokedAt])
