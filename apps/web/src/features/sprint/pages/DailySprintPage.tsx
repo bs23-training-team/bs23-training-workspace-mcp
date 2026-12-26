@@ -28,7 +28,7 @@ import { addDays, formatDay, isWeekend, todayISO } from "@/lib/utils";
  * summary (`GET /sprint/summary`), the history (`GET /sprint/history`) and the meeting banner
  * (`GET /sprint/meeting`).
  *
- * The rules live in the API (the cutoff, the on-time flag, the carry forward and the XP review).
+ * The rules live in the API (the cutoff, the on-time flag, the carry forward and the on-time XP).
  * The screen only asks and shows, and it shows the API's own message when a call fails.
  */
 
@@ -148,7 +148,7 @@ export default function DailySprintPage() {
       setSubmitted(true);
       toast(
         result.onTime
-          ? "Sprint submitted on time. The on-time XP is pending PM verification."
+          ? "Sprint submitted on time. Your on-time XP was added."
           : "Sprint recorded after the cutoff. Your streak is updated, but no on-time XP.",
         result.onTime ? "success" : "info",
       );
