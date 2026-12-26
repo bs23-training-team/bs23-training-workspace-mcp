@@ -107,6 +107,9 @@ describe.skipIf(!url)('PM confirms the grades of a course final against PostgreS
         await prisma.notification.deleteMany({ where });
         await prisma.courseAssignment.deleteMany({ where });
         await prisma.course.deleteMany({ where });
+        await prisma.xpReview.deleteMany({ where });
+        await prisma.xpEvent.deleteMany({ where });
+        await prisma.xpRule.deleteMany({ where });
         await prisma.user.deleteMany({ where });
         await prisma.pm.deleteMany({ where });
         await prisma.workspace.delete({ where: { id: where.workspaceId } });

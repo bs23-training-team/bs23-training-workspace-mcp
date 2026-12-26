@@ -118,7 +118,7 @@ suite('assessment: any PM manages every user of the workspace (real PostgreSQL)'
     const notifications = new NotificationsService();
     const aiTasks = new AiTaskService(prisma, new AiTaskHandlerRegistry(), notifications);
     assessment = new AssessmentService(prisma, notifications, aiTasks);
-    finalAssessment = new FinalAssessmentService(prisma, notifications, aiTasks);
+    finalAssessment = new FinalAssessmentService(prisma, notifications, aiTasks, { recordFinalAssessment: async () => ({ created: false, eventId: null }) } as never);
     reports = new ReportsRepository(prisma);
 
     workspaceId = (await prisma.workspace.create({ data: { name: `e2e assess ${run}`, slug: `e2e-assess-${run}` } })).id;

@@ -12,7 +12,7 @@ import type { Result } from "@/lib/result";
 
 export const SOURCE_LABEL: Record<XpSource, string> = {
   ON_TIME_SPRINT: "On-time sprint",
-  VERIFIED_MODULE: "Verified module",
+  VERIFIED_MODULE: "Module completed",
   FINAL_ASSESSMENT: "Progress Check",
   KUDOS: "Kudos",
   QUEST: "Quest",

@@ -10,8 +10,8 @@ import { Alert, Button, Card, ErrorState, Field, Input, Loading } from "@/compon
 type RuleName = Exclude<keyof XpRules, "updatedById">;
 
 const RULE_LABELS: [RuleName, string][] = [
-  ["verifiedModule", "Verified module XP"],
-  ["verifiedModuleDailyCap", "Verified module daily cap"],
+  ["verifiedModule", "Module completed XP"],
+  ["verifiedModuleDailyCap", "Module completed daily cap"],
   ["onTimeSprint", "On-time sprint XP"],
   ["finalAssessment", "Progress Check XP"],
   ["kudos", "Kudos XP"],

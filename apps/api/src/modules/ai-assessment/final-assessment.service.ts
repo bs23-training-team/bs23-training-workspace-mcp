@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   FINAL_ASSESSMENT_MAX_EVENTS,
   type AiAssessmentPeriod,
@@ -23,6 +23,7 @@ import {
 } from '@bs23/contracts';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { RewardService } from '../growth-core/index.js';
 import { RateLimitStore } from '../identity/rate-limit.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { AiTaskService } from '../ai-tasks/ai-task.service.js';
@@ -70,11 +71,13 @@ export class FinalAssessmentService {
    * Per API instance, in memory. The page ignores a refused event, so a trainee never sees an error from it.
    */
   private readonly eventRequests = new RateLimitStore();
+  private readonly logger = new Logger(FinalAssessmentService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly aiTasks: AiTaskService,
+    private readonly rewards: RewardService,
   ) {}
 
   // ---------------------------------------------------------------------------------------------- the PM
@@ -202,6 +205,10 @@ export class FinalAssessmentService {
    * The PM confirms the grades of a course final: the marks the PM changed are laid over the agent's draft, the server recomputes every
    * per-question result and the overall score, and the row is saved once (only while it is not confirmed). The agent's own draft
    * (`agentReport`) is never changed. The audit record holds counts only. The trainee is told in the same transaction.
+   *
+   * A verdict of READY_FOR_INDUSTRY (score 70 or more) gives the trainee the course-final XP, added at once after the grades are saved.
+   * Any other verdict gives none. A second confirm is refused above, and the XP key is unique per learner and final, so it is paid once.
+   * If the award fails it is logged and the confirm still stands.
    */
   async confirm(pm: { pmId: string; workspaceId: string }, id: string, body: unknown): Promise<PmFinalAssessmentDetail> {
     const row = await this.pmRow(pm, id);
@@ -241,7 +248,17 @@ export class FinalAssessmentService {
         link: '/trainee/final-assessment',
       });
     });
+    if (report.verdict === 'READY_FOR_INDUSTRY') await this.awardCourseFinal(pm.workspaceId, row.userId, row.id);
     return this.detail(pm, id);
+  }
+
+  /** The course-final XP. It runs after the confirm has been saved and never fails it. */
+  private async awardCourseFinal(workspaceId: string, userId: string, finalAssessmentId: string): Promise<void> {
+    try {
+      await this.rewards.recordFinalAssessment({ workspaceId, userId, finalAssessmentId, mastered: true, occurredAt: new Date() });
+    } catch (error) {
+      this.logger.error(`Course final XP was not added for final assessment ${finalAssessmentId}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   /** Takes back an assessment the user has not started. */

@@ -100,45 +100,68 @@ describe('RewardService.recordSprint', () => {
 describe('RewardService.recordVerifiedModule', () => {
   const base = { workspaceId: WS, userId: USER, occurredAt: at('05:00') };
 
-  it('creates one pending verified-module event per mastered topic', async () => {
+  it('awards one module event at once for a completed module', async () => {
     const { reward, ledger } = setup();
-    const out = await reward.recordVerifiedModule({ ...base, topicId: 't1', topicTitle: 'Arrays', mastered: true });
+    const out = await reward.recordVerifiedModule({ ...base, moduleId: 'm1', moduleTitle: 'Arrays', mastered: true });
     expect(out.created).toBe(true);
+    expect(ledger.events).toHaveLength(1);
     expect(ledger.events[0]).toMatchObject({
       source: 'VERIFIED_MODULE',
       amount: DEFAULT_RULES.verifiedModule,
-      key: `module:${USER}:t1`,
-      status: 'PENDING',
+      key: `module:${USER}:m1`,
+      evidence: 'Module completed: Arrays',
+      status: 'AWARDED',
     });
+    expect(await ledger.awardedTotal(USER)).toBe(DEFAULT_RULES.verifiedModule);
+    expect(ledger.events[0]?.occurredOn.toISOString()).toBe('2026-11-18T00:00:00.000Z');
   });
 
-  it('creates nothing when the PM did not tick mastered', async () => {
+  it('creates nothing when the module is not completed', async () => {
     const { reward, ledger } = setup();
-    const out = await reward.recordVerifiedModule({ ...base, topicId: 't1', mastered: false });
+    const out = await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: false });
     expect(out).toMatchObject({ created: false, skipped: 'NOT_MASTERED' });
     expect(ledger.events).toHaveLength(0);
   });
 
-  it('pays the full amount for four topics in one day: the daily cap is not enforced in v1', async () => {
+  it('pays the full amount for four modules in one day: the daily cap is not enforced in v1', async () => {
     const { reward, ledger } = setup();
-    for (const topicId of ['t1', 't2', 't3', 't4']) {
-      await reward.recordVerifiedModule({ ...base, topicId, mastered: true });
+    for (const moduleId of ['m1', 'm2', 'm3', 'm4']) {
+      await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
     }
     expect(ledger.events).toHaveLength(4);
     expect(ledger.events.every((e) => e.amount === DEFAULT_RULES.verifiedModule)).toBe(true);
   });
 
-  it('creates one event when the same topic is reported twice', async () => {
+  it('creates one event when the same module is reported twice', async () => {
     const { reward, ledger } = setup();
-    await reward.recordVerifiedModule({ ...base, topicId: 't1', mastered: true });
-    const again = await reward.recordVerifiedModule({ ...base, topicId: 't1', mastered: true });
+    const first = await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
+    const again = await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
+    expect(again).toMatchObject({ created: false, eventId: first.eventId });
+    expect(ledger.events).toHaveLength(1);
+  });
+
+  it('awards nothing a second time after a PM reversed the first event', async () => {
+    const { reward, ledger } = setup();
+    await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
+    const first = ledger.events[0];
+    if (first) first.status = 'REVERSED';
+    const again = await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
     expect(again.created).toBe(false);
     expect(ledger.events).toHaveLength(1);
+    expect(await ledger.awardedTotal(USER)).toBe(0);
+  });
+
+  it('announces a level once when the module XP crosses it, and not when reported again', async () => {
+    const { reward, rules, notices } = setup();
+    rules.values = { ...rules.values, verifiedModule: 250 }; // exactly the Builder threshold
+    await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
+    await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
+    expect(notices.userNotices.map((n) => n.category)).toEqual(['Level up']);
   });
 
   it('creates nothing for an unknown user', async () => {
     const { reward, ledger } = setup();
-    const out = await reward.recordVerifiedModule({ ...base, userId: 'BS99999', topicId: 't1', mastered: true });
+    const out = await reward.recordVerifiedModule({ ...base, userId: 'BS99999', moduleId: 'm1', mastered: true });
     expect(out.skipped).toBe('UNKNOWN_USER');
     expect(ledger.events).toHaveLength(0);
   });
@@ -147,30 +170,47 @@ describe('RewardService.recordVerifiedModule', () => {
 describe('RewardService.recordFinalAssessment', () => {
   const base = { workspaceId: WS, userId: USER, occurredAt: at('05:00') };
 
-  it('creates one pending final-assessment event linked to the attempt', async () => {
+  it('awards one course-final event at once, keyed by the final assessment', async () => {
     const { reward, ledger } = setup();
-    await reward.recordFinalAssessment({ ...base, questionSetId: 'set-9', attemptId: 'att-1', mastered: true });
+    await reward.recordFinalAssessment({ ...base, finalAssessmentId: 'fa-9', mastered: true });
+    expect(ledger.events).toHaveLength(1);
     expect(ledger.events[0]).toMatchObject({
       source: 'FINAL_ASSESSMENT',
       amount: DEFAULT_RULES.finalAssessment,
-      key: `final:${USER}:set-9`,
-      attemptId: 'att-1',
-      status: 'PENDING',
+      key: `final:${USER}:fa-9`,
+      status: 'AWARDED',
     });
+    expect(ledger.events[0]?.attemptId).toBeUndefined();
+    expect(await ledger.awardedTotal(USER)).toBe(DEFAULT_RULES.finalAssessment);
   });
 
   it('creates nothing when not mastered, and one event when reported twice', async () => {
     const { reward, ledger } = setup();
-    const no = await reward.recordFinalAssessment({ ...base, questionSetId: 'set-9', mastered: false });
+    const no = await reward.recordFinalAssessment({ ...base, finalAssessmentId: 'fa-9', mastered: false });
     expect(no.skipped).toBe('NOT_MASTERED');
-    await reward.recordFinalAssessment({ ...base, questionSetId: 'set-9', mastered: true });
-    await reward.recordFinalAssessment({ ...base, questionSetId: 'set-9', mastered: true });
+    await reward.recordFinalAssessment({ ...base, finalAssessmentId: 'fa-9', mastered: true });
+    await reward.recordFinalAssessment({ ...base, finalAssessmentId: 'fa-9', mastered: true });
     expect(ledger.events).toHaveLength(1);
+  });
+
+  it('keeps one event per learner and course final: another final gets its own', async () => {
+    const { reward, ledger } = setup();
+    await reward.recordFinalAssessment({ ...base, finalAssessmentId: 'fa-9', mastered: true });
+    await reward.recordFinalAssessment({ ...base, finalAssessmentId: 'fa-10', mastered: true });
+    expect(ledger.events.map((e) => e.key)).toEqual([`final:${USER}:fa-9`, `final:${USER}:fa-10`]);
+  });
+
+  it('announces a level once when the course-final XP crosses it', async () => {
+    const { reward, rules, notices } = setup();
+    rules.values = { ...rules.values, finalAssessment: 250 };
+    await reward.recordFinalAssessment({ ...base, finalAssessmentId: 'fa-9', mastered: true });
+    await reward.recordFinalAssessment({ ...base, finalAssessmentId: 'fa-9', mastered: true });
+    expect(notices.userNotices.map((n) => n.category)).toEqual(['Level up']);
   });
 
   it('creates nothing for an unknown or archived user', async () => {
     const { reward, ledger } = setup();
-    const out = await reward.recordFinalAssessment({ ...base, userId: 'BS99999', questionSetId: 'set-9', mastered: true });
+    const out = await reward.recordFinalAssessment({ ...base, userId: 'BS99999', finalAssessmentId: 'fa-9', mastered: true });
     expect(out).toMatchObject({ created: false, skipped: 'UNKNOWN_USER' });
     expect(ledger.events).toHaveLength(0);
   });
@@ -180,8 +220,8 @@ describe('RewardService: no other sources', () => {
   it('never creates a streak-milestone or manual event on its own', async () => {
     const { reward, ledger } = setup();
     await reward.recordSprint({ workspaceId: WS, userId: USER, submittedAt: at('03:00') });
-    await reward.recordVerifiedModule({ workspaceId: WS, userId: USER, topicId: 't', mastered: true, occurredAt: at('05:00') });
-    await reward.recordFinalAssessment({ workspaceId: WS, userId: USER, questionSetId: 's', mastered: true, occurredAt: at('05:00') });
+    await reward.recordVerifiedModule({ workspaceId: WS, userId: USER, moduleId: 'm', mastered: true, occurredAt: at('05:00') });
+    await reward.recordFinalAssessment({ workspaceId: WS, userId: USER, finalAssessmentId: 'fa', mastered: true, occurredAt: at('05:00') });
     const sources = new Set(ledger.events.map((e) => e.source));
     expect([...sources].sort()).toEqual(['FINAL_ASSESSMENT', 'ON_TIME_SPRINT', 'VERIFIED_MODULE']);
   });
