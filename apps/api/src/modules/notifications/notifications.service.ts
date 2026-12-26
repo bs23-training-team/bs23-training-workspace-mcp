@@ -15,6 +15,8 @@ interface NoticeText {
   message: string;
   /** The page that opens when the notice is clicked. */
   link?: string;
+  /** The retake request this notice is about (a "Retake decided" notice), so the bell does not also compute the same decision. */
+  retakeRequestId?: string;
 }
 
 export type PmNotice = NoticeText & { pmId: string };
@@ -46,6 +48,7 @@ export class NotificationsService {
         title: notice.title,
         message: notice.message,
         link: notice.link ?? null,
+        ...(notice.retakeRequestId ? { retakeRequestId: notice.retakeRequestId } : {}),
       },
     });
   }
@@ -83,6 +86,7 @@ export class NotificationsService {
         title: notice.title,
         message: notice.message,
         link: notice.link ?? null,
+        ...(notice.retakeRequestId ? { retakeRequestId: notice.retakeRequestId } : {}),
       },
     });
   }
