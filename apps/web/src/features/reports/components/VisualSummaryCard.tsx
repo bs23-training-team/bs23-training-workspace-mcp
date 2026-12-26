@@ -87,18 +87,18 @@ export function VisualSummaryCard({ summary }: VisualSummaryCardProps) {
           </div>
         </div>
 
-        {/* Verified Mastery */}
+        {/* Modules mastered */}
         <div className="bg-emerald-50 border border-emerald-100 rounded-lg p-3">
-          <p className="text-xs font-medium text-emerald-700">Verified Mastery</p>
+          <p className="text-xs font-medium text-emerald-700">Modules mastered %</p>
           <div className="mt-1 flex items-baseline gap-1">
             <span className="text-2xl font-bold text-emerald-900">
-              {summary.verifiedMasteryPct}%
+              {summary.modulesMasteredPct}%
             </span>
           </div>
           <div className="w-full bg-emerald-200 h-1.5 rounded-full mt-2 overflow-hidden">
             <div
               className="bg-emerald-600 h-1.5 rounded-full"
-              style={{ width: `${Math.min(100, Math.max(0, summary.verifiedMasteryPct))}%` }}
+              style={{ width: `${Math.min(100, Math.max(0, summary.modulesMasteredPct))}%` }}
             />
           </div>
         </div>

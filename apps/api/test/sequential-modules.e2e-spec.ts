@@ -104,6 +104,9 @@ describe.skipIf(!url)('sequential modules against PostgreSQL', () => {
         await prisma.lessonContent.deleteMany({ where: { workspaceId } });
         await prisma.courseModule.deleteMany({ where: { workspaceId } });
         await prisma.course.deleteMany({ where: { workspaceId } });
+        await prisma.xpReview.deleteMany({ where: { workspaceId } });
+        await prisma.xpEvent.deleteMany({ where: { workspaceId } });
+        await prisma.xpRule.deleteMany({ where: { workspaceId } });
         await prisma.user.deleteMany({ where: { workspaceId } });
         await prisma.pm.deleteMany({ where: { workspaceId } });
         await prisma.workspace.delete({ where: { id: workspaceId } });

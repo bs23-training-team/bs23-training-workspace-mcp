@@ -17,7 +17,7 @@ const PRIORITY_TONE: Record<string, "red" | "amber" | "gray"> = { HIGH: "red", M
  * The Learning & course results part of one user's profile, for a PM. Read only. It shows:
  * - the courses suggested to the user after the Skill Assessment (E03),
  * - the full roadmap: every assigned course with its topics and lessons, what is done and the progress (E05 roadmap),
- * - the results: per course the content and verified-mastery progress.
+ * - the results: per course the content progress and the modules mastered.
  * The API decides what a PM may read; the numbers are the same the user sees on their own roadmap.
  */
 export function UserLearning({ userId }: { userId: string }) {
@@ -46,7 +46,7 @@ export function UserLearning({ userId }: { userId: string }) {
           ))}
       </Card>
 
-      <Card title="Learning roadmap" description={roadmap.data ? `Overall: content ${roadmap.data.overall.contentPct}%, verified mastery ${roadmap.data.overall.masteryPct}%` : undefined}>
+      <Card title="Learning roadmap" description={roadmap.data ? `Overall: content ${roadmap.data.overall.contentPct}%, modules mastered ${roadmap.data.overall.masteryPct}%` : undefined}>
         {roadmap.loading && <Loading label="Loading roadmap…" />}
         {roadmap.error && <ErrorState message={roadmap.error} onRetry={roadmap.reload} />}
         {roadmap.data &&
@@ -60,7 +60,7 @@ export function UserLearning({ userId }: { userId: string }) {
                     {c.title}
                     <span className="ml-2 text-xs font-normal text-muted">
                       assigned {formatDate(c.assignedAt.slice(0, 10))}
-                      {c.dueDate ? ` · due ${formatDate(c.dueDate)}` : ""} · {c.progress.done}/{c.progress.total} lessons · {c.progress.mastered}/{c.progress.topics} topics mastered
+                      {c.dueDate ? ` · due ${formatDate(c.dueDate)}` : ""} · {c.progress.done}/{c.progress.total} lessons · {c.progress.mastered}/{c.progress.topics} modules mastered
                     </span>
                   </summary>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -68,7 +68,7 @@ export function UserLearning({ userId }: { userId: string }) {
                       Content {c.progress.contentPct}% <ProgressBar value={c.progress.contentPct} label="Content" />
                     </div>
                     <div className="text-xs text-muted">
-                      Verified mastery {c.progress.masteryPct}% <ProgressBar value={c.progress.masteryPct} tone="green" label="Mastery" />
+                      Modules mastered {c.progress.masteryPct}% <ProgressBar value={c.progress.masteryPct} tone="green" label="Mastery" />
                     </div>
                   </div>
                   <ol className="mt-3 space-y-2">
@@ -94,12 +94,12 @@ export function UserLearning({ userId }: { userId: string }) {
           ))}
       </Card>
 
-      <Card title="Results by course" description="Content and verified-mastery progress of each assigned course.">
+      <Card title="Results by course" description="Content progress and modules mastered in each assigned course.">
         {roadmap.data &&
           (roadmap.data.courses.length === 0 ? (
             <p className="text-sm text-muted">No courses assigned.</p>
           ) : (
-            <Table head={["Course", "Lessons done", "Topics mastered", "Content", "Verified mastery"]}>
+            <Table head={["Course", "Lessons done", "Modules mastered", "Content", "Modules mastered %"]}>
               {roadmap.data.courses.map((c) => (
                 <tr key={c.id}>
                   <Td className="font-medium">{c.title}</Td>

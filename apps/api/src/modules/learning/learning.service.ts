@@ -1,6 +1,7 @@
 import {
     ForbiddenException,
     Injectable,
+    Logger,
     NotFoundException,
 } from '@nestjs/common';
 
@@ -17,7 +18,7 @@ import type {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CourseAssessmentService } from '../course/course-assessment.service.js';
 import { assertModuleUnlocked, unlockedModuleIds } from '../course/module-unlock.js';
-import { lockUser, type Tx } from '../growth-core/index.js';
+import { lockUser, RewardService, type Tx } from '../growth-core/index.js';
 import type { LearnerActor } from './learning.actor.js';
 
 /**
@@ -30,9 +31,12 @@ import type { LearnerActor } from './learning.actor.js';
  */
 @Injectable()
 export class LearningService {
+    private readonly logger = new Logger(LearningService.name);
+
     constructor(
         private readonly prisma: PrismaService,
         private readonly assessments: CourseAssessmentService,
+        private readonly rewards: RewardService,
     ) {}
 
     // ------------------------------------------------------------------
@@ -340,6 +344,11 @@ export class LearningService {
      * The event is written in the same transaction as the progress, so a failure cannot leave a
      * completed lesson without its event (which could never be repaired: every later call would
      * take the "already done" path).
+     *
+     * The call that completes the last open lesson of a module (in any order) also makes the topic MASTERED and writes one
+     * TOPIC_MASTERED event, in the same transaction. After that transaction has committed, the learner gets the module XP, added at
+     * once: it is growth-core's job (`RewardService`), it is paid once per learner and module (the key is used even after a PM
+     * reversed it), and a failure is logged and never fails the completion. A PM reversing that XP does not touch the topic.
      */
     async completeLesson(
         actor: LearnerActor,
@@ -358,7 +367,7 @@ export class LearningService {
         const module = await this.requireAssignedModule(actor, lesson.moduleId);
         await assertModuleUnlocked(this.prisma, actor.workspaceId, actor.userId, lesson.moduleId);
 
-        return this.prisma.$transaction(async (tx) => {
+        const { result, moduleMastered } = await this.prisma.$transaction(async (tx) => {
             // Serialises the writes of this learner: the read below sees the previous write.
             await lockUser(tx, actor.userId);
 
@@ -382,6 +391,8 @@ export class LearningService {
                 videoStored: existing?.videoCompletedAt != null,
             });
 
+            let moduleMastered = false;
+
             // Only the call that completed the lesson records the event.
             if (!existing) {
                 await this.recordCompletionEvent(tx, actor, {
@@ -391,18 +402,99 @@ export class LearningService {
                 });
                 // The last lesson of the course gives the final assessment, in the same transaction as the completion.
                 await this.assessments.ensureForLearner(tx, actor.workspaceId, actor.userId, module.courseId);
+                moduleMastered = await this.masterModuleIfDone(tx, actor, lesson.moduleId);
             }
 
             return {
-                lessonId: saved.lessonId,
-                moduleId: lesson.moduleId,
-                completed: existing === null,
-                completedAt: saved.completedAt.toISOString(),
-                videoCompletedAt: saved.videoCompletedAt
-                    ? saved.videoCompletedAt.toISOString()
-                    : null,
+                moduleMastered,
+                result: {
+                    lessonId: saved.lessonId,
+                    moduleId: lesson.moduleId,
+                    completed: existing === null,
+                    completedAt: saved.completedAt.toISOString(),
+                    videoCompletedAt: saved.videoCompletedAt
+                        ? saved.videoCompletedAt.toISOString()
+                        : null,
+                },
             };
         });
+
+        if (moduleMastered) {
+            await this.awardModule(actor, lesson.moduleId, module.title);
+        }
+
+        return result;
+    }
+
+    /**
+     * Sets the topic to MASTERED and writes the TOPIC_MASTERED event when the learner has now completed every lesson of the module.
+     * It runs inside the transaction of `completeLesson`, after the lesson row is written, so the count includes this lesson. A module
+     * with no lessons is never mastered. Returns true only for the call that made the topic MASTERED: a topic that already is MASTERED
+     * (set before, or by a request that ran first) returns false and writes nothing.
+     */
+    private async masterModuleIfDone(tx: Tx, actor: LearnerActor, moduleId: string): Promise<boolean> {
+        const lessonIds = (
+            await tx.lessonContent.findMany({
+                where: { moduleId, workspaceId: actor.workspaceId },
+                select: { id: true },
+            })
+        ).map((row) => row.id);
+
+        if (lessonIds.length === 0) {
+            return false;
+        }
+
+        const done = await tx.lessonProgress.count({
+            where: { userId: actor.userId, lessonId: { in: lessonIds } },
+        });
+
+        if (done < lessonIds.length) {
+            return false;
+        }
+
+        const state = await tx.learnerTopicState.findUnique({
+            where: { userId_moduleId: { userId: actor.userId, moduleId } },
+            select: { state: true },
+        });
+
+        if (state?.state === 'MASTERED') {
+            return false;
+        }
+
+        await tx.learnerTopicState.upsert({
+            where: { userId_moduleId: { userId: actor.userId, moduleId } },
+            create: {
+                workspaceId: actor.workspaceId,
+                userId: actor.userId,
+                moduleId,
+                state: 'MASTERED',
+            },
+            update: { state: 'MASTERED' },
+        });
+        await this.recordCompletionEvent(tx, actor, { type: 'TOPIC_MASTERED', moduleId });
+
+        return true;
+    }
+
+    /**
+     * The module XP, added at once. It runs after the lesson has been saved and never fails it: a failure is logged and the
+     * learner keeps the completed lesson and the MASTERED topic.
+     */
+    private async awardModule(actor: LearnerActor, moduleId: string, moduleTitle: string): Promise<void> {
+        try {
+            await this.rewards.recordVerifiedModule({
+                workspaceId: actor.workspaceId,
+                userId: actor.userId,
+                moduleId,
+                moduleTitle,
+                mastered: true,
+                occurredAt: new Date(),
+            });
+        } catch (error) {
+            this.logger.error(
+                `Module XP was not added for module ${moduleId}: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
     }
 
     /**
@@ -503,10 +595,10 @@ export class LearningService {
     private async requireAssignedModule(
         actor: LearnerActor,
         moduleId: string,
-    ): Promise<{ id: string; courseId: string }> {
+    ): Promise<{ id: string; courseId: string; title: string }> {
         const module = await this.prisma.courseModule.findFirst({
             where: { id: moduleId, workspaceId: actor.workspaceId },
-            select: { id: true, courseId: true },
+            select: { id: true, courseId: true, title: true },
         });
 
         if (!module) {
@@ -675,8 +767,8 @@ export class LearningService {
     /**
      * The progress of one course.
      *
-     * Content completion and verified mastery are two different numbers (FR-LRN-03): the content
-     * is the lessons that are done, the mastery is the topics a PM has verified.
+     * Content completion and modules mastered are two different numbers (FR-LRN-03): the content
+     * is the lessons that are done, the mastered modules are the topics whose lessons are all done.
      */
     private progressOf(topics: RoadmapTopic[]): CourseProgress {
         const lessons = topics.flatMap((topic) => topic.lessons);

@@ -240,7 +240,7 @@ export class ReportsAggregator {
           },
         ];
 
-    // 2. Courses result (content completion vs verified mastery kept separate)
+    // 2. Courses result (content completion vs modules mastered, kept separate)
     const completedLessonIds = new Set(lessonProgresses.map((l) => l.lessonId));
     const masteredModuleIds = new Set(
       topicStates.filter((t) => t.state === 'MASTERED').map((t) => t.moduleId),
@@ -261,7 +261,7 @@ export class ReportsAggregator {
     }
     const contentCompletionPct =
       totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
-    const verifiedMasteryPct =
+    const modulesMasteredPct =
       totalModules > 0 ? Math.round((masteredModules / totalModules) * 100) : 0;
 
     const finalAttempts = attempts.filter((a) => a.status === 'FINAL');
@@ -290,9 +290,9 @@ export class ReportsAggregator {
               source: 'connected',
             },
             {
-              label: 'Verified mastery',
-              value: `${verifiedMasteryPct}% (${masteredModules}/${totalModules} topics)`,
-              source: 'PM-entered',
+              label: 'Modules mastered',
+              value: `${modulesMasteredPct}% (${masteredModules}/${totalModules} modules)`,
+              source: 'connected',
             },
             {
               label: 'Course assessments in period',
@@ -506,7 +506,7 @@ export class ReportsAggregator {
       sections,
       visualSummary: {
         contentCompletionPct,
-        verifiedMasteryPct,
+        modulesMasteredPct,
         assessmentAveragePct,
         finalResultsCount: finalAttempts.length,
         sprintOnTimeRatePct,

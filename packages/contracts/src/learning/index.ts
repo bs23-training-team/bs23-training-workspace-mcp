@@ -10,8 +10,8 @@
 /**
  * The state of one topic for one learner.
  *
- * MASTERED is set by the PM when an assessment is finalised (FR-ASM-06). SELF_DONE and SKIPPED
- * stay in the data, but no route sets them any more.
+ * MASTERED is set by the learning module when the learner completes the last lesson of the topic. A PM reversing the topic's
+ * XP does not change it. SELF_DONE and SKIPPED stay in the data, but nothing sets them any more.
  */
 export const TOPIC_STATES = ['NOT_STARTED', 'SELF_DONE', 'SKIPPED', 'MASTERED'] as const;
 export type TopicState = (typeof TOPIC_STATES)[number];
@@ -67,7 +67,7 @@ export interface RoadmapTopic {
 export interface CourseProgress {
     /** How much of the course content is done, 0-100. */
     contentPct: number;
-    /** How much of the course is verified as mastered, 0-100. Content completion is a different number. */
+    /** How much of the course is mastered, 0-100: the share of its modules with every lesson completed. */
     masteryPct: number;
     /** The number of lessons that are done. */
     done: number;
