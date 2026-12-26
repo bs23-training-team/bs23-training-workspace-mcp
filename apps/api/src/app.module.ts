@@ -16,7 +16,6 @@ import { McpModule } from './modules/mcp/mcp.module.js';
 import { McpTokensModule } from './modules/mcp-tokens/mcp-tokens.module.js';
 import { LearningModule } from './modules/learning/learning.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
-import { OutboxModule } from './modules/outbox/outbox.module.js';
 import { PolicyModule } from './modules/policy/policy.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { AiAssessmentModule } from './modules/ai-assessment/ai-assessment.module.js';
@@ -44,7 +43,6 @@ import { ScheduledJobsModule } from './scheduler/scheduled-jobs.module.js';
     AiTasksModule,
     McpModule,
     NotificationsModule,
-    OutboxModule,
     PolicyModule,
     ReportsModule,
     SprintModule,

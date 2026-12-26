@@ -280,8 +280,8 @@ describe('XpReviewService (database)', () => {
 
   it('rolls everything back when the notice fails', async () => {
     const id = await makeEvent();
-    notices.failNext(new Error('outbox down'));
-    await expect(decide(id, 'AWARDED')).rejects.toThrow('outbox down');
+    notices.failNext(new Error('notice write failed'));
+    await expect(decide(id, 'AWARDED')).rejects.toThrow('notice write failed');
     expect((await row(id)).status).toBe('PENDING');
     expect(await prisma.xpReview.count({ where: { xpEventId: id } })).toBe(0);
   });

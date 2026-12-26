@@ -109,7 +109,7 @@ describe('AccountProvisioningService.createPm (Add PM, PRD FR-DIR-09)', () => {
         ).resolves.toMatchObject({ emailSent: true });
     });
 
-    it('records a notification for the new PM and an outbox event, in the same transaction (FR-14, FR-15)', async () => {
+    it('records a notification for the new PM, in the same transaction (FR-14)', async () => {
         const { h, actor, workspace } = await setup();
 
         await h.provisioning.createPm(actor, newPm());
@@ -121,14 +121,7 @@ describe('AccountProvisioningService.createPm (Add PM, PRD FR-DIR-09)', () => {
             userId: null,
             readAt: null,
         });
-        expect(h.db.rows('outboxEvent')).toHaveLength(1);
-        expect(h.db.rows('outboxEvent')[0]).toMatchObject({
-            workspaceId: workspace.id,
-            type: 'auth.account_created',
-            status: 'PENDING',
-            payload: { accountRole: 'PM', accountId: 'BS2102', actorPmId: 'PM001' },
-        });
-        const stored = JSON.stringify([h.db.rows('notification'), h.db.rows('outboxEvent')]);
+        const stored = JSON.stringify(h.db.rows('notification'));
         expect(stored).not.toContain(TEMP);
         expect(stored).not.toContain('second.pm@example.com');
     });
@@ -155,7 +148,6 @@ describe('AccountProvisioningService.createPm (Add PM, PRD FR-DIR-09)', () => {
         expect(h.db.rows('pm')).toHaveLength(1);
         expect(h.db.rows('authToken')).toHaveLength(0);
         expect(h.db.rows('notification')).toHaveLength(0);
-        expect(h.db.rows('outboxEvent')).toHaveLength(0);
     });
 
     it('validates the input: all four fields are required', async () => {
@@ -220,10 +212,10 @@ describe('AccountProvisioningService.createPm (Add PM, PRD FR-DIR-09)', () => {
         h.db.pm.create = create;
     });
 
-    it('rolls everything back when a later step fails, including the outbox write (no half-created PM)', async () => {
+    it('rolls everything back when a later step fails, including the notice (no half-created PM)', async () => {
         const { h, actor } = await setup();
 
-        for (const table of ['credential', 'notification', 'outboxEvent'] as const) {
+        for (const table of ['credential', 'notification'] as const) {
             const original = h.db[table].create.bind(h.db[table]);
 
             h.db[table].create = async () => {
@@ -235,7 +227,6 @@ describe('AccountProvisioningService.createPm (Add PM, PRD FR-DIR-09)', () => {
             expect(h.db.rows('credential')).toHaveLength(2);
             expect(h.db.rows('authToken')).toHaveLength(0);
             expect(h.db.rows('notification')).toHaveLength(0);
-            expect(h.db.rows('outboxEvent')).toHaveLength(0);
             h.db[table].create = original;
         }
     });
@@ -397,7 +388,7 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
         expect(again.user.mustChangePassword).toBe(false);
     });
 
-    it('records a notification for the trainee and an outbox event (identifiers only)', async () => {
+    it('records a notification for the trainee (no password in it)', async () => {
         const { h, actor, workspace, input } = await withTeam();
 
         await h.provisioning.createTrainee(actor, input());
@@ -405,14 +396,7 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
         expect(h.db.rows('notification')).toMatchObject([
             { workspaceId: workspace.id, userId: 'BS2302', pmId: null, link: '/change-password' },
         ]);
-        expect(h.db.rows('outboxEvent')).toMatchObject([
-            {
-                workspaceId: workspace.id,
-                type: 'auth.account_created',
-                payload: { accountRole: 'USER', accountId: 'BS2302', actorPmId: 'PM001' },
-            },
-        ]);
-        const stored = JSON.stringify([h.db.rows('notification'), h.db.rows('outboxEvent')]);
+        const stored = JSON.stringify(h.db.rows('notification'));
         expect(stored).not.toContain(TEMP);
         expect(stored).not.toContain('new.trainee@example.com');
     });
@@ -429,7 +413,6 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
 
         expect(h.db.rows('user')).toHaveLength(1);
         expect(h.db.rows('membership')).toHaveLength(0);
-        expect(h.db.rows('outboxEvent')).toHaveLength(0);
     });
 
     it('never takes the workspace, PM or role from the input', async () => {
@@ -608,7 +591,7 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
         await expect(h.provisioning.createTrainee(actor, input())).rejects.toThrow('Trainee ID already exists.');
         h.db.user.create = userCreate;
 
-        for (const table of ['membership', 'credential', 'notification', 'outboxEvent'] as const) {
+        for (const table of ['membership', 'credential', 'notification'] as const) {
             const original = h.db[table].create.bind(h.db[table]);
 
             h.db[table].create = async () => {
@@ -620,7 +603,6 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
             expect(h.db.rows('membership')).toHaveLength(0);
             expect(h.db.rows('credential')).toHaveLength(2); // only the two seeded accounts
             expect(h.db.rows('notification')).toHaveLength(0);
-            expect(h.db.rows('outboxEvent')).toHaveLength(0);
             h.db[table].create = original;
         }
     });

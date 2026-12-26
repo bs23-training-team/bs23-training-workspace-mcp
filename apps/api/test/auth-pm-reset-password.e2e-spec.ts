@@ -85,7 +85,6 @@ describe.skipIf(!url)('PM resets a trainee password against PostgreSQL', () => {
     try {
       const ids = [workspaceId, otherWorkspaceId].filter(Boolean);
       for (const id of ids) {
-        await prisma.outboxEvent.deleteMany({ where: { workspaceId: id } });
         await prisma.notification.deleteMany({ where: { workspaceId: id } });
         await prisma.authToken.deleteMany({ where: { workspaceId: id } });
         await prisma.session.deleteMany({ where: { workspaceId: id } });
@@ -135,15 +134,12 @@ describe.skipIf(!url)('PM resets a trainee password against PostgreSQL', () => {
     await login(traineeId, temporaryPassword).expect(401);
   });
 
-  it('writes the event and the notice with the PM and user ids and no password', async () => {
+  it('writes a notice for the trainee with no password in it', async () => {
     const pm = (await login(pmEmail, OLD_PASSWORD).expect(200)).body as { accessToken: string };
     const { temporaryPassword } = (await reset(traineeId, pm.accessToken).expect(200)).body as { temporaryPassword: string };
-    const events = await prisma.outboxEvent.findMany({ where: { workspaceId, type: 'auth.password_reset_by_pm' } });
     const notices = await prisma.notification.findMany({ where: { workspaceId, userId: traineeId, title: 'Your PM reset your password' } });
-    expect(events.length).toBeGreaterThanOrEqual(1);
-    expect(events[0]?.payload).toMatchObject({ accountId: traineeId, actorPmId: pmId });
     expect(notices.length).toBeGreaterThanOrEqual(1);
-    expect(JSON.stringify([events, notices])).not.toContain(temporaryPassword);
+    expect(JSON.stringify(notices)).not.toContain(temporaryPassword);
   });
 
   it('answers 404 for a PM id, an unknown id and a trainee of another workspace, and 409 for an archived trainee', async () => {

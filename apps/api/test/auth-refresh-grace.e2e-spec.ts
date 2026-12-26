@@ -83,7 +83,6 @@ describe.skipIf(!url)('refresh grace against PostgreSQL', () => {
 
   afterAll(async () => {
     try {
-      await prisma.outboxEvent.deleteMany({ where: { workspaceId } });
       await prisma.notification.deleteMany({ where: { workspaceId } });
       await prisma.authToken.deleteMany({ where: { workspaceId } });
       await prisma.session.deleteMany({ where: { workspaceId } });

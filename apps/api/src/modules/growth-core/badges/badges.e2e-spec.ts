@@ -183,8 +183,8 @@ describe('BadgesService (database)', () => {
 
     it('rolls the award back when the notice fails', async () => {
       const s = await special();
-      notices.failNext(new Error('outbox down'));
-      await expect(award(s.badgeId)).rejects.toThrow('outbox down');
+      notices.failNext(new Error('notice write failed'));
+      await expect(award(s.badgeId)).rejects.toThrow('notice write failed');
       expect(await awardRow(s.badgeId)).toBeNull();
     });
   });
@@ -300,8 +300,8 @@ describe('BadgesService (database)', () => {
     it('rolls the award back when the notice fails', async () => {
       const b = await behavioral('SPRINT_STREAK', 1);
       sprints.set(U1, run([15]));
-      notices.failNext(new Error('outbox down'));
-      await expect(badges.evaluateAuto(workspaceId, U1)).rejects.toThrow('outbox down');
+      notices.failNext(new Error('notice write failed'));
+      await expect(badges.evaluateAuto(workspaceId, U1)).rejects.toThrow('notice write failed');
       expect(await awardRow(b.badgeId)).toBeNull();
     });
 

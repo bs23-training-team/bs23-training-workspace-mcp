@@ -392,7 +392,7 @@ describe('R9: an emailed link does not work for an account that cannot sign in',
 
         expect(h.db.rows('authToken').every((row) => row.usedAt)).toBe(true);
         expect(h.db.rows('credential').find((row) => row.userId === 'BS23001')!.passwordHash).toBe(hashBefore);
-        expect(h.db.rows('outboxEvent').filter((row) => row.type === 'auth.password_reset_completed')).toHaveLength(0);
+        expect(h.db.rows('notification').filter((row) => row.title === 'Password reset')).toHaveLength(0);
         await expect(attempt(h, token)).rejects.toThrow('Invalid or already used reset token.');
     });
 
@@ -450,7 +450,7 @@ describe('R10: a password change never undoes a reset that happened meanwhile', 
         const afterConflict = resetHash();
         expect(await h.service.verifyPassword('Br4nd-new-pass!', afterConflict)).toBe(false);
         expect(h.db.rows('user')[0].mustChangePassword).toBe(true);
-        expect(h.db.rows('outboxEvent').filter((row) => row.type === 'auth.password_changed')).toHaveLength(0);
+        expect(h.db.rows('notification').filter((row) => row.title === 'Password changed')).toHaveLength(0);
     });
 
     it('a successful change spends the unused reset links of the account', async () => {
@@ -527,7 +527,6 @@ describe('R11: two resets of the same trainee do not run at once', () => {
 
         const stored = h.db.rows('credential').find((row) => row.userId === 'BS23001')!.passwordHash;
         expect(await h.service.verifyPassword(temporaryPassword, stored)).toBe(true);
-        expect(h.db.rows('outboxEvent').filter((row) => row.type === 'auth.password_reset_by_pm')).toHaveLength(1);
         expect(h.db.rows('notification').filter((row) => row.title === 'Your PM reset your password')).toHaveLength(1);
     });
 

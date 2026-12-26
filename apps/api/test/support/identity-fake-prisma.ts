@@ -20,7 +20,7 @@ type Row = Record<string, any>;
 
 type TableName =
     | 'workspace' | 'pm' | 'user' | 'credential' | 'authToken' | 'session' | 'team' | 'membership'
-    | 'notification' | 'outboxEvent' | 'xpRule';
+    | 'notification' | 'xpRule';
 
 type TableDef = {
     primaryKey: string;
@@ -98,7 +98,7 @@ const TABLES: Record<TableName, TableDef> = {
         defaults: { remembered: false, endedAt: null, previousRefreshHash: null, refreshRotatedAt: null },
         oneOwner: true,
     },
-    // FR-14 / FR-15: identity notifications (a row has a pmId OR a userId) and outbox events.
+    // FR-14: identity notifications (a row has a pmId OR a userId).
     notification: {
         primaryKey: 'id',
         uuid: true,
@@ -106,14 +106,6 @@ const TABLES: Record<TableName, TableDef> = {
         unique: [],
         defaults: { link: null, retakeRequestId: null, readAt: null },
         oneOwner: true,
-    },
-    outboxEvent: {
-        primaryKey: 'id',
-        uuid: true,
-        required: ['workspaceId', 'type', 'payload'],
-        unique: [],
-        defaults: { status: 'PENDING', attempts: 0, lastError: null, processedAt: null, availableAt: new Date() },
-        oneOwner: false,
     },
     // E02 tables the Add Trainee workflow writes to (Membership) and reads (Team).
     team: {
@@ -218,7 +210,6 @@ export class FakePrisma {
         team: [],
         membership: [],
         notification: [],
-        outboxEvent: [],
         xpRule: [],
     };
 
@@ -232,7 +223,6 @@ export class FakePrisma {
     team = this.delegate('team');
     membership = this.delegate('membership');
     notification = this.delegate('notification');
-    outboxEvent = this.delegate('outboxEvent');
 
     /** Raw rows, for assertions. */
     rows(table: TableName): Row[] {

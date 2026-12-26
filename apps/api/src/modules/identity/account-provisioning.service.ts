@@ -17,7 +17,7 @@ import type {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { sendAccountCreatedMail } from './account-created-mail.js';
 import { orgToday, userSignInBlock, type AuthRole } from './account.js';
-import { recordAuthEvent, SECURITY_CATEGORY } from './auth-events.js';
+import { recordAccountNotice, SECURITY_CATEGORY } from './account-notices.js';
 import { isEmailFormat, normalizeEmail } from './email.js';
 import { webAppUrl } from './identity-env.js';
 import { logMailAttempt } from './mail-log.js';
@@ -229,7 +229,7 @@ export class AccountProvisioningService {
      * Creates a PM in the actor's workspace with the password the acting PM
      * typed. There is no email verification (an E01 v1 decision): the new PM
      * can sign in at once and must change the password at first sign-in. The
-     * PM, credential, notification and outbox event are ONE transaction. The
+     * PM, credential and notification are ONE transaction. The
      * credentials are mailed afterwards, best effort (`emailSent`).
      */
     async createPm(actor: ProvisioningActor, input: CreatePmInput): Promise<CreatedPm> {
@@ -282,11 +282,9 @@ export class AccountProvisioningService {
                     data: { workspaceId, pmId, passwordHash },
                 });
 
-                await recordAuthEvent(tx, {
-                    type: 'auth.account_created',
+                await recordAccountNotice(tx, {
                     workspaceId,
                     account: { role: 'PM', id: pmId },
-                    actorPmId: actorPm.pmId,
                     notification: {
                         category: SECURITY_CATEGORY,
                         title: 'Your PM account was created',
@@ -331,8 +329,8 @@ export class AccountProvisioningService {
      *
      * Scope: `User.pmId` records the ACTING PM as the creator of the trainee,
      * and every team must be an active team of the same workspace. A team of
-     * another workspace or an unknown team gives the same "not found" answer. The user, memberships, credential,
-     * notification and outbox event are ONE transaction: a failure leaves
+     * another workspace or an unknown team gives the same "not found" answer. The user, memberships, credential
+     * and notification are ONE transaction: a failure leaves
      * nothing behind.
      */
     async createTrainee(actor: ProvisioningActor, input: CreateTraineeInput): Promise<CreatedTrainee> {
@@ -461,11 +459,9 @@ export class AccountProvisioningService {
                     data: { workspaceId, userId, passwordHash },
                 });
 
-                await recordAuthEvent(tx, {
-                    type: 'auth.account_created',
+                await recordAccountNotice(tx, {
                     workspaceId,
                     account: { role: 'USER', id: userId },
-                    actorPmId: actorPm.pmId,
                     notification: {
                         category: SECURITY_CATEGORY,
                         title: 'Your account was created',
@@ -572,11 +568,9 @@ export class AccountProvisioningService {
                 where: { userId: user.userId, type: 'PASSWORD_RESET', usedAt: null },
                 data: { usedAt: now },
             });
-            await recordAuthEvent(tx, {
-                type: 'auth.password_reset_by_pm',
+            await recordAccountNotice(tx, {
                 workspaceId,
                 account: { role: 'USER', id: user.userId },
-                actorPmId: actorPm.pmId,
                 notification: {
                     category: SECURITY_CATEGORY,
                     title: 'Your PM reset your password',

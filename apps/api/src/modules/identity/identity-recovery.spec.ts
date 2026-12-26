@@ -202,8 +202,8 @@ describe('forgot-password is atomic', () => {
     });
 });
 
-describe('notifications and outbox events for authentication (FR-14, FR-15)', () => {
-    it('a password change notifies the account and writes auth.password_changed, in the same transaction', async () => {
+describe('notifications for authentication (FR-14)', () => {
+    it('a password change notifies the account, in the same transaction', async () => {
         const h = await makeHarness();
         const { workspace } = await seedAccounts(h);
         const login = await h.service.login({ identifier: 'BS23001', password: PASSWORD });
@@ -219,18 +219,10 @@ describe('notifications and outbox events for authentication (FR-14, FR-15)', ()
         expect(h.db.rows('notification')).toMatchObject([
             { workspaceId: workspace.id, userId: 'BS23001', pmId: null, category: 'Account security' },
         ]);
-        expect(h.db.rows('outboxEvent')).toMatchObject([
-            {
-                workspaceId: workspace.id,
-                type: 'auth.password_changed',
-                status: 'PENDING',
-                payload: { accountRole: 'USER', accountId: 'BS23001' },
-            },
-        ]);
 
-        // A failing outbox write undoes the password change.
-        const create = h.db.outboxEvent.create.bind(h.db.outboxEvent);
-        h.db.outboxEvent.create = async () => {
+        // A failing notice write undoes the password change.
+        const create = h.db.notification.create.bind(h.db.notification);
+        h.db.notification.create = async () => {
             throw new Error('boom');
         };
         await expect(
@@ -240,11 +232,11 @@ describe('notifications and outbox events for authentication (FR-14, FR-15)', ()
                 confirmPassword: 'Third-Passw0rd!z',
             }),
         ).rejects.toThrow('boom');
-        h.db.outboxEvent.create = create;
+        h.db.notification.create = create;
         await h.service.login({ identifier: 'BS23001', password: NEW_PASSWORD });
     });
 
-    it('a password reset notifies the account and writes auth.password_reset_completed', async () => {
+    it('a password reset notifies the account', async () => {
         const h = await makeHarness({ IDENTITY_EXPOSE_DEV_TOKENS: 'true' });
         const { workspace } = await seedAccounts(h);
         const forgot = await h.service.forgotPassword({ workEmail: 'pm001@bs23.test' });
@@ -252,19 +244,15 @@ describe('notifications and outbox events for authentication (FR-14, FR-15)', ()
         await h.service.resetPassword({ token: forgot.resetToken as string, newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD });
 
         expect(h.db.rows('notification')).toMatchObject([{ workspaceId: workspace.id, pmId: 'PM001', userId: null }]);
-        expect(h.db.rows('outboxEvent')).toMatchObject([
-            { type: 'auth.password_reset_completed', payload: { accountRole: 'PM', accountId: 'PM001' } },
-        ]);
     });
 
-    it('a failed login, an unsuccessful reset and a rejected token write no event', async () => {
+    it('a failed login, an unsuccessful reset and a rejected token write no notice', async () => {
         const h = await makeHarness();
         await seedAccounts(h);
 
         await expect(h.service.login({ identifier: 'BS23001', password: 'Wrong-Passw0rd!' })).rejects.toThrow();
         await expect(h.service.resetPassword({ token: 'f'.repeat(64), newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD })).rejects.toThrow();
 
-        expect(h.db.rows('outboxEvent')).toHaveLength(0);
         expect(h.db.rows('notification')).toHaveLength(0);
     });
 });

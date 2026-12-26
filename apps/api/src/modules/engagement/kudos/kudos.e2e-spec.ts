@@ -200,8 +200,8 @@ describe('KudosService (database)', () => {
     });
 
     it('rolls everything back when the notice fails', async () => {
-      notices.failNext(new Error('outbox down'));
-      await expect(send(U[0]!, U[1]!)).rejects.toThrow('outbox down');
+      notices.failNext(new Error('notice write failed'));
+      await expect(send(U[0]!, U[1]!)).rejects.toThrow('notice write failed');
       expect(await prisma.kudos.count({ where: { workspaceId } })).toBe(0);
       expect(await prisma.xpEvent.count({ where: { workspaceId } })).toBe(0);
     });

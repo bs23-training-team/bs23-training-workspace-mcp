@@ -109,7 +109,6 @@ suite('sprint, attendance, learning: any PM manages every user and team of the w
   afterAll(async () => {
     for (const ws of [workspaceId, otherWorkspaceId].filter(Boolean)) {
       await prisma.notification.deleteMany({ where: { workspaceId: ws } }); // the leave notices to every PM
-      await prisma.outboxEvent.deleteMany({ where: { workspaceId: ws } });
       await prisma.dsSheetCell.deleteMany({ where: { workspaceId: ws } });
       await prisma.sprintWeek.deleteMany({ where: { workspaceId: ws } });
       await prisma.sprintTask.deleteMany({ where: { workspaceId: ws } });
