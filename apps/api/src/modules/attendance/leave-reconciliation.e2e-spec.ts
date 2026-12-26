@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { GrowthTriggersService } from '../growth-core/index.js';
 import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { AttendanceController } from './attendance.controller.js';
 import { AttendanceService } from './attendance.service.js';
 import { ERP_CLIENT } from './erp/erp.client.js';
@@ -42,6 +43,9 @@ let app: INestApplication;
 let fake: ReturnType<typeof createFakePrisma>;
 // growth-core is faked: the real one reads the database. Its own tests cover afterStreakChange.
 const growth = { afterStreakChange: vi.fn(async (_workspaceId: string, _userId: string): Promise<void> => undefined) };
+// The notices are faked too (the fake database has no Notification table). leave.service.spec.ts checks what is sent and
+// test/leave-notices.e2e-spec.ts checks it on a real database.
+const notices = { notifyAllPms: vi.fn(async (): Promise<number> => 0), notifyUser: vi.fn(async (): Promise<void> => undefined) };
 
 const http = () => request(app.getHttpServer());
 const post = (who: string, path: string, body: unknown) => http().post(path).set('x-test-user', who).send(body as object);
@@ -72,6 +76,7 @@ beforeAll(async () => {
       { provide: PrismaService, useValue: fake.prisma },
       { provide: ERP_CLIENT, useValue: { mode: 'SAMPLE' } },
       { provide: GrowthTriggersService, useValue: growth },
+      { provide: NotificationsService, useValue: notices },
     ],
   })
     .overrideGuard(JwtAuthGuard)

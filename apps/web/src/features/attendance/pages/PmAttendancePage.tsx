@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { createManualAttendance, decideLeaveRequest, errorText, getWorkspaceTrainees, getMeetingRecords, listLeave, listReconciliations, resolveReconciliationRequest } from "../api";
 import { useLoad } from "../hooks";
@@ -22,9 +23,26 @@ const PICKERS: { key: PickKey; id: string; label: string; all: string; resource:
 
 /** PM page "Attendance": ERP attendance and reconciliation, DS meeting notes, and leave requests. Data comes from the API. */
 export default function AttendancePage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <PmAttendance />
+    </Suspense>
+  );
+}
+
+function PmAttendance() {
   const toast = useToast();
   const today = todayISO();
-  const [tab, setTab] = useState<"erp" | "teams" | "leave">("erp");
+  // `?tab=leave` (the "Leave requested" notice in the bell) opens the leave requests tab. The address is read with useSearchParams,
+  // not window.location: after a click in the app the address of the page is not changed yet while the page is first drawn.
+  const wantedTab = useSearchParams().get("tab");
+  const [tab, setTab] = useState<"erp" | "teams" | "leave">(wantedTab === "leave" ? "leave" : "erp");
+  // A notice clicked while this page is already open changes the address only: follow it (set during the render, not in an effect).
+  const [seenTab, setSeenTab] = useState(wantedTab);
+  if (seenTab !== wantedTab) {
+    setSeenTab(wantedTab);
+    if (wantedTab === "leave") setTab("leave");
+  }
   const [pick, setPick] = useState<Record<PickKey, string>>({ trainee: "", central: "", industrial: "", sbu: "" });
   const choose = (key: PickKey, value: string) => setPick({ trainee: "", central: "", industrial: "", sbu: "", [key]: value });
   const who = pick.trainee || pick.central || pick.industrial || pick.sbu;

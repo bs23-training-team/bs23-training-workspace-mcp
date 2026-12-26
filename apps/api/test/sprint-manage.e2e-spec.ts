@@ -20,6 +20,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { LeaveService } from '../src/modules/attendance/leave/leave.service.js';
 import { ManualAttendanceService } from '../src/modules/attendance/manual/manual-attendance.service.js';
+import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
 import { PmReportsService } from '../src/modules/sprint/pm-reports.service.js';
 import { PmSheetService } from '../src/modules/sprint/pm-sheet.service.js';
 import { SprintRepository } from '../src/modules/sprint/sprint.repository.js';
@@ -89,7 +90,7 @@ suite('sprint, attendance, learning: any PM manages every user and team of the w
     const clock = { now: () => now };
     reports = new PmReportsService(repository);
     sheet = new PmSheetService(repository, clock);
-    leave = new LeaveService(prisma, growth as never);
+    leave = new LeaveService(prisma, growth as never, new NotificationsService());
     manual = new ManualAttendanceService(prisma);
 
     workspaceId = (await prisma.workspace.create({ data: { name: `e2e sprint ${run}`, slug: `e2e-sprint-${run}` } })).id;
@@ -107,6 +108,7 @@ suite('sprint, attendance, learning: any PM manages every user and team of the w
 
   afterAll(async () => {
     for (const ws of [workspaceId, otherWorkspaceId].filter(Boolean)) {
+      await prisma.notification.deleteMany({ where: { workspaceId: ws } }); // the leave notices to every PM
       await prisma.outboxEvent.deleteMany({ where: { workspaceId: ws } });
       await prisma.dsSheetCell.deleteMany({ where: { workspaceId: ws } });
       await prisma.sprintWeek.deleteMany({ where: { workspaceId: ws } });
