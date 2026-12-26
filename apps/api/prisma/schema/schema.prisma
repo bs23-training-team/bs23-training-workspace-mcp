@@ -35,7 +35,6 @@ model Workspace {
   attempts                   Attempt[]
   integrityEvents            IntegrityEvent[]
   responses                  Response[]
-  appeals                    Appeal[]
   recommendations            Recommendation[]
   retakeRequests             RetakeRequest[]
   courses                    Course[]
@@ -126,7 +125,6 @@ model Pm {
   teamsAsPm                          Team[]                  @relation("TeamPm")
   feedbackVersionsAsAuthor           FeedbackVersion[]       @relation("FeedbackAuthor")
   questionSetsAsApprovedBy           QuestionSet[]           @relation("QuestionSetApprover")
-  appealsAsResolvedBy                Appeal[]                @relation("AppealResolver")
   recommendationsAsApprovedBy        Recommendation[]        @relation("RecommendationApprover")
   retakeRequestsAsDecidedBy          RetakeRequest[]         @relation("RetakeDecider")
   courseAssignmentsAsAssignedBy      CourseAssignment[]      @relation("AssignmentAssigner")
@@ -206,7 +204,6 @@ model User {
   feedbackVersions       FeedbackVersion[]
   expertiseVersions      ExpertiseVersion[]
   attempts               Attempt[]
-  appeals                Appeal[]
   recommendations        Recommendation[]
   retakeRequests         RetakeRequest[]
   courseAssignments      CourseAssignment[]
@@ -567,11 +564,6 @@ enum QuizEndReason {
   VIOLATIONS
 }
 
-enum AppealStatus {
-  OPEN
-  RESOLVED
-}
-
 enum RecommendationStatus {
   SUGGESTED
   APPROVED
@@ -874,7 +866,6 @@ model Attempt {
   // back-relations (generated)
   integrityEvents  IntegrityEvent[]
   responses        Response[]
-  appeals          Appeal[]
   completionEvents CompletionEvent[]
   xpEvents         XpEvent[]
   badgeAwards      BadgeAward[]
@@ -916,28 +907,6 @@ model Response {
 
   @@unique([attemptId, questionId])
   @@index([questionId])
-}
-
-
-model Appeal {
-  id           String       @id @default(uuid())
-  workspaceId  String
-  attemptId    String
-  userId       String
-  reason       String       @db.Text
-  status       AppealStatus @default(OPEN)
-  resolvedById String?
-  resolvedAt   DateTime?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-
-  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  attempt    Attempt   @relation(fields: [attemptId], references: [id], onDelete: Restrict)
-  user       User      @relation(fields: [userId], references: [userId], onDelete: Restrict)
-  resolvedBy Pm?       @relation("AppealResolver", fields: [resolvedById], references: [pmId], onDelete: Restrict)
-
-  @@index([attemptId, status])
-  @@index([userId])
 }
 
 

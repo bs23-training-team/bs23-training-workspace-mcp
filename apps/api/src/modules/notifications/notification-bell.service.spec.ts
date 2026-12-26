@@ -143,7 +143,7 @@ describe('NotificationBellService', () => {
   describe('a PM that switched a group off', () => {
     beforeEach(() => preferences.switchedOffGroups.mockResolvedValue(['Skill analysis assessment', 'Course request']));
 
-    const hidden = ['Assessment', 'Skill report submitted', 'Appeal', 'Retake request', 'Assessment result', 'Retake decided', 'Course request'];
+    const hidden = ['Assessment', 'Skill report submitted', 'Assessment result', 'Retake decided', 'Course request'];
 
     it('does not see the notices of that group in the list', async () => {
       await service.list(PM, {});
@@ -155,14 +155,14 @@ describe('NotificationBellService', () => {
 
     it('does not count them and does not mark them as read', async () => {
       await service.unreadCount(PM);
-      expect(prisma.notification.count.mock.calls[0][0].where.category.notIn).toEqual(expect.arrayContaining(['Appeal']));
+      expect(prisma.notification.count.mock.calls[0][0].where.category.notIn).toEqual(expect.arrayContaining(['Skill report submitted']));
       await service.markAllRead(PM);
-      expect(prisma.notification.updateMany.mock.calls[0][0].where.category.notIn).toEqual(expect.arrayContaining(['Appeal']));
+      expect(prisma.notification.updateMany.mock.calls[0][0].where.category.notIn).toEqual(expect.arrayContaining(['Skill report submitted']));
     });
 
     it('a cursor on a hidden row gives an empty page (the row is not one the PM sees)', async () => {
       await service.list(PM, { cursor: 'n3' });
-      expect(prisma.notification.findFirst.mock.calls[0][0].where.category.notIn).toEqual(expect.arrayContaining(['Appeal']));
+      expect(prisma.notification.findFirst.mock.calls[0][0].where.category.notIn).toEqual(expect.arrayContaining(['Skill report submitted']));
     });
   });
 

@@ -46,6 +46,8 @@ sequenceDiagram
     W->>W: Then the browser print dialog (window.print)
 ```
 
+The "Proctoring result" section of the data lists the skill quiz proctoring warnings and the course assessment integrity events (review signals, not proof). The "Open assessment appeals" line was removed with the unused Appeal feature (E11): nothing ever created an appeal, so it always showed 0.
+
 ## Trainee reads reports
 
 ```mermaid

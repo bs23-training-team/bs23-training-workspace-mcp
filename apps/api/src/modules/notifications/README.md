@@ -14,12 +14,18 @@ await this.notifications.notifyUser(tx, {
   workspaceId,
   userId: 'BS23001',
   category: 'Leave decided', // one of NOTIFICATION_TYPES in packages/contracts
-  title: 'Leave approved',
-  message: 'Your leave on 5-6 Dec was approved.',
-  link: '/trainee/attendance', // optional: the page that opens on click
+  title: 'Leave decided',
+  message: 'Your Personal leave on 2026-12-05 was approved. Note from your PM: Enjoy.',
+  link: '/trainee/erp?tab=leave', // optional: the page that opens on click
 });
 // notifyPm(tx, { workspaceId, pmId, category, title, message, link? }) is the same for a PM.
+// notifyAllPms(tx, { workspaceId, category, title, message, link? }) writes one row per PM of the workspace.
 ```
+
+Notices that have a real event behind them today: leave requested (attendance, to every PM), leave decided (attendance, to the trainee),
+retake decided (assessment, to the trainee), plus the ones of the other modules. A retake request is **not** a stored notice: the bell and
+the PM Assessment page work it out when they are read. A type that nothing sends does not belong in `NOTIFICATION_TYPES`; old rows that
+carry a removed name still load.
 
 - `category` must be a type of `NOTIFICATION_TYPES` and a type for that audience (a PM notice cannot use a user-only type, a user notice
   cannot use a PM-only type). A wrong call throws, so the caller's transaction rolls back.

@@ -8,7 +8,7 @@ sequenceDiagram
     participant W as Web /trainee/erp (ErpPage, tabs Leave, ERP, Reconciliation)
     participant A as API /attendance, /leave, /reconciliation
     participant S as Attendance services
-    participant D as DB (Attendance, LeaveRequest, LeaveDecision, ReconciliationRequest)
+    participant D as DB (Attendance, LeaveRequest, LeaveDecision, ReconciliationRequest, Notification)
     actor PM
     participant PW as Web /pm/attendance (PmAttendancePage)
 
@@ -30,7 +30,7 @@ sequenceDiagram
     else Overlaps a pending or approved request
         A-->>W: 409 "You already have a pending or approved leave request in these dates."
     else OK
-        S->>D: LeaveRequest PENDING
+        S->>D: One transaction: LeaveRequest PENDING and a notice "Leave requested" to every PM of the workspace (link /pm/attendance?tab=leave)
     end
     PM->>PW: Decide a leave request
     PW->>A: PATCH /leave/:id/decision (approve true or false, note)
@@ -41,7 +41,7 @@ sequenceDiagram
     else Already decided
         A-->>PW: 409 "This leave request has already been decided."
     else OK
-        S->>D: Transaction: status APPROVED or DECLINED and a LeaveDecision row
+        S->>D: Transaction: status APPROVED or DECLINED, a LeaveDecision row and a notice "Leave decided" to the trainee (approved or declined, the dates and the PM's note, link /trainee/erp?tab=leave)
     end
 
     T->>W: Request a correction (dates, reason)
@@ -70,6 +70,8 @@ sequenceDiagram
     end
 ```
 
+The two leave notices are saved in the same transaction as the request or the decision, so a notice that fails undoes the request or the decision. A PM who switched the "Leave requested" group off in Settings does not see the notice in the bell (the row is still saved). The notice link opens the "Leave requests" tab of the PM page and the "Leave" tab of the trainee page.
+
 ## Where the ERP data comes from
 
 The ERP attendance and the public holidays are read from the API's own tables. `ErpSyncService.run` fills them from an ERP client (`dummy` or `http`, chosen by configuration in `erp/erp.module.ts`):
@@ -91,4 +93,4 @@ No HTTP route and no scheduled job that starts a sync outside this development b
 - Web: `apps/web/src/features/attendance/pages/ErpPage.tsx`, `PmAttendancePage.tsx`, `components/erp-attendance-table.tsx`, `meeting-records-table.tsx`, `api.ts`
 - API routes: `GET /attendance/erp`, `GET /attendance/meetings`, `POST /attendance/manual`, `POST /leave`, `GET /leave/mine`, `GET /leave`, `PATCH /leave/:id/decision`, `POST /reconciliation`, `GET /reconciliation/mine`, `GET /reconciliation`, `PATCH /reconciliation/:id/resolve` (`attendance/*.controller.ts`)
 - Services: `attendance.service.ts`, `leave/leave.service.ts`, `reconciliation/reconciliation.service.ts`, `manual/manual-attendance.service.ts`, `meetings/meetings.service.ts`, `sync/erp-sync.service.ts`, `sync/dev-bootstrap.service.ts`, `erp/erp.module.ts`
-- DB: `Attendance`, `PublicHoliday`, `LeaveRequest`, `LeaveDecision`, `ReconciliationRequest`, `SyncRun`, `IdentityMapping`, `DsSheetCell`
+- DB: `Attendance`, `PublicHoliday`, `LeaveRequest`, `LeaveDecision`, `ReconciliationRequest`, `SyncRun`, `IdentityMapping`, `DsSheetCell`, `Notification`

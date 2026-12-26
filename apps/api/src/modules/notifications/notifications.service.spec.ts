@@ -79,6 +79,22 @@ describe('NotificationsService', () => {
     expect(create.mock.calls[0][0].data).not.toHaveProperty('pmId');
   });
 
+  it('a notice about a retake request keeps its id (so the bell does not also work the same decision out), and other notices have none', async () => {
+    await service.notifyUser(db, {
+      workspaceId: 'ws1',
+      userId: 'BS23001',
+      category: 'Retake decided',
+      title: 'Retake decided',
+      message: 'Your PM declined your assessment retake request.',
+      link: '/trainee/skill-analysis',
+      retakeRequestId: 'R1',
+    });
+    expect(create.mock.calls[0][0].data).toMatchObject({ category: 'Retake decided', userId: 'BS23001', retakeRequestId: 'R1' });
+
+    await service.notifyUser(db, { workspaceId: 'ws1', userId: 'BS23001', category: 'Leave decided', title: 't', message: 'm' });
+    expect(create.mock.calls[1][0].data).not.toHaveProperty('retakeRequestId');
+  });
+
   it('a notice without a link is saved with link null', async () => {
     await service.notifyUser(db, { workspaceId: 'ws1', userId: 'BS23001', category: 'Level up', title: 'Level up', message: 'Builder' });
     expect(create.mock.calls[0][0].data.link).toBeNull();

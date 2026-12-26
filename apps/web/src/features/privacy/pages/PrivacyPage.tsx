@@ -35,7 +35,7 @@ export default function PrivacyPage() {
             <strong>Attendance and leave.</strong> Your entry and exit times, hours and late minutes, whether a day was an office trip, your meeting attendance, your leave requests with their reasons, and your requests to fix an attendance record, with the reason you gave.
           </li>
           <li>
-            <strong>Assessments.</strong> Your answers, marks and results for the Skill Assessment, the Progress Check and course assessments, the reports written about them, your appeals and retake requests, and what happened during a timed assessment (for example when you left the page, or copied or pasted text).
+            <strong>Assessments.</strong> Your answers, marks and results for the Skill Assessment, the Progress Check and course assessments, the reports written about them, your retake requests, and what happened during a timed assessment (for example when you left the page, or copied or pasted text).
           </li>
           <li>
             <strong>Learning progress.</strong> The courses assigned to you, the lessons you finished and the state of each topic.

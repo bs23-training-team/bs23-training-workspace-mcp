@@ -140,7 +140,17 @@ export class AssessmentService {
       select: { id: true, status: true, createdAt: true, decidedAt: true },
       take: 50,
     });
-    return decisions.map(({ id, status, createdAt, decidedAt }) => {
+    // A decision made now is a saved "Retake decided" notice (it shows in the bell as such). Only the decisions made before that
+    // existed are still worked out here, so the bell never shows the same decision twice.
+    const decidedIds = decisions.filter((d) => d.status !== 'PENDING').map((d) => d.id);
+    const saved = decidedIds.length
+      ? await this.prisma.notification.findMany({
+          where: { workspaceId, userId, category: 'Retake decided', retakeRequestId: { in: decidedIds } },
+          select: { retakeRequestId: true },
+        })
+      : [];
+    const savedFor = new Set(saved.map((n) => n.retakeRequestId));
+    return decisions.filter((d) => !savedFor.has(d.id)).map(({ id, status, createdAt, decidedAt }) => {
       if (status === 'PENDING') {
         return {
           id: `pending-${id}`,
@@ -450,6 +460,19 @@ export class AssessmentService {
         if (!saved) throw new NotFoundException('Retake request not found.');
         return saved;
       }
+      // The decision and the trainee's notice are ONE transaction: a later refusal below (the previous assessment is not graded)
+      // rolls the notice back with the decision.
+      await this.notifications.notifyUser(tx, {
+        workspaceId,
+        userId: request.userId,
+        category: 'Retake decided',
+        title: 'Retake decided',
+        message: approve
+          ? 'Your PM approved your assessment retake request. Fill in the About you form to start the retake.'
+          : 'Your PM declined your assessment retake request.',
+        link: approve ? '/trainee/onboarding' : '/trainee/skill-analysis',
+        retakeRequestId: id,
+      });
       if (!approve)
         return { id, status: request.status, expertiseVersion: null };
       if (

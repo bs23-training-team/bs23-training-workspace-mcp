@@ -18,7 +18,7 @@ workspace on each API instance.
 
 **Owner:** E03 · **Requirements:** SRS INIT-01–06, AI-01–05, EXAM-01–04 · PRD US07–US12, US18
 
-Expertise survey, initial test and retest, course exams engine, AI evaluation adapter, results, appeals, catalog-only recommendations.
+Expertise survey, initial test and retest, course exams engine, AI evaluation adapter, results, catalog-only recommendations.
 
 ## Suggested layout
 
