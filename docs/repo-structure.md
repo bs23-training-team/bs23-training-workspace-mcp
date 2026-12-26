@@ -140,7 +140,6 @@ Facts about the tree today (checked 2026-12-22), where it differs from the rules
 | `assessment` | ai-tasks: `AiQuestionBatch` | `expertise-question-set.handler.ts` |
 | `directory` | identity: `User`, `Pm` | `user-edit`, `user-archive`, `user-activate`, `my-directory` and `my-pm-profile` services |
 | `identity` | directory: `Membership`; growth-core: `XpRule` | `account-provisioning.service.ts`, `provisioning.ts` |
-| `sprint` | identity: `OutboxEvent` | `ports/local-ports.ts` |
 
 **End-to-end specs live in two places.** `apps/api/test/` holds 41 `*.e2e-spec.ts` files and 30 more sit next to their code under `apps/api/src/modules/`. `vitest.config.e2e.ts` runs all of them (`**/*.e2e-spec.ts`).
 

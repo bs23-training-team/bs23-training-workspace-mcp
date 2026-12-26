@@ -1,16 +1,20 @@
 # Engagement and gamification: XP, kudos, quests, badges, streaks, leaderboard
 
-**User story:** As a trainee, I want to earn XP, badges and streaks, thank my peers with kudos and see a leaderboard, so that learning feels rewarded. As a PM, I want to review XP before it counts, and run quests and badges, so that the rewards stay fair.
+**User story:** As a trainee, I want to earn XP, badges and streaks, thank my peers with kudos and see a leaderboard, so that learning feels rewarded. As a PM, I want to review kudos XP before it counts, take back XP that was given by mistake, and run quests and badges, so that the rewards stay fair.
 
 ## Where XP comes from and how a PM decides it
 
 ```mermaid
 flowchart TD
     S["Trainee submits the sprint on time (flow 14)"] --> E["XpEvent source ON_TIME_SPRINT, status AWARDED at once"]
+    ML["Trainee completes the last lesson of a module (flow 12)"] --> E5["XpEvent source VERIFIED_MODULE, status AWARDED at once. The topic is also MASTERED."]
+    FA["PM confirms a course final with the verdict READY_FOR_INDUSTRY, 70 points or more (flow 13)"] --> E6["XpEvent source FINAL_ASSESSMENT, status AWARDED at once. A lower verdict gives no XP."]
     K["Trainee sends kudos"] --> E2["XpEvent source KUDOS, status PENDING (HELD when the kudos is suspicious)"]
     Q["PM verifies a quest"] --> E3["XpEvent source QUEST, status AWARDED at once"]
     M["PM adjusts XP by hand (POST /pm/xp-adjustments)"] --> E4["XpEvent source MANUAL_ADJUSTMENT, AWARDED. Refused when the total would go below 0 (422 NEGATIVE_TOTAL)"]
     E --> Q1["PM queue: GET /pm/xp-events"]
+    E5 --> Q1
+    E6 --> Q1
     E2 --> Q1
     Q1 --> D["PM decides: POST /pm/xp-events/:id/decision (award, hold, reject or reverse, with a reason)"]
     D --> R{"Allowed?"}
@@ -56,7 +60,7 @@ sequenceDiagram
     end
 ```
 
-The XP sources in the schema are ON_TIME_SPRINT, VERIFIED_MODULE, FINAL_ASSESSMENT, KUDOS, QUEST and MANUAL_ADJUSTMENT. This flow draws only the four that the code paths read above create; who creates VERIFIED_MODULE and FINAL_ASSESSMENT events was not traced (unverified).
+The XP sources in the schema are ON_TIME_SPRINT, VERIFIED_MODULE, FINAL_ASSESSMENT, KUDOS, QUEST and MANUAL_ADJUSTMENT. Every source except KUDOS is `AWARDED` at once. Each fact pays once: the key of the event is `sprint:<user>:<day>`, `module:<user>:<module>` or `final:<user>:<final assessment>`, and a second report of the same fact finds the first event and adds nothing, even when a PM reversed that event. Learning reports a module (`LearningService.completeLesson`, in `learning/learning.service.ts`) and the course final confirm reports a final (`FinalAssessmentService.confirm`, in `ai-assessment/final-assessment.service.ts`); both go through growth-core's `RewardService`, and a failure to add the XP is logged and never fails the lesson or the confirm. XP for modules and finals that were completed before this change was not added afterwards.
 
 ## PM tools and trainee views
 

@@ -4,6 +4,8 @@
 
 Shared event foundation: domain state and its event are saved in one transaction; consumers deduplicate.
 
+Today the module itself is an empty placeholder. Only `identity` writes `OutboxEvent` rows (account and sign-in events, `auth-events.ts`), and no module reads them yet.
+
 ## Suggested layout
 
 ```

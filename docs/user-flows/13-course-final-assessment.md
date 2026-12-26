@@ -75,6 +75,9 @@ sequenceDiagram
     else OK
         S->>D: Transaction: the server recomputes every per-question result and the score, report saved, reportConfirmedAt and PM id set, AiTaskEvent REVIEWED (counts only), notice to the trainee "Final assessment result"
         A-->>W: The detail (read only from now on)
+        opt The verdict is READY_FOR_INDUSTRY (70 points or more)
+            S->>D: After the commit: XpEvent FINAL_ASSESSMENT, AWARDED at once, one per learner and final assessment (growth-core's RewardService, see 17). A lower verdict gives no XP. A failure to add the XP is logged and the confirm stands.
+        end
     end
     T->>W: Dashboard and roadmap show the result only when reportConfirmedAt is set
     Note over A,D: Other PM actions on the same page: Write the report again (POST /:id/report, 409 "It is not handed in yet."), Close it (POST /:id/close, only after the deadline), Take it back (DELETE, only before Start, 204).
@@ -84,6 +87,6 @@ sequenceDiagram
 
 - Web: `apps/web/src/features/ai-assessment/pages/MyFinalAssessmentPage.tsx`, `FinalAssessmentPage.tsx`, `components/review-grades.tsx`, `review-marks.ts`, `report-state.ts`; `features/course-roadmap/components/CourseFinalAssessments.tsx`, `final-assessment-state.ts`
 - API routes: `GET /courses/:id/final-assessment` (`course.controller.ts`); `POST /pm/ai-assessment/assessments/:id/confirm`, `/report`, `/close`, `DELETE /assessments/:id`; `GET`, `POST`, `PUT` under `/me/final-assessments` (`ai-assessment.controller.ts`)
-- Services: `course/course-assessment.service.ts` (`ensureForLearner`, `createForWaitingLearners`, `viewsFor`), `ai-assessment/final-assessment.service.ts` (`confirm`), `course-final-review.ts`
+- Services: `course/course-assessment.service.ts` (`ensureForLearner`, `createForWaitingLearners`, `viewsFor`), `ai-assessment/final-assessment.service.ts` (`confirm`, `awardCourseFinal`), `course-final-review.ts`
 - AI tasks: `COURSE_ASSESSMENT` (`course/course-assessment.handler.ts`), `PROGRESS_REPORT` (`ai-assessment/progress-report.handler.ts`)
-- DB: `Course`, `FinalAssessment`, `FinalAssessmentEvent`, `AiTask`, `AiTaskEvent`, `Notification`
+- DB: `Course`, `FinalAssessment`, `FinalAssessmentEvent`, `AiTask`, `AiTaskEvent`, `Notification`, `XpEvent`

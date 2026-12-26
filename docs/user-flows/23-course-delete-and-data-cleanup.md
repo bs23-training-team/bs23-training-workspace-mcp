@@ -1,6 +1,6 @@
 # Course delete and data clean-up
 
-**User story:** As a PM, I want to delete a course I no longer need, after seeing what it removes, and I want old unusable data (cancelled course tasks, dead tokens) cleaned up, so that the workspace stays tidy without leaving half-deleted records behind.
+**User story:** As a PM, I want to delete a course I no longer need, after seeing what it removes, and I want old unusable data (dead tokens) cleaned up, so that the workspace stays tidy without leaving half-deleted records behind.
 
 ## Delete a course (PM, web)
 
@@ -73,7 +73,7 @@ flowchart TD
     C4 --> C4a[Creates the first PM and workspace. Refuses once any PM exists. Needs --yes]
 ```
 
-There is no command that cleans up cancelled AI tasks any more. A cancelled `COURSE_OUTLINE` or `COURSE_LESSON` task whose draft is gone stays in the table. Nothing deletes it.
+No command cleans up cancelled AI tasks. A cancelled `COURSE_OUTLINE` or `COURSE_LESSON` task whose draft is gone stays in the table, and nothing deletes it. The only cancelled tasks ever removed were the `LESSON_QUIZ` ones: the migration `drop_unused_schema` deletes them (with their events) once, before it drops that task kind.
 
 ## Background jobs inside the API
 
