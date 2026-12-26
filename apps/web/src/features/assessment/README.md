@@ -2,7 +2,7 @@
 
 **Owner:** E03
 
-Expertise survey, initial test/retest, Skill Analysis report, reusable exam components, appeals.
+Expertise survey, initial test/retest, Skill Analysis report, reusable exam components.
 
 ## Suggested layout
 

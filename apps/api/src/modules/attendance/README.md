@@ -2,7 +2,7 @@
 
 **Owner:** E07 · **Requirements:** SRS ATT-01–03, LEAVE-01 · PRD US22–US24
 
-ERP and Teams attendance adapters and sync, identity mapping, leave requests and decisions, approved-leave events.
+ERP and Teams attendance adapters and sync, identity mapping, leave requests and decisions (a request tells every PM, a decision tells the trainee, in the same transaction), approved-leave events.
 
 ## Suggested layout
 

@@ -91,7 +91,10 @@ sequenceDiagram
     else Declined
         A->>D: RetakeRequest REJECTED
     end
+    Note over A,D: Approved or declined, the same transaction saves one notice "Retake decided" for the trainee (link /trainee/onboarding when approved, /trainee/skill-analysis when declined). If the approval is then refused (409 "Previous assessment must be graded."), the notice is rolled back with the decision.
 ```
+
+The retake request itself is not a stored notice. It is worked out whenever it is read: the PM sees it under "Retake requests" on `/pm/assessment` (and as "Retake requested" in the bell) until it is decided, and the trainee sees "Retake request sent". Only decisions made before the "Retake decided" notice existed are still worked out for the trainee ("Retake approved" or "Retake rejected"), so one decision never shows twice.
 
 ## Source
 

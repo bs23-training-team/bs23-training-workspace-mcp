@@ -133,7 +133,7 @@ Facts about the tree today (checked 2026-12-22), where it differs from the rules
 
 | Module (writes) | Tables of another module | Where |
 |---|---|---|
-| `course` | assessment: `Appeal`, `Attempt`, `IntegrityEvent`, `ProctoringViolation`, `Question`, `QuestionOption`, `QuestionSet`, `Recommendation`, `Response`, `Rubric`; learning: `CompletionEvent`, `LearnerTopicState`, `LessonProgress`; growth-core: `BadgeAward`, `XpEvent`; identity: `Notification`; ai-assessment: `FinalAssessment`, `FinalAssessmentEvent`; ai-tasks: `AiTask`, `AiTaskEvent` | mostly `course-deletion.service.ts` (deleting a course removes what depends on it) |
+| `course` | assessment: `Attempt`, `IntegrityEvent`, `ProctoringViolation`, `Question`, `QuestionOption`, `QuestionSet`, `Recommendation`, `Response`, `Rubric`; learning: `CompletionEvent`, `LearnerTopicState`, `LessonProgress`; growth-core: `BadgeAward`, `XpEvent`; identity: `Notification`; ai-assessment: `FinalAssessment`, `FinalAssessmentEvent`; ai-tasks: `AiTask`, `AiTaskEvent` | mostly `course-deletion.service.ts` (deleting a course removes what depends on it) |
 | `course` | ai-tasks: `AiCourseDraft`, `AiCourseLessonDraft` | `ai-course.service.ts`, `course-draft-cancel.ts`, the course outline and lesson handlers |
 | `course` | ai-assessment: `FinalAssessment` | `course-assessment.service.ts` |
 | `ai-assessment` | ai-tasks: `AiQuestionDraft`, `AiTaskEvent` | `ai-assessment.service.ts`, `final-assessment.service.ts`, `progress-questions.handler.ts` |

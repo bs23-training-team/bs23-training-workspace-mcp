@@ -4,7 +4,7 @@
 
 ```mermaid
 sequenceDiagram
-    participant E as Any module (assessment, course, XP, AI tasks, identity)
+    participant E as Any module (assessment, attendance, course, XP, AI tasks, identity)
     participant N as NotificationsService
     participant D as DB Notification
     actor U as PM or Trainee
@@ -38,9 +38,11 @@ flowchart LR
 
 A trainee has no preferences and always gets every notice. Preference routes are `@Roles('PM')`: a trainee gets 403.
 
-Who writes notices (examples verified in code): About you submitted, course ready, AI task failed, Progress Check assigned and handed in, Final assessment result, XP decisions, kudos, password change and reset (security category), course assigned.
+Who writes notices (examples verified in code): About you submitted, course ready, AI task failed, Progress Check assigned and handed in, Final assessment result, XP decisions, kudos, password change and reset (security category), course assigned, Leave requested (to every PM when a trainee asks for leave), Leave decided (to the trainee, with the PM's note) and Retake decided (to the trainee). The leave and retake notices are saved in the same transaction as the request or the decision (see [15](15-attendance-leave-and-reconciliation.md) and [08](08-skill-assessment-grading-suggestions-and-tracker.md)). A retake request is not a stored notice: the bell and the PM Assessment page work it out when they are read.
 
 The sprint has no notice of its own except the "XP decisions" notice a trainee gets when a PM reverses the on-time sprint XP. The categories "Sprint awaiting review" and "Sprint verified" were removed (E11): nothing ever sent them, and the PM settings list lost their check box (it has six). A notice or a saved switch that still carries one of those two names loads as before: an unknown category in an old row is shown as it is and does not break the list.
+
+Four more categories were removed (E11) for the same reason, nothing ever sent them: "Appeal", "Retake request", "Course request decided" and "DS meeting scheduled". The PM settings list still has six check boxes: two of the four lived inside the "Skill analysis assessment" box and the other two were notices for trainees, which have no check box. "Course request" (a trainee asks for a course) stays. Old rows with the four names load in the same way.
 
 ## Source
 
