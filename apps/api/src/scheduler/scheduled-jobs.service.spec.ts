@@ -5,19 +5,22 @@ import { ScheduledJobsService } from './scheduled-jobs.service.js';
 
 /**
  * The jobs run on the fake clock, so these tests check the real cron times: the sweep every 10 minutes, the archive at 00:05 and the
- * streak refresh at 00:10 in Asia/Dhaka (UTC+6, so 18:05 and 18:10 UTC of the day before).
+ * nightly streak and badge check at 00:10 in Asia/Dhaka (UTC+6, so 18:05 and 18:10 UTC of the day before).
  */
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 
+/** What `GrowthTriggersService.nightly` returns: the six counts of one run. */
+const NIGHT = { streaksHandled: 5, streaksFailed: 1, badgesChecked: 6, badgesFailed: 0, awarded: 2, revoked: 1 };
+
 function setup(env: Record<string, string | undefined> = {}) {
   const sweep = { sweep: vi.fn().mockResolvedValue(2) };
-  const streaks = { runStreakRefresh: vi.fn().mockResolvedValue({ handled: 5, failed: 1 }) };
+  const growth = { nightly: vi.fn().mockResolvedValue(NIGHT) };
   const lifecycle = { archiveDepartedUsers: vi.fn().mockResolvedValue({ archived: 4 }) };
   const registry = new SchedulerRegistry();
   const config = { get: (key: string) => env[key] };
-  const service = new ScheduledJobsService(config as never, registry, sweep as never, lifecycle as never, streaks as never);
-  return { service, sweep, streaks, lifecycle, registry };
+  const service = new ScheduledJobsService(config as never, registry, sweep as never, lifecycle as never, growth as never);
+  return { service, sweep, growth, lifecycle, registry };
 }
 
 describe('ScheduledJobsService', () => {
@@ -63,25 +66,26 @@ describe('ScheduledJobsService', () => {
 
   it('is on when SCHEDULED_JOBS is not set, with the three jobs by name', () => {
     const { registry } = start();
-    expect([...registry.getCronJobs().keys()].sort()).toEqual(['Archive departed users', 'Assessment deadline sweep', 'Streak refresh']);
+    expect([...registry.getCronJobs().keys()].sort()).toEqual(['Archive departed users', 'Assessment deadline sweep', 'Nightly streak and badge check']);
   });
 
-  it('runs the sweep every 10 minutes, the archive at 00:05 and the streak refresh at 00:10 Asia/Dhaka', async () => {
-    const { sweep, streaks, lifecycle } = start();
+  it('runs the sweep every 10 minutes, the archive at 00:05 and the nightly streak and badge check at 00:10 Asia/Dhaka', async () => {
+    const { sweep, growth, lifecycle } = start();
 
     await vi.advanceTimersByTimeAsync(11 * SECOND); // 18:00:01 UTC = 00:00:01 in Dhaka
     expect(sweep.sweep).toHaveBeenCalledTimes(1);
     expect(lifecycle.archiveDepartedUsers).not.toHaveBeenCalled();
-    expect(streaks.runStreakRefresh).not.toHaveBeenCalled();
+    expect(growth.nightly).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(5 * MINUTE); // 00:05:01
     expect(lifecycle.archiveDepartedUsers).toHaveBeenCalledTimes(1);
-    expect(streaks.runStreakRefresh).not.toHaveBeenCalled();
+    expect(growth.nightly).not.toHaveBeenCalled();
     expect(sweep.sweep).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(5 * MINUTE); // 00:10:01
-    expect(streaks.runStreakRefresh).toHaveBeenCalledTimes(1);
-    expect(streaks.runStreakRefresh.mock.calls[0]![0]).toBeInstanceOf(Date);
+    expect(growth.nightly).toHaveBeenCalledTimes(1);
+    expect(growth.nightly.mock.calls[0]![0]).toBeInstanceOf(Date);
+    expect(growth.nightly.mock.calls[0]).toHaveLength(1); // every workspace
     expect(sweep.sweep).toHaveBeenCalledTimes(2);
     expect(lifecycle.archiveDepartedUsers).toHaveBeenCalledTimes(1);
   });
@@ -89,12 +93,22 @@ describe('ScheduledJobsService', () => {
   it('logs the schedule, the start of a run and its counts', async () => {
     start();
     expect(log).toHaveBeenCalledWith('Scheduled "Archive departed users": 5 0 * * * (Asia/Dhaka)');
-    expect(log).toHaveBeenCalledWith('Scheduled "Streak refresh": 10 0 * * * (Asia/Dhaka)');
+    expect(log).toHaveBeenCalledWith('Scheduled "Nightly streak and badge check": 10 0 * * * (Asia/Dhaka)');
     expect(log).toHaveBeenCalledWith('Scheduled "Assessment deadline sweep": */10 * * * *');
 
     await vi.advanceTimersByTimeAsync(11 * SECOND);
     expect(log).toHaveBeenCalledWith('Assessment deadline sweep: started');
     expect(log).toHaveBeenCalledWith(expect.stringMatching(/^Assessment deadline sweep: done in \d+ ms \(submitted=2\)$/));
+  });
+
+  it('logs the six counts of the nightly run', async () => {
+    start({ NIGHTLY_GROWTH_CRON: '* * * * *' });
+    await vi.advanceTimersByTimeAsync(11 * SECOND + MINUTE);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^Nightly streak and badge check: done in \d+ ms \(streaksHandled=5, streaksFailed=1, badgesChecked=6, badgesFailed=0, awarded=2, revoked=1\)$/,
+      ),
+    );
   });
 
   it('reads the times from the environment', async () => {
@@ -137,15 +151,15 @@ describe('ScheduledJobsService', () => {
     expect(sweep.sweep).toHaveBeenCalledTimes(2);
   });
 
-  it('survives an error in the archive and in the streak refresh', async () => {
-    const { streaks, lifecycle } = start({ ARCHIVE_DEPARTED_CRON: '* * * * *', STREAK_REFRESH_CRON: '* * * * *' });
+  it('survives an error in the archive and in the nightly streak and badge check', async () => {
+    const { growth, lifecycle } = start({ ARCHIVE_DEPARTED_CRON: '* * * * *', NIGHTLY_GROWTH_CRON: '* * * * *' });
     lifecycle.archiveDepartedUsers.mockRejectedValue(new Error('no'));
-    streaks.runStreakRefresh.mockRejectedValueOnce(new Error('no')).mockResolvedValue({ handled: 0, failed: 0 });
+    growth.nightly.mockRejectedValueOnce(new Error('no')).mockResolvedValue(NIGHT);
 
     await vi.advanceTimersByTimeAsync(11 * SECOND + MINUTE);
 
     expect(lifecycle.archiveDepartedUsers).toHaveBeenCalledTimes(2);
-    expect(streaks.runStreakRefresh).toHaveBeenCalledTimes(2);
+    expect(growth.nightly).toHaveBeenCalledTimes(2);
   });
 
   it('stops every timer when the module is destroyed', () => {

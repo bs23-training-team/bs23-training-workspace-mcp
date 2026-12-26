@@ -115,8 +115,8 @@ export class StreakService {
   }
 
   /**
-   * The nightly refresh: recalculates every active user so a missed day shows up without a new
-   * event. Scheduling it (a cron) is wired separately; tests call this directly. One user's
+   * The streak part of the nightly run: recalculates every active user so a missed day shows up without a new
+   * event. `GrowthTriggersService.nightly` calls it, and the API scheduler runs that every night. One user's
    * failure is logged and does not stop the others.
    */
   async runStreakRefresh(now: Date, workspaceId?: string): Promise<{ handled: number; failed: number }> {

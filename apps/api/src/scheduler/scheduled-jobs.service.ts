@@ -3,14 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob, validateCronExpression } from 'cron';
 import { ExpertiseSubmissionJob } from '../modules/assessment/expertise-submission.job.js';
-import { StreakService } from '../modules/growth-core/streak/streak.service.js';
+import { GrowthTriggersService } from '../modules/growth-core/triggers/growth-triggers.service.js';
 import { AccountLifecycleService } from '../modules/identity/account-lifecycle.service.js';
 import { JobRunner, type JobCounts } from './job-runner.js';
 import {
   ARCHIVE_DEPARTED,
   ASSESSMENT_SWEEP,
+  NIGHTLY_GROWTH,
   SCHEDULED_JOBS_ENV,
-  STREAK_REFRESH,
   scheduledJobsAreOn,
   type ScheduledJobSetting,
 } from './scheduled-jobs.config.js';
@@ -20,7 +20,8 @@ import {
  * - the assessment deadline sweep (every 10 minutes), which submits the assessments whose time is up;
  * - the archive of departed users (00:05 Asia/Dhaka), which archives them, ends their sessions and cancels their unused reset links
  *   (`archiveDepartedUsers` in identity/lifecycle.ts, through `AccountLifecycleService`, which also logs the security event);
- * - the streak refresh (00:10 Asia/Dhaka), which recalculates the streaks so a missed day shows up.
+ * - the nightly streak and badge check (00:10 Asia/Dhaka, `GrowthTriggersService.nightly`), which recalculates every active user's streak so a
+ *   missed day shows up and re-checks their automatic badges. It logs the six counts of the run.
  *
  * `SCHEDULED_JOBS=off` starts none of them. Every job is idempotent, so a second API instance running the same job would
  * not do harm; it would only do the work twice.
@@ -35,7 +36,7 @@ export class ScheduledJobsService implements OnApplicationBootstrap, OnModuleDes
     private readonly registry: SchedulerRegistry,
     private readonly sweep: ExpertiseSubmissionJob,
     private readonly lifecycle: AccountLifecycleService,
-    private readonly streaks: StreakService,
+    private readonly growth: GrowthTriggersService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -45,9 +46,16 @@ export class ScheduledJobsService implements OnApplicationBootstrap, OnModuleDes
     }
     this.schedule(ASSESSMENT_SWEEP, async () => ({ submitted: await this.sweep.sweep() }));
     this.schedule(ARCHIVE_DEPARTED, async () => ({ archived: (await this.lifecycle.archiveDepartedUsers()).archived }));
-    this.schedule(STREAK_REFRESH, async () => {
-      const { handled, failed } = await this.streaks.runStreakRefresh(new Date());
-      return { handled, failed };
+    this.schedule(NIGHTLY_GROWTH, async () => {
+      const night = await this.growth.nightly(new Date());
+      return {
+        streaksHandled: night.streaksHandled,
+        streaksFailed: night.streaksFailed,
+        badgesChecked: night.badgesChecked,
+        badgesFailed: night.badgesFailed,
+        awarded: night.awarded,
+        revoked: night.revoked,
+      };
     });
   }
 

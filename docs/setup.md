@@ -187,7 +187,7 @@ Open in your browser:
 - http://localhost:4000/health/live → `{"status":"ok"}` (the API is running)
 - http://localhost:4000/health/ready → status `ok` (the API can reach the database)
 
-While it runs, the API also runs three background jobs: the Skill Assessment deadline sweep (every 10 minutes), the archive of departed users and the streak refresh (both at night, Asia/Dhaka time). To switch them off on your machine, set `SCHEDULED_JOBS=off` in `apps/api/.env`. The times and the other settings are in `apps/api/README.md`, "Background jobs".
+While it runs, the API also runs three background jobs: the Skill Assessment deadline sweep (every 10 minutes), the archive of departed users and the nightly streak and badge check (both at night, Asia/Dhaka time). To switch them off on your machine, set `SCHEDULED_JOBS=off` in `apps/api/.env`. The times and the other settings are in `apps/api/README.md`, "Background jobs".
 
 In a second terminal, check the database:
 

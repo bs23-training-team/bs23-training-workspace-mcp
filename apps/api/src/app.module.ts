@@ -48,7 +48,7 @@ import { ScheduledJobsModule } from './scheduler/scheduled-jobs.module.js';
     PolicyModule,
     ReportsModule,
     SprintModule,
-    // The background jobs (deadline sweep, departed user archive, streak refresh). SCHEDULED_JOBS=off stops them.
+    // The background jobs (deadline sweep, departed user archive, nightly streak and badge check). SCHEDULED_JOBS=off stops them.
     ScheduledJobsModule,
   ],
 })

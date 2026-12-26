@@ -73,7 +73,7 @@ export class GrowthTriggersService {
   /**
    * The nightly run at the day change: refreshes every active user's streak (a missed day shows up
    * without a new event) and re-checks their automatic badges. One user's failure does not stop
-   * the others. Who calls it on a schedule is the platform's job (OQ-G-7); this is the entry point.
+   * the others. The API scheduler calls it every night at 00:10 Asia/Dhaka (`NIGHTLY_GROWTH_CRON`, see ScheduledJobsService).
    */
   async nightly(now: Date, workspaceId?: string): Promise<NightlyResult> {
     const streak = await this.streaks.runStreakRefresh(now, workspaceId);

@@ -83,7 +83,7 @@ Three jobs run on a timer inside the API (`apps/api/src/scheduler`, started with
 |---|---|---|---|
 | Assessment deadline sweep | every 10 minutes (`ASSESSMENT_SWEEP_CRON`) | Submits Skill Assessment attempts whose deadline passed | 07-skill-assessment-taking.md |
 | Archive departed users | every day at 00:05 Asia/Dhaka (`ARCHIVE_DEPARTED_CRON`) | Archives users whose departure date has passed and signs them out | 05-pm-archives-and-activates-users.md |
-| Streak refresh | every day at 00:10 Asia/Dhaka (`STREAK_REFRESH_CRON`) | Refreshes every active user's streak | 17-engagement-and-gamification.md |
+| Nightly streak and badge check | every day at 00:10 Asia/Dhaka (`NIGHTLY_GROWTH_CRON`) | Refreshes every active user's streak and re-checks their automatic badges | 17-engagement-and-gamification.md |
 
 The ERP sync is not scheduled: the ERP client is not connected.
 

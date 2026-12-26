@@ -37,9 +37,9 @@ export const ARCHIVE_DEPARTED: ScheduledJobSetting = {
   timeZone: ORG_TIME_ZONE,
 };
 
-export const STREAK_REFRESH: ScheduledJobSetting = {
-  name: 'Streak refresh',
-  env: 'STREAK_REFRESH_CRON',
+export const NIGHTLY_GROWTH: ScheduledJobSetting = {
+  name: 'Nightly streak and badge check',
+  env: 'NIGHTLY_GROWTH_CRON',
   defaultCron: '10 0 * * *',
   timeZone: ORG_TIME_ZONE,
 };

@@ -47,13 +47,13 @@ describe.skipIf(!url)('scheduled jobs in the Nest module graph, against PostgreS
     });
     try {
       const jobs = registry.getCronJobs();
-      expect([...jobs.keys()].sort()).toEqual(['Archive departed users', 'Assessment deadline sweep', 'Streak refresh']);
+      expect([...jobs.keys()].sort()).toEqual(['Archive departed users', 'Assessment deadline sweep', 'Nightly streak and badge check']);
       for (const job of jobs.values()) expect(job.isActive).toBe(true);
       expect(jobs.get('Assessment deadline sweep')!.cronTime.source).toBe('0 0 1 1 *');
       expect(jobs.get('Archive departed users')!.cronTime.source).toBe('5 0 * * *');
       expect(jobs.get('Archive departed users')!.cronTime.timeZone).toBe('Asia/Dhaka');
-      expect(jobs.get('Streak refresh')!.cronTime.source).toBe('10 0 * * *');
-      expect(jobs.get('Streak refresh')!.cronTime.timeZone).toBe('Asia/Dhaka');
+      expect(jobs.get('Nightly streak and badge check')!.cronTime.source).toBe('10 0 * * *');
+      expect(jobs.get('Nightly streak and badge check')!.cronTime.timeZone).toBe('Asia/Dhaka');
       const list = [...jobs.values()];
       await app.close();
       for (const job of list) expect(job.isActive).toBe(false);
