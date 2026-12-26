@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { EngagementDropAlertService } from '../alerts/engagement-drop-alert.service.js';
 import { BadgesService } from '../badges/badges.service.js';
 import { StreakService } from '../streak/streak.service.js';
 import { orgToday } from '../time/org-time.js';
@@ -11,6 +12,10 @@ export interface NightlyResult {
   badgesFailed: number;
   awarded: number;
   revoked: number;
+  /** On a Monday: trainees whose weekly XP drop was reported to the PMs by this run. Always 0 on other days. */
+  dropAlerts: number;
+  /** On a Monday: workspaces or trainees the drop check could not handle. */
+  dropAlertsFailed: number;
 }
 
 /**
@@ -33,6 +38,7 @@ export class GrowthTriggersService {
     private readonly prisma: PrismaService,
     private readonly streaks: StreakService,
     private readonly badges: BadgesService,
+    @Inject(EngagementDropAlertService) private readonly dropAlerts: Pick<EngagementDropAlertService, 'runWeekly'>,
   ) {}
 
   /** A sprint was saved: refresh the user's streak, then check their automatic badges. */
@@ -72,7 +78,8 @@ export class GrowthTriggersService {
 
   /**
    * The nightly run at the day change: refreshes every active user's streak (a missed day shows up
-   * without a new event) and re-checks their automatic badges. One user's failure does not stop
+   * without a new event) and re-checks their automatic badges; on a Monday it also tells the PMs about every trainee
+   * whose weekly XP dropped (EngagementDropAlertService). One user's failure does not stop
    * the others. The API scheduler calls it every night at 00:10 Asia/Dhaka (`NIGHTLY_GROWTH_CRON`, see ScheduledJobsService).
    */
   async nightly(now: Date, workspaceId?: string): Promise<NightlyResult> {
@@ -89,6 +96,8 @@ export class GrowthTriggersService {
       badgesFailed: 0,
       awarded: 0,
       revoked: 0,
+      dropAlerts: 0,
+      dropAlertsFailed: 0,
     };
     for (const user of users) {
       try {
@@ -101,8 +110,16 @@ export class GrowthTriggersService {
         this.logger.error(`Nightly badge check failed for ${user.userId}: ${String(error)}`);
       }
     }
+    try {
+      const drop = await this.dropAlerts.runWeekly(now, workspaceId);
+      result.dropAlerts = drop.alerted;
+      result.dropAlertsFailed = drop.failed;
+    } catch (error) {
+      result.dropAlertsFailed += 1;
+      this.logger.error(`Nightly engagement drop check failed: ${String(error)}`);
+    }
     this.logger.log(
-      `Nightly: ${result.streaksHandled} streaks, ${result.badgesChecked} badge checks, ${result.awarded} awarded, ${result.revoked} revoked`,
+      `Nightly: ${result.streaksHandled} streaks, ${result.badgesChecked} badge checks, ${result.awarded} awarded, ${result.revoked} revoked, ${result.dropAlerts} drop alerts`,
     );
     return result;
   }

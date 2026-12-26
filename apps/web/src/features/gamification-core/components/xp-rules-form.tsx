@@ -32,6 +32,8 @@ const RULE_HINTS: Partial<Record<RuleName, string>> = {
   streakMilestone:
     "XP a trainee gets, added at once, each time their streak of on-time sprints reaches a multiple of the milestone days (5, 10, 15 ...). Each milestone is paid once per streak. 0 turns it off.",
   streakMilestoneDays: "How many working days in a row make one streak milestone.",
+  engagementDropAlertPct:
+    "Every Monday, each PM gets a notice about every trainee whose XP last week (Monday to Sunday) was at least this many percent lower than the week before. Nothing is sent when the week before had no XP. 0 reports any fall.",
   pmReviewMultiplier:
     "When you award XP that was waiting in the review queue (kudos, or module XP over the daily limit), the amount is multiplied by this number, rounded to a whole number and never less than 1. XP that is added at once is never multiplied. 1 leaves the amount as it is.",
 };

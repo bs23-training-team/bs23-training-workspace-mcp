@@ -2,9 +2,9 @@ import type { Tx } from './db.js';
 
 /**
  * Notices growth-core creates. The category names match `NOTIFICATION_TYPES` in
- * packages/contracts (E01's registry); all four are user types.
+ * packages/contracts (E01's registry); the first four are user types, "Engagement drop" is a PM type.
  */
-type GrowthNoticeCategory = 'XP decisions' | 'Level up' | 'New badge' | 'Badge revoked';
+type GrowthNoticeCategory = 'XP decisions' | 'Level up' | 'New badge' | 'Badge revoked' | 'Engagement drop';
 
 export interface NoticeInput {
   workspaceId: string;

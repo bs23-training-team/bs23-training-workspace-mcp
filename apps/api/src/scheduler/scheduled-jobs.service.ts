@@ -21,7 +21,7 @@ import {
  * - the archive of departed users (00:05 Asia/Dhaka), which archives them, ends their sessions and cancels their unused reset links
  *   (`archiveDepartedUsers` in identity/lifecycle.ts, through `AccountLifecycleService`, which also logs the security event);
  * - the nightly streak and badge check (00:10 Asia/Dhaka, `GrowthTriggersService.nightly`), which recalculates every active user's streak so a
- *   missed day shows up and re-checks their automatic badges. It logs the six counts of the run.
+ *   missed day shows up and re-checks their automatic badges, and on a Monday tells the PMs about every trainee whose weekly XP dropped. It logs the eight counts of the run.
  *
  * `SCHEDULED_JOBS=off` starts none of them. Every job is idempotent, so a second API instance running the same job would
  * not do harm; it would only do the work twice.
@@ -55,6 +55,8 @@ export class ScheduledJobsService implements OnApplicationBootstrap, OnModuleDes
         badgesFailed: night.badgesFailed,
         awarded: night.awarded,
         revoked: night.revoked,
+        dropAlerts: night.dropAlerts,
+        dropAlertsFailed: night.dropAlertsFailed,
       };
     });
   }
