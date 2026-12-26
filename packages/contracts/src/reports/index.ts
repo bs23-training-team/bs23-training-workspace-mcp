@@ -112,6 +112,27 @@ export interface MyLiveReport {
   sections: ReportSectionData[];
 }
 
+/** One published version of the user's own report, as the list shows it (the newest first). Never a draft. */
+export interface MyPublishedReportSummary {
+  versionId: string;
+  reportId: string;
+  version: string;
+  periodType: ReportPeriodTypeDto;
+  periodStart: string;
+  periodEnd: string;
+  publishedAt: string;
+  publishedByName: string | null;
+}
+
+export interface MyPublishedReportList {
+  items: MyPublishedReportSummary[];
+}
+
+/** One published version of the user's own report, opened (read only). */
+export interface MyPublishedReport extends MyPublishedReportSummary {
+  sections: ReportSectionData[];
+}
+
 export interface PrepareReportInput {
   userId: string;
   periodType: ReportPeriodTypeDto;

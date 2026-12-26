@@ -16,10 +16,14 @@ import type {
   ReportVersionSummary,
   SaveReportVersionInput,
   MyLiveReport,
+  MyPublishedReport,
+  MyPublishedReportList,
+  MyPublishedReportSummary,
 } from '@bs23/contracts';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type { PmActor, UserActor } from './reports.actor.js';
 import { ReportsAggregator } from './reports.aggregator.js';
-import { ReportsRepository } from './reports.repository.js';
+import { ReportsRepository, type OnPublished } from './reports.repository.js';
 import {
   buildReportPdfFilePath,
   evaluateTrainingPeriod,
@@ -33,11 +37,14 @@ import {
   validateSectionsInput,
 } from './reports.validation.js';
 
+const PERIOD_WORDS: Record<string, string> = { WEEKLY: 'weekly', BIWEEKLY: 'bi-weekly', MONTHLY: 'monthly', FULL: 'full-period' };
+
 @Injectable()
 export class ReportsService {
   constructor(
     private readonly repo: ReportsRepository,
     private readonly aggregator: ReportsAggregator,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async getPmReport(
@@ -281,6 +288,7 @@ export class ReportsService {
         note,
         savedById: actor.pmId,
         publishNow: true,
+        onPublished: this.tellTraineeItIsPublished(actor.workspaceId, report),
       });
       return this.toVersionDetail(created);
     }
@@ -289,8 +297,27 @@ export class ReportsService {
       return this.toVersionDetail(latestVersion);
     }
 
-    const published = await this.repo.markVersionPublished(latestVersion.id, actor.pmId);
+    const published = await this.repo.markVersionPublished(latestVersion.id, actor.pmId, this.tellTraineeItIsPublished(actor.workspaceId, report));
     return this.toVersionDetail(published);
+  }
+
+  /**
+   * The "Report published" notice to the trainee, written in the transaction that publishes the version. Publishing a version
+   * that is already published sends nothing (publishReport returns it before this runs).
+   */
+  private tellTraineeItIsPublished(
+    workspaceId: string,
+    report: { userId: string; periodType: string; periodStart: Date; periodEnd: Date },
+  ): OnPublished {
+    return (tx, version) =>
+      this.notifications.notifyUser(tx, {
+        workspaceId,
+        userId: report.userId,
+        category: 'Report published',
+        title: 'Report published',
+        message: `Your ${PERIOD_WORDS[report.periodType] ?? 'training'} report for ${toIsoDate(report.periodStart)} to ${toIsoDate(report.periodEnd)} (version ${version.version}) was published.`,
+        link: `/trainee/reports?version=${encodeURIComponent(version.id)}`,
+      });
   }
 
   async generatePdfRecord(
@@ -354,6 +381,43 @@ export class ReportsService {
       periodStart: startIso,
       periodEnd: endIso,
       sections: evidence.sections.filter((s) => OWN_SECTIONS.includes(s.name)),
+    };
+  }
+
+  /** The user's own published report versions, newest first. A draft, another user's report and another workspace's are never listed. */
+  async listMyPublishedReports(actor: UserActor): Promise<MyPublishedReportList> {
+    const versions = await this.repo.findPublishedVersionsOf(actor.workspaceId, actor.userId);
+    return { items: versions.map((v) => this.toPublishedSummary(v)) };
+  }
+
+  /** One published version of the user's own report, read only. Anything else is "not found", so another user's id tells nothing. */
+  async getMyPublishedReport(actor: UserActor, versionId: string): Promise<MyPublishedReport> {
+    const version = await this.repo.findPublishedVersionOf(
+      actor.workspaceId,
+      actor.userId,
+      validateNonEmptyString(versionId, 'versionId'),
+    );
+    if (!version) throw new NotFoundException('Published report not found.');
+    return { ...this.toPublishedSummary(version), sections: canonicalSections(version.sections as unknown as ReportSectionData[]) };
+  }
+
+  private toPublishedSummary(v: {
+    id: string;
+    reportId: string;
+    version: string;
+    publishedAt: Date | null;
+    publishedBy: { name: string } | null;
+    report: { periodType: string; periodStart: Date; periodEnd: Date };
+  }): MyPublishedReportSummary {
+    return {
+      versionId: v.id,
+      reportId: v.reportId,
+      version: v.version,
+      periodType: v.report.periodType as ReportPeriodTypeDto,
+      periodStart: toIsoDate(v.report.periodStart),
+      periodEnd: toIsoDate(v.report.periodEnd),
+      publishedAt: (v.publishedAt as Date).toISOString(),
+      publishedByName: v.publishedBy?.name ?? null,
     };
   }
 

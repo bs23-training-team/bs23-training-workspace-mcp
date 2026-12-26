@@ -6,6 +6,9 @@
 export {
   REPORT_SECTION_NAMES,
   type MyLiveReport,
+  type MyPublishedReport,
+  type MyPublishedReportList,
+  type MyPublishedReportSummary,
   type PmReportRecord,
   type PmReportResponse,
   type ReportDailyLatePoint,

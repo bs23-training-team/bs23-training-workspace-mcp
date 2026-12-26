@@ -44,6 +44,8 @@ export const NOTIFICATION_TYPES = [
   { category: 'Badge revoked', audience: 'USER', group: 'Badge revoked' },
   // A trainee's XP of last week fell by the alert percentage or more (checked every Monday): sent to every PM of the workspace
   { category: 'Engagement drop', audience: 'PM', group: 'Engagement drop' },
+  // E08 reports: a PM published a version of the user's report
+  { category: 'Report published', audience: 'USER', group: 'Report published' },
   // E12 Progress Check: assigned to the user, handed in to the PM
   { category: 'Progress Check assigned', audience: 'USER', group: 'Progress Check' },
   { category: 'Progress Check submitted', audience: 'PM', group: 'Progress Check' },
