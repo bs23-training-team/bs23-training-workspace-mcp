@@ -25,6 +25,7 @@ export const ALLOWED_LICENSES = new Set([
   'Unlicense',
   'Python-2.0',
   'MPL-2.0',
+  'Zlib',
 ]);
 
 /** Splits an SPDX expression into license ids, parentheses and the words AND, OR and WITH. */
