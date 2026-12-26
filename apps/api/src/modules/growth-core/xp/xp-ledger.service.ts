@@ -57,7 +57,6 @@ export class XpLedgerService implements XpLedger {
           occurredOn: input.occurredOn,
           kudosId: input.kudosId ?? null,
           questId: input.questId ?? null,
-          attemptId: input.attemptId ?? null,
         },
       ],
       skipDuplicates: true,

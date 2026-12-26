@@ -39,8 +39,6 @@ export interface ReportVisualSummary {
   contentCompletionPct: number;
   /** The share of the assigned modules the learner has completed (every lesson done), 0-100. */
   modulesMasteredPct: number;
-  assessmentAveragePct: number | null;
-  finalResultsCount: number;
   sprintOnTimeRatePct: number | null;
   officeLateMinutes: ReportDailyLatePoint[];
   meetingLateMinutes: ReportDailyLatePoint[];

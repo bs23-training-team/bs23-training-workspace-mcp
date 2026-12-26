@@ -11,7 +11,6 @@ const dashboard: PmDashboardResponse = {
   attendance: { present: 5, late: 1, wfh: 2, absent: 1, leave: 0, notSynced: 0, workdays: 9, rate: 89 },
   topPerformers: [],
   courses: { active: 4, completed: 2 },
-  exams: { submitted: 1, inProgress: 2, overdue: 0 },
   sprint: { done: 6, notDone: 3, eligible: 9 },
 };
 
@@ -28,10 +27,18 @@ describe("PmFigures", () => {
     expect(operations).toMatch(/>3<\/p><p[^>]*>Inactive users/);
   });
 
-  it("no longer shows the separate user cards, Pending Requested Courses or Sector Growth Analytics", () => {
+  it("no longer shows exam figures, the separate user cards, Pending Requested Courses or Sector Growth Analytics", () => {
     for (const gone of ["Total Users", "Active Users", "Inactive Users", "Pending Requested Courses", "Sector Growth Analytics"]) {
       expect(html).not.toContain(gone);
     }
     expect(html).toContain("Skill Analysis Summary");
+  });
+
+  it("shows no exam figures in Course Analysis Summary", () => {
+    const course = html.slice(html.indexOf("Course Analysis Summary"));
+    expect(course).toContain("Course completion");
+    expect(course).toContain("Daily sprint progress");
+    expect(course).not.toContain("Exam");
+    expect(course).not.toContain("Overdue");
   });
 });

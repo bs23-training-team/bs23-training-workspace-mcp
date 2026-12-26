@@ -1,6 +1,6 @@
 /**
  * A PM deletes a course, against REAL PostgreSQL: DELETE /courses/:id and GET /courses/:id/delete-impact.
- * Checks the rows of every table before and after, that XP and badges are kept (attemptId null), that the suggestions
+ * Checks the rows of every table before and after, that XP and badges are kept, that the suggestions
  * of the course are reset, and the refusals (trainee 403, other workspace 404, draft still being built 409).
  *
  * NOT RUN BY DEFAULT. TEST_DATABASE_URL must name a database containing "test" and E2E_CONFIRM_TEST_DB must be "yes".
@@ -96,11 +96,6 @@ describe.skipIf(!url)('course delete against PostgreSQL', () => {
         await prisma.notification.deleteMany({ where: { workspaceId: id } });
         await prisma.aiCourseLessonDraft.deleteMany({ where: { workspaceId: id } });
         await prisma.aiCourseDraft.deleteMany({ where: { workspaceId: id } });
-        await prisma.response.deleteMany({ where: { workspaceId: id } });
-        await prisma.attempt.deleteMany({ where: { workspaceId: id } });
-        await prisma.questionOption.deleteMany({ where: { workspaceId: id } });
-        await prisma.question.deleteMany({ where: { workspaceId: id } });
-        await prisma.questionSet.deleteMany({ where: { workspaceId: id } });
         await prisma.lessonProgress.deleteMany({ where: { workspaceId: id } });
         await prisma.courseAssignment.deleteMany({ where: { workspaceId: id } });
         await prisma.lessonContent.deleteMany({ where: { workspaceId: id } });
@@ -143,26 +138,14 @@ describe.skipIf(!url)('course delete against PostgreSQL', () => {
       // Another notice, which names another course, stays.
       await prisma.notification.create({ data: { workspaceId: ws, userId: learner, category: 'COURSE', title: 'Other', message: 'm', link: `/trainee/roadmap/${course.id}-other` } });
 
-      const set = await prisma.questionSet.create({
-        data: { workspaceId: ws, courseId: course.id, moduleId: module.id, type: 'SUBTOPIC', title: 'Quiz', durationMin: 10, attemptLimit: 3, contentVersion: 'v1' },
-      });
-      const question = await prisma.question.create({ data: { workspaceId: ws, questionSetId: set.id, type: 'MCQ', text: 'Q?', order: 1 } });
-      await prisma.questionOption.create({ data: { workspaceId: ws, questionId: question.id, order: 1, text: 'A', isCorrect: true } });
-      const attempt = await prisma.attempt.create({
-        data: {
-          workspaceId: ws, userId: learner, questionSetId: set.id, attemptNo: 1, objectiveScore: 1, objectiveTotal: 1, status: 'FINAL', submitReason: 'SUBMITTED',
-          startedAt: new Date(), submittedAt: new Date(),
-        },
-      });
-      await prisma.response.create({ data: { workspaceId: ws, attemptId: attempt.id, questionId: question.id } });
       const xp = await prisma.xpEvent.create({
-        data: { workspaceId: ws, userId: learner, source: 'VERIFIED_MODULE', amount: 10, key: `k-${randomUUID()}`, evidence: 'e', occurredOn: new Date('2026-12-01'), attemptId: attempt.id },
+        data: { workspaceId: ws, userId: learner, source: 'VERIFIED_MODULE', amount: 10, key: `k-${randomUUID()}`, evidence: 'e', occurredOn: new Date('2026-12-01') },
       });
       const badge = await prisma.badge.create({ data: { workspaceId: ws, name: `B-${randomUUID()}`, icon: 'x', kind: 'SPECIAL', criteria: 'c', createdById: owner } });
       const award = await prisma.badgeAward.create({
-        data: { workspaceId: ws, badgeId: badge.id, userId: learner, source: 'MANUAL', evidence: 'e', awardedById: owner, attemptId: attempt.id },
+        data: { workspaceId: ws, badgeId: badge.id, userId: learner, source: 'MANUAL', evidence: 'e', awardedById: owner },
       });
-      Object.assign(ids, { set: [set.id], question: [question.id], attempt: [attempt.id], xp: [xp.id], award: [award.id] });
+      Object.assign(ids, { xp: [xp.id], award: [award.id] });
 
       const final = await prisma.finalAssessment.create({
         data: {
@@ -215,11 +198,6 @@ describe.skipIf(!url)('course delete against PostgreSQL', () => {
       assignments: await prisma.courseAssignment.count({ where: { courseId: f.course.id } }),
       progress: await prisma.lessonProgress.count({ where: { lessonId: inn('lessons') } }),
       notifications: await prisma.notification.count({ where: { workspaceId: ws, id: inn('notification') } }),
-      questionSets: await prisma.questionSet.count({ where: { id: inn('set') } }),
-      questions: await prisma.question.count({ where: { id: inn('question') } }),
-      options: await prisma.questionOption.count({ where: { questionId: inn('question') } }),
-      attempts: await prisma.attempt.count({ where: { id: inn('attempt') } }),
-      responses: await prisma.response.count({ where: { attemptId: inn('attempt') } }),
       xp: await prisma.xpEvent.count({ where: { id: inn('xp') } }),
       awards: await prisma.badgeAward.count({ where: { id: inn('award') } }),
       finals: await prisma.finalAssessment.count({ where: { id: inn('final') } }),
@@ -236,8 +214,8 @@ describe.skipIf(!url)('course delete against PostgreSQL', () => {
     const bystander = await build(workspaceId, pmId, userId, 'Bystander');
     const before = await rows(workspaceId, target);
     expect(before).toEqual({
-      course: 1, modules: 1, lessons: 2, assignments: 1, progress: 1, notifications: 2, questionSets: 1, questions: 1, options: 1, attempts: 1,
-      responses: 1, xp: 1, awards: 1, finals: 1, tasks: 4, taskEvents: 4, drafts: 1, lessonDrafts: 1, recommendations: 2,
+      course: 1, modules: 1, lessons: 2, assignments: 1, progress: 1, notifications: 2,
+      xp: 1, awards: 1, finals: 1, tasks: 4, taskEvents: 4, drafts: 1, lessonDrafts: 1, recommendations: 2,
     });
     const bystanderBefore = await rows(workspaceId, bystander);
 
@@ -249,13 +227,12 @@ describe.skipIf(!url)('course delete against PostgreSQL', () => {
 
     const after = await rows(workspaceId, target);
     expect(after).toEqual({
-      course: 0, modules: 0, lessons: 0, assignments: 0, progress: 0, notifications: 0, questionSets: 0, questions: 0, options: 0, attempts: 0,
-      responses: 0, xp: 1, awards: 1, finals: 0, tasks: 0, taskEvents: 0, drafts: 0, lessonDrafts: 0, recommendations: 1,
+      course: 0, modules: 0, lessons: 0, assignments: 0, progress: 0, notifications: 0,
+      xp: 1, awards: 1, finals: 0, tasks: 0, taskEvents: 0, drafts: 0, lessonDrafts: 0, recommendations: 1,
     });
     expect(await rows(workspaceId, bystander)).toEqual(bystanderBefore);
 
-    expect(await prisma.xpEvent.findUniqueOrThrow({ where: { id: target.ids.xp![0]! } })).toMatchObject({ attemptId: null, amount: 10 });
-    expect(await prisma.badgeAward.findUniqueOrThrow({ where: { id: target.ids.award![0]! } })).toMatchObject({ attemptId: null });
+    expect(await prisma.xpEvent.findUniqueOrThrow({ where: { id: target.ids.xp![0]! } })).toMatchObject({ amount: 10 });
     expect(await prisma.recommendation.findUniqueOrThrow({ where: { id: target.ids.approved![0]! } })).toMatchObject({
       courseId: null, status: 'SUGGESTED', approvedById: null, approvedAt: null,
     });

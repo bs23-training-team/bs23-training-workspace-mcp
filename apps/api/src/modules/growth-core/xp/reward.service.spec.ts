@@ -245,7 +245,6 @@ describe('RewardService.recordFinalAssessment', () => {
       key: `final:${USER}:fa-9`,
       status: 'AWARDED',
     });
-    expect(ledger.events[0]?.attemptId).toBeUndefined();
     expect(await ledger.awardedTotal(USER)).toBe(DEFAULT_RULES.finalAssessment);
   });
 

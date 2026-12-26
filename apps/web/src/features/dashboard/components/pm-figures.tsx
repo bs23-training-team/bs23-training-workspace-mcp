@@ -159,7 +159,7 @@ export function PmFigures({ d }: { d: PmDashboardResponse }) {
           </Section>
         </Card>
 
-        <Card title="Course Analysis Summary" description="Courses, exams and daily sprint">
+        <Card title="Course Analysis Summary" description="Courses and daily sprint">
           <Section title="Course completion">
             <div className="grid grid-cols-2 gap-3">
               <Tile label="Active courses" value={d.courses.active} tone="blue" />
@@ -170,13 +170,6 @@ export function PmFigures({ d }: { d: PmDashboardResponse }) {
               <p className="mt-2 text-xs text-muted">
                 {coursePct}% of {courseTotal} course assignments completed
               </p>
-            </div>
-          </Section>
-          <Section title="Exam / assessment progress">
-            <div className="grid grid-cols-3 gap-3">
-              <Tile label="Submitted" value={d.exams.submitted} tone="green" />
-              <Tile label="In progress" value={d.exams.inProgress} tone="blue" />
-              <Tile label="Overdue" value={d.exams.overdue} tone="red" />
             </div>
           </Section>
           <Section title="Daily sprint progress · today">

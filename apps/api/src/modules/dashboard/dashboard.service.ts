@@ -50,7 +50,6 @@ export class DashboardService {
     const [
       submissions,
       assignments,
-      attempts,
       evaluations,
       holiday,
       attendanceDays,
@@ -59,8 +58,7 @@ export class DashboardService {
         where: { ...mine, date: ymdToDate(today) },
         select: { userId: true },
       }),
-      this.prisma.courseAssignment.findMany({ where: mine, select: { userId: true, courseId: true, dueDate: true } }),
-      this.prisma.attempt.groupBy({ by: ['userId', 'questionSetId'], where: mine }),
+      this.prisma.courseAssignment.findMany({ where: mine, select: { userId: true, courseId: true } }),
       this.prisma.expertiseVersion.findMany({
         where: { ...mine, status: 'SUBMITTED' },
         orderBy: { version: 'desc' },
@@ -70,25 +68,12 @@ export class DashboardService {
       this.attendance.days(workspaceId, active, today, today),
     ]);
 
-    const questionSets = await this.prisma.questionSet.findMany({
-      where: { workspaceId, courseId: { in: assignments.map((a) => a.courseId) }, approvedAt: { not: null } },
-      select: { id: true, courseId: true },
-    });
-
     // Course progress is the learning module's rule; it answers for all the assignments in a few queries.
     const progress = await this.learning.getContentProgress(workspaceId, assignments);
 
-    const attempted = new Set(attempts.map((a) => `${a.userId}:${a.questionSetId}`));
-    const exams = { submitted: 0, inProgress: 0, overdue: 0 };
     let completed = 0;
     for (const assignment of assignments) {
-      const pct = progress.get(`${assignment.userId}:${assignment.courseId}`) ?? 0;
-      if (pct === 100) completed++;
-      for (const set of questionSets.filter((q) => q.courseId === assignment.courseId)) {
-        if (attempted.has(`${assignment.userId}:${set.id}`)) exams.submitted++;
-        else if (assignment.dueDate && ymd(assignment.dueDate) < today) exams.overdue++;
-        else if (pct > 0) exams.inProgress++;
-      }
+      if ((progress.get(`${assignment.userId}:${assignment.courseId}`) ?? 0) === 100) completed++;
     }
 
     const usersPerSector = Object.fromEntries(
@@ -122,7 +107,6 @@ export class DashboardService {
       attendance: tallyDays([...attendanceDays.values()].flat()),
       topPerformers,
       courses: { active: assignments.length - completed, completed },
-      exams,
       sprint: { done, notDone: eligible.length - done, eligible: eligible.length },
     };
   }
@@ -164,7 +148,7 @@ export class DashboardService {
     const monthStart = `${today.slice(0, 7)}-01`;
 
     // Nothing below depends on another read except the attendance days, which need the user's dates:
-    // so the user, the roadmap, the final assessments, the question sets and the attempts all start together.
+    // so the user, the roadmap and the final assessments all start together.
     const userRead = Promise.resolve(
       this.prisma.user.findFirst({
         where: { userId, workspaceId },
@@ -174,49 +158,20 @@ export class DashboardService {
     const attendanceRead = userRead.then((found) =>
       found ? this.attendance.days(workspaceId, [found], monthStart, today) : null,
     );
-    const [user, roadmap, attendanceDays, finalAssessments, assignedSets, attempts] = await Promise.all([
+    const [user, roadmap, attendanceDays, finalAssessments] = await Promise.all([
       userRead,
       this.learning.getRoadmap({ role: 'USER', userId, workspaceId }),
       attendanceRead,
       this.finalAssessmentsOf(workspaceId, userId),
-      // The sets of the courses assigned to the caller; the roadmap below keeps only the ones it shows.
-      this.prisma.questionSet.findMany({
-        where: {
-          workspaceId,
-          approvedAt: { not: null },
-          course: { workspaceId, courseAssignments: { some: { userId, workspaceId } } },
-        },
-        orderBy: { createdAt: 'asc' },
-        select: { id: true, courseId: true, title: true },
-      }),
-      this.prisma.attempt.findMany({
-        where: { workspaceId, userId },
-        select: { questionSetId: true, status: true, finalScore: true, objectiveScore: true, objectiveTotal: true },
-      }),
     ]);
     if (!user || !attendanceDays) throw new NotFoundException('User not found.');
     const courses = roadmap.courses;
-    const sets = assignedSets;
 
     const inProgress = courses.filter((c) => c.progress.contentPct > 0 && c.progress.contentPct < 100);
     const currentCourse = [...inProgress].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))[0];
     const nextLesson = currentCourse?.topics
       .flatMap((topic) => topic.lessons.map((lesson) => ({ topic, lesson })))
       .find((x) => !x.lesson.completed);
-
-    // Question sets in the order of the roadmap.
-    const ordered = courses.flatMap((course) =>
-      sets.filter((s) => s.courseId === course.id).map((set) => ({ set, course })),
-    );
-    const known = new Set(ordered.map((x) => x.set.id));
-    // One rule for both dashboards: every attempt counts as submitted, PENDING_OFFLINE included.
-    // Only the average leaves PENDING_OFFLINE out, because it has no score yet.
-    const made = attempts.filter((a) => known.has(a.questionSetId));
-    const attemptedSets = new Set(made.map((a) => a.questionSetId));
-    const scores = made
-      .filter((a) => a.status !== 'PENDING_OFFLINE')
-      .map((a) => a.finalScore ?? (a.objectiveTotal > 0 ? Math.round((a.objectiveScore / a.objectiveTotal) * 100) : 0));
-    const nextSet = ordered.find((x) => !attemptedSets.has(x.set.id));
 
     const days = attendanceDays.get(userId) ?? [];
 
@@ -239,21 +194,6 @@ export class DashboardService {
               : null,
           }
         : null,
-      assessments: {
-        total: ordered.length,
-        completed: attemptedSets.size,
-        upcoming: ordered.length - attemptedSets.size,
-        attempts: made.length,
-        average: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null,
-        next: nextSet
-          ? {
-              setId: nextSet.set.id,
-              title: nextSet.set.title.startsWith(nextSet.course.title)
-                ? nextSet.set.title
-                : `${nextSet.course.title} – ${nextSet.set.title}`,
-            }
-          : null,
-      },
       finalAssessments,
       attendance: {
         ...tallyDays(days),

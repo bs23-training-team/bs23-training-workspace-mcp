@@ -168,7 +168,7 @@ async function main(): Promise<void> {
     skipDuplicates: true,
   });
 
-  // Courses -> modules -> lessons, plus two approved question sets per course.
+  // Courses -> modules -> lessons.
   const courses = Array.from({ length: COURSES }, (_, c) => c);
   await prisma.course.createMany({
     data: courses.map((c) => ({
@@ -208,25 +208,7 @@ async function main(): Promise<void> {
     })),
     skipDuplicates: true,
   });
-  const sets = courses.flatMap((c) => [0, 1].map((s) => ({ c, s })));
-  await prisma.questionSet.createMany({
-    data: sets.map(({ c, s }) => ({
-      id: id('qset', c, s),
-      workspaceId,
-      courseId: id('course', c),
-      type: 'COURSE_FINAL' as const,
-      title: `Perf Course ${c + 1} Quiz ${s + 1}`,
-      durationMin: 30,
-      attemptLimit: 3,
-      source: 'APPROVED_POOL' as const,
-      contentVersion: 'v1',
-      approvedById: PERF_PM.pmId,
-      approvedAt: at(-90, 9),
-    })),
-    skipDuplicates: true,
-  });
-
-  // Assignments: each user gets ASSIGNED courses; progress and attempts follow a fixed formula.
+  // Assignments: each user gets ASSIGNED courses; progress follows a fixed formula.
   const assignments = ids.flatMap((i) =>
     Array.from({ length: ASSIGNED }, (_, k) => ({ i, c: (i + k) % COURSES, k })),
   );
@@ -260,26 +242,6 @@ async function main(): Promise<void> {
   for (let from = 0; from < progress.length; from += 5000) {
     await prisma.lessonProgress.createMany({ data: progress.slice(from, from + 5000), skipDuplicates: true });
   }
-  await prisma.attempt.createMany({
-    data: assignments
-      .filter(({ i, c }) => (i + c) % 3 === 0)
-      .map(({ i, c }) => ({
-        id: id('attempt', i, c),
-        workspaceId,
-        userId: userId(i),
-        questionSetId: id('qset', c, 0),
-        attemptNo: 1,
-        objectiveScore: 6 + ((i + c) % 5),
-        objectiveTotal: 10,
-        finalScore: 60 + ((i * 3 + c) % 40),
-        status: 'FINAL' as const,
-        submitReason: 'SUBMITTED' as const,
-        startedAt: at(-20, 9),
-        submittedAt: at(-20, 10),
-      })),
-    skipDuplicates: true,
-  });
-
   // Submitted skill evaluations (top performers) and a few suggested recommendations.
   await prisma.expertiseVersion.createMany({
     data: ids
