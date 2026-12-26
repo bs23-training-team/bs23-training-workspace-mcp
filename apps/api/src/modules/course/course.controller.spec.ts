@@ -133,6 +133,25 @@ describe('CourseController', () => {
     );
   });
 
+  it('getLesson does not read the storage for a lesson with no file path', async () => {
+    const { controller, courseService, storageService } = setup();
+    courseService.findLesson.mockResolvedValue({ id: 'l1', workspaceId: 'w1', filePath: '' });
+
+    await expect(controller.getLesson(req, 'l1')).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(storageService.downloadLessonMarkdown).not.toHaveBeenCalled();
+  });
+
+  it('getLesson reads the file path the lesson has and does not turn a storage failure into a 404', async () => {
+    const { controller, courseService, storageService } = setup();
+    courseService.findLesson.mockResolvedValue({ id: 'l1', workspaceId: 'w1', filePath: 'w1/c1/l1.md' });
+    storageService.downloadLessonMarkdown.mockRejectedValue(new Error('Supabase download failed: network down'));
+
+    await expect(controller.getLesson(req, 'l1')).rejects.toThrow('Supabase download failed: network down');
+
+    expect(storageService.downloadLessonMarkdown).toHaveBeenCalledWith('w1/c1/l1.md');
+  });
+
   it('getLesson looks the lesson up in the workspace of the caller', async () => {
     const { controller, courseService } = setup();
     courseService.findLesson.mockResolvedValue({

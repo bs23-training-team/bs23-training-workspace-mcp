@@ -4,8 +4,8 @@
 
 export const POLICY_CONTENT_SCHEMA_VERSION = 1;
 
-export const POLICY_STATUSES = ['DRAFT', 'ACTIVE', 'ARCHIVED'] as const;
-export type PolicyStatusDto = (typeof POLICY_STATUSES)[number];
+const POLICY_STATUSES = ['DRAFT', 'ACTIVE', 'ARCHIVED'] as const;
+type PolicyStatusDto = (typeof POLICY_STATUSES)[number];
 
 /** Plain text only. No HTML is ever stored or rendered. */
 export type PolicyBlock =

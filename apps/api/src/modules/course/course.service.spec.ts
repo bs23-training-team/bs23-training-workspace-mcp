@@ -1,12 +1,11 @@
 import {
   BadRequestException,
   NotFoundException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { CourseService, type CreateCourseInput } from './course.service.js';
 
-function setup(storage?: unknown) {
+function setup() {
   const prisma = {
     course: {
       findMany: vi.fn(),
@@ -31,13 +30,8 @@ function setup(storage?: unknown) {
   prisma.$transaction.mockImplementation((body: (tx: typeof prisma) => unknown) => body(prisma));
   const youtube = { getByUrls: vi.fn().mockResolvedValue([]) };
   const notifications = { notifyUser: vi.fn().mockResolvedValue(undefined) };
-  const service = new CourseService(prisma as never, youtube as never, notifications as never, storage as never);
+  const service = new CourseService(prisma as never, youtube as never, notifications as never);
   return { prisma, service, youtube, notifications };
-}
-
-/** A fake of the storage service, which holds the lesson markdown. */
-function storageFake() {
-  return { downloadLessonMarkdown: vi.fn().mockResolvedValue('# The lesson') };
 }
 
 describe('CourseService', () => {
@@ -520,145 +514,6 @@ describe('CourseService.unassignCourse', () => {
       service.unassignCourse('w2', 'c1', 'BS23001'),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.courseAssignment.deleteMany).not.toHaveBeenCalled();
-  });
-});
-
-describe('CourseService.getLessonContent', () => {
-  /** The lesson row the query answers with. */
-  const lessonRow = {
-    id: 'lesson-1',
-    title: 'What is React?',
-    filePath: 'w1/c1/lesson-1.md',
-    module: { id: 'module-1', courseId: 'course-1' },
-  };
-
-  it('returns the lesson content of the workspace', async () => {
-    const storage = storageFake();
-    const { prisma, service } = setup(storage);
-    prisma.lessonContent.findFirst.mockResolvedValue(lessonRow);
-    storage.downloadLessonMarkdown.mockResolvedValue('# What is React?\n\nText.');
-
-    const result = await service.getLessonContent('w1', 'lesson-1');
-
-    expect(result).toEqual({
-      workspaceId: 'w1',
-      courseId: 'course-1',
-      moduleId: 'module-1',
-      lessonId: 'lesson-1',
-      title: 'What is React?',
-      markdown: '# What is React?\n\nText.',
-    });
-  });
-
-  it('takes the courseId from the module of the lesson', async () => {
-    const storage = storageFake();
-    const { prisma, service } = setup(storage);
-    prisma.lessonContent.findFirst.mockResolvedValue({
-      ...lessonRow,
-      module: { id: 'module-9', courseId: 'course-9' },
-    });
-
-    const result = await service.getLessonContent('w1', 'lesson-1');
-
-    expect(result?.courseId).toBe('course-9');
-    expect(result?.moduleId).toBe('module-9');
-  });
-
-  it('does not expose the file path', async () => {
-    const storage = storageFake();
-    const { prisma, service } = setup(storage);
-    prisma.lessonContent.findFirst.mockResolvedValue(lessonRow);
-
-    const result = await service.getLessonContent('w1', 'lesson-1');
-
-    expect(result).not.toHaveProperty('filePath');
-  });
-
-  it('reads the lesson inside the workspace of the caller', async () => {
-    const storage = storageFake();
-    const { prisma, service } = setup(storage);
-    prisma.lessonContent.findFirst.mockResolvedValue(lessonRow);
-
-    await service.getLessonContent('w1', 'lesson-1');
-
-    expect(prisma.lessonContent.findFirst).toHaveBeenCalledWith({
-      where: { id: 'lesson-1', workspaceId: 'w1' },
-      select: {
-        id: true,
-        title: true,
-        filePath: true,
-        module: { select: { id: true, courseId: true } },
-      },
-    });
-  });
-
-  it('returns null for a lesson that does not exist, and does not read the storage', async () => {
-    const storage = storageFake();
-    const { prisma, service } = setup(storage);
-    prisma.lessonContent.findFirst.mockResolvedValue(null);
-
-    const result = await service.getLessonContent('w1', 'missing');
-
-    expect(result).toBeNull();
-    expect(storage.downloadLessonMarkdown).not.toHaveBeenCalled();
-  });
-
-  it('returns null for a lesson of another workspace, and does not read the storage', async () => {
-    const storage = storageFake();
-    const { prisma, service } = setup(storage);
-    // The query is scoped by the workspace, so a lesson of another workspace is not found.
-    prisma.lessonContent.findFirst.mockResolvedValue(null);
-
-    const result = await service.getLessonContent('w2', 'lesson-1');
-
-    expect(result).toBeNull();
-    expect(storage.downloadLessonMarkdown).not.toHaveBeenCalled();
-  });
-
-  it('returns null for a lesson with no file path, and does not read the storage', async () => {
-    const storage = storageFake();
-    const { prisma, service } = setup(storage);
-    prisma.lessonContent.findFirst.mockResolvedValue({ ...lessonRow, filePath: '' });
-
-    const result = await service.getLessonContent('w1', 'lesson-1');
-
-    expect(result).toBeNull();
-    expect(storage.downloadLessonMarkdown).not.toHaveBeenCalled();
-  });
-
-  it('returns null when the file is not in the bucket', async () => {
-    const storage = storageFake();
-    const { prisma, service } = setup(storage);
-    prisma.lessonContent.findFirst.mockResolvedValue(lessonRow);
-    storage.downloadLessonMarkdown.mockResolvedValue(null);
-
-    const result = await service.getLessonContent('w1', 'lesson-1');
-
-    expect(result).toBeNull();
-    expect(storage.downloadLessonMarkdown).toHaveBeenCalledWith('w1/c1/lesson-1.md');
-  });
-
-  it('does not swallow a storage failure into a null', async () => {
-    const storage = storageFake();
-    const { prisma, service } = setup(storage);
-    prisma.lessonContent.findFirst.mockResolvedValue(lessonRow);
-    storage.downloadLessonMarkdown.mockRejectedValue(
-      new Error('Supabase download failed: network down'),
-    );
-
-    await expect(service.getLessonContent('w1', 'lesson-1')).rejects.toThrow(
-      'Supabase download failed: network down',
-    );
-  });
-
-  it('throws a ServiceUnavailableException when there is no storage service', async () => {
-    // The third argument is left out on purpose: the service can be built without storage.
-    const { prisma, service } = setup(undefined);
-    prisma.lessonContent.findFirst.mockResolvedValue(lessonRow);
-
-    await expect(
-      service.getLessonContent('w1', 'lesson-1'),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });
 

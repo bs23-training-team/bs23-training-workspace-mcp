@@ -1,6 +1,5 @@
 import {
   addDays,
-  cutoffMinutes,
   isBeforeCutoff,
   isMonday,
   isWeekend,
@@ -203,20 +202,6 @@ describe('org-time', () => {
       expect(() => isBeforeCutoff(new Date(), '10:00:00')).toThrow(/expected HH:MM/);
       expect(() => isBeforeCutoff(new Date(), '25:00')).toThrow(/expected HH:MM/);
       expect(() => isBeforeCutoff(new Date(), '')).toThrow(/expected HH:MM/);
-    });
-  });
-
-  describe('cutoffMinutes', () => {
-    it('counts minutes after midnight', () => {
-      expect(cutoffMinutes('00:00')).toBe(0);
-      expect(cutoffMinutes('10:00')).toBe(600);
-      expect(cutoffMinutes('09:59')).toBe(599);
-      expect(cutoffMinutes('23:59')).toBe(1439);
-    });
-
-    it('refuses a bad format', () => {
-      expect(() => cutoffMinutes('9:00')).toThrow(/expected HH:MM/);
-      expect(() => cutoffMinutes('10:60')).toThrow(/expected HH:MM/);
     });
   });
 });

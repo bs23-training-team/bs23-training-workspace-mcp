@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { MAX_PHOTO_BYTES, MyPmProfileService } from './my-pm-profile.service.js';
+import { MyPmProfileService } from './my-pm-profile.service.js';
+import { MAX_PHOTO_BYTES } from './photo-data-url.js';
 
 const row = { pmId: 'pm1', name: 'Ann', bio: null, photoPath: null, email: 'ann@x.com' };
 

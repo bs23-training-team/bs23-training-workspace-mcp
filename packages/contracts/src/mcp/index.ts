@@ -38,7 +38,7 @@ export const MCP_TOKEN_LIMITS = {
 /** GET /pm/ai-tasks/summary. waiting = queued, or claimed with a lease that ran out; inProgress = claimed with a live lease. */
 export type AiTaskPmSummary = { waiting: number; inProgress: number; failed: number };
 
-export type AiTaskPmStatus = 'QUEUED' | 'CLAIMED' | 'DONE' | 'FAILED' | 'CANCELLED';
+type AiTaskPmStatus = 'QUEUED' | 'CLAIMED' | 'DONE' | 'FAILED' | 'CANCELLED';
 
 /** One row of GET /pm/ai-tasks. `label` is for PM pages only and may name a trainee. */
 export type AiTaskPmItem = {

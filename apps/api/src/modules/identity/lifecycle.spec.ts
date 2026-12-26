@@ -11,7 +11,6 @@ import { AccountLifecycleService } from './account-lifecycle.service.js';
 import {
     ARCHIVE_BATCH_SIZE,
     archiveDepartedUsers,
-    countDepartedUsers,
 } from './lifecycle.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 
@@ -48,7 +47,6 @@ describe('archiveDepartedUsers (departure-date job)', () => {
         const { h } = await setup();
         const before = h.db.rows('user').length;
 
-        expect(await countDepartedUsers(prismaOf(h))).toBe(1);
         const result = await archiveDepartedUsers(prismaOf(h));
 
         expect(result).toEqual({ archived: 1 });
@@ -56,7 +54,8 @@ describe('archiveDepartedUsers (departure-date job)', () => {
         expect(userRow(h, 'BS23003').archivedAt).toBeNull();
         expect(userRow(h, 'BS23001').archivedAt).toBeNull(); // no departure date
         expect(h.db.rows('user')).toHaveLength(before); // nothing deleted
-        expect(await countDepartedUsers(prismaOf(h))).toBe(0);
+        // Nobody is left to archive: the next run finds no one.
+        expect(await archiveDepartedUsers(prismaOf(h))).toEqual({ archived: 0 });
     });
 
     it('is idempotent: a second run archives nothing and changes nothing', async () => {
@@ -122,7 +121,7 @@ describe('archiveDepartedUsers (departure-date job)', () => {
         const result = await archiveDepartedUsers(prismaOf(h));
 
         expect(result.archived).toBe(ARCHIVE_BATCH_SIZE + 5 + 1);
-        expect(await countDepartedUsers(prismaOf(h))).toBe(0);
+        expect(await archiveDepartedUsers(prismaOf(h))).toEqual({ archived: 0 });
     });
 
     it('uses the organisation (Asia/Dhaka) calendar day for "passed"', async () => {

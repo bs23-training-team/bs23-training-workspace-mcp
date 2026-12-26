@@ -101,7 +101,7 @@ export type SuggestedCourseState = 'PROPOSAL' | 'WRITING' | 'READY' | 'ASSIGNED'
 
 export type SuggestedCoursePriority = 'HIGH' | 'MEDIUM' | 'LOW';
 
-export type SuggestedCourseTrainee = { userId: string; name: string; assigned: boolean };
+type SuggestedCourseTrainee = { userId: string; name: string; assigned: boolean };
 
 /** One suggested course: every trainee whose suggestion has the same title (case, spacing and Unicode form ignored). */
 export type SuggestedCourse = {
@@ -126,7 +126,6 @@ export type AssignSuggestedCourseRequest = { courseId: string; userIds: string[]
 
 /** `skipped` counts trainees who were already assigned when the request was read; it is approximate when two assigns race. */
 export type AssignSuggestedCourseResponse = { assigned: number; skipped: number };
-export type DismissSuggestedCourseRequest = { key: string };
 export type DismissSuggestedCourseResponse = { dismissed: number };
 
 /** The Skill Assessment time a PM can set, in whole minutes. The only upper bound is the database integer (a 4-byte INTEGER). */

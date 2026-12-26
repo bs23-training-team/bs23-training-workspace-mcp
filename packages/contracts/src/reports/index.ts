@@ -11,7 +11,7 @@ export const REPORT_SECTION_NAMES = [
   'LND feedback',
 ] as const;
 
-export type ReportSectionName = (typeof REPORT_SECTION_NAMES)[number];
+type ReportSectionName = (typeof REPORT_SECTION_NAMES)[number];
 
 export type ReportPeriodTypeDto = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'FULL';
 
@@ -70,7 +70,7 @@ export interface ReportFileDto {
   generatedAt: string;
 }
 
-export interface ReportUserSummary {
+interface ReportUserSummary {
   userId: string;
   name: string;
   onboardDate: string;
@@ -78,7 +78,7 @@ export interface ReportUserSummary {
   archivedAt: string | null;
 }
 
-export interface ReportPeriodInfo {
+interface ReportPeriodInfo {
   periodType: ReportPeriodTypeDto;
   periodStart: string;
   periodEnd: string;

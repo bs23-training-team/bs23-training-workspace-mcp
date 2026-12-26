@@ -23,9 +23,22 @@ function setup(answers: Answer[]) {
   return { urls };
 }
 
+/**
+ * The shell reads the answer with the hook `useApiSession`. Here the two React hooks it uses are replaced, so the hook can be called as a plain
+ * function: it returns the answer of the moment, and does not start the check by itself.
+ */
 async function load() {
+  vi.doMock("react", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("react")>()),
+    useSyncExternalStore: (_watch: unknown, read: () => unknown) => read(),
+    useEffect: () => undefined,
+  }));
   return import("./api");
 }
+
+afterEach(() => {
+  vi.doUnmock("react");
+});
 
 describe("restoreSession", () => {
   beforeEach(() => {
@@ -41,9 +54,9 @@ describe("restoreSession", () => {
     const { urls } = setup([json(503), meOk()]);
     const auth = await load();
     await auth.restoreSession();
-    expect(auth.getSessionState()).toBe("unavailable");
+    expect(auth.useApiSession()).toBe("unavailable");
     await vi.advanceTimersByTimeAsync(auth.SESSION_RETRY_MS);
-    expect(auth.getSessionState()).toBe("signed-in");
+    expect(auth.useApiSession()).toBe("signed-in");
     expect(urls).toEqual(["/api/auth/me", "/api/auth/me"]);
   });
 
@@ -51,7 +64,7 @@ describe("restoreSession", () => {
     const { urls } = setup([json(401), json(401)]);
     const auth = await load();
     await auth.restoreSession();
-    expect(auth.getSessionState()).toBe("signed-out");
+    expect(auth.useApiSession()).toBe("signed-out");
     expect(urls).toEqual(["/api/auth/me", "/api/auth/refresh"]);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -60,23 +73,23 @@ describe("restoreSession", () => {
     setup([json(403)]);
     const auth = await load();
     await auth.restoreSession();
-    expect(auth.getSessionState()).toBe("signed-out");
+    expect(auth.useApiSession()).toBe("signed-out");
   });
 
   it("a 401 whose renewal could not be answered (502) is 'unavailable', not signed out", async () => {
     setup([json(401), json(502)]);
     const auth = await load();
     await auth.restoreSession();
-    expect(auth.getSessionState()).toBe("unavailable");
+    expect(auth.useApiSession()).toBe("unavailable");
   });
 
   it("a network error is 'unavailable', then the next check signs the person in", async () => {
     setup(["network-error", meOk()]);
     const auth = await load();
     await auth.restoreSession();
-    expect(auth.getSessionState()).toBe("unavailable");
+    expect(auth.useApiSession()).toBe("unavailable");
     await vi.advanceTimersByTimeAsync(auth.SESSION_RETRY_MS);
-    expect(auth.getSessionState()).toBe("signed-in");
+    expect(auth.useApiSession()).toBe("signed-in");
   });
 
   it("a 502 or 504 from the proxy is 'unavailable'", async () => {
@@ -85,7 +98,7 @@ describe("restoreSession", () => {
       setup([json(status)]);
       const auth = await load();
       await auth.restoreSession();
-      expect(auth.getSessionState()).toBe("unavailable");
+      expect(auth.useApiSession()).toBe("unavailable");
       vi.clearAllTimers();
     }
   });
@@ -96,7 +109,7 @@ describe("restoreSession", () => {
     await auth.restoreSession();
     await vi.advanceTimersByTimeAsync(auth.SESSION_RETRY_MS * (auth.SESSION_RETRY_LIMIT + 5));
     expect(urls).toHaveLength(1 + auth.SESSION_RETRY_LIMIT);
-    expect(auth.getSessionState()).toBe("unavailable");
+    expect(auth.useApiSession()).toBe("unavailable");
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -106,9 +119,9 @@ describe("restoreSession", () => {
     const auth = await load();
     await auth.restoreSession();
     await vi.advanceTimersByTimeAsync(auth.SESSION_RETRY_MS * 20);
-    expect(auth.getSessionState()).toBe("unavailable");
+    expect(auth.useApiSession()).toBe("unavailable");
     await auth.retrySession();
-    expect(auth.getSessionState()).toBe("signed-in");
+    expect(auth.useApiSession()).toBe("signed-in");
     expect(urls).toHaveLength(1 + auth.SESSION_RETRY_LIMIT + 1);
   });
 
@@ -128,7 +141,7 @@ describe("restoreSession", () => {
     const asked = auth.restoreSession();
     await vi.advanceTimersByTimeAsync(SESSION_CHECK_TIMEOUT_MS);
     await asked;
-    expect(auth.getSessionState()).toBe("unavailable");
+    expect(auth.useApiSession()).toBe("unavailable");
   });
 });
 
@@ -147,9 +160,9 @@ describe("a refresh whose answer was lost", () => {
     const { urls } = setup([json(401), "network-error", json(401), json(200), meOk()]);
     const auth = await load();
     await auth.restoreSession();
-    expect(auth.getSessionState()).toBe("unavailable");
+    expect(auth.useApiSession()).toBe("unavailable");
     await vi.advanceTimersByTimeAsync(auth.SESSION_RETRY_MS);
-    expect(auth.getSessionState()).toBe("signed-in");
+    expect(auth.useApiSession()).toBe("signed-in");
     expect(urls).toEqual(["/api/auth/me", "/api/auth/refresh", "/api/auth/me", "/api/auth/refresh", "/api/auth/me"]);
   });
 
@@ -158,9 +171,9 @@ describe("a refresh whose answer was lost", () => {
     const auth = await load();
     await auth.restoreSession();
     await vi.advanceTimersByTimeAsync(auth.SESSION_RETRY_MS);
-    expect(auth.getSessionState()).toBe("unavailable");
+    expect(auth.useApiSession()).toBe("unavailable");
     await vi.advanceTimersByTimeAsync(auth.SESSION_RETRY_MS);
-    expect(auth.getSessionState()).toBe("signed-in");
+    expect(auth.useApiSession()).toBe("signed-in");
   });
 });
 

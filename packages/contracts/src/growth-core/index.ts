@@ -7,14 +7,14 @@
 
 // ---------- XP ----------
 
-export const XP_STATUSES = ['PENDING', 'AWARDED', 'HELD', 'REJECTED', 'REVERSED'] as const;
-export type XpStatus = (typeof XP_STATUSES)[number];
+const XP_STATUSES = ['PENDING', 'AWARDED', 'HELD', 'REJECTED', 'REVERSED'] as const;
+type XpStatus = (typeof XP_STATUSES)[number];
 
 /** The statuses a PM can move an XP event to. */
-export const XP_DECISIONS = ['AWARDED', 'HELD', 'REJECTED', 'REVERSED'] as const;
+const XP_DECISIONS = ['AWARDED', 'HELD', 'REJECTED', 'REVERSED'] as const;
 export type XpDecision = (typeof XP_DECISIONS)[number];
 
-export const XP_SOURCES = ['ON_TIME_SPRINT', 'VERIFIED_MODULE', 'FINAL_ASSESSMENT', 'KUDOS', 'QUEST', 'MANUAL_ADJUSTMENT'] as const;
+const XP_SOURCES = ['ON_TIME_SPRINT', 'VERIFIED_MODULE', 'FINAL_ASSESSMENT', 'KUDOS', 'QUEST', 'MANUAL_ADJUSTMENT'] as const;
 export type XpSource = (typeof XP_SOURCES)[number];
 
 /** One XP event as a PM sees it (review queue and history). Only AWARDED XP counts toward the total. */
@@ -141,14 +141,9 @@ export interface Level extends LevelInput {
   id: string;
 }
 
-/** Body of PUT /pm/levels. Saved as one set: the first level starts at 0 and the numbers rise. */
-export interface SaveLevelsRequest {
-  levels: LevelInput[];
-}
-
 // ---------- Streak freezes ----------
 
-export const FREEZE_SOURCES = ['LEAVE', 'HOLIDAY'] as const;
+const FREEZE_SOURCES = ['LEAVE', 'HOLIDAY'] as const;
 export type FreezeSource = (typeof FREEZE_SOURCES)[number];
 
 /** Body of POST /pm/streak-freezes. */
@@ -165,10 +160,10 @@ export interface GrantFreezeResponse {
 
 // ---------- Badges ----------
 
-export const BADGE_KINDS = ['BEHAVIORAL', 'SPECIAL'] as const;
-export type BadgeKind = (typeof BADGE_KINDS)[number];
+const BADGE_KINDS = ['BEHAVIORAL', 'SPECIAL'] as const;
+type BadgeKind = (typeof BADGE_KINDS)[number];
 
-export const BADGE_RULE_TYPES = ['ON_TIME_SPRINT_STREAK', 'SPRINT_STREAK', 'KUDOS_DISTINCT_SENDERS', 'MANUAL'] as const;
+const BADGE_RULE_TYPES = ['ON_TIME_SPRINT_STREAK', 'SPRINT_STREAK', 'KUDOS_DISTINCT_SENDERS', 'MANUAL'] as const;
 export type BadgeRuleType = (typeof BADGE_RULE_TYPES)[number];
 
 /**
@@ -214,17 +209,17 @@ export interface RevokeBadgeResponse {
   revoked: true;
 }
 
-export const BADGE_AWARD_SOURCES = ['AUTOMATIC', 'MANUAL'] as const;
-export type BadgeAwardSource = (typeof BADGE_AWARD_SOURCES)[number];
+const BADGE_AWARD_SOURCES = ['AUTOMATIC', 'MANUAL'] as const;
+type BadgeAwardSource = (typeof BADGE_AWARD_SOURCES)[number];
 
 /** The rule of a Behavioral badge. A Special badge has none. */
-export interface BadgeRuleView {
+interface BadgeRuleView {
   type: BadgeRuleType;
   threshold: number;
 }
 
 /** What every badge in GET /badges has, for a user and for a PM. */
-export interface BadgeBase {
+interface BadgeBase {
   badgeId: string;
   name: string;
   icon: string;
@@ -236,7 +231,7 @@ export interface BadgeBase {
 }
 
 /** A user's own award. The revoke reason is not here: the user gets it in the notice. */
-export interface MyBadgeAward {
+interface MyBadgeAward {
   awardId: string;
   source: BadgeAwardSource;
   /** What the badge was awarded for: the PM's words, or the system's for an automatic award. */

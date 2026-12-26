@@ -57,16 +57,11 @@ export const NOTIFICATION_TYPES = [
   alwaysShown?: boolean;
 }[];
 
-export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export type NotificationCategory = NotificationType['category'];
 export type NotificationGroup = NotificationType['group'];
 
-export const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = NOTIFICATION_TYPES.map((t) => t.category);
-
-/** The check box (group) a type belongs to. */
-export function notificationGroupOf(category: NotificationCategory): NotificationGroup {
-  return NOTIFICATION_TYPES.find((t) => t.category === category)!.group;
-}
+const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = NOTIFICATION_TYPES.map((t) => t.category);
 
 /** Types that ignore the check box of their group (never hidden from the bell). */
 export const ALWAYS_SHOWN_CATEGORIES: readonly NotificationCategory[] = NOTIFICATION_TYPES.filter(

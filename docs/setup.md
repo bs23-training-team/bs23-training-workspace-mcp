@@ -243,7 +243,7 @@ Rules for branches, commits and PRs: [CONTRIBUTING.md](../CONTRIBUTING.md). The 
 | `pnpm infra:logs` | show their logs (Ctrl+C to exit) |
 | `pnpm dev` | run web + API with auto-reload |
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm build` | the same checks CI runs |
-| `pnpm knip` | the dead code check CI runs (unused files, exports, types and dependencies; settings in `knip.json`) |
+| `pnpm knip` · `pnpm knip --production` | the dead code checks CI runs (unused files, exports, types and dependencies; the second one leaves the tests out, so it also finds code that only a test uses; settings in `knip.json`) |
 | `pnpm run licenses` | the license check CI runs: every production dependency must have a permissive license (`scripts/check-licenses.mjs`). Write `pnpm run licenses`: `pnpm licenses` alone is pnpm's own command |
 | `pnpm --filter api test:e2e` | API tests that need the local database |
 | `pnpm db:status` | are all migrations applied? |

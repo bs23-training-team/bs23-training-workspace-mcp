@@ -23,17 +23,12 @@ export { GrowthTriggersService } from './triggers/growth-triggers.service.js';
 // Which users a PM may READ (the directory's rule, FR-GRW-59): other modules' PM lists use the same one.
 export { pmReadableUsers } from './visibility/pm-visible-users.js';
 
-// Ports other squads IMPLEMENT or are called through: IF-06 (sprint and calendar sources, E06/E07)
-// and IF-05 (the notice layer, E01). Provide a class under the token to replace the default.
-// IF-04 (engagement provides it): the badge rule KUDOS_DISTINCT_SENDERS reads kudos through it.
-export { KUDOS } from './ports/kudos.port.js';
-
 // One definition of org time (Dhaka, Monday weeks) and of "now".
 export { CLOCK, systemClock, type ClockPort } from './time/clock.port.js';
 export { addDays, orgToday, parseDay, weekEnd, weekStart, type DayString } from './time/org-time.js';
 
 // Shared HTTP building blocks (the caller, the guard, the error filter, request readers) and paging.
 export { MAX_PAGE, paginate, parseCursor } from './paging.js';
-export { pmIdOf, userIdOf, type Actor, type RequestUser } from './http/actor.js';
+export { pmIdOf, userIdOf, type Actor } from './http/actor.js';
 export { CurrentActor, GamificationHttp, Roles } from './http/actor.guard.js';
 export { bodyOf, bool, num, oneOf, query, str } from './http/parse.js';

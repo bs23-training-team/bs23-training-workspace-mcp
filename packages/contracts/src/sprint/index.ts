@@ -30,7 +30,7 @@
 // -----------------------------------------------------------------------------
 
 /** Where a number came from, so the UI can label it. */
-export type SprintSource = 'TASK' | 'SUBMISSION' | 'DERIVED' | 'MISSING';
+type SprintSource = 'TASK' | 'SUBMISSION' | 'DERIVED' | 'MISSING';
 
 /**
  * A number that knows where it came from.
@@ -83,7 +83,7 @@ export interface SprintBoardView {
 // -----------------------------------------------------------------------------
 
 /** One day of the two-week summary. */
-export interface SprintSummaryDay {
+interface SprintSummaryDay {
   date: string;
   /** True when the day was submitted. */
   submitted: boolean;
@@ -238,7 +238,7 @@ export const SPRINT_SHEET_COLUMNS = [
 export type SprintSheetColumn = (typeof SPRINT_SHEET_COLUMNS)[number];
 
 /** Where a cell's value came from. */
-export type SprintCellSource = 'DERIVED' | 'STORED' | 'EMPTY';
+type SprintCellSource = 'DERIVED' | 'STORED' | 'EMPTY';
 
 /** One sprint week of a team. */
 export interface SprintWeekView {

@@ -209,8 +209,9 @@ jobs:
           cat api.log
           exit 1
 
-  # Fails when knip finds an unused file, export, type or dependency. knip.json says where it looks and why
-  # each ignore is there. Run `pnpm knip` locally to see the same list.
+  # Fails when knip finds an unused file, export, type or dependency. It runs twice: `pnpm knip` counts the tests as users of the
+  # code, and `pnpm knip --production` does not, so it also finds code that only a test uses. knip.json says where it looks and
+  # why each ignore is there. Run both commands locally to see the same lists.
   dead-code:
     name: Dead code (knip)
     runs-on: ubuntu-latest
@@ -245,6 +246,9 @@ jobs:
 
       - name: Dead code (knip)
         run: pnpm knip
+
+      - name: Code only tests use (knip --production)
+        run: pnpm knip --production
 
   # Fails when a production dependency has a license outside the allowlist in scripts/check-licenses.mjs
   # (permissive licenses only; the repository is public). There are no per-package exceptions.

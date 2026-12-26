@@ -193,12 +193,3 @@ export function isBeforeCutoff(submittedAt: Date, cutoff: string): boolean {
   const local = toOrgLocal(submittedAt);
   return local.hour * 60 + local.minute < cutoffMinutes;
 }
-
-/** The cutoff "HH:MM" as minutes after midnight. Throws when the format is wrong. */
-export function cutoffMinutes(cutoff: string): number {
-  const match = TIME_PATTERN.exec(cutoff);
-  if (!match) {
-    throw new Error(`Invalid cutoff "${cutoff}": expected HH:MM`);
-  }
-  return Number(match[1]) * 60 + Number(match[2]);
-}

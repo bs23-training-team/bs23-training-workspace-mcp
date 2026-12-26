@@ -3,8 +3,6 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  Optional,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -12,7 +10,6 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { titleKey } from './course-title.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { assertModuleUnlocked, learnerModuleLocks } from './module-unlock.js';
-import { SupabaseStorageService } from './supabase-storage.service.js';
 import { YoutubeService } from './youtube.service.js';
 
 const roadmapInclude = {
@@ -86,13 +83,6 @@ export class CourseService {
     private readonly youtube: YoutubeService,
     /** Sends the bell notice a user gets when a course is assigned to them (E01's one way to notify). */
     private readonly notifications: NotificationsService,
-    /**
-     * The lesson markdown lives in E04's private bucket. It is optional so that the
-     * service can be built without storage (as the unit tests do); the method that
-     * needs it refuses to answer when it is missing.
-     */
-    @Optional()
-    private readonly storage?: SupabaseStorageService,
   ) {}
 
   /**
@@ -172,64 +162,6 @@ export class CourseService {
     });
     if (!lesson) throw new NotFoundException('Lesson not found');
     return lesson;
-  }
-
-  /**
-   * The markdown of one lesson, for the modules that need the lesson text without
-   * knowing how it is stored.
-   *
-   * The lesson markdown lives in E04's private storage bucket, behind the storage
-   * service. A caller outside E04 does not have the bucket name, the credential or
-   * the path convention, and must not have them: this method is the way in.
-   *
-   * The course the lesson belongs to comes from the module the lesson is in. It is
-   * never taken from the caller, so a caller cannot reach a course of another
-   * workspace.
-   *
-   * `Course.isApproved` is **not** checked here: the lesson of an unapproved course
-   * is returned as well. That is intentional — the PM-side generation in E05 works on
-   * courses that are still in approval. A caller that only wants approved courses
-   * must read `isApproved` on the course itself.
-   *
-   * A `null` means "not there": there is no such lesson in this workspace, or the
-   * lesson has no file yet. It does not throw, because the caller wants to tell
-   * "no such lesson" from "the storage is down" — a storage failure keeps its own
-   * error and is not turned into a `null`.
-   */
-  async getLessonContent(workspaceId: string, lessonId: string) {
-    const lesson = await this.prisma.lessonContent.findFirst({
-      where: { id: lessonId, workspaceId },
-      select: {
-        id: true,
-        title: true,
-        filePath: true,
-        module: { select: { id: true, courseId: true } },
-      },
-    });
-    if (!lesson) return null;
-
-    // A lesson created by hand can have a file path but no file yet.
-    if (!lesson.filePath) return null;
-
-    if (!this.storage) {
-      throw new ServiceUnavailableException('File storage is not configured.');
-    }
-
-    const markdown = await this.storage.downloadLessonMarkdown(
-      lesson.filePath,
-    );
-    // The file is not there yet: the lesson has no content.
-    if (markdown === null) return null;
-
-    // The workspace, the file path and the storage details stay on the server.
-    return {
-      workspaceId,
-      courseId: lesson.module.courseId,
-      moduleId: lesson.module.id,
-      lessonId: lesson.id,
-      title: lesson.title,
-      markdown,
-    };
   }
 
   /**

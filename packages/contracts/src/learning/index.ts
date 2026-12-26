@@ -13,11 +13,11 @@
  * MASTERED is set by the learning module when the learner completes the last lesson of the topic. A PM reversing the topic's
  * XP does not change it. SELF_DONE and SKIPPED stay in the data, but nothing sets them any more.
  */
-export const TOPIC_STATES = ['NOT_STARTED', 'SELF_DONE', 'SKIPPED', 'MASTERED'] as const;
-export type TopicState = (typeof TOPIC_STATES)[number];
+const TOPIC_STATES = ['NOT_STARTED', 'SELF_DONE', 'SKIPPED', 'MASTERED'] as const;
+type TopicState = (typeof TOPIC_STATES)[number];
 
 /** The kinds of completion the roadmap records. */
-export const COMPLETION_EVENT_TYPES = [
+const COMPLETION_EVENT_TYPES = [
     'LESSON_COMPLETED',
     'TOPIC_SELF_DONE',
     'TOPIC_SKIPPED',

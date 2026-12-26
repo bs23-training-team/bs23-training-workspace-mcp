@@ -20,11 +20,6 @@ export interface FeedbackVersionItem {
   createdAt: string;
 }
 
-/** Body of POST /directory/users/:userId/feedback. Saving always adds a new version. */
-export interface SaveFeedbackRequest {
-  text: string;
-}
-
 /** Personal information + RND feedback history of one user. Dates are "YYYY-MM-DD" unless noted. */
 export interface UserProfileResponse {
   userId: string;

@@ -34,14 +34,6 @@ function departedUsersWhere(now: Date = new Date()) {
     return { archivedAt: null, departureDate: { lt: orgToday(now) } };
 }
 
-/** Read-only: how many users the job would archive right now. */
-export async function countDepartedUsers(
-    db: Pick<PrismaService, 'user'>,
-    now: Date = new Date(),
-): Promise<number> {
-    return db.user.count({ where: departedUsersWhere(now) });
-}
-
 /**
  * Archives departed users, ends their sessions and invalidates their unused
  * tokens. Returns how many users were archived by THIS run.

@@ -37,18 +37,20 @@ describe('RateLimitStore', () => {
     it('stays bounded: expired keys go first, then the oldest', () => {
         const store = new RateLimitStore(3);
 
-        store.hit('a', 5, 100, 0);
-        store.hit('b', 5, 100, 0);
-        store.hit('c', 5, 100, 0);
-        store.hit('d', 5, 100, 1000); // a, b, c expired and are swept
-        expect(store.size).toBe(1);
+        store.hit('a', 1, 10_000, 0);
+        store.hit('b', 1, 100, 1); // the only one that expires
+        store.hit('c', 1, 10_000, 2);
+        store.hit('d', 1, 10_000, 500); // full: b has expired and is swept, so the oldest (a) is kept
+        expect(store.hit('a', 1, 10_000, 501).allowed).toBe(false);
+        expect(store.hit('c', 1, 10_000, 501).allowed).toBe(false);
 
         const tight = new RateLimitStore(2);
-        tight.hit('a', 5, 10_000, 0);
-        tight.hit('b', 5, 10_000, 1);
-        tight.hit('c', 5, 10_000, 2); // nothing expired: the oldest (a) is dropped
-        expect(tight.size).toBe(2);
-        expect(tight.hit('a', 1, 10_000, 3).remaining).toBe(0);
+        tight.hit('a', 1, 10_000, 0);
+        tight.hit('b', 1, 10_000, 1);
+        tight.hit('c', 1, 10_000, 2); // nothing expired: the oldest (a) is dropped
+        expect(tight.hit('b', 1, 10_000, 3).allowed).toBe(false);
+        expect(tight.hit('c', 1, 10_000, 3).allowed).toBe(false);
+        expect(tight.hit('a', 1, 10_000, 4)).toMatchObject({ allowed: true, remaining: 0 }); // a starts again
     });
 });
 
