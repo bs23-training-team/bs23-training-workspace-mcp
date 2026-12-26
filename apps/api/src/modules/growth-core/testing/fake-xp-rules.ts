@@ -3,8 +3,13 @@ import type { XpRulesReader, XpRuleValues } from '../xp/xp-rules.types.js';
 export const DEFAULT_RULES: XpRuleValues = {
   onTimeSprint: 20,
   verifiedModule: 10,
+  verifiedModuleDailyCap: 30,
   finalAssessment: 40,
   kudos: 5,
+  streakMilestone: 25,
+  streakMilestoneDays: 5,
+  pmReviewMultiplier: 1,
+  engagementDropAlertPct: 30,
   sprintCutoff: '10:00',
 };
 

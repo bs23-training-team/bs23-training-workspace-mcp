@@ -25,6 +25,12 @@ const RULE_LABELS: [RuleName, string][] = [
   ["sprintCutoff", "Sprint cutoff (HH:MM)"],
 ];
 
+/** What a rule does, shown under its box. Only the rules that are easy to misread have one. */
+const RULE_HINTS: Partial<Record<RuleName, string>> = {
+  verifiedModuleDailyCap:
+    "The most module XP a trainee is awarded at once in one day. A module that would go over it is sent to the review queue with its full XP, and the module still counts as completed. 0 sends every module to review.",
+};
+
 type Message = { tone: "red" | "green"; text: string } | null;
 
 /** What the boxes hold while the PM types: text, so that a box can be empty. */
@@ -75,7 +81,7 @@ function RulesCard({ onMessage }: { onMessage: (message: Message) => void }) {
         {error && <ErrorState message={error} onRetry={reload} />}
         <fieldset disabled={saving} className="grid gap-3 sm:grid-cols-2">
           {RULE_LABELS.map(([name, label]) => (
-            <Field key={name} label={label} htmlFor={`r-${name}`}>
+            <Field key={name} label={label} htmlFor={`r-${name}`} hint={RULE_HINTS[name]}>
               <Input id={`r-${name}`} type={name === "sprintCutoff" ? "time" : "number"} min={0} value={shown[name]} onChange={(e) => setDraft({ ...shown, [name]: e.target.value })} />
             </Field>
           ))}

@@ -20,6 +20,8 @@ export interface RewardOutcome {
   eventId: string | null;
   /** Why no event was created, when that is not simply "it already existed". */
   skipped?: RewardSkipReason;
+  /** The status of the event this call created: PENDING when the module XP went over the daily cap and waits for a PM. */
+  status?: 'AWARDED' | 'PENDING';
 }
 
 /**
@@ -28,6 +30,10 @@ export interface RewardOutcome {
  * facts are AWARDED at once, with the level-up notice when the XP crosses a threshold: the caller has already checked the one
  * condition (the sprint cutoff, the last lesson of the module, the READY_FOR_INDUSTRY verdict) and a PM can still reverse
  * the XP afterwards. Kudos XP is the one that waits for a PM (it is created by the engagement module, not here).
+ *
+ * Module XP has a daily cap (the rule verifiedModuleDailyCap): when a module's XP would take the AWARDED module XP of that org
+ * day above the cap, the whole event is recorded PENDING instead, with the reason in its evidence, so a PM decides. The XP is
+ * never split, and the module still counts as completed.
  *
  * Each fact is recorded once: the key is unique per learner and sprint day, per learner and module, and per learner and course
  * final assessment, so a repeat (a retry, a second request) creates nothing, even after a PM reversed the first event.
@@ -76,7 +82,8 @@ export class RewardService {
   }
 
   /**
-   * A learner completed every lesson of a module (the learning module reports it, once). Creates the module XP, AWARDED at once.
+   * A learner completed every lesson of a module (the learning module reports it, once). Creates the module XP, AWARDED at once,
+   * unless it would take that day's AWARDED module XP above the daily cap: then the whole event is PENDING for a PM.
    * `mastered` is that fact; false creates nothing.
    */
   async recordVerifiedModule(
@@ -102,12 +109,13 @@ export class RewardService {
         workspaceId: input.workspaceId,
         userId: input.userId,
         source: 'VERIFIED_MODULE',
-        amount: rule.verifiedModule, // always the full amount: the daily cap is not enforced in v1
+        amount: rule.verifiedModule,
         key: moduleKey(input.userId, input.moduleId),
         evidence: `Module completed: ${input.moduleTitle?.trim() || input.moduleId}`,
         occurredOn: parseDay(orgToday(input.occurredAt)),
       },
       db,
+      rule.verifiedModuleDailyCap,
     );
   }
 
@@ -150,10 +158,22 @@ export class RewardService {
   /**
    * Creates an AWARDED event and, when it is new, the "Level up" notice if it crossed a threshold. The total is read before and
    * after under the user's lock, so a level is announced once. Pass the caller's transaction as `db`; without one this opens its own.
+   *
+   * With `dailyCap`, the AWARDED XP of the same source and day is read under the same lock. When it plus this event's amount is
+   * more than the cap, the event is created PENDING (the whole amount, never a part) and no level-up is announced.
    */
-  private async awardAtOnce(event: Omit<Parameters<XpLedger['createEvent']>[0], 'status'>, db?: Db): Promise<RewardOutcome> {
+  private async awardAtOnce(
+    event: Omit<Parameters<XpLedger['createEvent']>[0], 'status'>,
+    db?: Db,
+    dailyCap?: number,
+  ): Promise<RewardOutcome> {
     const run = async (tx: Tx): Promise<RewardOutcome> => {
       await lockUser(tx, event.userId);
+      const overCap = dailyCap !== undefined ? await this.overDailyCap(event, dailyCap, tx) : null;
+      if (overCap) {
+        const outcome = await this.award({ ...event, evidence: `${event.evidence}. ${overCap}`, status: 'PENDING' }, tx);
+        return outcome.created ? { ...outcome, status: 'PENDING' } : outcome;
+      }
       const before = await this.ledger.awardedTotal(event.userId, tx);
       const outcome = await this.award({ ...event, status: 'AWARDED' }, tx);
       if (outcome.created) {
@@ -164,9 +184,23 @@ export class RewardService {
           after: before + event.amount,
         });
       }
-      return outcome;
+      return outcome.created ? { ...outcome, status: 'AWARDED' } : outcome;
     };
     return db ? run(db as Tx) : this.prisma.$transaction(run);
+  }
+
+  /** The sentence for the evidence when the event would take the day's AWARDED XP of its source above the cap; null when it fits. */
+  private async overDailyCap(
+    event: Omit<Parameters<XpLedger['createEvent']>[0], 'status'>,
+    cap: number,
+    tx: Tx,
+  ): Promise<string | null> {
+    const awardedThatDay = await this.ledger.sumXp(
+      { userId: event.userId, statuses: ['AWARDED'], source: event.source, from: event.occurredOn, to: event.occurredOn },
+      tx,
+    );
+    if (awardedThatDay + event.amount <= cap) return null;
+    return `Over the daily limit of ${cap} XP (${awardedThatDay} XP already awarded that day), so a PM decides`;
   }
 
   private async award(

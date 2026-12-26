@@ -123,13 +123,78 @@ describe('RewardService.recordVerifiedModule', () => {
     expect(ledger.events).toHaveLength(0);
   });
 
-  it('pays the full amount for four modules in one day: the daily cap is not enforced in v1', async () => {
-    const { reward, ledger } = setup();
-    for (const moduleId of ['m1', 'm2', 'm3', 'm4']) {
-      await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
-    }
-    expect(ledger.events).toHaveLength(4);
-    expect(ledger.events.every((e) => e.amount === DEFAULT_RULES.verifiedModule)).toBe(true);
+  describe('the daily cap', () => {
+    it('awards three modules of 10 XP at once and sends the fourth to PM review as PENDING (cap 30)', async () => {
+      const { reward, ledger } = setup();
+      const outcomes = [];
+      for (const moduleId of ['m1', 'm2', 'm3', 'm4']) {
+        outcomes.push(await reward.recordVerifiedModule({ ...base, moduleId, mastered: true }));
+      }
+      expect(outcomes.map((o) => o.status)).toEqual(['AWARDED', 'AWARDED', 'AWARDED', 'PENDING']);
+      expect(outcomes.every((o) => o.created)).toBe(true); // the module is still completed: the event exists
+      expect(ledger.events.map((e) => e.status)).toEqual(['AWARDED', 'AWARDED', 'AWARDED', 'PENDING']);
+      expect(ledger.events[3]).toMatchObject({ amount: DEFAULT_RULES.verifiedModule, key: `module:${USER}:m4` });
+      expect(ledger.events[3]?.evidence).toContain('Module completed: m4');
+      expect(ledger.events[3]?.evidence).toContain('Over the daily limit of 30 XP (30 XP already awarded that day)');
+      expect(await ledger.awardedTotal(USER)).toBe(30);
+    });
+
+    it('keeps the whole event for review instead of splitting it when only part of it fits', async () => {
+      const { reward, rules, ledger } = setup();
+      rules.values = { ...rules.values, verifiedModule: 12, verifiedModuleDailyCap: 30 };
+      for (const moduleId of ['m1', 'm2', 'm3']) {
+        await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
+      }
+      expect(ledger.events.map((e) => [e.amount, e.status])).toEqual([[12, 'AWARDED'], [12, 'AWARDED'], [12, 'PENDING']]);
+    });
+
+    it('does not announce a level for the pending event', async () => {
+      const { reward, rules, notices } = setup();
+      rules.values = { ...rules.values, verifiedModule: 250, verifiedModuleDailyCap: 0 };
+      await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
+      expect(notices.userNotices).toEqual([]);
+    });
+
+    it('counts each org day on its own', async () => {
+      const { reward, ledger } = setup();
+      for (const moduleId of ['m1', 'm2', 'm3', 'm4']) {
+        await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
+      }
+      await reward.recordVerifiedModule({ ...base, moduleId: 'm5', mastered: true, occurredAt: new Date('2026-11-19T05:00:00Z') });
+      expect(ledger.events.map((e) => e.status)).toEqual(['AWARDED', 'AWARDED', 'AWARDED', 'PENDING', 'AWARDED']);
+    });
+
+    it('counts only AWARDED module XP of the day: pending and other sources do not use up the cap', async () => {
+      const { reward, ledger } = setup();
+      for (const moduleId of ['m1', 'm2', 'm3', 'm4', 'm5']) {
+        await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
+      }
+      await reward.recordSprint({ workspaceId: WS, userId: USER, submittedAt: at('03:00') });
+      expect(ledger.events.filter((e) => e.source === 'VERIFIED_MODULE').map((e) => e.status)).toEqual([
+        'AWARDED', 'AWARDED', 'AWARDED', 'PENDING', 'PENDING',
+      ]);
+      expect(ledger.events.find((e) => e.source === 'ON_TIME_SPRINT')?.status).toBe('AWARDED');
+    });
+
+    it('follows a changed cap, and a raised cap lets the next module through', async () => {
+      const { reward, rules, ledger } = setup();
+      rules.values = { ...rules.values, verifiedModuleDailyCap: 10 };
+      await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
+      await reward.recordVerifiedModule({ ...base, moduleId: 'm2', mastered: true });
+      rules.values = { ...rules.values, verifiedModuleDailyCap: 20 };
+      await reward.recordVerifiedModule({ ...base, moduleId: 'm3', mastered: true });
+      expect(ledger.events.map((e) => e.status)).toEqual(['AWARDED', 'PENDING', 'AWARDED']);
+    });
+
+    it('creates one pending event when the over-cap module is reported twice', async () => {
+      const { reward, ledger } = setup();
+      for (const moduleId of ['m1', 'm2', 'm3', 'm4']) {
+        await reward.recordVerifiedModule({ ...base, moduleId, mastered: true });
+      }
+      const again = await reward.recordVerifiedModule({ ...base, moduleId: 'm4', mastered: true });
+      expect(again.created).toBe(false);
+      expect(ledger.events).toHaveLength(4);
+    });
   });
 
   it('creates one event when the same module is reported twice', async () => {
@@ -153,7 +218,7 @@ describe('RewardService.recordVerifiedModule', () => {
 
   it('announces a level once when the module XP crosses it, and not when reported again', async () => {
     const { reward, rules, notices } = setup();
-    rules.values = { ...rules.values, verifiedModule: 250 }; // exactly the Builder threshold
+    rules.values = { ...rules.values, verifiedModule: 250, verifiedModuleDailyCap: 250 }; // exactly the Builder threshold, within the cap
     await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
     await reward.recordVerifiedModule({ ...base, moduleId: 'm1', mastered: true });
     expect(notices.userNotices.map((n) => n.category)).toEqual(['Level up']);
