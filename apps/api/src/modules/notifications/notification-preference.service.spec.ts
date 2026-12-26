@@ -10,7 +10,7 @@ describe('hiddenCategoriesOf', () => {
 
   it('gives every type of a switched-off group (the E03 group has several)', () => {
     expect(hiddenCategoriesOf(['Skill analysis assessment']).sort()).toEqual(
-      ['Appeal', 'Assessment', 'Assessment result', 'Retake decided', 'Retake request', 'Skill report submitted'].sort(),
+      ['Assessment', 'Assessment result', 'Retake decided', 'Skill report submitted'].sort(),
     );
   });
 

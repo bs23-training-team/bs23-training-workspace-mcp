@@ -22,21 +22,18 @@ export type NotificationAudience = 'PM' | 'USER' | 'BOTH';
 export const NOTIFICATION_TYPES = [
   // E01 identity: account created, password changed or reset (security: never hidden)
   { category: 'Account security', audience: 'BOTH', group: 'Account security', alwaysShown: true },
-  // E03: skill analysis and assessment (one check box; Retake request hides with it)
+  // E03: skill analysis and assessment (one check box). A retake request has no type here: it is worked out when the bell or the
+  // PM Assessment page is read, and only its decision ("Retake decided") is saved.
   { category: 'Assessment', audience: 'PM', group: 'Skill analysis assessment' },
   { category: 'Skill report submitted', audience: 'PM', group: 'Skill analysis assessment' },
-  { category: 'Appeal', audience: 'PM', group: 'Skill analysis assessment' },
-  { category: 'Retake request', audience: 'PM', group: 'Skill analysis assessment' },
   { category: 'Assessment result', audience: 'USER', group: 'Skill analysis assessment' },
   { category: 'Retake decided', audience: 'USER', group: 'Skill analysis assessment' },
   // E04 / E05 courses
   { category: 'Course assigned', audience: 'USER', group: 'Course assigned' },
   { category: 'Course request', audience: 'PM', group: 'Course request' },
-  { category: 'Course request decided', audience: 'USER', group: 'Course request decided' },
-  // E07 attendance, leave and meetings
+  // E07 attendance and leave
   { category: 'Leave requested', audience: 'PM', group: 'Leave requested' },
   { category: 'Leave decided', audience: 'USER', group: 'Leave decided' },
-  { category: 'DS meeting scheduled', audience: 'USER', group: 'DS meeting scheduled' },
   // E10 engagement
   { category: 'Kudos received', audience: 'USER', group: 'Kudos received' },
   { category: 'Suspicious kudos', audience: 'PM', group: 'Suspicious kudos' },

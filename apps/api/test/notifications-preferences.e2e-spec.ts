@@ -87,7 +87,7 @@ suite('notification check boxes against real PostgreSQL', () => {
     // The same four notices for each PM: two of the E03 group, one course request, one account security (always shown).
     for (const pmId of [pmA, pmB]) {
       await notice({ pmId, category: 'Assessment', title: 'assessment' });
-      await notice({ pmId, category: 'Retake request', title: 'retake' });
+      await notice({ pmId, category: 'Skill report submitted', title: 'report' });
       await notice({ pmId, category: 'Course request', title: 'course' });
       await notice({ pmId, category: 'Account security', title: 'security' });
     }
@@ -107,10 +107,10 @@ suite('notification check boxes against real PostgreSQL', () => {
     const { items } = await preferences.list(a());
     expect(items).toHaveLength(6);
     expect(items.every((i) => i.enabled)).toBe(true);
-    expect(await titlesOf(a())).toEqual(['assessment', 'course', 'retake', 'security']);
+    expect(await titlesOf(a())).toEqual(['assessment', 'course', 'report', 'security']);
   });
 
-  it('switching a group off saves one row with the group name and hides all its notices (Retake request too)', async () => {
+  it('switching a group off saves one row with the group name and hides all its notices', async () => {
     const answer = await preferences.set(a(), 'Skill analysis assessment', false);
     expect(answer.items.find((i) => i.group === 'Skill analysis assessment')!.enabled).toBe(false);
 
@@ -128,26 +128,26 @@ suite('notification check boxes against real PostgreSQL', () => {
   });
 
   it('another PM and a user are not affected', async () => {
-    expect(await titlesOf(b())).toEqual(['assessment', 'course', 'retake', 'security']);
+    expect(await titlesOf(b())).toEqual(['assessment', 'course', 'report', 'security']);
     expect(await titlesOf({ workspaceId, userId: user })).toEqual(['result']); // a user has no boxes: the E03 group does not filter it
   });
 
   it('"mark all as read" leaves the hidden notices unread', async () => {
     await bell.markAllRead(a());
     expect((await bell.unreadCount(a())).count).toBe(0);
-    const hidden = await prisma.notification.findMany({ where: { workspaceId, pmId: pmA, category: { in: ['Assessment', 'Retake request'] } } });
+    const hidden = await prisma.notification.findMany({ where: { workspaceId, pmId: pmA, category: { in: ['Assessment', 'Skill report submitted'] } } });
     expect(hidden.every((r) => r.readAt === null)).toBe(true);
   });
 
   it('switching the group on again brings the notices back (still unread)', async () => {
     await preferences.set(a(), 'Skill analysis assessment', true);
-    expect(await titlesOf(a())).toEqual(['assessment', 'course', 'retake', 'security']);
+    expect(await titlesOf(a())).toEqual(['assessment', 'course', 'report', 'security']);
     expect((await bell.unreadCount(a())).count).toBe(2);
   });
 
   it('a single box off hides only its type', async () => {
     await preferences.set(a(), 'Course request', false);
-    expect(await titlesOf(a())).toEqual(['assessment', 'retake', 'security']);
+    expect(await titlesOf(a())).toEqual(['assessment', 'report', 'security']);
     await preferences.set(a(), 'Course request', true);
   });
 
@@ -188,5 +188,33 @@ suite('notification check boxes against real PostgreSQL', () => {
 
     await prisma.notification.deleteMany({ where: { workspaceId, title: { in: ['old sprint pm notice', 'old sprint user notice'] } } });
     await prisma.notificationPreference.deleteMany({ where: { workspaceId, pmId: pmB, category: 'Sprint awaiting review' } });
+  });
+
+  it('old notices and saved switches of the four removed types (Appeal, Retake request, Course request decided, DS meeting scheduled) still load', async () => {
+    // Nothing sends these types any more and they are not in NOTIFICATION_TYPES, but rows saved earlier may still hold them.
+    const removed = ['Appeal', 'Retake request', 'Course request decided', 'DS meeting scheduled'];
+    await notice({ pmId: pmB, category: 'Appeal', title: 'old appeal notice' });
+    await notice({ pmId: pmB, category: 'Retake request', title: 'old retake request notice' });
+    await notice({ userId: user, category: 'Course request decided', title: 'old course decided notice' });
+    await notice({ userId: user, category: 'DS meeting scheduled', title: 'old ds meeting notice' });
+    for (const category of removed) {
+      await prisma.notificationPreference.create({ data: { workspaceId, pmId: pmB, category, enabled: false } });
+    }
+
+    const pmTitles = await titlesOf(b());
+    expect(pmTitles).toEqual(expect.arrayContaining(['old appeal notice', 'old retake request notice']));
+    expect(await titlesOf({ workspaceId, userId: user })).toEqual(expect.arrayContaining(['old course decided notice', 'old ds meeting notice']));
+    expect((await bell.unreadCount(b())).count).toBeGreaterThan(0);
+    expect((await bell.unreadCount({ workspaceId, userId: user })).count).toBeGreaterThan(0);
+
+    const { items } = await preferences.list(b());
+    expect(items).toHaveLength(6);
+    expect(items.map((i) => i.group)).toEqual(expect.not.arrayContaining(removed));
+    expect(await preferences.switchedOffGroups(b())).toEqual(expect.arrayContaining(removed));
+    await bell.markAllRead(b());
+
+    await prisma.notification.deleteMany({ where: { workspaceId, category: { in: removed } } });
+    await prisma.notificationPreference.deleteMany({ where: { workspaceId, pmId: pmB, category: { in: removed } } });
+    expect(await prisma.notification.count({ where: { workspaceId, category: { in: removed } } })).toBe(0);
   });
 });
