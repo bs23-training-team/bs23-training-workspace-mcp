@@ -17,6 +17,7 @@ export const SOURCE_LABEL: Record<XpSource, string> = {
   KUDOS: "Kudos",
   QUEST: "Quest",
   MANUAL_ADJUSTMENT: "Manual adjustment",
+  STREAK_MILESTONE: "Streak milestone",
 };
 
 /** Loading, the API's error message, then the data. The last data stays on screen when a reload fails. */

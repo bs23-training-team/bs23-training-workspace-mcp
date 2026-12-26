@@ -22,6 +22,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { BadgesService } from '../src/modules/growth-core/badges/badges.service.js';
 import { StreakService } from '../src/modules/growth-core/streak/streak.service.js';
+import { NO_STREAK_MILESTONES } from '../src/modules/growth-core/testing/no-streak-milestones.js';
 import { FakeCalendarSource } from '../src/modules/growth-core/testing/fake-calendar-source.js';
 import { FakeKudosPort } from '../src/modules/growth-core/testing/fake-kudos-port.js';
 import { FakeNotificationPort } from '../src/modules/growth-core/testing/fake-notification-port.js';
@@ -120,7 +121,7 @@ suite('growth and engagement: any PM manages every user of the workspace (real P
     const levels = new LevelsService(prisma, notices);
     adjust = new XpAdjustmentService(prisma, ledger, clock);
     review = new XpReviewService(prisma, notices, ledger, levels);
-    streaks = new StreakService(prisma, new FakeSprintSource(), new FakeCalendarSource(), clock);
+    streaks = new StreakService(prisma, new FakeSprintSource(), new FakeCalendarSource(), clock, NO_STREAK_MILESTONES);
     badges = new BadgesService(prisma, notices, streaks, new FakeKudosPort(), clock);
     quests = new QuestsService(prisma, ledger, levels, clock);
     board = new LeaderboardService(prisma, ledger, levels, clock);

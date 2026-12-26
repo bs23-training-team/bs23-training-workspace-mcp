@@ -4,14 +4,21 @@ import { lockUser } from '../locks.js';
 import type { Db, Tx } from '../ports/db.js';
 import { LEVELS, type LevelsPort } from '../ports/levels.port.js';
 import { USER_DIRECTORY, type UserDirectoryPort } from '../ports/user-directory.port.js';
-import { isBeforeCutoff, orgToday, parseDay } from '../time/org-time.js';
-import { finalAssessmentKey, moduleKey, sprintKey } from './xp-keys.js';
+import { addDays, isBeforeCutoff, orgToday, parseDay, type DayString } from '../time/org-time.js';
+import { finalAssessmentKey, moduleKey, sprintKey, streakMilestoneKey } from './xp-keys.js';
 import { XpLedgerService } from './xp-ledger.service.js';
 import type { XpLedger } from './xp-ledger.types.js';
 import { XpRulesService } from './xp-rules.service.js';
 import type { XpRulesReader } from './xp-rules.types.js';
 
 type RewardSkipReason = 'LATE' | 'NOT_MASTERED' | 'UNKNOWN_USER';
+
+/**
+ * A milestone the streak reached more than this many days ago is not paid by a later run. A run that missed one (a failed
+ * check, a freeze that joined two runs) still pays it within the week; a streak that was already running long before the
+ * rule worked does not get a pile of old milestones at once.
+ */
+const STREAK_MILESTONE_CATCH_UP_DAYS = 7;
 
 export interface RewardOutcome {
   /** true only when this call created a new event. */
@@ -30,6 +37,9 @@ export interface RewardOutcome {
  * facts are AWARDED at once, with the level-up notice when the XP crosses a threshold: the caller has already checked the one
  * condition (the sprint cutoff, the last lesson of the module, the READY_FOR_INDUSTRY verdict) and a PM can still reverse
  * the XP afterwards. Kudos XP is the one that waits for a PM (it is created by the engagement module, not here).
+ *
+ * A running streak earns the streak-milestone XP each time it reaches a multiple of the milestone days (recordStreakMilestones):
+ * AWARDED at once, once per streak and length, never again for the same streak however often it is recomputed.
  *
  * Module XP has a daily cap (the rule verifiedModuleDailyCap): when a module's XP would take the AWARDED module XP of that org
  * day above the cap, the whole event is recorded PENDING instead, with the reason in its evidence, so a PM decides. The XP is
@@ -153,6 +163,45 @@ export class RewardService {
       },
       db,
     );
+  }
+
+  /**
+   * The learner's current streak is `runDays` (its counted working days, oldest first). For each multiple of the milestone days
+   * that the streak has reached, creates the streak-milestone XP, AWARDED at once, with a level-up notice when it crosses a
+   * threshold. The key holds the first day of the streak and the length reached, so asking again for the same streak creates
+   * nothing, and a streak that was broken and started again earns its own milestones from 0. A milestone reached more than
+   * STREAK_MILESTONE_CATCH_UP_DAYS before `asOf` is left alone. Returns how many events this call created.
+   * Pass the transaction of the streak recomputation as `db`; without one each event opens its own.
+   */
+  async recordStreakMilestones(
+    input: { workspaceId: string; userId: string; runDays: readonly DayString[]; asOf: DayString },
+    db?: Db,
+  ): Promise<{ created: number }> {
+    const firstDay = input.runDays[0];
+    if (!firstDay) return { created: 0 };
+    const rule = await this.rules.get(input.workspaceId, db);
+    if (rule.streakMilestone <= 0 || input.runDays.length < rule.streakMilestoneDays) return { created: 0 };
+    if (!(await this.users.isActiveUser(input.workspaceId, input.userId, db))) return { created: 0 };
+    const oldest = addDays(input.asOf, -STREAK_MILESTONE_CATCH_UP_DAYS);
+    let created = 0;
+    for (let length = rule.streakMilestoneDays; length <= input.runDays.length; length += rule.streakMilestoneDays) {
+      const reachedOn = input.runDays[length - 1] as DayString;
+      if (reachedOn < oldest) continue;
+      const outcome = await this.awardAtOnce(
+        {
+          workspaceId: input.workspaceId,
+          userId: input.userId,
+          source: 'STREAK_MILESTONE',
+          amount: rule.streakMilestone,
+          key: streakMilestoneKey(input.userId, firstDay, length),
+          evidence: `Streak milestone: ${length} working days in a row since ${firstDay}`,
+          occurredOn: parseDay(reachedOn),
+        },
+        db,
+      );
+      if (outcome.created) created += 1;
+    }
+    return { created };
   }
 
   /**

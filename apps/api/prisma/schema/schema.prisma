@@ -1652,7 +1652,7 @@ enum XpSource {
   KUDOS
   QUEST
   MANUAL_ADJUSTMENT
- 
+  STREAK_MILESTONE
 }
 
 enum XpStatus {

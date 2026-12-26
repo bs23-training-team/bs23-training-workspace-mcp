@@ -6,6 +6,7 @@ import { FakeNotificationPort } from '../testing/fake-notification-port.js';
 import { FakeSprintSource } from '../testing/fake-sprint-source.js';
 import { createTestPrisma } from '../testing/test-db.js';
 import { StreakService } from '../streak/streak.service.js';
+import { NO_STREAK_MILESTONES } from '../testing/no-streak-milestones.js';
 import { parseDay } from '../time/org-time.js';
 import { BadgesService } from './badges.service.js';
 
@@ -65,7 +66,7 @@ describe('BadgesService (database)', () => {
     sprints = new FakeSprintSource();
     kudos = new FakeKudosPort();
     const clock = { now: () => new Date('2026-11-19T06:00:00Z') };
-    const streaks = new StreakService(prisma, sprints, new FakeCalendarSource(), clock);
+    const streaks = new StreakService(prisma, sprints, new FakeCalendarSource(), clock, NO_STREAK_MILESTONES);
     badges = new BadgesService(prisma, notices, streaks, kudos, clock);
   });
 

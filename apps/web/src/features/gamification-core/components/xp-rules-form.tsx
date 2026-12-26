@@ -29,6 +29,9 @@ const RULE_LABELS: [RuleName, string][] = [
 const RULE_HINTS: Partial<Record<RuleName, string>> = {
   verifiedModuleDailyCap:
     "The most module XP a trainee is awarded at once in one day. A module that would go over it is sent to the review queue with its full XP, and the module still counts as completed. 0 sends every module to review.",
+  streakMilestone:
+    "XP a trainee gets, added at once, each time their streak of on-time sprints reaches a multiple of the milestone days (5, 10, 15 ...). Each milestone is paid once per streak. 0 turns it off.",
+  streakMilestoneDays: "How many working days in a row make one streak milestone.",
 };
 
 type Message = { tone: "red" | "green"; text: string } | null;

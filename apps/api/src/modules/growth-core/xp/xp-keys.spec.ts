@@ -5,6 +5,7 @@ import {
   moduleKey,
   questKey,
   sprintKey,
+  streakMilestoneKey,
 } from './xp-keys.js';
 
 // A key makes awarding idempotent: XpEvent is unique on (workspaceId, key),
@@ -34,6 +35,21 @@ describe('XP event keys', () => {
   it('builds the manual-adjustment key from a uuid', () => {
     const id = '3f2b8c1e-9d4a-4e6b-8a1c-0b7d5e2f9a10';
     expect(manualKey(id)).toBe(`manual:${id}`);
+  });
+
+  it('builds the streak-milestone key from the trainee, the first day of the streak and the length reached', () => {
+    expect(streakMilestoneKey('BS23001', '2026-11-15', 5)).toBe('streak:BS23001:2026-11-15:5');
+  });
+
+  it('gives a streak that started on another day a different milestone key', () => {
+    expect(streakMilestoneKey('BS23001', '2026-11-15', 5)).not.toBe(streakMilestoneKey('BS23001', '2026-11-23', 5));
+    expect(streakMilestoneKey('BS23001', '2026-11-15', 5)).not.toBe(streakMilestoneKey('BS23001', '2026-11-15', 10));
+  });
+
+  it('refuses a streak-milestone key with a bad day or length', () => {
+    expect(() => streakMilestoneKey('BS23001', '2026-02-30', 5)).toThrow();
+    expect(() => streakMilestoneKey('BS23001', '2026-11-15', 0)).toThrow();
+    expect(() => streakMilestoneKey('BS23001', '2026-11-15', 2.5)).toThrow();
   });
 
   it('gives the same key for the same fact reported twice', () => {
