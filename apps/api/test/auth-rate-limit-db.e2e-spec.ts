@@ -26,6 +26,8 @@ if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST
 }
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+// A password nobody has: made up at run time, so no password-like text is committed. Every login with it must fail with 401.
+const WRONG_PASSWORD = `Wrong-${randomBytes(6).toString('hex')}-1x`;
 const HOUR = 3_600_000;
 
 describe.skipIf(!url)('auth rate limits in PostgreSQL', () => {
@@ -68,7 +70,7 @@ describe.skipIf(!url)('auth rate limits in PostgreSQL', () => {
       prisma,
       store: app.get(AuthRateLimitStore),
       login: (identifier) =>
-        request(app.getHttpServer()).post('/auth/login').set('X-Forwarded-For', clientIp).send({ identifier, password: 'Wrong-Passw0rd-1' }),
+        request(app.getHttpServer()).post('/auth/login').set('X-Forwarded-For', clientIp).send({ identifier, password: WRONG_PASSWORD }),
     };
     instances.push(instance);
     return instance;
