@@ -21,8 +21,11 @@ import { PrismaService } from '../../prisma/prisma.service.js';
  *   - they survive an API restart;
  *   - every API instance reads and writes the same counters, so the limit is
  *     the real limit however many instances run;
- *   - a row holds only a SHA-256 hash of the counter key, never a readable IP
- *     address, email or Trainee ID;
+ *   - a row holds only an unsalted SHA-256 hash of the counter key, never a
+ *     readable IP address, email or Trainee ID. The hash is not anonymous: IPv4
+ *     addresses are few enough to try them all, so someone with database access
+ *     could recover the IP of an IP-based counter (accepted by E11; IP addresses
+ *     are also in the Render logs);
  *   - a scheduled job deletes the rows whose window is over every night
  *     (RATE_LIMIT_CLEANUP_CRON, default 00:20 Asia/Dhaka).
  *
@@ -131,6 +134,7 @@ type BucketRow = { count: number; resetAt: Date | string; now: Date | string };
  * window.
  *
  * The key is hashed here, so the table never holds a readable IP or identifier.
+ * The hash is unsalted, so it hides, but does not anonymise, an IP address.
  * Database errors are NOT caught: a failing database fails the request like any
  * other database call.
  */

@@ -63,8 +63,8 @@ export class RateLimitGuard implements CanActivate {
         const ip = String(request.ip ?? request.socket?.remoteAddress ?? 'unknown');
         const identifier = this.identifierOf(request.body);
 
-        // Every listed policy is counted, in one round trip (the statements run together); the first one in the list
-        // that is over its limit decides the answer.
+        // Every listed policy is counted; the statements are sent at the same time, not one after another.
+        // The first one in the list that is over its limit decides the answer.
         const counted = await Promise.all(
             names.flatMap((name) => {
                 const policy = policies[name];
