@@ -46,7 +46,7 @@ sequenceDiagram
     Note over W,A: Body not valid (DTO) gives 400. The API cannot be reached (status 0, 502, 503, 504): the page says "The server is starting. This can take up to a minute."
 ```
 
-Rate limits (per policy, `apps/api/src/modules/identity/rate-limit.ts`): `login` 10 per 15 min per IP and identifier, `login-ip` 50 per 15 min per IP, `login-account` 10 per 15 min per identifier alone.
+Rate limits (per policy, `apps/api/src/modules/identity/rate-limit.ts`): `login` 10 per 15 min per IP and identifier, `login-ip` 50 per 15 min per IP, `login-account` 10 per 15 min per identifier alone. The counters are rows of the database table `AuthRateLimitBucket` (a hash of the counter key, never a readable IP or identifier), one atomic statement per counted policy, so they survive an API restart and are shared by every API instance; a nightly job deletes the expired rows.
 
 ## 2. Every protected call, and the shell guard
 

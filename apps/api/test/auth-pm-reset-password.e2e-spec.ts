@@ -14,6 +14,7 @@ import { hashPassword } from '../src/modules/identity/password.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { configureApp } from '../src/config/configure-app.js';
+import { clearAuthRateLimits, uniqueClientIp } from './support/auth-rate-limit-fixture.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST_DB !== 'yes')) {
@@ -35,9 +36,12 @@ describe.skipIf(!url)('PM resets a trainee password against PostgreSQL', () => {
   let otherWorkspaceId: string;
   let prisma: PrismaService;
   let app: INestApplication;
+  // Its own client address: the counters are rows of the database, shared by every spec file that runs at the same time.
+  const clientIp = uniqueClientIp();
+  const counted = () => [traineeId, otherTraineeId, archivedId, pmEmail];
 
   const post = (path: string, token?: string) => {
-    const call = request(app.getHttpServer()).post(path);
+    const call = request(app.getHttpServer()).post(path).set('X-Forwarded-For', clientIp);
     return token ? call.set('Authorization', `Bearer ${token}`) : call;
   };
   const login = (identifier: string, password: string) => post('/auth/login').send({ identifier, password });
@@ -77,12 +81,17 @@ describe.skipIf(!url)('PM resets a trainee password against PostgreSQL', () => {
     }).overrideProvider(ConfigService).useValue(config)
       .overrideProvider(PrismaService).useValue(prisma).compile();
     app = module.createNestApplication({ logger: false });
-    configureApp(app);
+    configureApp(app, { trustProxy: '1' });
     await app.init();
   }, 30_000);
 
+  beforeEach(async () => {
+    await clearAuthRateLimits(prisma, clientIp, counted());
+  });
+
   afterAll(async () => {
     try {
+      await clearAuthRateLimits(prisma, clientIp, counted());
       const ids = [workspaceId, otherWorkspaceId].filter(Boolean);
       for (const id of ids) {
         await prisma.notification.deleteMany({ where: { workspaceId: id } });

@@ -77,13 +77,14 @@ No command cleans up cancelled AI tasks. A cancelled `COURSE_OUTLINE` or `COURSE
 
 ## Background jobs inside the API
 
-Three jobs run on a timer inside the API (`apps/api/src/scheduler`, started with the API; `SCHEDULED_JOBS=off` turns them off, see `apps/api/README.md`, "Background jobs"):
+Four jobs run on a timer inside the API (`apps/api/src/scheduler`, started with the API; `SCHEDULED_JOBS=off` turns them off, see `apps/api/README.md`, "Background jobs"):
 
 | Job | When | What it does | Flow |
 |---|---|---|---|
 | Assessment deadline sweep | every 10 minutes (`ASSESSMENT_SWEEP_CRON`) | Submits Skill Assessment attempts whose deadline passed | 07-skill-assessment-taking.md |
 | Archive departed users | every day at 00:05 Asia/Dhaka (`ARCHIVE_DEPARTED_CRON`) | Archives users whose departure date has passed and signs them out | 05-pm-archives-and-activates-users.md |
 | Nightly streak and badge check | every day at 00:10 Asia/Dhaka (`NIGHTLY_GROWTH_CRON`) | Refreshes every active user's streak and re-checks their automatic badges | 17-engagement-and-gamification.md |
+| Auth rate-limit cleanup | every day at 00:20 Asia/Dhaka (`RATE_LIMIT_CLEANUP_CRON`) | Deletes the sign-in rate-limit counters (table `AuthRateLimitBucket`) whose window is over | 01-sign-in-and-session.md |
 
 The ERP sync is not scheduled: the ERP client is not connected.
 

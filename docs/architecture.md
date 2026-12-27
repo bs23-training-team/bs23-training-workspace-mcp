@@ -48,10 +48,11 @@ Constraints from the SRS that these decisions respect:
   no code ever read its rows. A change and its bell notice are committed together in one transaction
   (`recordAccountNotice` in identity, `NotificationsService` for the others). If a consumer is needed
   later, add the table and the reader together.
-- **Scheduled jobs:** the API itself runs three jobs with `@nestjs/schedule` (`ScheduledJobsService`):
-  the assessment sweep every 10 minutes, the archive of departed users at 00:05 and the nightly
-  streak and badge check at 00:10 (Asia/Dhaka). `SCHEDULED_JOBS=off` stops all three, and the cron
-  texts are set in `ASSESSMENT_SWEEP_CRON`, `ARCHIVE_DEPARTED_CRON` and `NIGHTLY_GROWTH_CRON`.
+- **Scheduled jobs:** the API itself runs four jobs with `@nestjs/schedule` (`ScheduledJobsService`):
+  the assessment sweep every 10 minutes, the archive of departed users at 00:05, the nightly
+  streak and badge check at 00:10 and the cleanup of the expired sign-in rate-limit counters at 00:20
+  (Asia/Dhaka). `SCHEDULED_JOBS=off` stops all four, and the cron texts are set in
+  `ASSESSMENT_SWEEP_CRON`, `ARCHIVE_DEPARTED_CRON`, `NIGHTLY_GROWTH_CRON` and `RATE_LIMIT_CLEANUP_CRON`.
   There are no separate worker processes or CLI scripts for them, and the ERP sync is not scheduled.
 - **Environments:** dev / test / staging / production are isolated with separate credentials; no
   production resets or seeds; tests run on real PostgreSQL, not SQLite.
@@ -266,6 +267,8 @@ stop ID reuse (rule 2); only code review can.
   - Model names are PascalCase, column names camelCase.
   - Every model has `id`, `workspaceId` (relation to `Workspace`), `createdAt` and `updatedAt`.
     Models with a login ID as primary key (`Pm`, `User`) are the exception for `id` (see 4.1).
+    `AuthRateLimitBucket` (the sign-in rate-limit counters) is the one exception for `workspaceId` and `createdAt`: a request is
+    counted before anybody has signed in, so there is no workspace, and its primary key is the hash of the counter key.
   - A column called `userId` always points to `User.userId`. A column called `pmId` or ending in
     `ById` always points to `Pm.pmId`.
   - A table used by both PMs and users (`Credential`, `AuthToken`, `Session`, `Notification`,
@@ -422,8 +425,8 @@ Checklist (every item must be done or consciously decided; some items need E01's
    - `localStorage` holds no token any more; the client deletes the old `bs23-api-tokens` value on load.
    - The web adds a `Content-Security-Policy` (no `unsafe-eval` in production), `Strict-Transport-Security`
      (production only) and `Permissions-Policy`.
-6. **Rate limits:** set `TRUST_PROXY` (the number of proxies in front of the API; unset ignores `X-Forwarded-For`) for the chosen host, check the `ip=` in the login log lines after deploy, and use a shared store (for example Redis)
-   when more than one API instance runs; the counters are in memory today.
+6. **Rate limits:** set `TRUST_PROXY` (the number of proxies in front of the API; unset ignores `X-Forwarded-For`) for the chosen host and check the `ip=` in the login log lines after deploy.
+   The sign-in counters are in the database (table `AuthRateLimitBucket`, one atomic statement per hit), so they survive a restart and are shared by every API instance: no Redis is needed for them (decided).
 7. **Mock data:** the reports web feature uses mock data only when an explicit flag is set, never by
    default.
 

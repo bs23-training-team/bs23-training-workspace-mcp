@@ -5,23 +5,26 @@ import { CronJob, validateCronExpression } from 'cron';
 import { ExpertiseSubmissionJob } from '../modules/assessment/expertise-submission.job.js';
 import { GrowthTriggersService } from '../modules/growth-core/triggers/growth-triggers.service.js';
 import { AccountLifecycleService } from '../modules/identity/account-lifecycle.service.js';
+import { AuthRateLimitStore } from '../modules/identity/rate-limit.js';
 import { JobRunner, type JobCounts } from './job-runner.js';
 import {
   ARCHIVE_DEPARTED,
   ASSESSMENT_SWEEP,
   NIGHTLY_GROWTH,
+  RATE_LIMIT_CLEANUP,
   SCHEDULED_JOBS_ENV,
   scheduledJobsAreOn,
   type ScheduledJobSetting,
 } from './scheduled-jobs.config.js';
 
 /**
- * Runs the three background jobs inside the API:
+ * Runs the four background jobs inside the API:
  * - the assessment deadline sweep (every 10 minutes), which submits the assessments whose time is up;
  * - the archive of departed users (00:05 Asia/Dhaka), which archives them, ends their sessions and cancels their unused reset links
  *   (`archiveDepartedUsers` in identity/lifecycle.ts, through `AccountLifecycleService`, which also logs the security event);
  * - the nightly streak and badge check (00:10 Asia/Dhaka, `GrowthTriggersService.nightly`), which recalculates every active user's streak so a
- *   missed day shows up and re-checks their automatic badges, and on a Monday tells the PMs about every trainee whose weekly XP dropped. It logs the eight counts of the run.
+ *   missed day shows up and re-checks their automatic badges, and on a Monday tells the PMs about every trainee whose weekly XP dropped. It logs the eight counts of the run;
+ * - the cleanup of the sign-in rate-limit counters (00:20 Asia/Dhaka, `AuthRateLimitStore.deleteExpired`), which deletes the rows whose window is over and logs how many it deleted.
  *
  * `SCHEDULED_JOBS=off` starts none of them. Every job is idempotent, so a second API instance running the same job would
  * not do harm; it would only do the work twice.
@@ -37,6 +40,7 @@ export class ScheduledJobsService implements OnApplicationBootstrap, OnModuleDes
     private readonly sweep: ExpertiseSubmissionJob,
     private readonly lifecycle: AccountLifecycleService,
     private readonly growth: GrowthTriggersService,
+    private readonly rateLimits: AuthRateLimitStore,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -59,6 +63,7 @@ export class ScheduledJobsService implements OnApplicationBootstrap, OnModuleDes
         dropAlertsFailed: night.dropAlertsFailed,
       };
     });
+    this.schedule(RATE_LIMIT_CLEANUP, async () => ({ deleted: await this.rateLimits.deleteExpired() }));
   }
 
   onModuleDestroy(): void {

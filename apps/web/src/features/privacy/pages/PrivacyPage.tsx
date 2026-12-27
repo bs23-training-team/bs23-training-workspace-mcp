@@ -46,6 +46,9 @@ export default function PrivacyPage() {
           <li>
             <strong>Notices.</strong> The notices sent to you and your notice settings.
           </li>
+          <li>
+            <strong>Sign-in attempt counters</strong>, stored only as a one-way hash with no readable email or IP address, deleted every night after they expire.
+          </li>
         </ul>
       </section>
 

@@ -32,16 +32,18 @@ variable is missing.
 | `ASSESSMENT_SWEEP_CRON` | background jobs | default `*/10 * * * *` (every 10 minutes) |
 | `ARCHIVE_DEPARTED_CRON` | background jobs | default `5 0 * * *` (00:05 Asia/Dhaka) |
 | `NIGHTLY_GROWTH_CRON` | background jobs | default `10 0 * * *` (00:10 Asia/Dhaka) |
+| `RATE_LIMIT_CLEANUP_CRON` | background jobs | default `20 0 * * *` (00:20 Asia/Dhaka) |
 
 ### Background jobs
 
-The API runs three jobs itself (`src/scheduler/`, `@nestjs/schedule`). No separate worker, cron service or script is needed.
+The API runs four jobs itself (`src/scheduler/`, `@nestjs/schedule`). No separate worker, cron service or script is needed.
 
 | Job | Default time | What it does |
 |---|---|---|
 | Assessment deadline sweep | every 10 minutes | submits every skill assessment that is in progress and past its deadline (`ExpertiseSubmissionJob.sweep`) |
 | Archive departed users | 00:05 Asia/Dhaka | archives the users past their departure date, signs them out and cancels their unused reset links (`archiveDepartedUsers`) |
 | Nightly streak and badge check | 00:10 Asia/Dhaka | recalculates the streak of every active user (a new 5-day milestone adds its XP), re-checks their automatic badges, and on a Monday sends the engagement drop alerts to the PMs (`GrowthTriggersService.nightly`) |
+| Auth rate-limit cleanup | 00:20 Asia/Dhaka | deletes the sign-in rate-limit counters (table `AuthRateLimitBucket`) whose window is over and logs how many rows it deleted (`AuthRateLimitStore.deleteExpired`) |
 
 Each run logs its start, its result counts and any error (the error class and code only, never data from a row). A failed run does not
 stop the next one, and a run that starts while the previous one is still going is skipped. The jobs are safe to run twice, so a second API

@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { FakeRateLimitPrisma } from '../../../test/support/fake-rate-limit-prisma.js';
 import { configureApp } from '../../config/configure-app.js';
 import { AccountProvisioningService } from './account-provisioning.service.js';
 import { IdentityController } from './identity.controller.js';
@@ -12,6 +13,7 @@ import { IdentityService } from './identity.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { NoStoreGuard } from './guards/no-store.guard.js';
 import { RateLimitGuard } from './guards/rate-limit.guard.js';
+import { AuthRateLimitStore } from './rate-limit.js';
 import { RolesGuard } from './guards/roles.guard.js';
 
 import {
@@ -314,6 +316,7 @@ describe('R7: the PM reset route is never cacheable, whatever the status', () =>
                 { provide: PrismaService, useValue: h.db },
                 JwtAuthGuard,
                 RolesGuard,
+                { provide: AuthRateLimitStore, useValue: new AuthRateLimitStore(new FakeRateLimitPrisma().asPrisma()) },
                 RateLimitGuard,
                 NoStoreGuard,
             ],

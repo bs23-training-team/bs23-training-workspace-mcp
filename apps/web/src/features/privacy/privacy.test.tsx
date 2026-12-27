@@ -23,6 +23,13 @@ describe("PrivacyPage", () => {
     expect(html).toContain("archived");
   });
 
+  it("says that sign-in attempt counters are kept as a hash and deleted every night", () => {
+    const text = html.replace(/<[^>]+>/g, "");
+    expect(text).toContain(
+      "Sign-in attempt counters, stored only as a one-way hash with no readable email or IP address, deleted every night after they expire.",
+    );
+  });
+
   it("links back to sign-in and asks for no data", () => {
     expect(html).toContain('href="/login"');
     expect(html).not.toContain("<form");

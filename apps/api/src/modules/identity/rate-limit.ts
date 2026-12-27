@@ -1,5 +1,11 @@
+import { createHash } from 'node:crypto';
+
+import { Inject, Injectable } from '@nestjs/common';
+
+import { PrismaService } from '../../prisma/prisma.service.js';
+
 /**
- * Rate-limit policies and counter store for the authentication routes (E01).
+ * Rate-limit policies and the counter store for the authentication routes (E01).
  *
  * SRS SEC-06 requires throttling on login, password reset and similar routes.
  * The thresholds are NOT agreed yet (SRS OQ-09), so the numbers below are
@@ -10,14 +16,19 @@
  * and (login and forgot-password) per submitted identifier alone, in a fixed
  * window. The identifier-only kind does not use the IP at all: behind a CDN the
  * IP seen by the API is an edge address that changes between requests, so only
- * the identifier ties the attempts to one account. The counters live in this
- * process's memory:
- *   - they reset when the API restarts;
- *   - with more than one API instance each instance counts on its own, so the
- *     real limit is (limit x instances). A shared store (Redis) is a team
- *     decision, see README "Decisions needed".
+ * the identifier ties the attempts to one account. The counters live in the
+ * database (table AuthRateLimitBucket, `AuthRateLimitStore` below):
+ *   - they survive an API restart;
+ *   - every API instance reads and writes the same counters, so the limit is
+ *     the real limit however many instances run;
+ *   - a row holds only a SHA-256 hash of the counter key, never a readable IP
+ *     address, email or Trainee ID;
+ *   - a scheduled job deletes the rows whose window is over every night
+ *     (RATE_LIMIT_CLEANUP_CRON, default 00:20 Asia/Dhaka).
  *
- * Pure code (no Nest) so it can be unit tested.
+ * The in-memory `RateLimitStore` at the end of the file is NOT used for these
+ * routes. It still serves the per-process limits of other features (the MCP
+ * endpoint and the AI question requests), which are not about signing in.
  */
 
 type RateLimitKeyKind = 'ip' | 'ip+identifier' | 'identifier';
@@ -106,9 +117,72 @@ export type RateLimitResult = {
     retryAfterSeconds: number;
 };
 
+type BucketRow = { count: number; resetAt: Date | string; now: Date | string };
+
+/**
+ * Fixed-window counters of the authentication routes, kept in the database.
+ *
+ * `hit` is ONE SQL statement, so two instances (or two requests at the same
+ * moment) can never lose a count: a new key starts a window; a key whose window
+ * is over restarts it at 1; any other key gains 1 and keeps its window. The
+ * window is measured with the database clock (`now()`), not with this server's
+ * clock, so instances with different clocks agree. Times are cut to the
+ * millisecond, the precision of the column, so Retry-After never exceeds the
+ * window.
+ *
+ * The key is hashed here, so the table never holds a readable IP or identifier.
+ * Database errors are NOT caught: a failing database fails the request like any
+ * other database call.
+ */
+@Injectable()
+export class AuthRateLimitStore {
+    constructor(@Inject(PrismaService) private readonly prisma: PrismaService) { }
+
+    async hit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
+        const hashedKey = createHash('sha256').update(key).digest('hex');
+        const rows = await this.prisma.$queryRaw<BucketRow[]>`
+            INSERT INTO "AuthRateLimitBucket" AS bucket ("key", "count", "resetAt", "updatedAt")
+            VALUES (
+                ${hashedKey},
+                1,
+                date_trunc('milliseconds', now()) + ${windowMs}::double precision * interval '1 millisecond',
+                date_trunc('milliseconds', now()) AT TIME ZONE 'UTC'
+            )
+            ON CONFLICT ("key") DO UPDATE SET
+                "count" = CASE WHEN bucket."resetAt" <= now() THEN 1 ELSE bucket."count" + 1 END,
+                "resetAt" = CASE WHEN bucket."resetAt" <= now() THEN EXCLUDED."resetAt" ELSE bucket."resetAt" END,
+                "updatedAt" = EXCLUDED."updatedAt"
+            RETURNING "count", "resetAt", date_trunc('milliseconds', now()) AS "now"
+        `;
+        const row = rows[0];
+
+        if (!row) {
+            throw new Error('The rate-limit counter statement returned no row.');
+        }
+
+        const resetAt = new Date(row.resetAt).getTime();
+        const now = new Date(row.now).getTime();
+
+        return {
+            allowed: row.count <= limit,
+            remaining: Math.max(0, limit - row.count),
+            retryAfterSeconds: Math.max(1, Math.ceil((resetAt - now) / 1000)),
+        };
+    }
+
+    /** Deletes the counters whose window is over (database clock) and returns how many rows went. */
+    async deleteExpired(): Promise<number> {
+        return this.prisma.$executeRaw`DELETE FROM "AuthRateLimitBucket" WHERE "resetAt" < now()`;
+    }
+}
+
 type Bucket = { count: number; resetAt: number };
 
-/** Fixed-window counters with a hard cap on how many keys are remembered. */
+/**
+ * Fixed-window counters kept in THIS process's memory, with a hard cap on how many keys are remembered. For limits that
+ * are not about signing in (the MCP endpoint, the AI question requests). They reset when the API restarts and each API
+ * instance counts alone. The authentication routes use `AuthRateLimitStore` instead.
+ */
 export class RateLimitStore {
     private readonly buckets = new Map<string, Bucket>();
 
@@ -136,7 +210,7 @@ export class RateLimitStore {
 
     // Keeps memory bounded. Expired buckets go first; if the store is still
     // full the oldest bucket is dropped (a flood of unique keys can therefore
-    // evict real counters: another reason to use a shared store later).
+    // evict real counters).
     private makeRoom(now: number): void {
         if (this.buckets.size < this.maxKeys) {
             return;

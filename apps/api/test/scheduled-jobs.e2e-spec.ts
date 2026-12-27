@@ -1,5 +1,5 @@
 /**
- * The scheduled jobs are wired into the real Nest module graph, against REAL PostgreSQL: with SCHEDULED_JOBS on, the three jobs
+ * The scheduled jobs are wired into the real Nest module graph, against REAL PostgreSQL: with SCHEDULED_JOBS on, the four jobs
  * are registered with their cron times and a timer each, and closing the application stops every timer; with SCHEDULED_JOBS=off
  * nothing is registered.
  *
@@ -39,7 +39,7 @@ describe.skipIf(!url)('scheduled jobs in the Nest module graph, against PostgreS
     return { app, prisma, registry: app.get(SchedulerRegistry) };
   }
 
-  it('registers the three jobs with their times and stops them when the application closes', async () => {
+  it('registers the four jobs with their times and stops them when the application closes', async () => {
     const { app, prisma, registry } = await start({
       SCHEDULED_JOBS: 'on',
       // Far from now, so no job fires while this test runs.
@@ -47,13 +47,20 @@ describe.skipIf(!url)('scheduled jobs in the Nest module graph, against PostgreS
     });
     try {
       const jobs = registry.getCronJobs();
-      expect([...jobs.keys()].sort()).toEqual(['Archive departed users', 'Assessment deadline sweep', 'Nightly streak and badge check']);
+      expect([...jobs.keys()].sort()).toEqual([
+        'Archive departed users',
+        'Assessment deadline sweep',
+        'Auth rate-limit cleanup',
+        'Nightly streak and badge check',
+      ]);
       for (const job of jobs.values()) expect(job.isActive).toBe(true);
       expect(jobs.get('Assessment deadline sweep')!.cronTime.source).toBe('0 0 1 1 *');
       expect(jobs.get('Archive departed users')!.cronTime.source).toBe('5 0 * * *');
       expect(jobs.get('Archive departed users')!.cronTime.timeZone).toBe('Asia/Dhaka');
       expect(jobs.get('Nightly streak and badge check')!.cronTime.source).toBe('10 0 * * *');
       expect(jobs.get('Nightly streak and badge check')!.cronTime.timeZone).toBe('Asia/Dhaka');
+      expect(jobs.get('Auth rate-limit cleanup')!.cronTime.source).toBe('20 0 * * *');
+      expect(jobs.get('Auth rate-limit cleanup')!.cronTime.timeZone).toBe('Asia/Dhaka');
       const list = [...jobs.values()];
       await app.close();
       for (const job of list) expect(job.isActive).toBe(false);

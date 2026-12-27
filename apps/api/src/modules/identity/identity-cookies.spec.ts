@@ -6,7 +6,7 @@
  *
  * Needs @nestjs/testing, @nestjs/platform-express and supertest (all already
  * in apps/api devDependencies). Each test uses its own client IP (the app
- * trusts X-Forwarded-For here) so the in-memory rate-limit counters do not
+ * trusts X-Forwarded-For here) so the rate-limit counters (a fresh fake table per app) do not
  * leak between tests.
  */
 
@@ -17,6 +17,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { FakeRateLimitPrisma } from '../../../test/support/fake-rate-limit-prisma.js';
 import {
     PASSWORD,
     endRefreshGrace,
@@ -28,6 +29,7 @@ import { IdentityController } from './identity.controller.js';
 import { IdentityService } from './identity.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RateLimitGuard } from './guards/rate-limit.guard.js';
+import { AuthRateLimitStore } from './rate-limit.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { Roles } from './decorators/access.decorators.js';
 import { configureApp } from '../../config/configure-app.js';
@@ -70,6 +72,7 @@ async function makeApp(env: Record<string, string> = {}) {
             { provide: PrismaService, useValue: h.db },
             JwtAuthGuard,
             RolesGuard,
+            { provide: AuthRateLimitStore, useValue: new AuthRateLimitStore(new FakeRateLimitPrisma().asPrisma()) },
             RateLimitGuard,
         ],
     }).compile();

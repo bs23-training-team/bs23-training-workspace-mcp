@@ -13,6 +13,7 @@ import { hashPassword } from '../src/modules/identity/password.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { configureApp } from '../src/config/configure-app.js';
+import { clearAuthRateLimits, uniqueClientIp } from './support/auth-rate-limit-fixture.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST_DB !== 'yes')) {
@@ -29,9 +30,11 @@ describe.skipIf(!url)('refresh grace against PostgreSQL', () => {
   let workspaceId: string;
   let prisma: PrismaService;
   let app: INestApplication;
+  // Its own client address: the counters are rows of the database, shared by every spec file that runs at the same time.
+  const clientIp = uniqueClientIp();
 
   const post = (path: string, token?: string) => {
-    const call = request(app.getHttpServer()).post(path);
+    const call = request(app.getHttpServer()).post(path).set('X-Forwarded-For', clientIp);
     return token ? call.set('Authorization', `Bearer ${token}`) : call;
   };
   type Pair = { accessToken: string; refreshToken: string };
@@ -73,9 +76,13 @@ describe.skipIf(!url)('refresh grace against PostgreSQL', () => {
     }).overrideProvider(ConfigService).useValue(config)
       .overrideProvider(PrismaService).useValue(prisma).compile();
     app = module.createNestApplication({ logger: false });
-    configureApp(app);
+    configureApp(app, { trustProxy: '1' });
     await app.init();
   }, 30_000);
+
+  beforeEach(async () => {
+    await clearAuthRateLimits(prisma, clientIp, [traineeId]);
+  });
 
   afterEach(async () => {
     await prisma.session.deleteMany({ where: { workspaceId } });
@@ -83,6 +90,7 @@ describe.skipIf(!url)('refresh grace against PostgreSQL', () => {
 
   afterAll(async () => {
     try {
+      await clearAuthRateLimits(prisma, clientIp, [traineeId]);
       await prisma.notification.deleteMany({ where: { workspaceId } });
       await prisma.authToken.deleteMany({ where: { workspaceId } });
       await prisma.session.deleteMany({ where: { workspaceId } });

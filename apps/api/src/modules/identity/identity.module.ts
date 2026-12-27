@@ -11,7 +11,7 @@ import { RateLimitGuard } from './guards/rate-limit.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { checkJwtConfig } from './jwt-config.js';
 import { resolveMailProvider } from './mail-config.js';
-import { resolveRateLimits } from './rate-limit.js';
+import { AuthRateLimitStore, resolveRateLimits } from './rate-limit.js';
 
 /**
  * Runs when the module is created at startup. Stops the API with a clear
@@ -67,6 +67,7 @@ export const identityConfigCheck = {
         MailService,
         JwtAuthGuard,
         RolesGuard,
+        AuthRateLimitStore,
         RateLimitGuard,
         identityConfigCheck,
     ],
@@ -75,10 +76,12 @@ export const identityConfigCheck = {
     // JwtModule is re-exported because JwtAuthGuard injects JwtService, so a
     // module that imports IdentityModule can instantiate the guard.
     // E02 calls AccountProvisioningService to create PM / user logins.
+    // The scheduler deletes the expired rate-limit counters through AuthRateLimitStore.
     exports: [
         IdentityService,
         AccountProvisioningService,
         AccountLifecycleService,
+        AuthRateLimitStore,
         JwtAuthGuard,
         RolesGuard,
         JwtModule,
