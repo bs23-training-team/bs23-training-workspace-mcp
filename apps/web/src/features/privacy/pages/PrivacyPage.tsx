@@ -46,6 +46,9 @@ export default function PrivacyPage() {
           <li>
             <strong>Notices.</strong> The notices sent to you and your notice settings.
           </li>
+          <li>
+            <strong>Sign-in attempt counters.</strong> How many times someone tried to sign in or reset a password, from which IP address and for which account, kept as a one-way hash. The hash is not anonymous: someone with access to the database could work out the IP address. The counters are deleted every night after they expire.
+          </li>
         </ul>
       </section>
 

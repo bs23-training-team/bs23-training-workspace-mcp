@@ -23,6 +23,13 @@ describe("PrivacyPage", () => {
     expect(html).toContain("archived");
   });
 
+  it("says that sign-in attempt counters are kept as a hash that is not anonymous and deleted every night", () => {
+    const text = html.replace(/<[^>]+>/g, "");
+    expect(text).toContain(
+      "Sign-in attempt counters. How many times someone tried to sign in or reset a password, from which IP address and for which account, kept as a one-way hash. The hash is not anonymous: someone with access to the database could work out the IP address. The counters are deleted every night after they expire.",
+    );
+  });
+
   it("links back to sign-in and asks for no data", () => {
     expect(html).toContain('href="/login"');
     expect(html).not.toContain("<form");

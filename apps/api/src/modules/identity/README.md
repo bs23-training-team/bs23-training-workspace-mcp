@@ -139,7 +139,7 @@ The grace window is the constant `REFRESH_GRACE_MS` in `identity.service.ts`.
 
 ## Rate limits (`rate-limit.ts`, `guards/rate-limit.guard.ts`)
 
-Counters are fixed windows kept in this process's memory. A key is one of three kinds: **per IP** (`ip`), **per IP and submitted identifier** (`ip+identifier`), or **per submitted identifier** (`identifier`, no IP in the key). The identifier is the `identifier`, `email` or `workEmail` field of the body, lower-cased and hashed; it is never logged.
+Counters are fixed windows kept in the database (table `AuthRateLimitBucket`, `AuthRateLimitStore` in `rate-limit.ts`). A key is one of three kinds: **per IP** (`ip`), **per IP and submitted identifier** (`ip+identifier`), or **per submitted identifier** (`identifier`, no IP in the key). The identifier is the `identifier`, `email` or `workEmail` field of the body, lower-cased and hashed; it is never logged.
 
 | Policy | Route | Counted by | Default | Environment variables |
 | --- | --- | --- | --- | --- |
@@ -161,4 +161,6 @@ A refused request answers `429` with `Retry-After` and logs `security_event=rate
 **Trade-offs:**
 - A person who tries 10 wrong passwords for one account is stopped for up to 15 minutes, and anyone can do the same to a victim by sending 10 attempts for that identifier. This is a temporary throttle, not a lockout. A PM resetting a trainee's password is not affected (it has its own policy and does not use the login counters).
 - One account can be addressed by two identifiers (Trainee ID and email), and each has its own bucket.
-- The counters are in memory and reset when the API restarts; with more than one instance each counts alone (review item R16).
+- The counters are in the database: they survive an API restart and every API instance reads and writes the same rows, so the limit is the real limit however many instances run (this settles review item R16; Redis is not needed). Each hit is ONE SQL statement (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING`), and the window is measured with the database clock. The table holds only the SHA-256 hash of the counter key, no readable IP address, email or Trainee ID, and it has no `workspaceId` on purpose (a request is counted before anybody has signed in). A job deletes the expired rows every night at 00:20 Asia/Dhaka (`RATE_LIMIT_CLEANUP_CRON`, `AuthRateLimitStore.deleteExpired`).
+- Every counted request now needs the database. If it is down, the request fails like any other database call (the store does not catch the error).
+- The in-memory `RateLimitStore` is still used by the MCP endpoint and the AI question requests; those limits are per process.

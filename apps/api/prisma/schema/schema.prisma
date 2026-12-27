@@ -291,6 +291,21 @@ model Session {
   @@index([userId, endedAt])
 }
 
+// The counters of the sign-in rate limits (identity/rate-limit.ts, AuthRateLimitStore): one row per counter, so the counts
+// survive an API restart and are shared by every API instance. `key` is the SHA-256 hex of the full counter key
+// ("policy|ip|identifier"), so the table holds no readable IP address, email or Trainee ID. The hash is unsalted, so it is not anonymous.
+// Global ON PURPOSE: a request is counted before anybody has signed in, so there is no workspace to put in a workspaceId.
+// One SQL statement per hit starts a new window when `resetAt` has passed. A nightly job deletes the expired rows.
+model AuthRateLimitBucket {
+  key       String   @id
+  count     Int
+  resetAt   DateTime @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt
+  // DB: CHECK count >= 1
+
+  @@index([resetAt])
+}
+
 model Notification {
   id              String    @id @default(uuid())
   workspaceId     String

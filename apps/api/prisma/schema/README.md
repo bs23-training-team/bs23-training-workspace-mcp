@@ -18,7 +18,7 @@ Do not create new `.prisma` files. Ask E11 if you think one is needed.
 
 | Section | Module | Main models |
 |---|---|---|
-| E01 · identity | E01 | Workspace, Pm, User, Credential, AuthToken, Session, Notification, Integration |
+| E01 · identity | E01 | Workspace, Pm, User, Credential, AuthToken, Session, AuthRateLimitBucket, Notification, Integration |
 | E02 · directory | E02 | UserSkill, Team, Membership, FeedbackVersion |
 | E03 · assessment | E03 | Skill, Question, ExpertiseVersion, RetakeRequest |
 | E04 · catalog | E04 | Course, CourseModule, LessonContent, CourseAssignment |
@@ -34,7 +34,8 @@ Do not create new `.prisma` files. Ask E11 if you think one is needed.
 
 - Change **only your own section**. A relation to another module's model is fine, but it also adds
   a back-relation field in their section: tell them in the PR.
-- Every model has `workspaceId` (with a relation to `Workspace`), `createdAt` and `updatedAt`.
+- Every model has `workspaceId` (with a relation to `Workspace`), `createdAt` and `updatedAt`. The one exception is
+  `AuthRateLimitBucket` (the sign-in rate-limit counters): a request is counted before anybody has signed in, so it has no workspace.
 - Every relation uses `onDelete: Restrict`. Never `Cascade`: history is never deleted.
 - A list field (`Something[]`) needs a matching `@relation(fields: [...], references: [...])` on the
   other side. Without it Prisma silently creates a hidden join table.

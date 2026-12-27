@@ -19,3 +19,5 @@ d48426967e84b77b7fb46d68319308960518d767:apps/api/src/modules/identity/identity-
 d48426967e84b77b7fb46d68319308960518d767:apps/api/src/modules/identity/identity-routes.spec.ts:generic-api-key:419
 # apps/web/src/features/directory/reset-password.test.tsx:14: made-up temporary password for a mocked API reply in a unit test
 feb9a1fe084938f6a7b9de45c831a16ec9fc7135:apps/web/src/features/directory/reset-password.test.tsx:generic-api-key:14
+# apps/api/test/auth-rate-limit-db.e2e-spec.ts:71: made-up wrong password in a login test (the request must fail; the value is not used anywhere else). The next commit makes it up at run time instead.
+8e0221255e38ac52edcbd178b53f3cf8b2870327:apps/api/test/auth-rate-limit-db.e2e-spec.ts:generic-api-key:71

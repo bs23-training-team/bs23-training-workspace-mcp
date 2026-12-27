@@ -10,9 +10,11 @@ import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FakeRateLimitPrisma } from '../../test/support/fake-rate-limit-prisma.js';
 import { makeHarness, seedAccounts } from '../../test/support/identity-harness.js';
 import { AccountProvisioningService } from '../modules/identity/account-provisioning.service.js';
 import { RateLimitGuard } from '../modules/identity/guards/rate-limit.guard.js';
+import { AuthRateLimitStore } from '../modules/identity/rate-limit.js';
 import { JwtAuthGuard } from '../modules/identity/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../modules/identity/guards/roles.guard.js';
 import { IdentityController } from '../modules/identity/identity.controller.js';
@@ -32,6 +34,7 @@ async function makeApp(trustProxy: string | undefined) {
       { provide: PrismaService, useValue: h.db },
       JwtAuthGuard,
       RolesGuard,
+      { provide: AuthRateLimitStore, useValue: new AuthRateLimitStore(new FakeRateLimitPrisma().asPrisma()) },
       RateLimitGuard,
     ],
   }).compile();

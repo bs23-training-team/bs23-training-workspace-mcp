@@ -4,8 +4,8 @@ import { ScheduledJobsService } from './scheduled-jobs.service.js';
 
 
 /**
- * The jobs run on the fake clock, so these tests check the real cron times: the sweep every 10 minutes, the archive at 00:05 and the
- * nightly streak and badge check at 00:10 in Asia/Dhaka (UTC+6, so 18:05 and 18:10 UTC of the day before).
+ * The jobs run on the fake clock, so these tests check the real cron times: the sweep every 10 minutes, the archive at 00:05, the
+ * nightly streak and badge check at 00:10 and the rate-limit cleanup at 00:20 in Asia/Dhaka (UTC+6, so 18:05, 18:10 and 18:20 UTC of the day before).
  */
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -17,10 +17,11 @@ function setup(env: Record<string, string | undefined> = {}) {
   const sweep = { sweep: vi.fn().mockResolvedValue(2) };
   const growth = { nightly: vi.fn().mockResolvedValue(NIGHT) };
   const lifecycle = { archiveDepartedUsers: vi.fn().mockResolvedValue({ archived: 4 }) };
+  const rateLimits = { deleteExpired: vi.fn().mockResolvedValue(7) };
   const registry = new SchedulerRegistry();
   const config = { get: (key: string) => env[key] };
-  const service = new ScheduledJobsService(config as never, registry, sweep as never, lifecycle as never, growth as never);
-  return { service, sweep, growth, lifecycle, registry };
+  const service = new ScheduledJobsService(config as never, registry, sweep as never, lifecycle as never, growth as never, rateLimits as never);
+  return { service, sweep, growth, lifecycle, rateLimits, registry };
 }
 
 describe('ScheduledJobsService', () => {
@@ -58,19 +59,32 @@ describe('ScheduledJobsService', () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('Scheduled jobs are off'));
   });
 
+  it('does not start the rate-limit cleanup when SCHEDULED_JOBS is off, even with its own cron set, and never deletes anything', async () => {
+    const { registry, rateLimits } = start({ SCHEDULED_JOBS: 'off', RATE_LIMIT_CLEANUP_CRON: '* * * * *' });
+    expect(registry.getCronJobs().has('Auth rate-limit cleanup')).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(25 * 60 * MINUTE);
+    expect(rateLimits.deleteExpired).not.toHaveBeenCalled();
+  });
+
   it('treats OFF with spaces the same, and any other value as on', () => {
     expect(start({ SCHEDULED_JOBS: ' OFF ' }).registry.getCronJobs().size).toBe(0);
     live!.onModuleDestroy();
-    expect(start({ SCHEDULED_JOBS: 'on' }).registry.getCronJobs().size).toBe(3);
+    expect(start({ SCHEDULED_JOBS: 'on' }).registry.getCronJobs().size).toBe(4);
   });
 
-  it('is on when SCHEDULED_JOBS is not set, with the three jobs by name', () => {
+  it('is on when SCHEDULED_JOBS is not set, with the four jobs by name', () => {
     const { registry } = start();
-    expect([...registry.getCronJobs().keys()].sort()).toEqual(['Archive departed users', 'Assessment deadline sweep', 'Nightly streak and badge check']);
+    expect([...registry.getCronJobs().keys()].sort()).toEqual([
+      'Archive departed users',
+      'Assessment deadline sweep',
+      'Auth rate-limit cleanup',
+      'Nightly streak and badge check',
+    ]);
   });
 
-  it('runs the sweep every 10 minutes, the archive at 00:05 and the nightly streak and badge check at 00:10 Asia/Dhaka', async () => {
-    const { sweep, growth, lifecycle } = start();
+  it('runs the sweep every 10 minutes, the archive at 00:05, the nightly streak and badge check at 00:10 and the rate-limit cleanup at 00:20 Asia/Dhaka', async () => {
+    const { sweep, growth, lifecycle, rateLimits } = start();
 
     await vi.advanceTimersByTimeAsync(11 * SECOND); // 18:00:01 UTC = 00:00:01 in Dhaka
     expect(sweep.sweep).toHaveBeenCalledTimes(1);
@@ -88,12 +102,20 @@ describe('ScheduledJobsService', () => {
     expect(growth.nightly.mock.calls[0]).toHaveLength(1); // every workspace
     expect(sweep.sweep).toHaveBeenCalledTimes(2);
     expect(lifecycle.archiveDepartedUsers).toHaveBeenCalledTimes(1);
+    expect(rateLimits.deleteExpired).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(10 * MINUTE); // 00:20:01
+    expect(rateLimits.deleteExpired).toHaveBeenCalledTimes(1);
+    expect(rateLimits.deleteExpired).toHaveBeenCalledWith();
+    expect(growth.nightly).toHaveBeenCalledTimes(1);
+    expect(lifecycle.archiveDepartedUsers).toHaveBeenCalledTimes(1);
   });
 
   it('logs the schedule, the start of a run and its counts', async () => {
     start();
     expect(log).toHaveBeenCalledWith('Scheduled "Archive departed users": 5 0 * * * (Asia/Dhaka)');
     expect(log).toHaveBeenCalledWith('Scheduled "Nightly streak and badge check": 10 0 * * * (Asia/Dhaka)');
+    expect(log).toHaveBeenCalledWith('Scheduled "Auth rate-limit cleanup": 20 0 * * * (Asia/Dhaka)');
     expect(log).toHaveBeenCalledWith('Scheduled "Assessment deadline sweep": */10 * * * *');
 
     await vi.advanceTimersByTimeAsync(11 * SECOND);
@@ -109,6 +131,27 @@ describe('ScheduledJobsService', () => {
         /^Nightly streak and badge check: done in \d+ ms \(streaksHandled=5, streaksFailed=1, badgesChecked=6, badgesFailed=0, awarded=2, revoked=1, dropAlerts=3, dropAlertsFailed=0\)$/,
       ),
     );
+  });
+
+  it('logs how many rate-limit rows the cleanup deleted', async () => {
+    const { rateLimits } = start({ RATE_LIMIT_CLEANUP_CRON: '* * * * *' });
+    await vi.advanceTimersByTimeAsync(11 * SECOND);
+    expect(rateLimits.deleteExpired).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith('Auth rate-limit cleanup: started');
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^Auth rate-limit cleanup: done in \d+ ms \(deleted=7\)$/));
+  });
+
+  it('keeps the rate-limit cleanup running after it fails, and uses the default when its cron is not valid', async () => {
+    const { rateLimits } = start({ RATE_LIMIT_CLEANUP_CRON: '* * * * *' });
+    rateLimits.deleteExpired.mockRejectedValueOnce(new Error('database is down')).mockResolvedValue(0);
+    await vi.advanceTimersByTimeAsync(11 * SECOND + MINUTE);
+    expect(rateLimits.deleteExpired).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Auth rate-limit cleanup: failed'));
+
+    live!.onModuleDestroy();
+    start({ RATE_LIMIT_CLEANUP_CRON: 'nightly' });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('RATE_LIMIT_CLEANUP_CRON is not a valid cron expression'));
+    expect(log).toHaveBeenCalledWith('Scheduled "Auth rate-limit cleanup": 20 0 * * * (Asia/Dhaka)');
   });
 
   it('reads the times from the environment', async () => {
