@@ -8,6 +8,9 @@ website + API + database (with demo data) + Redis.
 If you get stuck, check [Troubleshooting](#troubleshooting) first, then ask E11 (DevOps) with
 a screenshot of the full error.
 
+Product and requirement documents: [docs/prd.md](prd.md), [docs/srs.md](srs.md),
+[docs/user-story-flows.md](user-story-flows.md) and [docs/adr/](adr/).
+
 ---
 
 ## What you will run
@@ -17,7 +20,7 @@ a screenshot of the full error.
 | Web | `apps/web` | http://localhost:3000 | Next.js frontend |
 | API | `apps/api` | http://localhost:4000 | NestJS backend |
 | Postgres 18 | Docker | `localhost:5433` | Main database (port **5433**, not 5432) |
-| Redis 8 | Docker | `localhost:6379` | Cache and job queue |
+| Redis 8 | Docker | `localhost:6379` | Started for local development; no code uses it yet |
 
 ---
 
@@ -211,8 +214,8 @@ All demo accounts use the password `Password123!`. Never use it anywhere real.
 | BS23003 | `BS23003` | INDUSTRIAL_ATTACHMENT |
 | BS23004 | `BS23004` | SBU |
 
-The seed also creates the workspace `bs23`, a team, 6 skills, an XP rule and 2 levels. Login itself is
-built by E01; until it is merged these accounts are only rows in the database.
+The seed also creates the workspace `bs23`, a team, 6 skills, an XP rule and 2 levels. Sign in with
+these accounts at http://localhost:3000.
 
 ---
 
@@ -260,6 +263,53 @@ pnpm setup:local
 ```
 
 Never run this, or any migration or seed, against a Neon / staging / production database.
+
+---
+
+## Running the e2e tests
+
+`pnpm --filter api test:e2e` runs the API tests that need a real database. Most of them are skipped
+when `TEST_DATABASE_URL` is not set, and refuse to run unless **both** of these are set, so they never
+touch your development data:
+
+- `TEST_DATABASE_URL`: a **local** database whose name contains `test` (the tests check the name), for
+  example `postgresql://bs23:bs23_local_password@localhost:5433/bs23_test`
+- `E2E_CONFIRM_TEST_DB=yes`
+
+Create the test database once, with Docker running (`pnpm infra:up`), and apply the migrations to it.
+Write the localhost address into the command itself, for both variables, so nothing can fall back to
+another database:
+
+```bash
+docker compose -f infra/docker-compose.yml exec postgres createdb -U bs23 bs23_test
+DATABASE_URL=postgresql://bs23:bs23_local_password@localhost:5433/bs23_test \
+DIRECT_URL=postgresql://bs23:bs23_local_password@localhost:5433/bs23_test \
+pnpm db:deploy
+```
+
+Then run the tests:
+
+```bash
+TEST_DATABASE_URL=postgresql://bs23:bs23_local_password@localhost:5433/bs23_test \
+E2E_CONFIRM_TEST_DB=yes \
+pnpm --filter api test:e2e
+```
+
+The two older real-login specs (in `apps/api/src/modules/growth-core/http` and
+`apps/api/src/modules/engagement`) do not read `TEST_DATABASE_URL`. They read `DATABASE_URL`. For a full
+run, set `DATABASE_URL` and `DIRECT_URL` to the same local test database as well, in the same command:
+
+```bash
+DATABASE_URL=postgresql://bs23:bs23_local_password@localhost:5433/bs23_test \
+DIRECT_URL=postgresql://bs23:bs23_local_password@localhost:5433/bs23_test \
+TEST_DATABASE_URL=postgresql://bs23:bs23_local_password@localhost:5433/bs23_test \
+E2E_CONFIRM_TEST_DB=yes \
+pnpm --filter api test:e2e
+```
+
+Without that, those two specs use the database from `apps/api/.env` and fail if it is behind the
+current migrations. CI does the same: it creates `bs23_test`, runs `pnpm db:deploy` against it and sets
+`TEST_DATABASE_URL` and `E2E_CONFIRM_TEST_DB=yes`.
 
 ---
 
@@ -326,7 +376,7 @@ OS.
 | API host | `WEB_ORIGIN` | The web app's origin. The browser no longer calls the API directly, so this only serves a direct caller (a tool on another origin). Cookies never cross origins. |
 | API host | `AUTH_COOKIE_SECURE` | Optional. `true` or `false` overrides the default (`Secure` when `NODE_ENV=production`). Leave unset. |
 | API host | `AUTH_COOKIE_PATH_PREFIX` | Optional, default `/api`. The refresh cookie's path is `<prefix>/auth/refresh`; it must equal the path the browser uses, i.e. the web app's rewrite prefix. |
-| API host | `MAIL_PROVIDER` | `disabled` for the pilot (demo data only; never `brevo` or a copied key). Required with `NODE_ENV=production`: the API does not start while it is unset. |
+| API host | `MAIL_PROVIDER` | `brevo` on the deployed API, with `BREVO_API_KEY`, `MAIL_FROM` and `WEB_APP_URL` (the web app's address, used in the sign-in and reset links) set in the host's own settings, never in the repository ([ADR-0016](adr/0016-account-mail-through-brevo.md)). `disabled` sends nothing; `console` is the local default and is refused with `NODE_ENV=production`. Required with `NODE_ENV=production`: the API does not start while it is unset. |
 | API host | `TRUST_PROXY` | The number of reverse proxies in front of the API. Behind Vercel's rewrite and then the API host that is two proxies, so `2` if the API host's own proxy counts as one (check it, see below). Unset (the local default) ignores `X-Forwarded-For`. A value that is not a whole number stops the API at start. |
 | API host | `MCP_ALLOWED_HOSTS` | The API's public host name, for MCP agents. |
 

@@ -97,6 +97,8 @@ Turborepo runs `db:generate` (Prisma client) before every `build`, `typecheck`, 
 | pg-boss (Postgres queue): no extra service, but constant polling may keep Neon compute awake | Fallback |
 | In-memory events / `setTimeout` | Ruled out by the SRS |
 
+> Replaced by [ADR-0008](adr/0008-background-jobs-inside-the-api.md): the jobs run inside the API with `@nestjs/schedule`, and no code uses Redis.
+
 Workers run as a **second entrypoint inside `apps/api`** (`main.ts` = HTTP, `worker.ts` = job
 processors): same code and image, deployed as a separate process. A separate `apps/worker` app was
 rejected because it would duplicate modules, the Prisma client and config.
