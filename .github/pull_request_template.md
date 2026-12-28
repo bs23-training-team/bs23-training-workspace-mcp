@@ -34,6 +34,11 @@
 
 <!-- Tests added, manual steps, screenshots for UI changes -->
 
+## Documents
+
+- [ ] Behaviour or a decision changed, and `docs/user-story-flows.md`, `docs/srs.md`, `docs/prd.md` or `docs/adr/` are updated in this PR
+- [ ] No behaviour or decision changed
+
 ## Checklist
 
 - [ ] `pnpm lint`, `pnpm test` and `pnpm build` pass locally

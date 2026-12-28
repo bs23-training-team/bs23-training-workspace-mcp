@@ -1,0 +1,492 @@
+# BS23 MCP pilot: Software Requirements Specification (SRS)
+
+Dec 26, 2026 · @ISFAK
+
+## Front matter
+
+This SRS states, as testable requirements, how the MCP pilot behaves today: `develop` at commit `7fda055` (PR #70, merged 28 December 2026). It follows ISO/IEC/IEEE 29148:2018 and turns the user stories in [docs/user-story-flows.md](user-story-flows.md) and the goals of the [PRD](prd.md) into requirements.
+
+| Field | Value |
+| --- | --- |
+| System | BS23 Training Workspace, MCP pilot (repository `bs23-training-team/bs23-training-workspace-mcp`) |
+| Version | 1.3 |
+| Status | In review |
+| Author | ISFAK (E11, DevOps and team lead) |
+| Approvers | Owner |
+| Source of truth | The code at `7fda055`; where code and an older document differ, this SRS follows the code |
+
+| Version | Date | Author | Change |
+| --- | --- | --- | --- |
+| 1.0 | 2026-12-26 | ISFAK | First complete version, written from the code after PR #67 |
+| 1.1 | 2026-12-26 | ISFAK | PR #68 (leave and retake notices; unused notices and appeals removed) and PR #69 (four XP rules, published reports for trainees, dead parts removed); FR-SPR-006 retired; FR-ASM-015, FR-GRW-011 to FR-GRW-014 and FR-RPT-007 added |
+| 1.2 | 2026-12-28 | ISFAK | PR #70: sign-in rate-limit counters in the database (FR-AUTH-004), nightly counter cleanup (FR-JOB-006 added) |
+| 1.3 | 2026-12-28 | ISFAK | Moved into the repository as `docs/srs.md`; the traceability matrix (4.1) now uses the story IDs of `docs/user-story-flows.md`; FR-DIR-009 corrected to the code (peers of the same resource type, not of the same team) |
+
+## 1. Introduction
+
+### 1.1 Purpose
+
+This SRS lets developers build and change the pilot, lets QA test it, and lets the Owner sign it off. Every requirement has an ID, a priority and a verification method.
+
+### 1.2 Scope
+
+The system is a web application for BS23 L&D trainee programmes: accounts and directory, skill assessment, AI-generated courses and a learning roadmap, course finals and progress checks, the daily sprint and DS sheet, attendance and leave, growth and engagement (XP, levels, badges, streaks, kudos, leaderboard, quests), notifications, the training policy, reports and dashboards. All AI work is queued as AI tasks and done by the PM’s own AI agent over the Model Context Protocol (MCP). The server holds no LLM key.
+
+Out of scope: ERP and Microsoft Teams attendance (not connected), real personal data, a consent screen, error tracking and a mobile app.
+
+### 1.3 Product overview
+
+- **Users:** trainees (role `USER`) and PMs (role `PM`) of one workspace; each PM’s AI agent acts through that PM’s MCP token.
+- **Parts:** a Next.js 16 web app on Vercel; a NestJS 12 API on Render; PostgreSQL on Neon through Prisma 7; shared types in `packages/contracts`; a pnpm and Turborepo monorepo.
+- **AI loop:** a feature queues an AI task; the agent lists and claims it (30-minute lease), reads its context, and saves a result; the server validates the result, and after 3 failed attempts the task fails and PMs are told.
+- **Modules:** identity, directory, assessment, ai-assessment, course, learning, sprint, attendance, growth-core, engagement, notifications, policy, reports, dashboard, ai-tasks, mcp, mcp-tokens, outbox, health and the scheduler.
+
+### 1.4 Definitions, acronyms and abbreviations
+
+| Term | Meaning |
+| --- | --- |
+| MCP | Model Context Protocol: the protocol an AI agent uses to call the app’s tools |
+| AI task | A queued unit of AI work (kinds: QUESTION\_SET, ASSESSMENT\_GRADING, COURSE\_SUGGESTIONS, COURSE\_OUTLINE, COURSE\_LESSON, COURSE\_ASSESSMENT, PROGRESS\_QUESTIONS, PROGRESS\_REPORT) |
+| Lease | The 30 minutes an agent holds a claimed task before it can be claimed again |
+| PM | Project manager in L\&D; also the sign-in role `PM` |
+| Trainee | A learner; sign-in role `USER` |
+| DS sheet | The PM’s daily standup sheet: Yesterday, Hours, Today, Blockers and Plan per trainee per day |
+| Sprint | A trainee’s daily task list and its submission |
+| XP | Experience points; statuses PENDING, AWARDED, HELD, REJECTED, REVERSED |
+| Streak | Consecutive working days with an on-time sprint; Friday and Saturday are the weekend |
+| Freeze | A day that does not break a streak: approved leave, a holiday or a PM freeze |
+| Org time | Asia/Dhaka, UTC+6 all year |
+| EARS | Easy Approach to Requirements Syntax |
+| MoSCoW | Must, Should, Could, Won’t priorities |
+
+## 2. References
+
+| Reference | What it gives |
+| --- | --- |
+| [ISO/IEC/IEEE 29148:2018](https://www.iso.org/standard/72089.html) | The structure and the quality rules of this SRS |
+| [PRD](prd.md) | The problem, goals, scope and success metrics |
+| [User stories and flows](user-story-flows.md) | The 168 user stories these requirements come from, with a flow diagram per module |
+| [Architecture decisions](adr/README.md) | Why the main design choices were made |
+| Delivery pack (kept by E11 as a Claude Doc, not in the repository) | Handover, runbook, smoke checklist, demo script and known limitations |
+| Production readiness checklist (kept by E11 as a Claude Doc) | The status of 62 common production problems |
+| Diff report (kept by E11 as a Claude Doc) | What changed from the main project (OpenRouter) to the pilot |
+| `docs/architecture.md`, `docs/setup.md`, `docs/web-api-integration.md` | Architecture rules, setup and deploy checklist, how the web calls the API |
+| `apps/api/prisma/schema/` and its README | The data model and its constraints |
+| [Model Context Protocol](https://modelcontextprotocol.io) | The protocol of the `/mcp` endpoint |
+
+## 3. Specific requirements
+
+### 3.1 External interfaces
+
+| ID | Interface | Requirement | Priority |
+| --- | --- | --- | --- |
+| IF-001 | Web user interface | The web app shall serve every trainee and PM screen over HTTPS and call the API only through its own `/api` path, which Vercel rewrites to the API host. | Must |
+| IF-002 | HTTP API | The API shall accept JSON over HTTPS, take identity only from the signed-in session (never from request headers that name a user), and answer errors with a status code and a message. | Must |
+| IF-003 | Session cookies | The API shall keep the access and refresh tokens in HttpOnly, Secure cookies, and shall require the `x-requested-with` header on cookie-authenticated writes. | Must |
+| IF-004 | MCP endpoint | The API shall expose `POST /mcp` as stateless Streamable HTTP with four tools (`list_ai_tasks`, `claim_ai_task`, `get_task_context`, `save_task_result`), accept only a PM’s MCP bearer token (an app session is refused), and answer 405 to any other method. | Must |
+| IF-005 | Database | The API shall store all data in PostgreSQL through Prisma, and every schema change shall be a Prisma migration applied with `prisma migrate deploy` during the Render build. | Must |
+| IF-006 | Email | The API shall send credential and reset emails through Brevo when `MAIL_PROVIDER=brevo`; with `disabled` it shall send none. | Should |
+| IF-007 | Lesson storage | The API shall store lesson files in Supabase storage in production and shall refuse to start in production with `LESSON_STORAGE=local`. | Must |
+| IF-008 | ERP attendance | The API shall offer `GET /attendance/erp` through an ERP client interface; in this release the HTTP client is a stub that answers “ERP API is not connected”, and the sample client refuses `NODE_ENV=production`. | Won’t (this release) |
+| IF-009 | Health checks | The API shall answer `GET /health/live` (process up) and `GET /health/ready` (database reachable, 503 if not) without sign-in. | Must |
+
+### 3.2 Functional requirements
+
+IDs use `FR-<MODULE>-001` with three digits. The “Old ID” column gives the earlier PRD or SRS ID that the code still cites, where one exists. Priority uses MoSCoW. “Verified by” names the automated test that checks the behaviour today; “Demo” means a manual check in the smoke checklist.
+
+#### 3.2.1 Identity and access (FR-AUTH)
+
+| ID | Requirement | Priority | Old ID | Verified by |
+| --- | --- | --- | --- | --- |
+| FR-AUTH-001 | When a user signs in with a valid id and password, the system shall start a session and set the access and refresh cookies. | Must |  | `identity-auth.spec.ts`, `real-login.e2e-spec.ts` |
+| FR-AUTH-002 | The system shall end an access token after 15 minutes and a session after 7 days, or 30 days when “remember me” is chosen. | Must | FR-AUTH-01 | `identity-auth.spec.ts` |
+| FR-AUTH-003 | When the refresh token is used, the system shall issue a new one and treat a reuse of the old one after a 30-second grace as theft, ending all of that account’s sessions. | Must |  | `auth-refresh-grace.e2e-spec.ts`, `refresh-grace.spec.ts` |
+| FR-AUTH-004 | If one account gets 10 sign-in attempts within 15 minutes, or one IP gets 50, then the system shall answer 429 until the window passes. The counters shall be kept in the database, so they survive an API restart and are shared by every API instance; there is no account lockout. | Must |  | `rate-limit.spec.ts`, `auth-rate-limit-db.e2e-spec.ts` |
+| FR-AUTH-005 | The system shall store passwords only as salted scrypt hashes and accept passwords of 8 to 128 characters. | Must | FR-AUTH-07 | `password.spec.ts` |
+| FR-AUTH-006 | While an account carries a temporary password, the system shall allow only the routes marked for it (such as the password change and sign-out) until the password is changed. | Must | FR-AUTH-03 | `account.spec.ts`, `account-provisioning.spec.ts` |
+| FR-AUTH-007 | When a user asks for a password reset, the system shall email a link that works once, expires after 30 minutes and is refused for archived accounts. | Must | FR-AUTH-04 | `account-password-reset.spec.ts`, `identity-recovery.spec.ts` |
+| FR-AUTH-008 | The system shall limit forgot-password requests to 10 per account per hour and reset requests to 10 per IP per hour. | Must |  | `rate-limit.spec.ts` |
+| FR-AUTH-009 | When a PM creates a trainee or PM account, the system shall set a temporary password and tell the PM whether the credentials email was sent. | Must | FR-AUTH-08, FR-DIR-04, FR-DIR-09 | `account-provisioning.spec.ts` |
+| FR-AUTH-010 | When a PM resets a trainee’s password, the system shall show a one-time temporary password once, require a change at the next sign-in and end the trainee’s open sessions. | Should |  | `auth-pm-reset-password.e2e-spec.ts` |
+| FR-AUTH-011 | When a user signs out, changes the password or completes a reset, the system shall end the related sessions. | Must | US-06 | `identity-auth.spec.ts`, `identity-cookies.spec.ts` |
+| FR-AUTH-012 | The system shall allow each route only to the roles it names (`PM`, `USER`) and only within the caller’s workspace. | Must | DS-02.5 | `security.spec.ts`, `read-routes.e2e-spec.ts` |
+| FR-AUTH-013 | If the JWT secret is shorter than 32 characters, then the API shall refuse to start. | Must |  | `jwt-config.spec.ts` |
+
+#### 3.2.2 Directory and profiles (FR-DIR)
+
+| ID | Requirement | Priority | Old ID | Verified by |
+| --- | --- | --- | --- | --- |
+| FR-DIR-001 | The system shall show a PM every active user of the PM’s workspace in the user list. | Must | FR-ROLE-02, FR-DIR-01 (deviation: the PRD limited it to the PM’s teams) | `directory-list.e2e-spec.ts` |
+| FR-DIR-002 | When a PM searches, the system shall match users by name or user id, never by email, and the header search shall include archived users. | Must | FR-DIR-02, FR-DIR-10 | `search.service.spec.ts`, `directory-search-wildcards.e2e-spec.ts` |
+| FR-DIR-003 | When a PM adds a user, the system shall require every field except resource and accept only team ids of the same workspace. | Must | FR-DIR-03, FR-DIR-04 | `directory-manage.e2e-spec.ts` |
+| FR-DIR-004 | The system shall let a PM create, rename and delete teams, with team names of at most 100 characters. | Must |  | `directory-manage.e2e-spec.ts` |
+| FR-DIR-005 | When a PM archives a user, the system shall refuse that user’s sign-in and further requests until a PM activates the user again. | Must |  | `user-archive.service.spec.ts`, `directory-manage.e2e-spec.ts` |
+| FR-DIR-006 | The system shall let a user change only their own display name, bio and photo, with a photo of at most 60 KB. | Could | FR-PRF-01 | `my-directory.service.spec.ts`, `photo-data-url.spec.ts` |
+| FR-DIR-007 | When a PM saves feedback on a trainee, the system shall keep it as a new version of at most 5,000 characters. | Should |  | `feedback.service.spec.ts` |
+| FR-DIR-008 | The system shall let a PM export the user list as a file. | Should |  | `export.service.spec.ts` |
+| FR-DIR-009 | The system shall show a trainee the other active users of their workspace with the same resource type, never themself. | Could |  | `directory-peers.e2e-spec.ts` |
+
+#### 3.2.3 Skill assessment (FR-ASM)
+
+The assessment module cites SRS INIT-01 to INIT-06, AI-01 to AI-05 and EXAM-01 to EXAM-04 as a group; the code does not map them one to one, so the Old ID column is left empty here.
+
+| ID | Requirement | Priority | Old ID | Verified by |
+| --- | --- | --- | --- | --- |
+| FR-ASM-001 | When a trainee submits the “About you” intake, the system shall store the answers as the source of truth for the skill analysis. | Must |  | `assessment-manage.e2e-spec.ts` |
+| FR-ASM-002 | When a PM saves an intake’s configuration, the system shall queue one QUESTION\_SET AI task. | Must |  | `f2-question-set-mcp.e2e-spec.ts` |
+| FR-ASM-003 | While the question set is not saved, the system shall answer the trainee’s request with PREPARING, and with READY once it is. | Must |  | `f2-question-set-mcp.e2e-spec.ts` |
+| FR-ASM-004 | The system shall allow at most 5 question-set requests per minute per user and workspace on each API instance. | Should |  | `assessment-intake.e2e-spec.ts` |
+| FR-ASM-005 | When a trainee starts the assessment, the system shall start a timer, save each answer as it is given and allow an answer to be cleared. | Must |  | `assessment-intake.e2e-spec.ts` |
+| FR-ASM-006 | When an attempt’s time is over, the system shall submit it as TIME\_UP, through the submit endpoint or the scheduled sweep. | Must |  | `assessment-intake.e2e-spec.ts`, `scheduled-jobs.e2e-spec.ts` |
+| FR-ASM-007 | The system shall record the proctoring events away, question copy, answer paste and tab hidden, accept at most 900 events per user per minute, and show the PM an integrity level of CLEAR, REVIEW or HIGH. | Should |  | `assessment-integrity.spec.ts`, `assessment-intake.e2e-spec.ts` |
+| FR-ASM-008 | When an attempt is submitted with no written answer, the system shall grade it at once; otherwise it shall queue one ASSESSMENT\_GRADING task, in the submit transaction. | Must |  | `expertise-grading.handler.spec.ts`, `f3-f5-results-mcp.e2e-spec.ts` |
+| FR-ASM-009 | The system shall compute the skill analysis by a server rule, without AI, and mark a STRONG skill at 90% or more as “apply”. | Must |  | `expertise-skill-rule.spec.ts` |
+| FR-ASM-010 | When weak skills exist, the system shall queue one COURSE\_SUGGESTIONS task, and when none exist the suggestions shall be final at once. | Must |  | `expertise-course-suggestions.handler.spec.ts` |
+| FR-ASM-011 | The grade, skill-analysis and recommendations routes shall answer READY, PREPARING or WAITING\_FOR\_PM, and queue a task only when none is open and the latest did not fail. | Must |  | `f3-f5-results-mcp.e2e-spec.ts` |
+| FR-ASM-012 | The system shall show a PM one tracker row per active trainee with the stage of the latest assessment. | Should |  | `assessment-overview.e2e-spec.ts`, `assessment-stage.spec.ts` |
+| FR-ASM-013 | When a trainee asks for a retake, the system shall let a PM approve or decline it and send the trainee a “Retake decided” notice in the same transaction. | Could |  | `assessment-manage.e2e-spec.ts` |
+| FR-ASM-014 | The system shall let a PM assign or dismiss each course suggestion, and assign one course to several trainees with a due date. | Should |  | `suggested-courses.e2e-spec.ts` |
+| FR-ASM-015 | When a course suggestion matches an existing course of the same workspace by the matching rule, the system shall link the suggestion to that course; there is no approval step for courses. | Should |  | expertise-course-suggestions.handler.spec.ts |
+
+#### 3.2.4 Courses, learning, course final and progress check (FR-CRS, FR-LRN, FR-FIN)
+
+| ID | Requirement | Priority | Old ID | Verified by |
+| --- | --- | --- | --- | --- |
+| FR-CRS-001 | When a PM asks for a course, the system shall queue COURSE\_OUTLINE, then COURSE\_LESSON, then COURSE\_ASSESSMENT AI tasks, and assemble the course from the saved results. | Must |  | `f8-course-mcp.e2e-spec.ts` |
+| FR-CRS-002 | The system shall allow at most 3 course generations per PM per hour. | Should |  | `ai-course.service.spec.ts` |
+| FR-CRS-003 | The system shall refuse a lesson result outside 500 to 800 words, with more than 2 code blocks, a code block over 15 lines or more than 3 references. | Should |  | `course-lesson.spec.ts` |
+| FR-CRS-004 | When a PM cancels a course generation, the system shall delete its draft. | Should |  | `course-cancel-deletes-draft.e2e-spec.ts` |
+| FR-CRS-005 | If a PM assigns a course whose final question set is not written, then the system shall answer 409. | Must |  | `course-assign-needs-assessment.e2e-spec.ts` |
+| FR-CRS-006 | The system shall show a trainee only the courses assigned to them, and let a PM unassign a trainee. | Must |  | `trainee-course-visibility.e2e-spec.ts` |
+| FR-CRS-007 | When a PM deletes a course, the system shall first show what will be removed, then remove the course and its dependent data together. | Could |  | `course-delete.e2e-spec.ts` |
+| FR-LRN-001 | The system shall show a trainee each assigned course with its modules, lessons and progress. | Must |  | `learning.e2e-spec.ts` |
+| FR-LRN-002 | If a trainee opens a module before finishing the previous one, then the system shall refuse it with “Finish the previous module to unlock this one.” | Must |  | `sequential-modules.e2e-spec.ts` |
+| FR-LRN-003 | The system shall report content completion and modules mastered as two different numbers. | Should | FR-LRN-03 | `learning-content-progress.e2e-spec.ts` |
+| FR-LRN-004 | When a trainee’s lesson completion makes every lesson of a module complete, in any order, the system shall set the module to MASTERED and write one TOPIC\_MASTERED event in the same transaction. | Should |  | `learning.service.spec.ts`, `course-xp.e2e-spec.ts` |
+| FR-LRN-005 | After that transaction commits, the system shall award the module XP (10 by default) once per trainee and module, as AWARDED within the daily cap (FR-GRW-011) and as PENDING above it; if the award fails, it shall log the failure and keep the completion. | Should |  | `course-xp.e2e-spec.ts`, `reward.service.spec.ts` |
+| FR-LRN-006 | When a PM reverses a module XP event, the system shall take back the XP, keep the module MASTERED and never award that module again. | Should |  | `course-xp.e2e-spec.ts` |
+| FR-LRN-007 | The system shall show a PM the roadmap of any trainee of the workspace. | Should |  | `pm-learner.service.spec.ts` |
+| FR-FIN-001 | When a trainee finishes a course with no final question set, the system shall queue one COURSE\_ASSESSMENT task and show the trainee PREPARING. | Must |  | `course-final-assessment.e2e-spec.ts` |
+| FR-FIN-002 | The system shall let a trainee start, answer and submit the course final, recording integrity events. | Must |  | `course-final-assessment.e2e-spec.ts` |
+| FR-FIN-003 | The system shall show the trainee no mark until a PM confirms the grades. | Must |  | `final-assessment-visibility.e2e-spec.ts` |
+| FR-FIN-004 | When a PM confirms a course final, the system shall save the PM’s marks; a second confirm, a confirm with no report and a confirm of a Progress Check shall each get 409. | Must |  | `course-final-review.e2e-spec.ts` |
+| FR-FIN-005 | When the confirmed verdict is READY\_FOR\_INDUSTRY (70 points or more), the system shall award the course-final XP (40 by default) once as AWARDED; a lower verdict awards none, and a failed award is logged without undoing the confirm. | Must |  | `course-xp.e2e-spec.ts` |
+| FR-FIN-006 | When a PM asks for a Progress Check, the system shall queue PROGRESS\_QUESTIONS, let the PM assign it weekly or monthly, and after submission queue PROGRESS\_REPORT and save the report. | Should |  | `progress-questions-mcp.e2e-spec.ts`, `progress-report-mcp.e2e-spec.ts` |
+| FR-FIN-007 | The system shall let a PM close or cancel an assigned check or final. | Should |  | `ai-assessment.spec.ts` |
+
+#### 3.2.5 Daily sprint and DS sheet (FR-SPR)
+
+| ID | Requirement | Priority | Old ID | Verified by |
+| --- | --- | --- | --- | --- |
+| FR-SPR-001 | The system shall let a trainee add, edit and delete the tasks of their own sprint board, each task with a title and no category or owner. | Must |  | `sprint-manage.e2e-spec.ts` |
+| FR-SPR-002 | When a trainee carries forward unfinished tasks, the system shall copy each task once, however often the request is repeated. | Must | DS-04.4 | `sprint-carry-forward.e2e-spec.ts` |
+| FR-SPR-003 | The system shall always accept a sprint submission, including a day with no tasks, a weekend day or a second submission. | Must | DS-03.8 | `sprint.submit-growth.spec.ts` |
+| FR-SPR-004 | When a trainee submits before the cutoff (10:00 Asia/Dhaka by default, set by a PM in the XP rules), the system shall award the on-time XP (20 by default) as AWARDED inside the submission’s transaction. | Must | DS-03.6 | `sprint.submit-growth.spec.ts`, `growth-http.e2e-spec.ts` |
+| FR-SPR-005 | The system shall show a trainee a 14-day summary and the history of their sprints. | Should |  | `sprint-manage.e2e-spec.ts` |
+| FR-SPR-006 | Retired in PR #69: the daily sprint meeting banner was removed, because nothing created its meetings. The attendance meeting list (FR-ATT-005) stays. | Retired | FR-DS-08, DS-08 | `sprint.removed-routes.spec.ts` |
+| FR-SPR-007 | The system shall let a PM add a sprint week, with weeks starting on Monday. | Must | DS-06.2, FR-DS-04 | `pm-sheet.routes.spec.ts` |
+| FR-SPR-008 | The system shall show a PM the DS sheet of a week with Yesterday, Hours, Today, Blockers and Plan per trainee per day, for the PM’s own teams only. | Must | FR-DS-06, DS-06.5 | `pm-sheet.service.spec.ts` |
+| FR-SPR-009 | When a PM saves a sheet cell, the system shall check the cell’s version and refuse a stale edit. | Must | US-68, DS-06.8 | `pm-sheet.repository.spec.ts` |
+| FR-SPR-010 | The system shall export a week’s DS sheet as an .xlsx file. | Must | DS-06.10 | `pm-sheet.xlsx.spec.ts` |
+| FR-SPR-011 | The system shall give a PM sprint reports and each trainee’s sprint summary and board. | Should | FR-DS-07, US-69 | `pm-reports.service.spec.ts`, `pm-user-sprint.service.spec.ts` |
+
+#### 3.2.6 Attendance and leave (FR-ATT)
+
+| ID | Requirement | Priority | Old ID | Verified by |
+| --- | --- | --- | --- | --- |
+| FR-ATT-001 | The system shall let a trainee request leave and see their own requests, and let a PM approve or decline each one (PENDING, APPROVED, DECLINED); a request sends “Leave requested” to every PM of the workspace, and a decision sends “Leave decided” with the PM’s note to the trainee, each in the same transaction. | Should |  | `leave-reconciliation.e2e-spec.ts` |
+| FR-ATT-002 | When leave of any type is approved, the system shall count its days as frozen for the streak; pending and declined leave freeze nothing. | Should | FR-GRW-35 | `prisma-calendar-source.e2e-spec.ts` |
+| FR-ATT-003 | The system shall let a trainee ask for an attendance correction and let a PM resolve it. | Should |  | `leave-reconciliation.e2e-spec.ts` |
+| FR-ATT-004 | The system shall let a PM record attendance by hand, marked as PM-entered. | Should |  | `manual-attendance.e2e-spec.ts` |
+| FR-ATT-005 | The system shall derive meetings from the Blockers column of the DS sheet, because there is no Teams API. | Could |  | `meetings.e2e-spec.ts` |
+| FR-ATT-006 | The system shall treat Friday and Saturday as the weekend and Sunday as a working day. | Must | FR-ATT-08 | `day-status.spec.ts`, `compute-streak.spec.ts` |
+| FR-ATT-007 | The system shall answer the ERP attendance route through the ERP client; while the client is the stub, it shall report that the ERP API is not connected. | Won’t (this release) |  | `attendance.e2e-spec.ts` |
+
+#### 3.2.7 Growth and engagement (FR-GRW, FR-ENG)
+
+Default XP rules, which a PM may change: on-time sprint 20, module 10, course final 40, kudos 5, sprint cutoff 10:00, kudos send limit 3 a week, kudos received cap 15 a week, kudos cooldown 7 days, daily module XP cap 30, streak milestone 25 XP every 5 days, PM review multiplier 1, engagement drop alert at 30%.
+
+| ID | Requirement | Priority | Old ID | Verified by |
+| --- | --- | --- | --- | --- |
+| FR-GRW-001 | The system shall let a PM read and change the XP rules and the level thresholds of the workspace. | Should |  | `xp-rules.e2e-spec.ts`, `levels.e2e-spec.ts` |
+| FR-GRW-002 | The system shall record on-time sprint, course-final and streak-milestone XP, and module XP within the daily cap, as AWARDED at once, and kudos XP and module XP above the cap as PENDING until a PM decides. | Must | FR-GAM-01 (amended) | `course-xp.e2e-spec.ts`, `kudos.e2e-spec.ts` |
+| FR-GRW-003 | The system shall let a PM Award, Hold, Reject or Reverse an XP event only with a non-empty reason, and tell the trainee with an “XP decisions” notice. | Should | FR-GAM-02, FR-GRW-15 | `xp-review.e2e-spec.ts` |
+| FR-GRW-004 | The system shall let a PM add a manual XP adjustment with a reason. | Could |  | `xp-adjustment.e2e-spec.ts` |
+| FR-GRW-005 | The system shall count only AWARDED XP toward level and rank, show a trainee only their own XP events, and send a level-up notice when a threshold is crossed. | Should | FR-GRW-23 | `xp-ledger.e2e-spec.ts`, `levels.e2e-spec.ts` |
+| FR-GRW-006 | The system shall compute a streak as consecutive working days with an on-time sprint, skipping weekends and frozen days. | Should |  | `compute-streak.spec.ts`, `streak.e2e-spec.ts` |
+| FR-GRW-007 | When a PM freezes a day for leave or a holiday, the system shall keep the reason private to PMs and re-check the trainee’s automatic badges. | Could | FR-GRW-59 | `growth-http.e2e-spec.ts` |
+| FR-GRW-008 | The system shall support behavioural badges (with a rule, awarded and revoked automatically) and special badges (awarded by a PM with a reason), give no XP for badges, and let a PM retire a badge. | Could | FR-GAM-06, FR-GRW-50, US-91 | `badges.e2e-spec.ts` |
+| FR-GRW-009 | When approved kudos behind an automatic badge are reversed or rejected, the system shall revoke that badge, and it may be earned again. | Could | US-91 | `badges.e2e-spec.ts` |
+| FR-GRW-010 | The system shall show a trainee the badge catalogue with their awards and progress, and a PM each badge’s holders, paged. | Could | FR-GRW-41, FR-GRW-53 | `badges-query.e2e-spec.ts` |
+| FR-ENG-001 | The system shall allow kudos only between users of the same type, in the categories HELPFUL, GREAT\_EXPLANATION and TEAMWORK. | Could | FR-ENG-54 | `kudos.e2e-spec.ts` |
+| FR-ENG-002 | If a sender passes the weekly send limit, or a receiver passes the weekly received cap, then the system shall refuse the kudos or cut its XP, without telling the sender about the receiver’s XP. | Could | FR-ENG-09, FR-ENG-13 | `kudos.e2e-spec.ts` |
+| FR-ENG-003 | The system shall flag suspicious kudos to PMs. | Could |  | `kudos-notices.e2e-spec.ts` |
+| FR-ENG-004 | The system shall rank AWARDED XP weekly, monthly and over all time within the viewer’s PM group, and hide a trainee who opts out. | Could | FR-GAM-08 | `leaderboard.e2e-spec.ts` |
+| FR-ENG-005 | The system shall let a PM create quests, record and verify a trainee’s progress, and let a trainee see their own progress. | Could | FR-ENG-27, FR-ENG-53 | `quests.e2e-spec.ts` |
+| FR-GRW-011 | When a module XP event would take a learner’s AWARDED module XP of that Asia/Dhaka day above the daily cap (30 by default), the system shall record the whole event as PENDING with an over-the-cap reason, never splitting it, and keep the module MASTERED. | Should | XP-06 | reward.service.spec.ts |
+| FR-GRW-012 | Each time a learner’s current streak reaches a multiple of the milestone days (5 by default), the system shall award the milestone XP (25 by default) as AWARDED once per streak and length, also for milestones reached in the 7 days before a recompute, and a broken streak shall start again from 0. | Should | XP-06 | reward.service.spec.ts, streak.e2e-spec.ts |
+| FR-GRW-013 | When a PM Awards a PENDING or HELD event, the system shall award the base amount times the review multiplier (1 by default, at most 99.99), rounded half up and at least 1, and record base, multiplier and result; XP awarded at once is never multiplied. | Should | XP-06 | review-multiplier.spec.ts, xp-review.service.spec.ts |
+| FR-GRW-014 | Every Monday at 00:10 Asia/Dhaka, when a trainee’s AWARDED XP of the last full week fell by at least the alert setting (30% by default) against a week before that was above 0, the system shall send every PM of the workspace one “Engagement drop” notice for that trainee and week. | Could | XP-06 | engagement-drop-alert.service.spec.ts |
+
+#### 3.2.8 Notifications, policy, reports and dashboards (FR-NOT, FR-POL, FR-RPT, FR-DSH)
+
+| ID | Requirement | Priority | Old ID | Verified by |
+| --- | --- | --- | --- | --- |
+| FR-NOT-001 | The system shall show each user their notices with an unread count, and mark one or all as read. | Should |  | `notifications-bell.e2e-spec.ts` |
+| FR-NOT-002 | When a user marks all as read, the system shall leave unread a retake request that still waits for a decision. | Should | FR-NOT-02 | `notifications.controller.spec.ts` |
+| FR-NOT-003 | The system shall let a PM switch notice groups off, and hide the notices of those groups from that PM. | Could |  | `notifications-preferences.e2e-spec.ts` |
+| FR-POL-001 | The system shall let a PM upload the training policy as a PDF draft, edit it, publish it and activate one version. | Should |  | `policy.e2e-spec.ts` |
+| FR-POL-002 | The system shall show every user the active policy version, and let a PM list versions and download a version’s file. | Should |  | `policy.e2e-spec.ts`, `policy.http.spec.ts` |
+| FR-RPT-001 | The system shall let a PM prepare a weekly, bi-weekly, monthly or full-period report for a trainee across 7 areas (skill analysis, courses, proctoring, attendance, gamification, sprint, L&D feedback). | Should | FR-RPT-01, US-79 | `reports.e2e-spec.ts` |
+| FR-RPT-002 | The system shall label every report figure by the status of its source. | Should | FR-RPT-03 | `reports.aggregator.spec.ts` |
+| FR-RPT-003 | When a PM saves a report, the system shall create a new draft version without publishing it. | Should | US-82, FR-RPT-04 | `reports.service.spec.ts` |
+| FR-RPT-004 | When a PM publishes, the system shall publish the latest saved version without a duplicate when nothing changed, and a new version when the content changed. | Should | US-84, FR-RPT-06 | `reports.service.spec.ts` |
+| FR-RPT-005 | The web app shall print a report version through the browser’s print dialog (Save as PDF); the server makes and stores no PDF. | Should | FR-RPT-05 | `reports.service.spec.ts` |
+| FR-RPT-006 | The system shall show a trainee their own live report and their own published versions, newest first, read only. | Should |  | `reports.e2e-spec.ts` |
+| FR-RPT-007 | When a PM publishes a report version, the system shall send the trainee a “Report published” notice whose link opens that version. | Should | RPT-04 | reports.service.spec.ts, reports.e2e-spec.ts |
+| FR-DSH-001 | The system shall show a trainee a dashboard of their courses, sprint and growth. | Should |  | `dashboard.service.spec.ts` |
+| FR-DSH-002 | The system shall show a PM a dashboard and summaries of up to 50 trainees at a time, including modules mastered. | Should |  | `user-summary.service.spec.ts` |
+
+#### 3.2.9 AI tasks and MCP (FR-MCP)
+
+| ID | Requirement | Priority | Old ID | Verified by |
+| --- | --- | --- | --- | --- |
+| FR-MCP-001 | When a PM creates an MCP token, the system shall show the full token once, keep only a hash and a 12-character display prefix, and list the PM’s tokens. | Must |  | `mcp-tokens.e2e-spec.ts`, `mcp-tokens.spec.ts` |
+| FR-MCP-002 | When a PM revokes a token, the system shall refuse every later call made with it. | Must |  | `mcp-tokens.e2e-spec.ts` |
+| FR-MCP-003 | The `/mcp` endpoint shall check the request host first (403) and the bearer token second (401), and refuse more than 120 calls per minute per token (429). | Must |  | `mcp-endpoint.e2e-spec.ts` |
+| FR-MCP-004 | `list_ai_tasks` shall return at most 50 open tasks of the token owner’s workspace. | Must |  | `ai-task.service.spec.ts` |
+| FR-MCP-005 | When the agent claims a task, the system shall lease it to that agent for 30 minutes, after which another claim may take it. | Must |  | `ai-task.service.spec.ts` |
+| FR-MCP-006 | `get_task_context` shall return only the data the task’s kind needs. | Must |  | `mcp-endpoint.e2e-spec.ts` |
+| FR-MCP-007 | When the agent saves a result, the system shall validate it against the kind’s rules; if it is invalid, then the system shall refuse it with a reason (`validation_failed`) and count an attempt. | Must |  | `ai-task.service.spec.ts` |
+| FR-MCP-008 | If a task fails its third attempt, then the system shall mark it FAILED, keep at most 500 characters of the last error and send a bell notice to every PM of the workspace. | Must |  | `ai-tasks-pm.e2e-spec.ts` |
+| FR-MCP-009 | The system shall show a PM a summary and a list of AI tasks, and mark a task as waiting on the agent when it had no agent activity for 10 minutes. | Must |  | `ai-tasks-pm.e2e-spec.ts`, `ai-task.service.spec.ts` |
+| FR-MCP-010 | The system shall let a PM requeue a failed task and cancel an open one. | Must |  | `ai-task-pm.service.spec.ts` |
+| FR-MCP-011 | The system shall hold no LLM provider key and make no LLM call from the server. | Must |  | Code review (no LLM client in the API) |
+
+#### 3.2.10 Background jobs and privacy notice (FR-JOB, FR-PRV)
+
+| ID | Requirement | Priority | Old ID | Verified by |
+| --- | --- | --- | --- | --- |
+| FR-JOB-001 | While `SCHEDULED_JOBS` is not `off`, the API shall run the assessment deadline sweep on `ASSESSMENT_SWEEP_CRON` (every 10 minutes by default) and skip a run while the previous one is still going. | Must |  | `scheduled-jobs.service.spec.ts`, `job-runner.spec.ts` |
+| FR-JOB-002 | The API shall archive users whose departure date has passed, and sign them out, once a day at 00:05 Asia/Dhaka (`ARCHIVE_DEPARTED_CRON`). | Should | FR-AUTH-06, FR-DIR-06 | `scheduled-jobs.e2e-spec.ts`, `lifecycle.spec.ts` |
+| FR-JOB-003 | Once a day at 00:10 Asia/Dhaka (`NIGHTLY_GROWTH_CRON`), the API shall refresh every active user’s streak, pay due streak milestones and re-check automatic badges, and on Mondays also run the engagement drop alert (FR-GRW-014). | Should | FR-GRW-39, FR-GRW-45 | `scheduled-jobs.service.spec.ts`, `growth-triggers.e2e-spec.ts` |
+| FR-JOB-004 | Each job shall log its start, its counts and any error (never personal data), and one failed run shall not stop the next. | Must |  | `job-runner.spec.ts` |
+| FR-JOB-005 | If a job’s cron setting is not a valid cron expression, then the API shall log a warning and use that job’s default. | Should |  | `scheduled-jobs.service.spec.ts` |
+| FR-JOB-006 | Once a day at 00:20 Asia/Dhaka (RATE\_LIMIT\_CLEANUP\_CRON), the API shall delete the sign-in rate-limit counters whose window is over and log how many it deleted. | Should |  | scheduled-jobs.service.spec.ts, auth-rate-limit-db.e2e-spec.ts |
+| FR-PRV-001 | The web app shall serve a public `/privacy` page without sign-in, linked from the sign-in page, that says what personal data is kept, who sees it, how long it is kept, and that it is a draft pending Brain Station 23 review. | Should |  | `privacy.test.tsx` |
+
+### 3.3 Usability requirements
+
+Targets marked “proposed” need the Owner’s approval; the measured value today is given beside each.
+
+| ID | Requirement | Priority | Verified by |
+| --- | --- | --- | --- |
+| NFR-USE-001 | The main trainee and PM pages shall score at least 95 for accessibility in Lighthouse mobile mode (proposed; 100 on 8 pages after PR #67). | Should | Lighthouse run per release |
+| NFR-USE-002 | No page shall scroll sideways at 375 px width. | Should | Lighthouse and manual check |
+| NFR-USE-003 | While the API is waking from sleep, the web app shall show a “waking up” message instead of an error. | Should | `server-starting.test.tsx` |
+| NFR-USE-004 | While an AI task is open, the screen that waits for it shall show a preparing state, and a waiting-for-PM state once the task failed or was cancelled. | Must | `task-state.test.ts` |
+
+### 3.4 Performance requirements
+
+| ID | Requirement | Priority | Verified by |
+| --- | --- | --- | --- |
+| NFR-PERF-001 | Trainee and PM read endpoints shall answer with p95 ≤ 300 ms at 20 concurrent users (proposed; all thresholds passed at 20 users in the local k6 run of 7 December 2026). | Should | `load-tests/k6/load.js` |
+| NFR-PERF-002 | Trainee and PM read endpoints shall keep p99 under 500 ms up to 100 concurrent users on the reference laptop (measured 7 December 2026; 250 users was the first failing step). | Could | `load-tests/k6/stress.js` |
+| NFR-PERF-003 | Building one trainee’s roadmap shall use at most 8 database queries. | Should | `latency.e2e-spec.ts` |
+| NFR-PERF-004 | An expired assessment shall be submitted within 10 minutes of its deadline. | Should | `scheduled-jobs.e2e-spec.ts` |
+
+### 3.5 Logical database requirements
+
+- PostgreSQL through Prisma 7; the schema has 72 models and 45 enums, split into one section per module in `apps/api/prisma/schema/`.
+- Every query on workspace data shall be scoped to the caller’s workspace.
+- A module shall write only its own tables; it reads others’ tables or calls their exported services.
+- Rows that belong to a PM or a user shall carry exactly one of `pmId` or `userId`, enforced by CHECK constraints.
+- No foreign key shall cascade a delete (`ON DELETE CASCADE` is refused by the migration guard), and no implicit many-to-many table is allowed.
+- Every schema change shall be one new migration per PR; applied migrations are never edited.
+- Data retention: archived users stay in the database; no automatic deletion of personal data exists in this release.
+
+### 3.6 Design constraints
+
+- A pnpm and Turborepo monorepo: `apps/api` (NestJS 12), `apps/web` (Next.js 16), `packages/contracts` (shared types).
+- Business rules live in the API, never in the web app.
+- Identity comes only from the signed-in session (`req.user`), never from request headers or bodies.
+- One API instance: the MCP endpoint and AI question rate limits are kept in memory (the sign-in limits are in the database since PR #70) and background jobs run in the API process.
+- Hosting on free tiers: Render, Vercel and Neon.
+- Demo data only in hosted environments; no key or value copied from the main project.
+
+### 3.7 Standards compliance
+
+- This SRS follows ISO/IEC/IEEE 29148:2018.
+- Accessibility target WCAG 2.2 AA (proposed).
+- The `/mcp` endpoint follows the Model Context Protocol (Streamable HTTP, stateless).
+- Production dependencies shall use only allowed licenses: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, BlueOak-1.0.0, CC0-1.0, CC-BY-4.0, Unlicense, Python-2.0, MPL-2.0 or Zlib (checked by `scripts/check-licenses.mjs` in CI).
+- PR titles follow the conventional commit form `type(scope): text`, checked in CI.
+
+### 3.8 Software system attributes
+
+| ID | Attribute | Requirement | Verified by |
+| --- | --- | --- | --- |
+| NFR-SEC-001 | Security | The API shall send helmet headers with a content security policy of `default-src 'none'` and `frame-ancestors 'none'`. | `configure-app.spec.ts` |
+| NFR-SEC-002 | Security | CI shall fail on a committed secret (gitleaks) and on a high or critical dependency advisory (`pnpm audit`). | CI jobs “Secret scan” and “Dependency audit” |
+| NFR-SEC-003 | Security | Logs shall carry account ids, never passwords, tokens or email bodies. | Code review |
+| NFR-REL-001 | Reliability | `/health/ready` shall answer 503 when the database is unreachable. | `health.controller.spec.ts` |
+| NFR-REL-002 | Reliability | Before a migration reaches production, a Neon snapshot or restore point shall exist. | Release checklist |
+| NFR-AVL-001 | Availability | The API shall be kept awake by an external ping of `/health/live`; a sleeping instance shall wake on the next request. | cron-job.org history |
+| NFR-MNT-001 | Maintainability | CI shall pass lint (0 errors), typecheck, unit and e2e tests, build, the migration guard, knip in normal and production mode, the license check and the PR title check before a merge. | Required checks on `develop` |
+| NFR-POR-001 | Portability | A developer shall set up the whole stack locally with one command (`pnpm setup:local`) and Docker. | `docs/setup.md` |
+
+### 3.9 Supporting information
+
+- 17 flow diagrams (one per module and the overall journey) in `docs/user-story-flows.md`.
+- The delivery pack: handover, runbook, production smoke checklist and demo script.
+- The production readiness checklist: the status of 62 common problems.
+
+## 4. Verification
+
+Every requirement is verified by the automated test named in its row, run in CI on every PR (unit tests and the API e2e suite on a real PostgreSQL), or by the method named there (load test, Lighthouse, code review, release checklist). A requirement counts as met only when its test passes on the release commit.
+
+### 4.1 Traceability matrix
+
+Each row names story IDs of [docs/user-story-flows.md](user-story-flows.md) and the requirements that cover them.
+
+| Stories | Requirements |
+| --- | --- |
+| AUTH-01 sign in, AUTH-04 who am I | FR-AUTH-001, FR-AUTH-002, FR-AUTH-012 |
+| AUTH-02 session renewed | FR-AUTH-003 |
+| AUTH-03 sign out | FR-AUTH-011 |
+| AUTH-05 reset link, AUTH-06 new password | FR-AUTH-007, FR-AUTH-008, FR-AUTH-011 |
+| AUTH-07 change password | FR-AUTH-005, FR-AUTH-011 |
+| AUTH-08 temporary password first | FR-AUTH-006 |
+| AUTH-09, AUTH-10 create PM and trainee accounts | FR-AUTH-009, FR-DIR-003 |
+| AUTH-11 PM resets a password | FR-AUTH-010 |
+| AUTH-12 first PM from the command line | none (operator tool) |
+| AUTH-13 rate limits | FR-AUTH-004, FR-AUTH-008, FR-JOB-006 |
+| AUTH-14 archived users and ended sessions refused | FR-AUTH-012, FR-DIR-005 |
+| AUTH-15 account notices | FR-NOT-001 |
+| AUTH-16 privacy notice | FR-PRV-001 |
+| DIR-01, DIR-02 user list and profile | FR-DIR-001, FR-LRN-007 |
+| DIR-03 edit a user | FR-DIR-003 |
+| DIR-04 to DIR-06 archive and activate | FR-DIR-005, FR-JOB-002 |
+| DIR-07 teams | FR-DIR-004 |
+| DIR-08 feedback | FR-DIR-007 |
+| DIR-09 search | FR-DIR-002 |
+| DIR-10 export | FR-DIR-008 |
+| DIR-11 skills list | none (lookup for filters) |
+| DIR-12, DIR-13 own profile | FR-DIR-006 |
+| DIR-14 peers | FR-DIR-009 |
+| SKILL-01 About you intake | FR-ASM-001 |
+| SKILL-02, SKILL-10, SKILL-17 tracker, integrity and PM reading | FR-ASM-007, FR-ASM-011, FR-ASM-012 |
+| SKILL-03, SKILL-04 configuration and question task | FR-ASM-002 |
+| SKILL-05 question set ready | FR-ASM-003, FR-ASM-004 |
+| SKILL-06 agent writes questions | FR-ASM-002, FR-MCP-007 |
+| SKILL-07, SKILL-08 timed test and saved answers | FR-ASM-005 |
+| SKILL-09 proctoring | FR-ASM-007 |
+| SKILL-11 to SKILL-13 submit, deadline sweep, grading | FR-ASM-006, FR-ASM-008, FR-ASM-011, FR-JOB-001 |
+| SKILL-14, SKILL-16 skill analysis and result | FR-ASM-009, FR-ASM-011 |
+| SKILL-15, SKILL-18 course suggestions | FR-ASM-010, FR-ASM-014, FR-ASM-015 |
+| SKILL-19, SKILL-20 retake | FR-ASM-013 |
+| SKILL-21 assessment notices | FR-NOT-001, FR-NOT-002 |
+| CRS-01, CRS-09 course list and reading | FR-CRS-006 |
+| CRS-02 to CRS-04 AI course generation | FR-CRS-001, FR-CRS-002, FR-CRS-003, FR-MCP-007 |
+| CRS-05 drafts | FR-CRS-001, FR-CRS-004 |
+| CRS-06, CRS-07 assign and unassign | FR-CRS-005, FR-CRS-006 |
+| CRS-08 delete a course | FR-CRS-007 |
+| CRS-10 course final state | FR-FIN-001 |
+| LRN-01 to LRN-04 roadmap and lessons | FR-LRN-001, FR-CRS-006 |
+| LRN-05 complete a lesson | FR-LRN-004 |
+| LRN-06 modules open in order | FR-LRN-002 |
+| LRN-07 module mastered with XP | FR-LRN-004, FR-LRN-005, FR-LRN-006, FR-GRW-011 |
+| LRN-08 PM sees a roadmap | FR-LRN-003, FR-LRN-007 |
+| PCK-01 to PCK-04, PCK-09, PCK-10 Progress Check | FR-FIN-006, FR-MCP-007 |
+| PCK-05 course final opens | FR-FIN-001 |
+| PCK-06 to PCK-08 trainee takes a check or final | FR-FIN-002, FR-FIN-003 |
+| PCK-11 PM confirms a course final | FR-FIN-004, FR-FIN-005 |
+| PCK-12 close or cancel | FR-FIN-007 |
+| SPR-01, SPR-02 sprint board and tasks | FR-SPR-001 |
+| SPR-03 carry forward | FR-SPR-002 |
+| SPR-04, SPR-05 submit and on-time XP | FR-SPR-003, FR-SPR-004 |
+| SPR-06 summary and history | FR-SPR-005 |
+| SPR-08 to SPR-10 DS sheet and export | FR-SPR-007 to FR-SPR-010 |
+| SPR-11, SPR-12 sprint reports | FR-SPR-011 |
+| ATT-01, ATT-02, ATT-12 attendance from the ERP | FR-ATT-007 |
+| ATT-03 day status rule | FR-ATT-006 |
+| ATT-04 attendance by hand | FR-ATT-004 |
+| ATT-05 to ATT-08 leave | FR-ATT-001, FR-ATT-002 |
+| ATT-09, ATT-10 corrections | FR-ATT-003 |
+| ATT-11 meetings from the Blockers column | FR-ATT-005 |
+| XP-01, XP-03 XP, level and growth | FR-GRW-005 |
+| XP-02, XP-08, XP-09 badges | FR-GRW-008, FR-GRW-009, FR-GRW-010 |
+| XP-04 PM decisions with the review multiplier | FR-GRW-003, FR-GRW-013 |
+| XP-05 manual adjustment | FR-GRW-004 |
+| XP-06, XP-07 XP rules and levels | FR-GRW-001 |
+| XP-10 streak freeze | FR-GRW-007 |
+| XP-11 XP recorded once with its first status | FR-GRW-002 |
+| XP-12 nightly streak and badge check | FR-GRW-006, FR-JOB-003 |
+| XP-13 XP notices | FR-GRW-003, FR-GRW-005 |
+| XP-14 Weekly Hackathon (Disabled) | none |
+| XP-15 daily module cap | FR-GRW-011 |
+| XP-16 streak milestone | FR-GRW-012 |
+| XP-17 engagement drop alert | FR-GRW-014, FR-JOB-003 |
+| ENG-01, ENG-03 kudos and feed | FR-ENG-001 |
+| ENG-02 kudos limits | FR-ENG-002 |
+| ENG-04 suspicious kudos | FR-ENG-003 |
+| ENG-05 to ENG-07 leaderboard | FR-ENG-004 |
+| ENG-08 to ENG-11 quests | FR-ENG-005 |
+| RPT-01, RPT-02 report data and prepare | FR-RPT-001, FR-RPT-002 |
+| RPT-03 versions | FR-RPT-003 |
+| RPT-04 publish | FR-RPT-004, FR-RPT-007 |
+| RPT-05 print | FR-RPT-005 |
+| RPT-06, RPT-07 trainee live and published reports | FR-RPT-006 |
+| POL-01 to POL-06 policy | FR-POL-001, FR-POL-002 |
+| DSH-01, DSH-02 PM dashboard | FR-DSH-002 |
+| DSH-03 trainee dashboard | FR-DSH-001 |
+| NTF-01 to NTF-03, NTF-05 notices | FR-NOT-001, FR-NOT-002 |
+| NTF-04 notice groups | FR-NOT-003 |
+| NTF-06 leave and retake notices | FR-ATT-001, FR-ASM-013 |
+| AIQ-01, AIQ-02 MCP tokens | FR-MCP-001 |
+| AIQ-03 revoke a token | FR-MCP-002 |
+| AIQ-04 list tasks | FR-MCP-003, FR-MCP-004 |
+| AIQ-05 claim with a lease | FR-MCP-005 |
+| AIQ-06 task context | FR-MCP-006 |
+| AIQ-07 save a checked result | FR-MCP-007, FR-MCP-008 |
+| AIQ-08 PM AI tasks page | FR-MCP-009, NFR-USE-004 |
+| AIQ-09 retry and cancel | FR-MCP-010 |
+| AIQ-10 one open task per target | FR-MCP-011 (no LLM call on the server); the one-open-task rule has no requirement of its own yet |
+| SYS-01 jobs start with the API | FR-JOB-001, FR-JOB-004, FR-JOB-005 |
+| SYS-02 archive departed users | FR-JOB-002 |
+| SYS-03 live and ready checks | NFR-REL-001, NFR-AVL-001 |
+| SYS-04 rate-limit cleanup | FR-JOB-006 |
+| No single story (system rules) | FR-AUTH-013, FR-MCP-011, IF-001 to IF-009 |
+
+## 5. Appendices
+
+### 5.1 Assumptions and dependencies
+
+- Each PM runs an MCP client (for example Claude) with their own token, often enough that tasks finish within one 30-minute lease.
+- One API instance on Render’s free plan, kept awake by cron-job.org; the web app on Vercel; PostgreSQL on Neon’s free plan (6-hour history, one snapshot).
+- Brevo sends email, Supabase stores lesson files, and Microsoft 365 must let the Brevo mails through (currently quarantined; a request to the IT admin is drafted).
+- Hosted environments hold demo data only.
+
+### 5.2 Open issues (TBD list)
+
+- [ ] Approve or change the proposed targets in 3.3 and 3.4 (NFR-USE-001, NFR-PERF-001) and WCAG 2.2 AA as the accessibility standard, owner: Owner
+- [ ] Decide when ERP (FR-ATT-007, IF-008) and Teams attendance will be connected, owner: Owner
+- [ ] Add error tracking and alerting, and a tested database restore, before real data, owner: E11
+- [ ] Review the privacy notice (FR-PRV-001) and add a consent step, owner: Owner
+- [ ] Decide on a retention rule for archived users’ personal data, owner: Owner
+- [ ] Decide whether XP is backfilled for modules and finals finished before 26 December 2026, owner: Owner
+- [ ] Choose a LICENSE for the public repository, owner: Owner
+
+### 5.3 Change control
+
+- A change to a requirement is made in this doc as a new version, with a row in the version history and the PR that implements it.
+- A new requirement gets the next free ID in its module; a removed requirement keeps its ID retired, never reused.
+- Code that changes behaviour updates the matching requirement and its test in the same PR.
+- The Owner approves each new baseline version.
+
+### 5.4 Sign-off
+
+| Role | Name | Decision | Date |
+| --- | --- | --- | --- |
+| Owner |  |  |  |
+| Author (E11, DevOps and team lead) | ISFAK | Submitted for review | 2026-12-26 |
