@@ -76,11 +76,11 @@ users come from the token, never from the file or the rows.
 
 | Route | What it does |
 | --- | --- |
-| `POST /auth/accounts/imports/preview` | Multipart, field `file` (.xlsx or .csv, at most 5 MB). Reads the file, matches the headings, checks every row and answers `200` with `{ columns, rows, summary }`. Nothing is saved. |
-| `POST /auth/accounts/imports` | JSON `{ rows: [...] }` (at least one row; this route alone accepts up to 5 MB of JSON). Checks every row again. If any row has a problem: `400` with `{ rows: [{ rowNumber, errors }] }` and nothing is written. Otherwise all rows are saved in one transaction (new users are created like Add user, existing users are updated, an empty cell keeps the saved value) and the answer is `201` with `{ created, updated, emailNotSent }`. Rate limit `account-provision`, shared with Add user. |
+| `POST /auth/accounts/imports/preview` | Multipart, field `file` (.xlsx or .csv, at most 5 MB) and an optional field `userType`. Reads the file, matches the headings, checks every row and answers `200` with `{ columns, rows, summary }` (each row has `errors`, `warnings` and the fields that got a default), and `missing` (the active users of that type who are not in the file) when `userType` is given. Nothing is saved. |
+| `POST /auth/accounts/imports` | JSON `{ rows: [...], userType?, archive? }` (at least one row; this route alone accepts up to 5 MB of JSON; a row may carry `decision: 'skip'`). Checks every row again. If any new row has an error: `400` with `{ rows: [{ rowNumber, errors }] }` and nothing is written. Otherwise all rows are saved in one transaction (new users are created like Add user, with a default for an empty position, attendance mode or onboarding date; existing users are updated, an empty cell keeps the saved value; the users in `archive` are archived with the same writes as Archive user) and the answer is `201` with `{ created, updated, skipped, archived, emailNotSent }`. Rate limit `account-provision`, shared with Add user. |
 
 Each new user gets the Add user account email with a temporary password made by the server. The password is never returned, logged or put in an error;
-a failed mail never undoes the save and is listed in `emailNotSent`. The decision is in [ADR-0017](../../../../../docs/adr/0017-user-upload-in-two-steps.md).
+a failed mail never undoes the save and is listed in `emailNotSent`. The decisions are in [ADR-0017](../../../../../docs/adr/0017-user-upload-in-two-steps.md) (two steps, all or nothing) and [ADR-0018](../../../../../docs/adr/0018-monthly-user-upload.md) (the monthly sync). The archive of a user chosen in the upload is the plain function `archiveUserInTransaction` of the directory module (`directory/user-archive-write.ts`), called with the upload's transaction client: Directory imports Identity, so Identity cannot import a Directory service.
 
 ## Password recovery
 

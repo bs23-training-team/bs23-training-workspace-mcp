@@ -43,6 +43,12 @@ and `managedByYou` is always `true`. A user or team of another workspace is "not
   departure date has passed. A PM archives a user by hand with `POST /directory/users/:userId/archive` (a reason and a note
   are required; an archived user cannot sign in, by E01's `isUserInactive`). Both set `archivedAt`; nothing is deleted. A PM brings a user back
   with Edit user or `POST /directory/users/:userId/activate`; a departure date after today is needed when the old one has passed.
+- The write of an archive is the plain function `archiveUserInTransaction` in `user-archive-write.ts` (with `checkArchiveInput`). `UserArchiveService`
+  calls it for one user by hand, and the user upload of `identity/user-import` calls it with its own transaction client for the users a PM chose
+  to archive, so both write the same date and the same history line. Directory keeps the code and its tests (`user-archive-write.spec.ts`); see
+  `docs/adr/0018-monthly-user-upload.md`.
+- `User.autoFilledFields` lists the fields (`position`, `attendanceMode`, `onboardDate`) that a user upload filled with a default. All Users and the
+  profile return it (the web can mark the user "Incomplete"); Edit user (`PUT /directory/users/:userId`) empties it; Activate and Add user do not set it.
 - The archive and activate lines are saved in the RND feedback history, starting with `[System] `. All Users and the feedback
   box skip them when they show the latest feedback of the PM.
 - Central R&D details (`expertise`, `billType`, `nonBilledSince`, `sbu`, `plannedStatus`, `experience`, `notes` on `User`; the web names them

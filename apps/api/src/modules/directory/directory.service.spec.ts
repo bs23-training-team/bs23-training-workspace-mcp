@@ -27,6 +27,7 @@ describe('DirectoryService.listUsers', () => {
     plannedStatus: null,
     experience: null,
     notes: null,
+    autoFilledFields: [],
     userSkills: [{ skill: { name: 'SQL' } }, { skill: { name: 'React' } }],
     feedbackVersions: [{ text: 'Good progress.' }],
     ...over,
@@ -78,8 +79,16 @@ describe('DirectoryService.listUsers', () => {
         durationDays: null,
         experience: null,
         notes: null,
+        autoFilledFields: [],
       },
     ]);
+  });
+
+  it('lists the fields a user upload filled with a default (the incomplete mark), and asks the database for them', async () => {
+    prisma.user.findMany.mockResolvedValue([row({ autoFilledFields: ['position', 'onboardDate'] })]);
+    const [item] = (await service.listUsers(PM, {})).items;
+    expect(item!.autoFilledFields).toEqual(['position', 'onboardDate']);
+    expect(prisma.user.findMany.mock.calls[0][0].select.autoFilledFields).toBe(true);
   });
 
   describe('Central R&D details', () => {

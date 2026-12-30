@@ -180,6 +180,11 @@ model User {
   experience     String?   @db.VarChar(100)
   notes          String?   @db.VarChar(2000)
 
+  // The fields a user upload filled with a default because the cell was empty or could not be read: "position" (Other), "attendanceMode"
+  // (Physical) and "onboardDate" (the upload day). The screens show such a user as "Incomplete". Edit user empties the list; a later upload
+  // that fills one of these fields with a value removes that field from it. Add user always stores an empty list. DB: CHECK, only these three values.
+  autoFilledFields String[] @default([])
+
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   pm        Pm        @relation(fields: [pmId], references: [pmId], onDelete: Restrict)
 

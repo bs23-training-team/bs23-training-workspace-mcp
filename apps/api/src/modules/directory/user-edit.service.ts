@@ -27,6 +27,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  *  - a CENTRAL_RND user may have no departure date (such a user is never archived by the nightly job); a user who stops being
  *    CENTRAL_RND needs one
  *  - the Central R&D details are optional: left out = unchanged, null = cleared
+ *  - the list of fields a user upload filled with a default (`autoFilledFields`) is emptied: the user is no longer "Incomplete"
  */
 @Injectable()
 export class UserEditService {
@@ -119,6 +120,8 @@ export class UserEditService {
           ...(minutes !== undefined && { skillAssessmentMinutes: minutes }),
           ...(marks !== undefined && { skillAssessmentMarks: marks }),
           ...centralRndColumns(details),
+          // Saving Edit user is the PM's check of the user: the fields an upload filled with a default are no longer marked "Incomplete".
+          autoFilledFields: [],
           ...(current.archivedAt && { archivedAt: null }), // a new departure date reactivates the user
         },
       });

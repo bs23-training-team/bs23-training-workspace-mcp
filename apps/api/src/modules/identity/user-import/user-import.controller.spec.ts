@@ -30,7 +30,7 @@ async function makeApp(env: Record<string, string> = {}) {
     const h = await makeHarness(env);
     const seeded = await seedAccounts(h);
     const imports = {
-        preview: vi.fn(async (_actor: unknown, _file: unknown) => ({ columns: { matched: [], unknown: [], ignored: [] }, rows: [], summary: { total: 0, create: 0, update: 0, withErrors: 0 } })),
+        preview: vi.fn(async (_actor: unknown, _file: unknown, _userType?: unknown) => ({ columns: { matched: [], unknown: [], ignored: [] }, rows: [], summary: { total: 0, create: 0, update: 0, withErrors: 0 } })),
         save: vi.fn(async (_actor: unknown, _body: unknown) => ({ created: 1, updated: 0, emailNotSent: [] })),
     };
     const moduleRef = await Test.createTestingModule({
@@ -115,6 +115,19 @@ describe('POST /auth/accounts/imports/preview', () => {
         expect(ctx.imports.preview).not.toHaveBeenCalled();
     });
 
+    it('without a user type the service gets null (today\'s behaviour); with one it gets that type; an unknown type or an empty field is not a type', async () => {
+        await attach(ctx.post('/auth/accounts/imports/preview', ctx.pm)).expect(200);
+        expect(ctx.imports.preview.mock.calls[0]![2]).toBeNull();
+        await attach(ctx.post('/auth/accounts/imports/preview', ctx.pm).field('userType', 'CENTRAL_RND')).expect(200);
+        expect(ctx.imports.preview.mock.calls[1]![2]).toBe('CENTRAL_RND');
+        await attach(ctx.post('/auth/accounts/imports/preview', ctx.pm).field('userType', '')).expect(200); // a form that sends an empty field
+        expect(ctx.imports.preview.mock.calls[2]![2]).toBeNull();
+        for (const bad of ['STUDENT', 'central_rnd', 'PM']) {
+            await attach(ctx.post('/auth/accounts/imports/preview', ctx.pm).field('userType', bad)).expect(400);
+        }
+        expect(ctx.imports.preview).toHaveBeenCalledTimes(3);
+    });
+
     it('a request with no file reaches the service with nothing, which refuses it', async () => {
         await ctx.post('/auth/accounts/imports/preview', ctx.pm).send({ rows }).expect(200);
         expect(ctx.imports.preview.mock.calls[0]![1]).toBeUndefined();
@@ -139,6 +152,7 @@ describe('POST /auth/accounts/imports', () => {
         const res = await ctx.post('/auth/accounts/imports', ctx.pm).send({ rows }).expect(201);
         expect(res.body).toEqual({ created: 1, updated: 0, emailNotSent: [] });
         expect(res.headers['cache-control']).toBe('no-store');
+        // the request of the screen on develop (PR #76): only rows. The new fields are optional and are not added when absent.
         const [actor, body] = ctx.imports.save.mock.calls[0] as unknown as [{ sub: string; workspaceId: string }, { rows: unknown[] }];
         expect(actor).toMatchObject({ sub: 'PM001', workspaceId: ctx.ws });
         expect(body.rows).toEqual(rows);
@@ -152,6 +166,33 @@ describe('POST /auth/accounts/imports', () => {
         const body = ctx.imports.save.mock.calls[0]![1] as unknown as { rows: Record<string, unknown>[]; workspaceId?: string };
         expect(body.rows[0]).toEqual(rows[0]);
         expect(body).not.toHaveProperty('workspaceId');
+    });
+
+    it('takes the new optional fields: a user type, a decision for each row, and the users to archive', async () => {
+        const archive = { userIds: ['BS3002', 'BS3003'], reason: 'LEFT_COMPANY', note: 'Not in the January list.' };
+        await ctx.post('/auth/accounts/imports', ctx.pm).send({ userType: 'CENTRAL_RND', rows: [{ ...rows[0], decision: 'skip' }, { rowNumber: 3, userId: 'BS1002', decision: 'add' }], archive }).expect(201);
+        const body = ctx.imports.save.mock.calls[0]![1] as unknown as { userType: string; rows: Record<string, unknown>[]; archive: unknown };
+        expect(body.userType).toBe('CENTRAL_RND');
+        expect(body.rows.map((r) => r.decision)).toEqual(['skip', 'add']);
+        expect(body.archive).toEqual(archive);
+    });
+
+    it('answers 400 for a user type, a decision or an archive of the wrong shape', async () => {
+        const archive = { userIds: ['BS3002'], reason: 'LEFT_COMPANY', note: 'Note.' };
+        for (const body of [
+            { userType: 'STUDENT', rows },
+            { userType: 5, rows },
+            { rows: [{ ...rows[0], decision: 'maybe' }] },
+            { rows: [{ ...rows[0], decision: 1 }] },
+            { rows, archive: 'BS3002' },
+            { rows, archive: { ...archive, userIds: 'BS3002' } },
+            { rows, archive: { ...archive, userIds: [5] } },
+            { rows, archive: { ...archive, note: 5 } },
+            { rows, archive: { ...archive, reason: 5 } },
+        ]) {
+            await ctx.post('/auth/accounts/imports', ctx.pm).send(body).expect(400);
+        }
+        expect(ctx.imports.save).not.toHaveBeenCalled();
     });
 
     it('needs at least one row, each with a row number and an Employee ID of the right type', async () => {

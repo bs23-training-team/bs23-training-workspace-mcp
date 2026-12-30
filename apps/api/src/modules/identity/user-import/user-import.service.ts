@@ -1,7 +1,9 @@
 import {
-    type UserImportPreviewResponse,
+    type ArchiveReason,
+    type UserImportMissingUser,
+    type UserImportMonthlyPreviewResponse,
+    type UserImportPreviewRow,
     type UserImportRejection,
-    type UserImportRowResult,
     type UserImportSaveRequest,
     type UserImportSaveResponse,
     type UserImportSummary,
@@ -10,8 +12,10 @@ import { BadRequestException, ConflictException, HttpException, Inject, Injectab
 import { ConfigService } from '@nestjs/config';
 
 import type { Prisma } from '../../../generated/prisma/client.js';
+import type { UserResource } from '../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
-import { newUserMailDetails, sendAccountCreatedMail } from '../account-created-mail.js';
+import { archiveUserInTransaction, checkArchiveInput } from '../../directory/user-archive-write.js';
+import { newUserMailDetails, RESOURCE_LABEL, sendAccountCreatedMail } from '../account-created-mail.js';
 import { AccountProvisioningService, type ProvisioningActor } from '../account-provisioning.service.js';
 import { recordAccountNotices, SECURITY_CATEGORY } from '../account-notices.js';
 import { orgToday } from '../account.js';
@@ -80,30 +84,37 @@ export class UserImportService {
         @Inject(AccountProvisioningService) private readonly provisioning: AccountProvisioningService,
     ) { }
 
-    async preview(actor: ProvisioningActor, file: UploadedImportFile): Promise<UserImportPreviewResponse> {
+    async preview(actor: ProvisioningActor, file: UploadedImportFile, userType: UserResource | null = null): Promise<UserImportMonthlyPreviewResponse> {
         const pm = await this.provisioning.requireActorPm(actor);
         const { columns, rows: read } = await readImportFile(file);
         const inputs: ImportRowInput[] = read.map(({ rowNumber, cells }) => ({ rowNumber, fromFile: true, ...cells, teamNames: cells.teams }));
-        const checked = checkImportRows(inputs, await this.loadContext(this.prisma, pm.workspaceId, inputs));
+        const checked = checkImportRows(inputs, await this.loadContext(this.prisma, pm.workspaceId, inputs, userType));
 
-        const rows: UserImportRowResult[] = checked.map(({ plan: _plan, ...row }) => row);
+        const rows: UserImportPreviewRow[] = checked.map(({ plan: _plan, ...row }) => row);
         const summary: UserImportSummary = {
             total: checked.length,
             create: checked.filter((row) => row.action === 'create').length,
             update: checked.filter((row) => row.action === 'update').length,
             withErrors: checked.filter((row) => row.errors.length > 0).length,
+            skip: checked.filter((row) => row.action === 'skip').length,
+            withWarnings: checked.filter((row) => row.warnings.length > 0).length,
         };
-        return { columns, rows, summary };
+        // With a user type the PM also hears who is missing from this month's file. Nothing happens to them unless the save asks.
+        const missing = userType ? await this.missingUsers(pm.workspaceId, userType, inputs) : undefined;
+        return { columns, rows, summary, ...(missing ? { missing } : {}) };
     }
 
     async save(actor: ProvisioningActor, request: UserImportSaveRequest): Promise<UserImportSaveResponse> {
         const pm = await this.provisioning.requireActorPm(actor);
         const workspaceId = pm.workspaceId;
+        const userType = request.userType ?? null;
+        const archive = this.readArchive(request, userType);
         const inputs: ImportRowInput[] = request.rows.map(({ teamIds, ...row }) => ({ ...row, fromFile: false, teamIds }));
 
         // The first check, outside the transaction: a problem here costs nothing.
-        const first = checkImportRows(inputs, await this.loadContext(this.prisma, workspaceId, inputs));
+        const first = checkImportRows(inputs, await this.loadContext(this.prisma, workspaceId, inputs, userType));
         this.refuseProblems(first);
+        if (archive) await this.refuseArchiveTargets(this.prisma, workspaceId, userType!, archive.userIds, inputs);
 
         // A temporary password for each new user, made and hashed BEFORE the transaction (scrypt is slow; the transaction stays short).
         const passwords = new Map<string, string>();
@@ -114,19 +125,21 @@ export class UserImportService {
             hashes.set(plan.userId, await hashPassword(password));
         });
 
-        let plans: RowPlan[];
+        let done: { plans: RowPlan[]; skipped: number; archived: number };
         try {
-            plans = await this.prisma.$transaction(
+            done = await this.prisma.$transaction(
                 async (tx) => {
                     await this.lockNewIds(tx, first);
                     // The same check again, now that the new IDs are locked: whatever changed since the first check stops the whole save.
-                    const again = checkImportRows(inputs, await this.loadContext(tx, workspaceId, inputs));
+                    const again = checkImportRows(inputs, await this.loadContext(tx, workspaceId, inputs, userType));
                     this.refuseChanges(first, again);
-                    const checked = again.map((row) => row.plan!);
+                    const checked = again.flatMap((row) => (row.plan ? [row.plan] : []));
 
                     await this.createUsers(tx, pm.pmId, workspaceId, checked.filter((plan): plan is CreatePlan => plan.kind === 'create'), hashes);
                     await this.updateUsers(tx, workspaceId, checked.filter((plan): plan is UpdatePlan => plan.kind === 'update'));
-                    return checked;
+                    // The same write as Archive user, in this transaction: a failure anywhere rolls back the users and the archives together.
+                    const archived = archive ? await this.archiveUsers(tx, pm.pmId, workspaceId, userType!, archive) : 0;
+                    return { plans: checked, skipped: again.filter((row) => row.action === 'skip').length, archived };
                 },
                 { timeout: TRANSACTION_TIMEOUT_MS, maxWait: TRANSACTION_MAX_WAIT_MS },
             );
@@ -134,12 +147,59 @@ export class UserImportService {
             throw this.saveFailure(error, pm.pmId, workspaceId);
         }
 
-        const created = plans.filter((plan): plan is CreatePlan => plan.kind === 'create');
-        const updated = plans.length - created.length;
-        this.logger.log(`security_event=users_imported created=${created.length} updated=${updated} by=${pm.pmId} workspace=${workspaceId}`);
+        const created = done.plans.filter((plan): plan is CreatePlan => plan.kind === 'create');
+        const updated = done.plans.length - created.length;
+        this.logger.log(
+            `security_event=users_imported created=${created.length} updated=${updated} skipped=${done.skipped} archived=${done.archived} by=${pm.pmId} workspace=${workspaceId}`,
+        );
 
         const emailNotSent = await this.sendAccountEmails(pm.pmId, created, passwords);
-        return { created: created.length, updated, emailNotSent };
+        return { created: created.length, updated, skipped: done.skipped, archived: done.archived, emailNotSent };
+    }
+
+    /** The users to archive, checked for the shape of the request: a user type is needed, and the reason and note follow Archive user. */
+    private readArchive(request: UserImportSaveRequest, userType: UserResource | null): { userIds: string[]; reason: ArchiveReason; note: string } | null {
+        const archive = request.archive;
+        const userIds = [...new Set((archive?.userIds ?? []).map(idOf).filter(Boolean))].sort();
+        if (!archive || userIds.length === 0) return null;
+        if (!userType) throw new BadRequestException('Choose the user type of the file before archiving users.');
+        return { userIds, ...checkArchiveInput(archive.reason, archive.note) };
+    }
+
+    /** 400 naming the first user that cannot be archived: a user of the file, or not an active user of this type in this workspace. */
+    private async refuseArchiveTargets(db: Db, workspaceId: string, userType: UserResource, userIds: readonly string[], rows: readonly { userId?: string | null }[]): Promise<void> {
+        const inFile = new Set(rows.map((row) => idOf(row.userId)).filter(Boolean));
+        for (const userId of userIds) {
+            if (inFile.has(userId)) throw new BadRequestException(`${userId} is in the file, so it cannot be archived.`);
+        }
+        const active = new Set<string>();
+        for (const part of chunks(userIds)) {
+            const found = await db.user.findMany({ where: { userId: { in: part }, workspaceId, resource: userType, archivedAt: null }, select: { userId: true } });
+            for (const user of found) active.add(user.userId);
+        }
+        for (const userId of userIds) {
+            if (!active.has(userId)) throw new BadRequestException(`${userId} is not an active ${RESOURCE_LABEL[userType]} user of this workspace, so it cannot be archived.`);
+        }
+    }
+
+    /** Archives each user the same way Archive user does, with the same reason and note. Returns how many. */
+    private async archiveUsers(tx: Prisma.TransactionClient, pmId: string, workspaceId: string, userType: UserResource, archive: { userIds: readonly string[]; reason: ArchiveReason; note: string }): Promise<number> {
+        const now = new Date();
+        for (const userId of archive.userIds) {
+            await archiveUserInTransaction(tx, { workspaceId, userId, authorId: pmId, reason: archive.reason, note: archive.note, now, onlyResource: userType });
+        }
+        return archive.userIds.length;
+    }
+
+    /** The active users of the PM's workspace of this type whose Employee ID is not in the file, by ID. */
+    private async missingUsers(workspaceId: string, userType: UserResource, rows: readonly { userId?: string | null }[]): Promise<UserImportMissingUser[]> {
+        const inFile = new Set(rows.map((row) => idOf(row.userId)).filter(Boolean));
+        const active = await this.prisma.user.findMany({
+            where: { workspaceId, resource: userType, archivedAt: null },
+            orderBy: { userId: 'asc' },
+            select: { userId: true, name: true, email: true, billType: true, sbu: true, nonBilledSince: true },
+        });
+        return active.filter((user) => !inFile.has(user.userId)).map((user) => ({ ...user, nonBilledSince: day(user.nonBilledSince) }));
     }
 
     /** 400 with every row that still has a problem; nothing was written. */
@@ -152,10 +212,10 @@ export class UserImportService {
 
     /** 409 naming the row when the data changed between the first check and the locked check. Nothing was written. */
     private refuseChanges(first: readonly CheckedRow[], again: readonly CheckedRow[]): void {
-        const changed = again.findIndex((row, i) => row.errors.length > 0 || row.plan?.kind !== first[i]?.plan?.kind);
+        const changed = again.findIndex((row, i) => row.errors.length > 0 || row.action !== first[i]?.action);
         if (changed === -1) return;
         const row = again[changed]!;
-        const why = row.errors[0]?.message ?? 'This ID is now used by another account.';
+        const why = row.errors[0]?.message ?? row.warnings[0]?.message ?? 'This ID is now used by another account.';
         throw new ConflictException(`Row ${row.rowNumber}: ${why} The data changed while saving, so nothing was saved. Check the file again.`);
     }
 
@@ -183,6 +243,7 @@ export class UserImportService {
                     onboardDate: plan.onboardDate,
                     departureDate: plan.departureDate,
                     ...centralRndColumns(plan.details),
+                    autoFilledFields: plan.autoFilledFields,
                     mustChangePassword: true,
                     emailVerified: true,
                 })),
@@ -292,7 +353,7 @@ export class UserImportService {
     }
 
     /** What the rows are compared with, read with a handful of queries however many rows there are. */
-    private async loadContext(db: Db, workspaceId: string, rows: readonly { userId?: string | null; email?: string | null }[]): Promise<ImportContext> {
+    private async loadContext(db: Db, workspaceId: string, rows: readonly { userId?: string | null; email?: string | null }[], userType: UserResource | null): Promise<ImportContext> {
         const ids = [...new Set(rows.map((row) => idOf(row.userId)).filter(Boolean))];
         const emails = [...new Set(rows.map((row) => emailOf(row.email)).filter(Boolean))];
 
@@ -314,6 +375,7 @@ export class UserImportService {
                     resource: true,
                     onboardDate: true,
                     departureDate: true,
+                    autoFilledFields: true,
                     ...CENTRAL_RND_SELECT,
                     memberships: { where: { leftAt: null }, select: { team: { select: { id: true, name: true } } } },
                 },
@@ -331,6 +393,6 @@ export class UserImportService {
         }
         const teams = await db.team.findMany({ where: { workspaceId, archivedAt: null }, select: { id: true, name: true } });
 
-        return { workspaceId, today: orgToday().toISOString().slice(0, 10), users, pmIds, emailOwners, teams };
+        return { workspaceId, today: orgToday().toISOString().slice(0, 10), userType, users, pmIds, emailOwners, teams };
     }
 }

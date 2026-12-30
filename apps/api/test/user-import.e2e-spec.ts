@@ -5,6 +5,9 @@
  * the one whose hash was stored, that Duration (Days) comes out of the existing list endpoint, and that a failure in the middle of
  * the transaction leaves nothing behind.
  *
+ * The second half is the MONTHLY upload of one user type (ADR-0018): a Central R&D file with only Employee ID, name and email gets defaults and
+ * an incomplete mark; a second "month" lists the users missing from the file, and a save keeps or archives them in the same transaction.
+ *
  * NOT RUN BY DEFAULT. TEST_DATABASE_URL must name a database containing "test" and E2E_CONFIRM_TEST_DB must be "yes".
  * It writes rows only inside its own two workspaces and removes them at the end. The migrations must already be applied.
  *
@@ -22,6 +25,7 @@ import { configureApp } from '../src/config/configure-app.js';
 import { DirectoryModule } from '../src/modules/directory/directory.module.js';
 import { IdentityModule } from '../src/modules/identity/identity.module.js';
 import { MailService } from '../src/modules/identity/mail.service.js';
+import { DEFAULT_POSITION_NAME } from '../src/modules/identity/user-import/row-checker.js';
 import { hashPassword, verifyPassword } from '../src/modules/identity/password.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -35,10 +39,12 @@ if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST
 const PASSWORD = `Pw-${randomBytes(6).toString('hex')}-1a`;
 
 type Cell = ExcelJS.CellValue;
+type Problem = { field: string; message: string };
 type Preview = {
   columns: { matched: { heading: string; field: string }[]; unknown: string[]; ignored: string[] };
-  rows: { rowNumber: number; action: 'create' | 'update'; values: Record<string, unknown>; current?: Record<string, unknown>; errors: { field: string; message: string }[] }[];
-  summary: { total: number; create: number; update: number; withErrors: number };
+  rows: { rowNumber: number; action: 'create' | 'update' | 'skip'; values: Record<string, unknown>; current?: Record<string, unknown>; errors: Problem[]; warnings: Problem[]; autoFilled: string[] }[];
+  summary: { total: number; create: number; update: number; withErrors: number; skip: number; withWarnings: number };
+  missing?: { userId: string; name: string; email: string; billType: string | null; sbu: string | null; nonBilledSince: string | null }[];
 };
 type Mail = { to: string; subject: string; text: string };
 
@@ -63,10 +69,11 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
   const bounce = email('bounce');
 
   // IDs of the form BS and four digits that are free in this database (the new ones, and the ones of the existing users).
+  // Never BS9000 to BS9999: `directory-central-rnd.e2e-spec.ts` picks its own IDs there at random, without asking the database, and the two files run at the same time.
   const taken = new Set<string>();
   const freeId = async () => {
     for (;;) {
-      const id = `BS${randomInt(1000, 10000)}`;
+      const id = `BS${randomInt(1000, 9000)}`;
       if (taken.has(id)) continue;
       taken.add(id);
       if (!(await prisma.user.findUnique({ where: { userId: id } })) && !(await prisma.pm.findUnique({ where: { pmId: id } }))) return id;
@@ -76,7 +83,7 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
   const freeIds = async (count: number) => {
     const picked: string[] = [];
     while (picked.length < count) {
-      const candidates = [...new Set(Array.from({ length: count * 2 }, () => `BS${randomInt(1000, 10000)}`))].filter((id) => !taken.has(id));
+      const candidates = [...new Set(Array.from({ length: count * 2 }, () => `BS${randomInt(1000, 9000)}`))].filter((id) => !taken.has(id));
       const used = new Set([
         ...(await prisma.user.findMany({ where: { userId: { in: candidates } }, select: { userId: true } })).map((u) => u.userId),
         ...(await prisma.pm.findMany({ where: { pmId: { in: candidates } }, select: { pmId: true } })).map((p) => p.pmId),
@@ -96,7 +103,7 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
   const dayShift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
   const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-  const call = (method: 'get' | 'post', path: string, token?: string) => {
+  const call = (method: 'get' | 'post' | 'put', path: string, token?: string) => {
     const r = request(app.getHttpServer())[method](path).set('X-Forwarded-For', clientIp);
     return token ? r.set('Authorization', `Bearer ${token}`) : r;
   };
@@ -112,7 +119,10 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
   const csvText = (rows: string[][]) => rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c)).join(',')).join('\n') + '\n';
   const preview = async (file: Buffer, name: string, token = pm) =>
     (await call('post', '/auth/accounts/imports/preview', token).attach('file', file, name).expect(200)).body as Preview;
-  const save = (rows: Record<string, unknown>[], token = pm) => call('post', '/auth/accounts/imports', token).send({ rows });
+  /** The preview of a file for ONE user type (the monthly upload): the type goes in a form field next to the file. */
+  const previewType = async (file: Buffer, name: string, userType: string) =>
+    (await call('post', '/auth/accounts/imports/preview', pm).field('userType', userType).attach('file', file, name).expect(200)).body as Preview;
+  const save = (rows: Record<string, unknown>[], token = pm, more: Record<string, unknown> = {}) => call('post', '/auth/accounts/imports', token).send({ rows, ...more });
   const counts = async () => ({
     users: await prisma.user.count({ where: { workspaceId } }),
     credentials: await prisma.credential.count({ where: { workspaceId } }),
@@ -197,6 +207,7 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       await clearAuthRateLimits(prisma, clientIp, [pmEmail, userEmail, email('one'), email('central')]);
       for (const ws of ids) {
         await prisma.notification.deleteMany({ where: { workspaceId: ws } });
+        await prisma.feedbackVersion.deleteMany({ where: { workspaceId: ws } });
         await prisma.authToken.deleteMany({ where: { workspaceId: ws } });
         await prisma.session.deleteMany({ where: { workspaceId: ws } });
         await prisma.credential.deleteMany({ where: { workspaceId: ws } });
@@ -257,7 +268,8 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       expect(answer.columns.unknown).toEqual(['Favourite colour']);
       expect(answer.columns.ignored).toEqual(['Duration (Days)']);
       expect(answer.columns.matched.map((m) => m.field)).toEqual(['userId', 'name', 'email', 'position', 'attendanceMode', 'resource', 'onboardDate', 'departureDate', 'teams', 'expertise', 'billType', 'nonBilledSince', 'sbu', 'plannedStatus', 'experience', 'notes']);
-      expect(answer.summary).toEqual({ total: 10, create: 8, update: 2, withErrors: 8 });
+      // Only a new user who cannot be added is an error. A row the rules skip (no ID, archived, ID of a PM or another workspace) is "skip".
+      expect(answer.summary).toEqual({ total: 10, create: 5, update: 1, withErrors: 4, skip: 4, withWarnings: 5 });
       expect(answer.rows.map((r) => r.rowNumber)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 
       const [one, central, update, badEmail, badDates, archived, pmRow, otherRow, again, noId] = answer.rows;
@@ -272,13 +284,18 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       expect(update!.current).toMatchObject({ userId: EXISTING, name: 'Test Existing', expertise: 'Keep my expertise', plannedStatus: 'Old plan', onboardDate: '2026-01-01' });
       expect((update!.current!.teams as { id: string }[]).map((t) => t.id)).toEqual([alphaId]);
       expect(badEmail!.errors).toEqual([{ field: 'email', message: 'Enter a valid email address.' }]);
-      expect(badDates!.errors.map((e) => e.field)).toEqual(['position', 'attendanceMode', 'onboardDate', 'departureDate', 'teams']);
-      expect(archived!.errors).toEqual([{ field: 'userId', message: 'This user is archived. Activate them first.' }]);
-      expect(pmRow!.errors).toEqual([{ field: 'userId', message: 'This ID is already used.' }]);
-      expect(otherRow!.errors).toEqual(pmRow!.errors);
+      // a new trainee whose departure date cannot be read is the only thing that blocks this row; everything else is a warning with a default
+      expect(badDates!.errors.map((e) => e.field)).toEqual(['departureDate']);
+      // (the departure date is also a warning: "was not understood", which is why the cell counts as empty and the row is blocked)
+      expect(badDates!.warnings.map((w) => w.field).sort()).toEqual(['attendanceMode', 'departureDate', 'onboardDate', 'position', 'teams']);
+      expect(badDates!.autoFilled).toEqual(['position', 'attendanceMode', 'onboardDate']);
+      expect(archived).toMatchObject({ action: 'skip', errors: [], warnings: [{ field: 'userId', message: 'This user is archived. Activate them first. This row is skipped.' }] });
+      expect(pmRow).toMatchObject({ action: 'skip', errors: [], warnings: [{ field: 'userId', message: 'This ID is already used. This row is skipped.' }] });
+      expect(otherRow!.warnings).toEqual(pmRow!.warnings);
       expect(JSON.stringify(otherRow)).not.toContain('Test Other Workspace');
       expect(again!.errors.map((e) => e.message)).toContain('This Employee ID is used more than once in the file.');
-      expect(noId!.errors).toEqual([{ field: 'userId', message: 'Employee ID is required.' }]);
+      expect(noId).toMatchObject({ action: 'skip', errors: [], warnings: [{ field: 'userId', message: 'Employee ID is missing. This row is skipped.' }] });
+      expect(answer.missing).toBeUndefined(); // no user type chosen: the answer is the one the screen of PR #76 reads
 
       expect(await counts()).toEqual(before);
       expect(mails).toEqual([]);
@@ -294,7 +311,7 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
         ])),
       ]);
       const answer = await preview(csv, 'users.csv');
-      expect(answer.summary).toEqual({ total: 2, create: 1, update: 1, withErrors: 0 });
+      expect(answer.summary).toEqual({ total: 2, create: 1, update: 1, withErrors: 0, skip: 0, withWarnings: 0 });
       expect(answer.rows[0]!.values).toMatchObject({ position: 'QA', resource: 'SBU', onboardDate: '2026-12-01', experience: '3.50', notes: 'line one\nline two, "quoted"' });
       expect(answer.rows[1]!.errors).toEqual([]);
     });
@@ -336,7 +353,7 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       ];
       const before = await counts();
       const res = await save(rows).expect(201);
-      expect(res.body).toEqual({ created: 3, updated: 1, emailNotSent: [{ userId: NEW_BOUNCE, name: 'Test User Bounce' }] });
+      expect(res.body).toEqual({ created: 3, updated: 1, skipped: 0, archived: 0, emailNotSent: [{ userId: NEW_BOUNCE, name: 'Test User Bounce' }] });
       expect(JSON.stringify(res.body)).not.toMatch(/password|hash/i);
       expect(res.headers['cache-control']).toBe('no-store');
 
@@ -345,6 +362,7 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       expect(one).toMatchObject({ workspaceId, pmId, name: 'Test User One', email: email('one'), position: 'FULLSTACK', attendanceMode: 'ONLINE', resource: 'TRAINEE', mustChangePassword: true, emailVerified: true, archivedAt: null, expertise: 'Node.js', plannedStatus: 'Next project', experience: '3.5', notes: '=1+1' });
       expect(one.onboardDate.toISOString().slice(0, 10)).toBe('2026-12-01');
       expect(one.departureDate!.toISOString().slice(0, 10)).toBe(future);
+      expect(one.autoFilledFields).toEqual([]); // every cell was filled: nothing got a default
       const central = await prisma.user.findUniqueOrThrow({ where: { userId: NEW_CENTRAL } });
       expect(central).toMatchObject({ resource: 'CENTRAL_RND', departureDate: null, plannedStatus: 'Continues' });
 
@@ -400,22 +418,36 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
         { rowNumber: 2, userId: NEW_ONE, plannedStatus: 'Second plan', name: 'Test User One Renamed' },
         { rowNumber: 3, userId: NEW_CENTRAL, notes: 'A note' },
       ]).expect(201);
-      expect(res.body).toEqual({ created: 0, updated: 2, emailNotSent: [] });
+      expect(res.body).toEqual({ created: 0, updated: 2, skipped: 0, archived: 0, emailNotSent: [] });
       expect(await counts()).toEqual(before);
       expect(mails).toEqual([]);
       expect(await prisma.user.findUniqueOrThrow({ where: { userId: NEW_ONE } })).toMatchObject({ name: 'Test User One Renamed', plannedStatus: 'Second plan', expertise: 'Node.js', notes: '=1+1' });
       expect((await prisma.user.findUniqueOrThrow({ where: { userId: NEW_CENTRAL } })).notes).toBe('A note');
     });
 
-    it('applies the rules of Edit user to an update: the departure date and the email', async () => {
-      const res = await save([
-        { rowNumber: 2, userId: EXISTING, departureDate: '2026-01-01' },
+    it('applies the rules of Edit user to an update, but a value that breaks one is a WARNING: it is not applied, the rest of the row is, and the save goes on', async () => {
+      const rows = [
+        { rowNumber: 2, userId: EXISTING, departureDate: '2026-01-01', notes: 'Saved note' },
         { rowNumber: 3, userId: NEW_ONE, email: email('central') },
-      ]).expect(400);
-      expect(res.body.rows).toEqual([
-        { rowNumber: 2, errors: [{ field: 'departureDate', message: 'The departure date must be after the onboarding date.' }] },
-        { rowNumber: 3, errors: [{ field: 'email', message: 'Email is already used by another account.' }] },
-      ]);
+      ];
+      // the preview says which values will not be applied
+      const csv = Buffer.from(csvText([
+        ['Employee ID', 'Departure Date', 'Note', 'Email'],
+        [EXISTING, '01/01/2026', 'Saved note', ''],
+        [NEW_ONE, '', '', email('central')],
+      ]));
+      const answer = await preview(csv, 'users.csv');
+      expect(answer.rows.map((r) => r.action)).toEqual(['update', 'update']);
+      expect(answer.rows.map((r) => r.errors)).toEqual([[], []]);
+      expect(answer.rows[0]!.warnings).toEqual([{ field: 'departureDate', message: 'The departure date must be after the onboarding date. The departure date was not changed.' }]);
+      expect(answer.rows[1]!.warnings).toEqual([{ field: 'email', message: 'Email is already used by another account. The current email was kept.' }]);
+
+      const res = await save(rows).expect(201);
+      expect(res.body).toEqual({ created: 0, updated: 2, skipped: 0, archived: 0, emailNotSent: [] });
+      const existing = await prisma.user.findUniqueOrThrow({ where: { userId: EXISTING } });
+      expect(existing.departureDate!.toISOString().slice(0, 10)).toBe('2027-12-31'); // kept
+      expect(existing.notes).toBe('Saved note'); // the value that was fine was applied
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: NEW_ONE } })).email).toBe(email('one')); // kept
     });
 
     it('rolls the whole save back when a write fails in the middle of the transaction', async () => {
@@ -440,10 +472,259 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       expect(await prisma.user.findUniqueOrThrow({ where: { userId: id } })).toMatchObject({ workspaceId, pmId });
     });
 
-    it('does not leak a user of another workspace, or touch it', async () => {
-      const res = await save([{ rowNumber: 2, userId: OTHER_WS, name: 'Test Overwrite' }]).expect(400);
-      expect(res.body.rows).toEqual([{ rowNumber: 2, errors: [{ field: 'userId', message: 'This ID is already used.' }] }]);
+    it('does not leak a user of another workspace, or touch it: the row is skipped, with the same reason as the ID of a PM', async () => {
+      const res = await save([{ rowNumber: 2, userId: OTHER_WS, name: 'Test Overwrite' }, { rowNumber: 3, userId: PM_ID, name: 'Test Overwrite PM' }]).expect(201);
+      expect(res.body).toEqual({ created: 0, updated: 0, skipped: 2, archived: 0, emailNotSent: [] });
       expect((await prisma.user.findUniqueOrThrow({ where: { userId: OTHER_WS } })).name).toBe('Test Other Workspace');
+      expect((await prisma.pm.findUniqueOrThrow({ where: { pmId: PM_ID } })).name).toBe('Test PM Two');
+      const csv = Buffer.from(csvText([['Employee ID', 'Employee Name'], [OTHER_WS, 'Test Overwrite']]));
+      const answer = await preview(csv, 'users.csv');
+      expect(answer.rows[0]).toMatchObject({ action: 'skip', warnings: [{ field: 'userId', message: 'This ID is already used. This row is skipped.' }] });
+      expect(JSON.stringify(answer)).not.toContain('Test Other Workspace');
+    });
+  });
+
+  // The monthly upload (ADR-0018): one user type, a file that may have only Employee ID, name and email, defaults for what is empty,
+  // and the users missing from the file kept or archived in the same all-or-nothing save. The tests of this block follow one story.
+  describe('the monthly upload of one user type (Central R&D)', () => {
+    const today = dhakaToday();
+    const RND_HEAD = ['Employee ID', 'Employee Name', 'Email', 'Expertise', 'Bill Type', 'Non-Billed Date', 'SBU', 'Planned Status', 'Yrs of Experience', 'Note'];
+    let A: string, B: string, C: string;
+    const activeRnd = async () =>
+      (await prisma.user.findMany({ where: { workspaceId, resource: 'CENTRAL_RND', archivedAt: null }, select: { userId: true } })).map((u) => u.userId).sort();
+    const rndRow = (rowNumber: number, userId: string, tag: string, more: Record<string, unknown> = {}) => ({ rowNumber, userId, name: `Test Rnd ${tag}`, email: email(`rnd${tag.toLowerCase()}`), ...more });
+    const rndFile = (rows: string[][]) => Buffer.from(csvText([RND_HEAD, ...rows]));
+    const historyOf = (userId: string) => prisma.feedbackVersion.findMany({ where: { userId }, orderBy: { version: 'asc' } });
+    const profile = async (userId: string) => (await call('get', `/directory/users/${userId}`, pm).expect(200)).body as { autoFilledFields: string[]; position: string; attendanceMode: string };
+
+    beforeAll(async () => {
+      [A, B, C] = await freeIds(3);
+    });
+
+    it('previews a file with only Employee ID, name, email and the Central R&D columns: no error, a default for every empty cell, and nothing saved', async () => {
+      const before = await counts();
+      const file = rndFile([
+        [A, 'Test Rnd A', email('rnda'), 'Node.js', 'Billed', '', 'SBU 7', 'Continues', '3', 'First note'],
+        [B, 'Test Rnd B', email('rndb'), 'SQL', 'Non-billed', ddmmyyyy(dayShift(today, -16)), '', 'Next project', '', ''],
+        [C, 'Test Rnd C', email('rndc'), '', 'Billed', '', 'SBU 7', '', '', ''],
+      ]);
+      const answer = await previewType(file, 'central-rnd.csv', 'CENTRAL_RND');
+      expect(answer.summary).toEqual({ total: 3, create: 3, update: 0, withErrors: 0, skip: 0, withWarnings: 0 });
+      for (const row of answer.rows) {
+        expect(row).toMatchObject({ action: 'create', errors: [], warnings: [], autoFilled: ['position', 'attendanceMode', 'onboardDate'] });
+      }
+      expect(await counts()).toEqual(before);
+      expect(mails).toEqual([]);
+    });
+
+    it('a Central R&D upload lists the ACTIVE Central R&D users of this workspace who are not in the file: never a trainee, an archived user or another workspace', async () => {
+      const answer = await previewType(rndFile([[A, 'Test Rnd A', email('rnda'), '', '', '', '', '', '', '']]), 'central-rnd.csv', 'CENTRAL_RND');
+      const listed = answer.missing!.map((m) => m.userId);
+      expect(listed).toEqual((await activeRnd()).filter((id) => id !== A)); // by Employee ID, and only these
+      expect(listed).toContain(CENTRAL_EXISTING);
+      expect(listed).toContain(NEW_CENTRAL);
+      for (const never of [traineeId, EXISTING, NEW_ONE, ARCHIVED, OTHER_WS]) expect(listed).not.toContain(never);
+      expect(answer.missing!.find((m) => m.userId === CENTRAL_EXISTING)).toEqual({ userId: CENTRAL_EXISTING, name: 'Test Central Existing', email: `${CENTRAL_EXISTING.toLowerCase()}.${run}@example.test`, billType: null, sbu: null, nonBilledSince: null });
+    });
+
+    it('a trainee upload is the other way round: its missing list has trainees only, never a Central R&D user', async () => {
+      const answer = await previewType(Buffer.from(csvText([['Employee ID', 'Employee Name'], [EXISTING, 'Test Existing']])), 'trainees.csv', 'TRAINEE');
+      const listed = answer.missing!.map((m) => m.userId);
+      expect(listed).toContain(traineeId);
+      expect(listed).not.toContain(EXISTING);
+      for (const never of [CENTRAL_EXISTING, NEW_CENTRAL, ARCHIVED, OTHER_WS]) expect(listed).not.toContain(never);
+      expect(listed.every((id) => !id.startsWith('BS-') || id === traineeId)).toBe(true);
+    });
+
+    it('saves the first month: the users are created with the defaults, marked incomplete, and get their email', async () => {
+      const res = await save(
+        [
+          rndRow(2, A, 'A', { expertise: 'Node.js', billType: 'Billed', sbu: 'SBU 7', plannedStatus: 'Continues', experience: '3', notes: 'First note' }),
+          rndRow(3, B, 'B', { expertise: 'SQL', billType: 'Non-billed', nonBilledSince: dayShift(today, -16), plannedStatus: 'Next project' }),
+          rndRow(4, C, 'C', { billType: 'Billed', sbu: 'SBU 7' }),
+        ],
+        pm,
+        { userType: 'CENTRAL_RND' },
+      ).expect(201);
+      expect(res.body).toEqual({ created: 3, updated: 0, skipped: 0, archived: 0, emailNotSent: [] });
+      expect(mails.map((m) => m.to).sort()).toEqual([email('rnda'), email('rndb'), email('rndc')]);
+
+      const a = await prisma.user.findUniqueOrThrow({ where: { userId: A } });
+      expect(a).toMatchObject({
+        workspaceId, pmId, resource: 'CENTRAL_RND', position: 'OTHER', customPosition: DEFAULT_POSITION_NAME, attendanceMode: 'PHYSICAL',
+        departureDate: null, mustChangePassword: true, archivedAt: null, expertise: 'Node.js', billType: 'Billed', sbu: 'SBU 7',
+      });
+      expect(a.onboardDate.toISOString().slice(0, 10)).toBe(today);
+      expect(a.autoFilledFields).toEqual(['position', 'attendanceMode', 'onboardDate']);
+      expect(await prisma.credential.count({ where: { userId: { in: [A, B, C] } } })).toBe(3);
+      expect(await historyOf(A)).toEqual([]);
+    });
+
+    it('the list and the profile say which fields got a default; a user nobody uploaded has none', async () => {
+      const list = (await call('get', '/directory/users?resource=CENTRAL_RND&pageSize=50', pm).expect(200)).body as { items: { userId: string; autoFilledFields: string[] }[] };
+      expect(list.items.find((i) => i.userId === A)!.autoFilledFields).toEqual(['position', 'attendanceMode', 'onboardDate']);
+      expect(list.items.find((i) => i.userId === CENTRAL_EXISTING)!.autoFilledFields).toEqual([]);
+      expect((await profile(B)).autoFilledFields).toEqual(['position', 'attendanceMode', 'onboardDate']);
+      expect((await profile(CENTRAL_EXISTING)).autoFilledFields).toEqual([]);
+    });
+
+    it('the second month: a file without one of them lists them as missing, and looking changes nothing', async () => {
+      const file = rndFile([
+        [A, '', '', '', '', '', '', 'January plan', '', ''],
+        [B, '', '', '', '', '', '', '', '', ''],
+      ]);
+      const answer = await previewType(file, 'central-rnd-january.csv', 'CENTRAL_RND');
+      expect(answer.summary).toMatchObject({ total: 2, create: 0, update: 2, withErrors: 0 });
+      expect(answer.rows[0]!.current).toMatchObject({ userId: A, autoFilledFields: ['position', 'attendanceMode', 'onboardDate'] });
+      const listed = answer.missing!.map((m) => m.userId);
+      expect(listed).toContain(C);
+      expect(listed).not.toContain(A);
+      expect(listed).not.toContain(B);
+      expect(answer.missing!.find((m) => m.userId === C)).toEqual({ userId: C, name: 'Test Rnd C', email: email('rndc'), billType: 'Billed', sbu: 'SBU 7', nonBilledSince: null });
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: C } })).archivedAt).toBeNull();
+    });
+
+    it('a save that does not ask keeps the missing users: they stay active, with no history', async () => {
+      const res = await save([{ rowNumber: 2, userId: A, plannedStatus: 'January plan' }, { rowNumber: 3, userId: B }], pm, { userType: 'CENTRAL_RND' }).expect(201);
+      expect(res.body).toEqual({ created: 0, updated: 2, skipped: 0, archived: 0, emailNotSent: [] });
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: C } })).archivedAt).toBeNull();
+      expect(await historyOf(C)).toEqual([]);
+      expect(await activeRnd()).toContain(C);
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: A } })).plannedStatus).toBe('January plan');
+    });
+
+    it('refuses to archive a user of another type, a user in the file, an archived user, one that does not exist, and a request without a reason, a note or the user type: 400, nothing saved', async () => {
+      const before = await counts();
+      const archive = (userIds: string[], more: Record<string, unknown> = {}) => ({ archive: { userIds, reason: 'LEFT_COMPANY', note: 'Not in the file.', ...more }, userType: 'CENTRAL_RND' });
+      const rows = [{ rowNumber: 2, userId: A, plannedStatus: 'Should not be saved' }];
+      const cases: [string, Record<string, unknown>, string][] = [
+        ['a trainee', archive([traineeId]), `${traineeId} is not an active Central RND user of this workspace, so it cannot be archived.`],
+        ['a user in the file', archive([A]), `${A} is in the file, so it cannot be archived.`],
+        ['an archived user', archive([ARCHIVED]), `${ARCHIVED} is not an active Central RND user of this workspace, so it cannot be archived.`],
+        ['a user of another workspace', archive([OTHER_WS]), `${OTHER_WS} is not an active Central RND user of this workspace, so it cannot be archived.`],
+        ['no note', archive([C], { note: '  ' }), 'Write a note: why is this user archived?'],
+        ['no reason', archive([C], { reason: undefined }), 'Choose a reason.'],
+        ['a reason that is not in the list', archive([C], { reason: 'BORED' }), 'Choose a reason.'],
+        ['no user type', { archive: { userIds: [C], reason: 'LEFT_COMPANY', note: 'Not in the file.' } }, 'Choose the user type of the file before archiving users.'],
+      ];
+      for (const [name, body, message] of cases) {
+        const res = await call('post', '/auth/accounts/imports', pm).send({ rows, ...body });
+        expect([name, res.status, res.body.message]).toEqual([name, 400, message]);
+      }
+      expect(await counts()).toEqual(before);
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: C } })).archivedAt).toBeNull();
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: A } })).plannedStatus).toBe('January plan');
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: traineeId } })).archivedAt).toBeNull();
+    });
+
+    it('rolls the archive back with everything else when the save fails in the middle: nobody is archived, no history is written', async () => {
+      const res = await save(
+        [{ rowNumber: 2, userId: A, plannedStatus: 'Breaks\u0000the update' }],
+        pm,
+        { userType: 'CENTRAL_RND', archive: { userIds: [C], reason: 'LEFT_COMPANY', note: 'Not in the file.' } },
+      );
+      expect(res.status).toBe(500);
+      expect(res.body.message).toBe('The upload could not be saved. Nothing was saved.');
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: C } })).archivedAt).toBeNull();
+      expect(await historyOf(C)).toEqual([]);
+    });
+
+    it('a row with a problem stops the archive too: 400 with the rows, nobody is archived', async () => {
+      const res = await save(
+        [rndRow(2, await freeId(), 'Bad', { email: 'broken' })],
+        pm,
+        { userType: 'CENTRAL_RND', archive: { userIds: [C], reason: 'LEFT_COMPANY', note: 'Not in the file.' } },
+      ).expect(400);
+      expect(res.body.rows).toHaveLength(1);
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: C } })).archivedAt).toBeNull();
+    });
+
+    it('archives the users the PM chose, with the same writes as Archive user (the date and a history row), in the same save as the rows', async () => {
+      const res = await save(
+        [{ rowNumber: 2, userId: A, plannedStatus: 'February plan' }, { rowNumber: 3, userId: B }],
+        pm,
+        { userType: 'CENTRAL_RND', archive: { userIds: [C], reason: 'LEFT_COMPANY', note: ' Not in the February list. ' } },
+      ).expect(201);
+      expect(res.body).toEqual({ created: 0, updated: 2, skipped: 0, archived: 1, emailNotSent: [] });
+      const c = await prisma.user.findUniqueOrThrow({ where: { userId: C } });
+      expect(c.archivedAt).not.toBeNull();
+      expect(await historyOf(C)).toMatchObject([{ workspaceId, userId: C, authorId: pmId, version: 1, text: '[System] Archived - Left the company. Not in the February list.' }]);
+      // the user is gone from the list, the others stay, and the identity rows are not touched
+      expect(await activeRnd()).not.toContain(C);
+      expect(await activeRnd()).toEqual(expect.arrayContaining([A, B]));
+      expect(await prisma.credential.count({ where: { userId: C } })).toBe(1);
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: A } })).plannedStatus).toBe('February plan');
+      // and an archived user is not in the next month's missing list
+      const next = await previewType(rndFile([[A, '', '', '', '', '', '', '', '', '']]), 'central-rnd-march.csv', 'CENTRAL_RND');
+      expect(next.missing!.map((m) => m.userId)).not.toContain(C);
+    });
+
+    it('archiving the same user again is a 400 (it is no longer an active user), and the history keeps one row', async () => {
+      const res = await save([{ rowNumber: 2, userId: A }], pm, { userType: 'CENTRAL_RND', archive: { userIds: [C], reason: 'OTHER', note: 'Again.' } }).expect(400);
+      expect(res.body.message).toBe(`${C} is not an active Central RND user of this workspace, so it cannot be archived.`);
+      expect(await historyOf(C)).toHaveLength(1);
+    });
+
+    it('a row the PM skips is not checked and not saved, and the rest of the file is', async () => {
+      const [D, E, F] = await freeIds(3);
+      const res = await save(
+        [
+          rndRow(2, D, 'D', { decision: 'skip' }),
+          rndRow(3, E, 'E', { email: 'broken', decision: 'skip' }), // would block the save if it were added
+          rndRow(4, F, 'F', { decision: 'add' }),
+        ],
+        pm,
+        { userType: 'CENTRAL_RND' },
+      ).expect(201);
+      expect(res.body).toEqual({ created: 1, updated: 0, skipped: 2, archived: 0, emailNotSent: [] });
+      expect(await prisma.user.findUnique({ where: { userId: D } })).toBeNull();
+      expect(await prisma.user.findUnique({ where: { userId: E } })).toBeNull();
+      expect(await prisma.user.findUnique({ where: { userId: F } })).not.toBeNull();
+      expect(mails.map((m) => m.to)).toEqual([email('rndf')]);
+    });
+
+    it('without a user type an empty cell is a trainee with defaults, who still needs a departure date', async () => {
+      const [G, H] = await freeIds(2);
+      const blocked = await save([{ rowNumber: 2, userId: G, name: 'Test Plain G', email: email('plainG') }]).expect(400);
+      expect(blocked.body.rows).toEqual([{ rowNumber: 2, errors: [{ field: 'departureDate', message: expect.stringContaining('Departure date') }] }]);
+      const res = await save([{ rowNumber: 2, userId: H, name: 'Test Plain H', email: email('plainH'), departureDate: dayShift(today, 90) }]).expect(201);
+      expect(res.body).toMatchObject({ created: 1 });
+      expect(await prisma.user.findUniqueOrThrow({ where: { userId: H } })).toMatchObject({ resource: 'TRAINEE', position: 'OTHER', customPosition: DEFAULT_POSITION_NAME, attendanceMode: 'PHYSICAL', autoFilledFields: ['position', 'attendanceMode', 'onboardDate'] });
+      expect(await prisma.user.findUnique({ where: { userId: G } })).toBeNull();
+    });
+
+    it('a later upload that fills a defaulted field takes it off the list; an empty cell never clears it, and the other fields stay marked', async () => {
+      // B was created with all three defaults; this month's file tells the attendance mode (and nothing else)
+      await save([{ rowNumber: 2, userId: B, attendanceMode: 'ONLINE' }], pm, { userType: 'CENTRAL_RND' }).expect(201);
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: B } })).attendanceMode).toBe('ONLINE');
+      expect((await profile(B)).autoFilledFields).toEqual(['position', 'onboardDate']);
+      // an empty cell changes nothing: the user is still marked
+      await save([{ rowNumber: 2, userId: B, attendanceMode: '', onboardDate: null }], pm, { userType: 'CENTRAL_RND' }).expect(201);
+      expect((await profile(B)).autoFilledFields).toEqual(['position', 'onboardDate']);
+    });
+
+    it('Edit user empties the list (the PM has now checked the user), and the screens show it', async () => {
+      expect((await profile(A)).autoFilledFields).toEqual(['position', 'attendanceMode', 'onboardDate']);
+      await call('put', `/directory/users/${A}`, pm)
+        .send({ name: 'Test Rnd A', email: email('rnda'), position: 'BACKEND', resource: 'CENTRAL_RND', attendanceMode: 'ONLINE', onboardDate: '2026-12-01', departureDate: null, teamIds: [alphaId] })
+        .expect(200);
+      const edited = await prisma.user.findUniqueOrThrow({ where: { userId: A } });
+      expect(edited).toMatchObject({ position: 'BACKEND', customPosition: null, attendanceMode: 'ONLINE', autoFilledFields: [] });
+      expect((await profile(A)).autoFilledFields).toEqual([]);
+      const list = (await call('get', '/directory/users?resource=CENTRAL_RND&pageSize=50', pm).expect(200)).body as { items: { userId: string; autoFilledFields: string[] }[] };
+      expect(list.items.find((i) => i.userId === A)!.autoFilledFields).toEqual([]);
+      expect(list.items.find((i) => i.userId === B)!.autoFilledFields).toEqual(['position', 'onboardDate']); // not edited: still marked
+    });
+
+    it('the request and the answer of the screen on develop (PR #76) still work: rows only in, the three old fields out', async () => {
+      const id = await freeId();
+      const csv = Buffer.from(csvText([['Employee ID', 'Employee Name', 'Email', 'Position', 'Attendance Mode', 'User Type', 'Onboarding Date', 'Departure Date'], [id, 'Test Old Screen', email('old'), 'Backend', 'Online', 'Trainee', '2026-12-01', dayShift(today, 200)]]));
+      const answer = await preview(csv, 'old.csv');
+      expect(Object.keys(answer).sort()).toEqual(['columns', 'rows', 'summary']); // no user type: no missing list
+      const res = await call('post', '/auth/accounts/imports', pm).send({ rows: [{ rowNumber: 2, userId: id, name: 'Test Old Screen', email: email('old'), position: 'BACKEND', attendanceMode: 'ONLINE', resource: 'TRAINEE', onboardDate: '2026-12-01', departureDate: dayShift(today, 200) }] }).expect(201);
+      expect(res.body).toMatchObject({ created: 1, updated: 0, emailNotSent: [] });
+      expect(res.body).toEqual({ created: 1, updated: 0, skipped: 0, archived: 0, emailNotSent: [] }); // only gained fields
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: id } })).autoFilledFields).toEqual([]);
     });
   });
 
@@ -472,7 +753,7 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
 
       const res = await save(rows).expect(201);
 
-      expect(res.body).toEqual({ created: count, updated: 0, emailNotSent: [] });
+      expect(res.body).toEqual({ created: count, updated: 0, skipped: 0, archived: 0, emailNotSent: [] });
       const after = await counts();
       expect(after.users - before.users).toBe(count);
       expect(after.credentials - before.credentials).toBe(count);
@@ -490,7 +771,8 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       // the same path with something added to it is not the upload route either
       await call('post', '/auth/accounts/imports/preview', pm).send({ rows: [{ rowNumber: 2, userId: big }] }).expect(413);
       // and on the upload route itself the limit is its own: 5 MB
-      await save([{ rowNumber: 2, userId: 'BS1001', notes: 'a'.repeat(150 * 1024) }]).expect(400);
+      // (a new user with no name, email or departure date is not complete, so this is a 400 of the checker, not of the body limit)
+      await save([{ rowNumber: 2, userId: await freeId(), notes: 'a'.repeat(150 * 1024) }]).expect(400);
 
       expect(await counts()).toEqual(before);
     });

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   SYSTEM_FEEDBACK_PREFIX,
+  type AutoFilledField,
   type CentralRndValuesResponse,
   type UserListItem,
   type UserListQuery,
@@ -74,6 +75,7 @@ export class DirectoryService {
         resource: true,
         onboardDate: true,
         departureDate: true,
+        autoFilledFields: true,
         ...CENTRAL_RND_SELECT,
         userSkills: { select: { skill: { select: { name: true } } } },
         feedbackVersions: {
@@ -100,6 +102,7 @@ export class DirectoryService {
       departureDate: row.departureDate ? toDateOnly(row.departureDate) : null,
       latestFeedback: row.feedbackVersions[0]?.text ?? null,
       managedByYou: true,
+      autoFilledFields: row.autoFilledFields as AutoFilledField[],
       ...centralRndOf(row, now),
     }));
 

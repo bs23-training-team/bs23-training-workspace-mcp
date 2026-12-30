@@ -1,5 +1,6 @@
 // Owner: E02. Types of the user profile (GET /directory/users/:userId).
 
+import type { AutoFilledField } from './auto-filled.js';
 import type { CentralRndDetailsResponse } from './central-rnd.js';
 import type { Position, UserResource } from './index.js';
 
@@ -50,4 +51,6 @@ export interface UserProfileResponse extends CentralRndDetailsResponse {
   managedByYou: boolean;
   /** Feedback history, newest first. Every PM of the workspace sees it. */
   feedback: FeedbackVersionItem[];
+  /** The fields that got a default in a user upload (the user is "Incomplete" while this is not empty). Always sent by the API. */
+  autoFilledFields?: AutoFilledField[];
 }
