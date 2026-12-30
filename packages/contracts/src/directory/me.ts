@@ -1,6 +1,6 @@
 // Owner: E02. Types of the user's own Profile & settings page (GET and PUT /directory/me).
 
-import type { CentralRndDetails } from './central-rnd.js';
+import type { CentralRndDetailsResponse } from './central-rnd.js';
 import type { Position } from './index.js';
 import type { AttendanceMode, ProfileTeam } from './profile.js';
 
@@ -15,7 +15,7 @@ export const PROFILE_BIO_MAX = 1000;
  * The Central R&D details are read-only too: a user reads them, only a PM changes them. The type of the user is not part of this answer;
  * the page knows it from the session and shows the details for a CENTRAL_RND user.
  */
-export interface MyDirectoryResponse extends CentralRndDetails {
+export interface MyDirectoryResponse extends CentralRndDetailsResponse {
   userId: string;
   name: string;
   bio: string | null;

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CENTRAL_RND_LIMITS, type UserProfileResponse } from "@bs23/contracts";
 import { changeBilling } from "../api";
-import { textOrNull } from "../central-rnd";
+import { CENTRAL_RND_LABEL, textOrNull } from "../central-rnd";
 import { Alert, Button, Field, Input } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 
@@ -18,13 +18,13 @@ export function BillingBody({ name, form, error, onChange }: { name: string; for
   return (
     <>
       <p className="text-sm">
-        Change the billing of {name}. Nothing else about the user changes. Empty boxes clear the value.
+        Change the billing of {name}. Nothing else about the user changes. Empty boxes clear the value. Duration (Days) follows the non-billed date.
       </p>
       {error && <Alert tone="red">{error}</Alert>}
-      <Field label="Bill Type" htmlFor="bill-type">
+      <Field label={CENTRAL_RND_LABEL.billType} htmlFor="bill-type">
         <Input id="bill-type" maxLength={CENTRAL_RND_LIMITS.billType} value={form.billType} onChange={(e) => onChange({ ...form, billType: e.target.value })} />
       </Field>
-      <Field label="Non-billed Since" htmlFor="bill-since">
+      <Field label={CENTRAL_RND_LABEL.nonBilledSince} htmlFor="bill-since">
         <Input id="bill-since" type="date" value={form.nonBilledSince} onChange={(e) => onChange({ ...form, nonBilledSince: e.target.value })} />
       </Field>
     </>
@@ -33,7 +33,7 @@ export function BillingBody({ name, form, error, onChange }: { name: string; for
 
 /**
  * "Change billing" in the Actions menu of the Central R&D view (PATCH /directory/users/:userId/billing). Only Bill Type and
- * Non-billed Since change; the API checks every rule (PM only, own workspace) and answers the updated profile.
+ * Non-Billed Date change; the API checks every rule (PM only, own workspace) and answers the updated profile.
  */
 export function BillingDialog({ userId, name, billType, nonBilledSince, onClose, onSaved }: { userId: string; name: string; billType: string | null; nonBilledSince: string | null; onClose: () => void; onSaved: (profile: UserProfileResponse) => void }) {
   const [form, setForm] = useState<BillingForm>({ billType: billType ?? "", nonBilledSince: nonBilledSince ?? "" });

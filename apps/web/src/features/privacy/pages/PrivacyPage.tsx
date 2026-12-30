@@ -29,7 +29,7 @@ export default function PrivacyPage() {
             <strong>Your profile.</strong> A photo and a short bio if you add them, your team, your skills, and the feedback notes that PMs write about you.
           </li>
           <li>
-            <strong>Work details for Central R&amp;D users.</strong> Expertise, bill type, the date since when someone is non-billed, SBU, duration, experience and notes, as a PM enters them. The user can read their own.
+            <strong>Work details for Central R&amp;D users.</strong> Expertise, bill type, the date since when someone is non-billed, SBU, planned status, experience and notes, as a PM enters them. The number of days since the non-billed date is calculated when it is shown, not stored. The user can read their own.
           </li>
           <li>
             <strong>Your sprint work.</strong> Your daily sprint tasks (title, description, planned and actual hours, blockers), when you submitted each day, and your rows in the daily sprint sheet.

@@ -13,10 +13,10 @@ and `managedByYou` is always `true`. A user or team of another workspace is "not
 
 | Route | Role | What it does |
 |---|---|---|
-| `GET /directory/users` | PM | All Users: active users, filters `q` (name or User ID), `position`, `resource`, `skill`, Central R&D filters `billType` and `sbu` (exact, upper/lower case ignored, one plain value each), `sort` (`name` default, `billType`, `sbu`) with `dir` (`asc` default, `desc`), paging. Each row has the seven Central R&D details. `managedByYou` per row |
+| `GET /directory/users` | PM | All Users: active users, filters `q` (name or User ID), `position`, `resource`, `skill`, Central R&D filters `billType` and `sbu` (exact, upper/lower case ignored, one plain value each), `sort` (`name` default, `billType`, `sbu`) with `dir` (`asc` default, `desc`), paging. Each row has the seven Central R&D details and the calculated `durationDays`. `managedByYou` per row |
 | `GET /directory/users/central-rnd-values` | PM | `{ billTypes, sbus }`: the sorted, distinct, non-empty values of the active Central R&D users of the workspace, for the two filters |
 | `GET /directory/users/:userId` | PM | Profile and feedback history. Every PM reads the same history and writes feedback |
-| `PUT /directory/users/:userId` | PM | Edit user, with the seven Central R&D details (left out = unchanged, `null` or empty = cleared). A new departure date after today brings an archived user back to All Users. A Central R&D user may have no departure date |
+| `PUT /directory/users/:userId` | PM | Edit user, with the seven Central R&D details (left out = unchanged, `null` or empty = cleared; `durationDays` is never accepted). A new departure date after today brings an archived user back to All Users. A Central R&D user may have no departure date |
 | `PATCH /directory/users/:userId/billing` | PM | Change billing: only `billType` and `nonBilledSince` change (both keys are required; `null` clears). Answers the updated profile. `404` for a user of another workspace |
 | `POST /directory/users/:userId/feedback` | PM | Saves RND feedback as a new version (old versions are never changed) |
 | `GET /directory/archive` | PM | Archived users (`archivedAt` set). `managedByYou` per row |
@@ -29,8 +29,8 @@ and `managedByYou` is always `true`. A user or team of another workspace is "not
 | `DELETE /directory/teams/:id` | PM | Deletes a team |
 | `POST /directory/users/:userId/archive` | PM | Archives a user by hand. Body: `reason` and `note` |
 | `POST /directory/users/:userId/activate` | PM | Brings an archived user back. Body: `departureDate` when the old one has passed |
-| `GET /directory/me` | USER | Own profile, with the own Central R&D details (read-only for the user) |
-| `PUT /directory/me` | USER | Changes only the own `name` and `bio`. The Central R&D details are never accepted here |
+| `GET /directory/me` | USER | Own profile, with the own Central R&D details and `durationDays` (read-only for the user) |
+| `PUT /directory/me` | USER | Changes only the own `name` and `bio`. The Central R&D details (Planned Status included) are never accepted here |
 | `GET /directory/peers?cursor=&limit=` | USER | Kudos picker: active users of the same workspace with the same `resource` as the caller, without the caller. Only `userId` and `name` |
 
 ## Rules
@@ -45,11 +45,16 @@ and `managedByYou` is always `true`. A user or team of another workspace is "not
   with Edit user or `POST /directory/users/:userId/activate`; a departure date after today is needed when the old one has passed.
 - The archive and activate lines are saved in the RND feedback history, starting with `[System] `. All Users and the feedback
   box skip them when they show the latest feedback of the PM.
-- Central R&D details (`expertise`, `billType`, `nonBilledSince`, `sbu`, `duration`, `experience`, `notes` on `User`): saved as the
+- Central R&D details (`expertise`, `billType`, `nonBilledSince`, `sbu`, `plannedStatus`, `experience`, `notes` on `User`; the web names them
+  Expertise, Bill Type, Non-Billed Date, SBU, Planned Status, Yrs of Experience and Note, as the PM's file does): saved as the
   PM writes them (trimmed, empty becomes `null`, no fixed lists) and checked by `identity/central-rnd-details.ts` (limits in
   `packages/contracts/src/directory/central-rnd.ts`). The same file is used by Add user (identity) and Edit user, so both give the
   same messages. Only a PM changes them; `PUT /directory/me` does not read them. `billType` and `sbu` filters escape `%`, `_` and `\`,
-  so they match exactly, ignoring upper/lower case. The export rows include them (the web guards formula-like text when it writes the XLSX).
+  so they match exactly, ignoring upper/lower case. The export rows include them and `durationDays`; the web writes every value as a plain string cell.
+- Duration (Days) (`durationDays` on the list, profile, own profile and export rows) is never stored: `durationDaysOf` in
+  `identity/central-rnd-details.ts` counts whole days from `nonBilledSince` to today in Asia/Dhaka (`orgToday`). No date gives `null`; a date in
+  the future gives `null`; today gives `0`. `centralRndOf` is the one place that adds it, so every route and the export agree. It is not a
+  request field: Add user, Edit user, Change billing and `PUT /directory/me` ignore a `durationDays` or old `duration` key.
 - Departure date: required for every resource type except `CENTRAL_RND`, whose users may have none. A Central R&D user changed to
   another type needs one (`400`). The nightly job never archives a user with no departure date. An archived user needs a new
   departure date after today to come back, whatever the type.

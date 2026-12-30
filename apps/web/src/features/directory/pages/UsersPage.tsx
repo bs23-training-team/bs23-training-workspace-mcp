@@ -12,7 +12,7 @@ import { type RowAction } from "../components/row-actions-menu";
 import { UsersTable } from "../components/users-table";
 import { createTeam, exportUsers, getCentralRndValues, getUserProfile, listWorkspaceTeams, listSkills, listUserSummaries, listUsers, type ApiTeam } from "../api";
 import { CENTRAL_RND_FILTER, DEFAULT_SORT, type SortState } from "../central-rnd";
-import { EXPORT_HEAD, EXPORT_WIDTHS, exportRow } from "../export-sheet";
+import { EXPORT_WIDTHS, exportSheet } from "../export-sheet";
 import { Button, EmptyState, Field, Input, PageHeader, Pagination, Select, Tabs } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
@@ -140,10 +140,8 @@ export default function AllUsersPage() {
     const r = await exportUsers();
     if (!r.ok) return toast(r.error);
     const { default: writeXlsxFile } = await import("write-excel-file/browser");
-    const head = EXPORT_HEAD.map((value) => ({ value, fontWeight: "bold" as const, backgroundColor: "#e8eefc" }));
-    const body = (r.data ?? []).map((u) => exportRow(u).map((value) => ({ value })));
     const columns = EXPORT_WIDTHS.map((width) => ({ width }));
-    await writeXlsxFile([head, ...body], { columns, sheet: "All users" }).toFile(`all_users_${todayISO()}.xlsx`);
+    await writeXlsxFile(exportSheet(r.data ?? []), { columns, sheet: "All users" }).toFile(`all_users_${todayISO()}.xlsx`);
     toast("Exported all user info.");
   };
 

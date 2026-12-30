@@ -42,10 +42,17 @@ describe('UserEditController', () => {
 
   describe('Central R&D details in the body', () => {
     it('passes only the fields that are sent: left out = unchanged, null = cleared', async () => {
-      await controller.update('BS23001', pmReq, { ...body, billType: null, sbu: 'SBU 1', nonBilledSince: '2026-12-01' });
+      await controller.update('BS23001', pmReq, { ...body, billType: null, sbu: 'SBU 1', plannedStatus: 'Next project', nonBilledSince: '2026-12-01' });
       const request = edit.updateUser.mock.calls[0][2];
-      expect(request).toMatchObject({ billType: null, sbu: 'SBU 1', nonBilledSince: '2026-12-01' });
-      for (const key of ['expertise', 'duration', 'experience', 'notes']) expect(request).not.toHaveProperty(key);
+      expect(request).toMatchObject({ billType: null, sbu: 'SBU 1', plannedStatus: 'Next project', nonBilledSince: '2026-12-01' });
+      for (const key of ['expertise', 'experience', 'notes']) expect(request).not.toHaveProperty(key);
+    });
+
+    it('does not pass the old duration text or a Duration (Days): they are not part of a request', async () => {
+      await controller.update('BS23001', pmReq, { ...body, duration: '6 months', durationDays: 40 });
+      const request = edit.updateUser.mock.calls[0][2];
+      expect(request).not.toHaveProperty('duration');
+      expect(request).not.toHaveProperty('durationDays');
     });
 
     it('does not turn a value of another type into text: the service refuses it', async () => {

@@ -133,8 +133,8 @@ export class CreateTraineeDto {
     @IsOptional()
     @Transform(trim)
     @IsString()
-    @MaxLength(CENTRAL_RND_LIMITS.duration)
-    duration?: string | null;
+    @MaxLength(CENTRAL_RND_LIMITS.plannedStatus)
+    plannedStatus?: string | null;
 
     @IsOptional()
     @Transform(trim)

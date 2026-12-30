@@ -1,7 +1,7 @@
 // Owner: E02. Types shared by apps/api and apps/web for the directory module.
 // Already re-exported from src/index.ts: do not edit that file.
 
-import type { CentralRndDetails } from './central-rnd.js';
+import type { CentralRndDetailsResponse } from './central-rnd.js';
 
 export * from './teams.js';
 export * from './central-rnd.js';
@@ -50,7 +50,7 @@ export const SORT_DIRECTIONS = ['asc', 'desc'] as const;
 export type SortDirection = (typeof SORT_DIRECTIONS)[number];
 
 /** One row of the All Users list. Dates are "YYYY-MM-DD". The Central R&D details are null until a PM sets them. */
-export interface UserListItem extends CentralRndDetails {
+export interface UserListItem extends CentralRndDetailsResponse {
   userId: string;
   name: string;
   email: string;

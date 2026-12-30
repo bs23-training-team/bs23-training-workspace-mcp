@@ -78,7 +78,7 @@ export class UserProfileService {
       mustChangePassword: user.mustChangePassword,
       archivedAt: user.archivedAt ? user.archivedAt.toISOString() : null,
       managedByYou: true,
-      ...centralRndOf(user),
+      ...centralRndOf(user, new Date()),
       feedback: user.feedbackVersions.map((f) => ({
         version: f.version,
         text: f.text,

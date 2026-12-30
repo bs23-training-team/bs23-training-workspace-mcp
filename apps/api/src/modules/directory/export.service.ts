@@ -31,6 +31,7 @@ export class ExportService {
       },
     });
 
+    const now = new Date();
     const rows: UserExportRow[] = users.map((u) => ({
       userId: u.userId,
       name: u.name,
@@ -42,7 +43,7 @@ export class ExportService {
       teams: u.memberships.map((m) => m.team.name).sort(),
       onboardDate: toDateOnly(u.onboardDate),
       departureDate: u.departureDate ? toDateOnly(u.departureDate) : null,
-      ...centralRndOf(u),
+      ...centralRndOf(u, now),
     }));
     return { rows };
   }

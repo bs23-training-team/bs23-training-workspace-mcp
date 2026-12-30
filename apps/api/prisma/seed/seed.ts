@@ -78,7 +78,7 @@ const users: {
     billType: string;
     nonBilledSince?: Date;
     sbu: string;
-    duration: string;
+    plannedStatus: string;
     experience: string;
     notes: string;
   };
@@ -108,7 +108,7 @@ const users: {
       expertise: 'Front-end, React, accessibility',
       billType: 'Billed',
       sbu: 'SBU 1',
-      duration: '6 months',
+      plannedStatus: 'Continues on the customer portal',
       experience: '4 years',
       notes: 'Example data. Works on the customer portal.',
     },
@@ -147,7 +147,7 @@ const users: {
       billType: 'Non-billed',
       nonBilledSince: new Date('2026-12-01'),
       sbu: 'SBU 2',
-      duration: '3 months',
+      plannedStatus: 'Planned for the next back-end project',
       experience: '2 years',
       notes: 'Example data. Free from December; open to a new project.',
     },

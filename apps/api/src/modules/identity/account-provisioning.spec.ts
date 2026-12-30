@@ -607,7 +607,7 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
                     billType: ' Non-billed ',
                     nonBilledSince: '2026-12-01',
                     sbu: 'SBU 7',
-                    duration: '6 months',
+                    plannedStatus: '  Next back-end project ',
                     experience: '3 years',
                     notes: '  free from January  ',
                 }),
@@ -618,7 +618,7 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
                 billType: 'Non-billed',
                 nonBilledSince: new Date('2026-12-01T00:00:00Z'),
                 sbu: 'SBU 7',
-                duration: '6 months',
+                plannedStatus: 'Next back-end project',
                 experience: '3 years',
                 notes: 'free from January',
             });
@@ -631,7 +631,7 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
 
             await h.provisioning.createTrainee(actor, input({ userId: 'bs2303', email: 'two@example.com' }));
             const plain = h.db.rows('user')[2];
-            for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+            for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'plannedStatus', 'experience', 'notes']) {
                 expect(plain[column] ?? null).toBeNull();
             }
         });
@@ -642,23 +642,31 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
                 expect(h.provisioning.createTrainee(actor, input({ resource: 'CENTRAL_RND', departureDate: undefined, ...overrides }))).rejects.toThrow(message);
 
             await bad({ expertise: 'x'.repeat(201) }, 'Expertise must be at most 200 characters.');
-            await bad({ billType: 'x'.repeat(101) }, 'Bill type must be at most 100 characters.');
+            await bad({ billType: 'x'.repeat(101) }, 'Bill Type must be at most 100 characters.');
             await bad({ sbu: 'x'.repeat(101) }, 'SBU must be at most 100 characters.');
-            await bad({ duration: 'x'.repeat(101) }, 'Duration must be at most 100 characters.');
-            await bad({ experience: 'x'.repeat(101) }, 'Experience must be at most 100 characters.');
-            await bad({ notes: 'x'.repeat(2001) }, 'Notes must be at most 2000 characters.');
-            await bad({ billType: 5 }, 'Bill type must be text.');
-            await bad({ nonBilledSince: '2026-02-30' }, 'Non-billed since must be a real date written as YYYY-MM-DD.');
-            await bad({ nonBilledSince: 'last week' }, 'Non-billed since must be a real date written as YYYY-MM-DD.');
+            await bad({ plannedStatus: 'x'.repeat(101) }, 'Planned Status must be at most 100 characters.');
+            await bad({ experience: 'x'.repeat(101) }, 'Yrs of Experience must be at most 100 characters.');
+            await bad({ notes: 'x'.repeat(2001) }, 'Note must be at most 2000 characters.');
+            await bad({ billType: 5 }, 'Bill Type must be text.');
+            await bad({ nonBilledSince: '2026-02-30' }, 'Non-Billed Date must be a real date written as YYYY-MM-DD.');
+            await bad({ nonBilledSince: 'last week' }, 'Non-Billed Date must be a real date written as YYYY-MM-DD.');
             expect(h.db.rows('user')).toHaveLength(1);
             expect(h.db.rows('credential')).toHaveLength(2); // only the two seeded accounts
+        });
+
+        it('never stores a duration: an old duration text or a Duration (Days) in the request is ignored', async () => {
+            const { h, actor, input } = await withTeam();
+            await h.provisioning.createTrainee(actor, input({ resource: 'CENTRAL_RND', departureDate: undefined, duration: '6 months', durationDays: 40 } as never));
+            const saved = h.db.rows('user')[1];
+            expect(saved).not.toHaveProperty('duration');
+            expect(saved).not.toHaveProperty('durationDays');
         });
 
         it('accepts a text of exactly the limit', async () => {
             const { h, actor, input } = await withTeam();
             await h.provisioning.createTrainee(
                 actor,
-                input({ resource: 'CENTRAL_RND', expertise: 'x'.repeat(200), billType: 'x'.repeat(100), sbu: 'x'.repeat(100), duration: 'x'.repeat(100), experience: 'x'.repeat(100), notes: 'x'.repeat(2000) }),
+                input({ resource: 'CENTRAL_RND', expertise: 'x'.repeat(200), billType: 'x'.repeat(100), sbu: 'x'.repeat(100), plannedStatus: 'x'.repeat(100), experience: 'x'.repeat(100), notes: 'x'.repeat(2000) }),
             );
             expect(h.db.rows('user')[1].notes).toHaveLength(2000);
         });

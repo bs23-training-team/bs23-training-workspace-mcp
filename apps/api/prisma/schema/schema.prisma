@@ -171,11 +171,12 @@ model User {
   // Central R&D details. The values are kept exactly as the PM wrote them (trimmed at both ends; an empty value is stored as null) and
   // there are no fixed lists. They are meant for CENTRAL_RND users, but the database does not check the type. Only a PM changes them;
   // the user can read their own. Every column is optional, so existing rows are untouched.
+  // Duration (Days) is not a column: the API calculates it from nonBilledSince to today in Asia/Dhaka and never stores it.
   expertise      String?   @db.VarChar(200)
   billType       String?   @db.VarChar(100)
   nonBilledSince DateTime? @db.Date
   sbu            String?   @db.VarChar(100)
-  duration       String?   @db.VarChar(100)
+  plannedStatus  String?   @db.VarChar(100)
   experience     String?   @db.VarChar(100)
   notes          String?   @db.VarChar(2000)
 

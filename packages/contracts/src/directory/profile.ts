@@ -1,6 +1,6 @@
 // Owner: E02. Types of the user profile (GET /directory/users/:userId).
 
-import type { CentralRndDetails } from './central-rnd.js';
+import type { CentralRndDetailsResponse } from './central-rnd.js';
 import type { Position, UserResource } from './index.js';
 
 export const ATTENDANCE_MODES = ['PHYSICAL', 'ONLINE'] as const;
@@ -25,7 +25,7 @@ export interface FeedbackVersionItem {
  * Personal information + RND feedback history of one user. Dates are "YYYY-MM-DD" unless noted.
  * The Central R&D details are null until a PM sets them (they are meant for Central R&D users).
  */
-export interface UserProfileResponse extends CentralRndDetails {
+export interface UserProfileResponse extends CentralRndDetailsResponse {
   userId: string;
   name: string;
   email: string;

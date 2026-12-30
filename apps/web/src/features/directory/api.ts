@@ -145,7 +145,7 @@ export function updateUser(userId: string, input: UpdateUserRequest): Promise<Re
   return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}`, { method: "PUT", body: input }));
 }
 
-/** Change billing (FR-DIR-012): only Bill Type and Non-billed Since change. The answer is the updated profile. */
+/** Change billing (FR-DIR-012): only Bill Type and Non-Billed Date change. The answer is the updated profile. */
 export function changeBilling(userId: string, input: ChangeBillingRequest): Promise<Result<UserProfileResponse>> {
   return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}/billing`, { method: "PATCH", body: input }));
 }
