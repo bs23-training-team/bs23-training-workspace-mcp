@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { UserListItem } from "@bs23/contracts";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { PROGRESS_HEAD, UserProgressCells, type ProgressCellState } from "./user-progress-cells";
+import { IncompleteBadge } from "./incomplete-mark";
 import { RowActionsMenu, type RowAction } from "./row-actions-menu";
 import { CENTRAL_RND_HEAD, CENTRAL_RND_LABEL, NOT_SET, nextSort, shownDays, sortLabel, type SortableColumn, type SortState } from "../central-rnd";
 import { Avatar, Table, Td } from "@/components/ui/ui";
@@ -80,6 +81,7 @@ export function UsersTable({ rows, central, loading, sort, onSort, progressOf, o
               <Avatar name={u.name} src={u.photoPath ?? undefined} size={28} />
               <span>
                 {u.name}
+                <IncompleteBadge fields={u.autoFilledFields} />
                 <span className="block text-xs font-normal text-muted">{u.userId}</span>
               </span>
             </Link>

@@ -4,10 +4,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AttendanceMode, Position, UpdateUserRequest, UserProfileResponse, UserResource } from "@bs23/contracts";
 import { listWorkspaceTeams, updateUser, type ApiTeam } from "../api";
 import { CentralRndSection } from "./central-rnd-fields";
+import { DEFAULT_FIELD_NOTE, isAutoFilled } from "../incomplete";
 import { CENTRAL_RND_FILTER, centralRndFormOf, centralRndPart, departureNote, type CentralRndForm } from "../central-rnd";
 import { Button, Checkbox, Field, Input, Select } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
-import { POSITION_LABEL, MODE_LABEL, RESOURCE_LABEL, addDays } from "@/lib/utils";
+import { POSITION_LABEL, MODE_LABEL, RESOURCE_LABEL, addDays, cn } from "@/lib/utils";
 
 /** A titled group of fields: two columns, aligned rows, one note under the group. */
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
@@ -20,6 +21,18 @@ function Section({ title, note, children }: { title: string; note?: string; chil
   );
 }
 
+/** The amber outline of a field an upload filled with a default. */
+const AMBER_OUTLINE = "border-amber-400 ring-2 ring-amber-200";
+
+/** The line under a field an upload filled with a default. Text as well as amber, and linked to its field. */
+function DefaultNote({ id }: { id: string }) {
+  return (
+    <p id={id} className="text-xs font-medium text-amber-800">
+      {DEFAULT_FIELD_NOTE}
+    </p>
+  );
+}
+
 /**
  * Edit user (FR-DIR-04) against the directory API (PUT /directory/users/:userId). The User ID never changes. The API
  * checks every rule; the form only shows what came back. An archived user needs a new departure date after today:
@@ -27,6 +40,8 @@ function Section({ title, note, children }: { title: string; note?: string; chil
  */
 export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserProfileResponse; onClose: () => void; onSaved: (msg: string) => void }) {
   const archived = profile.archivedAt !== null;
+  // The fields a user upload filled with a default (the user is "Incomplete"). Saving this form clears the mark.
+  const filled = { position: isAutoFilled(profile.autoFilledFields, "position"), attendanceMode: isAutoFilled(profile.autoFilledFields, "attendanceMode"), onboardDate: isAutoFilled(profile.autoFilledFields, "onboardDate") };
   const [name, setName] = useState(profile.name);
   const [email, setEmail] = useState(profile.email);
   const [position, setPosition] = useState<Position>(profile.position);
@@ -125,13 +140,14 @@ export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserPro
 
         <Section title="Role and team">
           <Field label="Position" htmlFor="epos" required>
-            <Select id="epos" value={position} onChange={(e) => setPosition(e.target.value as Position)}>
+            <Select id="epos" value={position} className={cn(filled.position && AMBER_OUTLINE)} aria-describedby={filled.position ? "epos-default" : undefined} onChange={(e) => setPosition(e.target.value as Position)}>
               {Object.entries(POSITION_LABEL).filter(([key]) => key !== "OTHER" || profile.position === "OTHER").map(([k, v]) => (
                 <option key={k} value={k}>
                   {k === "OTHER" ? profile.customPosition ?? v : v}
                 </option>
               ))}
             </Select>
+            {filled.position && <DefaultNote id="epos-default" />}
           </Field>
           <Field label="Resources" htmlFor="eres" required>
             <Select id="eres" value={resource} onChange={(e) => setResource(e.target.value as UserResource)}>
@@ -168,19 +184,21 @@ export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserPro
             </p>
           </fieldset>
           <Field label="Attendance mode" htmlFor="emode" required>
-            <Select id="emode" value={attendanceMode} onChange={(e) => setAttendanceMode(e.target.value as AttendanceMode)}>
+            <Select id="emode" value={attendanceMode} className={cn(filled.attendanceMode && AMBER_OUTLINE)} aria-describedby={filled.attendanceMode ? "emode-default" : undefined} onChange={(e) => setAttendanceMode(e.target.value as AttendanceMode)}>
               {Object.entries(MODE_LABEL).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
                 </option>
               ))}
             </Select>
+            {filled.attendanceMode && <DefaultNote id="emode-default" />}
           </Field>
         </Section>
 
         <Section title="Training period" note={periodNote}>
           <Field label="Onboarding date" htmlFor="eod" required>
-            <Input id="eod" type="date" value={onboardDate} onChange={(e) => setOnboardDate(e.target.value)} />
+            <Input id="eod" type="date" value={onboardDate} className={cn(filled.onboardDate && AMBER_OUTLINE)} aria-describedby={filled.onboardDate ? "eod-default" : undefined} onChange={(e) => setOnboardDate(e.target.value)} />
+            {filled.onboardDate && <DefaultNote id="eod-default" />}
           </Field>
           <Field label="Departure date" htmlFor="eper" required={resource !== CENTRAL_RND_FILTER && (archived || !!profile.departureDate)}>
             <Input id="eper" type="date" min={onboardDate ? addDays(onboardDate, 1) : undefined} value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />

@@ -11,31 +11,58 @@ All Users table, Add/Edit trainee, teams, full evaluation profile with ten cards
 | Add PM, Add user | `POST /auth/accounts/pms`, `/auth/accounts/trainees` | Edit user |
 | Reset password (trainee profile) | `POST /auth/accounts/trainees/:userId/reset-password` | |
 | Teams tab, Create team, the team box of Add user | `GET` / `POST /directory/teams` | All Users table, profile page, export |
-| Upload users (All Users header, Users tab) | `POST /auth/accounts/imports/preview`, `POST /auth/accounts/imports` | |
+| Upload users (All Users header, Users tab), the Incomplete mark | `POST /auth/accounts/imports/preview`, `POST /auth/accounts/imports` | |
 
 A new account is stored in the database but does not appear in the All Users table until that table is
 connected.
 
-## Upload users (DIR-18, DIR-19; FR-DIR-015 to FR-DIR-017)
+## Upload users (DIR-18, DIR-19, DIR-20; FR-DIR-015 to FR-DIR-019)
 
 The **Upload users** button sits on the All Users header next to Export all user info, on the Users tab only (`components/users-page-actions.tsx`).
-It opens one dialog (`components/upload-users-dialog.tsx`) with three steps. The API owns every rule and checks every row again on save
-(ADR-0017); the web only shapes what the PM sees and sends.
+It opens one dialog (`components/upload-users-dialog.tsx`) with three steps. The upload is a **monthly sync of one user type** (ADR-0018). The API
+owns every rule and checks every row again on save (ADR-0017, ADR-0018); the web only shapes what the PM sees and sends.
 
 | Step | What the PM sees and does | Call |
 | --- | --- | --- |
-| 1. Choose the file | One file box (`.xlsx` or `.csv`) and one line on the expected headings. A file over 5 MB (`USER_IMPORT_MAX_BYTES`) or of another type is refused in the browser, with no call. A waiting text shows while the file is read. The API's message shows if it refuses the file | `POST /auth/accounts/imports/preview` (multipart field `file`) |
-| 2. Check the rows | A wide dialog (`size="full"`). A summary (rows, new users, updates, rows with problems) and the unknown and ignored columns. **Rows with problems**: one table of only the rows with a problem and only the columns that have a problem on at least one row (`components/upload-users-table.tsx`). A red cell shows its problem under the box and is fixed in place: a text box, a date box, a dropdown for Position (Frontend, Backend, Full Stack, QA, Other with a position name box), Attendance Mode and User Type, and a multi-select of the workspace's teams. When the file's text could not be read it shows next to the box ("In the file: ..."). Each column with empty red cells has **Fill all empty**, which never overwrites a filled cell (not offered for Employee ID, Email and Teams, where one value for many rows can only make duplicates). **All rows** is collapsed; it shows New or Update, and for an update the current and the new value ("keeps current" for an empty cell). Both lists show 50 rows and a Show more button. Save is disabled while a required red cell is empty and the page says how many problems are left | `GET /directory/teams` (once, for the Teams box) |
-| Save | Sends every row (not only the fixed ones): the values as typed, teams as team IDs, dates as `YYYY-MM-DD`, empty values left out. While saving the dialog cannot be closed and says "Saving N rows. A large file can take up to a minute; keep this page open." A 400 puts the returned problems back on the rows (red again) and says nothing was saved. A 409 or another failure shows the API's message and a button to choose the file again | `POST /auth/accounts/imports` (JSON `{rows}`) |
-| 3. Result | "Added X users, updated Y users." and, when the account email failed for some users, a list (Employee ID, name) with the advice to use Reset password for each. Closing the dialog reloads the user list and the Central R&D filter values and shows a toast | |
+| 1. Choose | A required dropdown **User type of this file** (Central RND first, then Trainee, Industrial Attachment, SBU; nothing is preselected) with the line "Users of this type who are not in the file will be listed, so you can keep or archive them.", then the file box (`.xlsx` or `.csv`), which waits for the type. A file over 5 MB (`USER_IMPORT_MAX_BYTES`) or of another type is refused in the browser, with no call. A waiting text shows while the file is read. The API's message shows if it refuses the file | `POST /auth/accounts/imports/preview` (multipart fields `userType` and `file`) |
+| 2. Check | A wide dialog (`size="full"`) with a summary, the unknown and ignored columns and four sections, each with its count in the heading (below) | `GET /directory/teams` (once, for the Teams box) |
+| Save | The button says what will happen, for example **Save: add 18, update 40, archive 2**, and the skip counts sit next to it. It is disabled only while a row set to Add has an empty Employee ID, name, email or (for a type other than Central RND) departure date, or while archives are chosen without a note. While saving the dialog cannot be closed. A 400 with rows puts the problems back on the rows (red again) and says nothing was saved; a 400 about an archive target shows its message above "Not in this file"; a 409 or another failure shows the API's message and a button to choose the file again | `POST /auth/accounts/imports` (JSON `rows`, each new row with `decision`, `userType`, and `archive` when someone is chosen) |
+| 3. Result | "Added X, updated Y, skipped Z, archived W." and, when the account email failed for some users, a list (Employee ID, name) with the advice to use Reset password for each. Closing the dialog reloads the user list and the Central R&D filter values and shows a toast | |
 
-A cell loses its red mark in the browser only when it was empty and is now filled; a changed value stays marked until the API accepts it on save.
-The web never shows, stores or logs a password: the API returns none.
+The four sections of step 2 (`components/upload-users-table.tsx`, `components/upload-users-sections.tsx`):
 
-Rules that need no browser live in `user-import.ts` (what is red, what Fill all empty does, when Save is blocked, which rows are sent, how a 400 goes back
-onto the rows) and the two calls in `user-import-flow.ts`, tested in `user-import.test.ts`, `user-import-api.test.ts`; the dialog steps are rendered
-in `upload-users-dialog.test.tsx` and the button in `users-page-upload.test.tsx`. The 400 of the save carries a `rows` list at the top level of its
-body; `request()` keeps it only for a call that asks (`keepRows` in `lib/api-client.ts`), so no other call changes.
+| Section | Shows | The PM can |
+| --- | --- | --- |
+| **New users** | One row for each new user. The core columns (Employee ID, name, email, position, attendance mode, user type, onboarding date, departure date) always, and any other column that has a value, a warning or a problem. A **red** cell is an error ("Problem: ..."): it blocks only a row set to Add and is fixed in place (a text box, a date box, a dropdown for Position, Attendance Mode and User Type, a position name box for Other, a multi-select of the workspace's teams; "In the file: ..." when the text could not be read). A **yellow** cell is a warning, or an empty position, attendance mode or onboarding date, and says "Will be: Other (Not set)", "Will be: Physical" or "Will be:" the upload day as DD/MM/YYYY | Choose **Add** or **Skip** for each row (Add by default), **Add all** or **Skip all**; fill a yellow cell or leave it; **Fill all empty** for a column of empty red cells (never overwrites a filled cell; not offered for Employee ID, Email and Teams). A row set to Skip is grey and not checked |
+| **Existing users** (closed at first) | For each user: what changes (current value → new value), each warning (for example "Email not changed: used by another account"; a field with a warning is not shown as a change) and "keep current" for an empty cell | Read it. A repeated Employee ID is an error the API gives to an existing user too: it is shown here, and the file must be corrected |
+| **Not in this file** | The active users of the chosen type who are missing from the file (Employee ID, name, email, bill type, SBU, non-billed date) | Choose **Keep** or **Archive** for each (Keep by default), **Archive all** or **Keep all**. With at least one Archive: a reason (the Archive user reasons) and a required note, prefilled "Not in the <user type> file uploaded on <DD/MM/YYYY>." (at most `ARCHIVE_NOTE_MAX`, 500 characters). Only these users are sent as `archive.userIds` |
+| **Skipped by the system** (closed at first) | The rows the API never saves (no Employee ID, an archived user, an ID used elsewhere) with its reason | Read it |
+
+Every section shows 50 rows at a time with a "Show 50 more" button. A cell loses its red mark in the browser only when it was empty and is now filled; a
+changed value stays marked until the API accepts it on save. The upload day is the day in Asia/Dhaka (`uploadDay` in `user-import.ts`), the same day the API
+gives a new user as the default onboarding date. The web never shows, stores or logs a password: the API returns none.
+
+Accessibility: every box has a label that names the column and the row; every error and warning is linked to its cell with `aria-describedby` and is
+written as text, not only coloured; Add or Skip and Keep or Archive are radio buttons, so the arrow keys move between them.
+
+Rules that need no browser live in `user-import.ts` (which row is in which section, what is red or yellow, what Add or Skip and Keep or Archive change, when
+Save is blocked, the words of the Save button, the exact body Save sends, how a 400 goes back onto the rows) and the two calls in `user-import-flow.ts`, tested
+in `user-import.test.ts`, `user-import-api.test.ts`; the dialog steps are rendered in `upload-users-dialog.test.tsx` and the button in
+`users-page-upload.test.tsx`. The 400 of the save carries a `rows` list at the top level of its body; `request()` keeps it only for a call that asks
+(`keepRows` in `lib/api-client.ts`), so no other call changes. The archive reasons are shared with Archive user (`archive-reasons.ts`).
+
+## The Incomplete mark (DIR-01, DIR-02, DIR-03; FR-DIR-019)
+
+A user upload gives a new user a default for an empty or unreadable position (Other, "Not set"), attendance mode (Physical) or onboarding date (the upload day)
+and lists those fields in `autoFilledFields`. While that list is not empty the screens mark the user (`incomplete.ts`, `components/incomplete-mark.tsx`):
+
+| Screen | What it shows |
+| --- | --- |
+| All Users (`components/users-table.tsx`) | A small amber **Incomplete** badge next to the name. Its tooltip, and text for a screen reader, says which fields: "Position, Attendance mode and Onboarding date were filled with a default by an upload." |
+| User profile (`pages/UserProfilePage.tsx`) | The same note at the top of the page |
+| Edit user (`components/edit-user-dialog.tsx`) | An amber outline on each field of the list (Position, Attendance mode, Onboarding date) and the line "Filled by an upload default. Check it before saving." |
+
+Saving Edit user clears the list on the API side, so after a save the list shows no badge. Activating a user does not clear it. An empty or missing list shows nothing.
 
 ## Central R&D details (FR-DIR-010 to FR-DIR-014)
 
