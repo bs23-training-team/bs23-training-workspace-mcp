@@ -380,7 +380,7 @@ describe('UserEditService.updateUser', () => {
   });
 
   describe('Central R&D details', () => {
-    const detailColumns = ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes'];
+    const detailColumns = ['expertise', 'billType', 'nonBilledSince', 'sbu', 'plannedStatus', 'experience', 'notes'];
 
     it('leaves every detail column alone when none is sent (left out = unchanged)', async () => {
       await run();
@@ -394,7 +394,7 @@ describe('UserEditService.updateUser', () => {
         billType: ' Billed (client X) ',
         nonBilledSince: '2026-12-01',
         sbu: 'sbu 7',
-        duration: 'about 6 months',
+        plannedStatus: '  Moves to project Y in March ',
         experience: '3y',
         notes: '  line one\nline two  ',
       });
@@ -403,33 +403,34 @@ describe('UserEditService.updateUser', () => {
         billType: 'Billed (client X)',
         nonBilledSince: new Date('2026-12-01T00:00:00Z'),
         sbu: 'sbu 7',
-        duration: 'about 6 months',
+        plannedStatus: 'Moves to project Y in March',
         experience: '3y',
         notes: 'line one\nline two',
       });
     });
 
     it('clears a detail with null, an empty text or spaces only (saved as null)', async () => {
-      await run({ expertise: null, billType: '', sbu: '   ', nonBilledSince: null, notes: '\n ' });
+      await run({ expertise: null, billType: '', sbu: '   ', plannedStatus: ' ', nonBilledSince: null, notes: '\n ' });
       expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({
         expertise: null,
         billType: null,
         sbu: null,
+        plannedStatus: null,
         nonBilledSince: null,
         notes: null,
       });
     });
 
     it('accepts a text of exactly the limit and refuses one more character, naming the field', async () => {
-      await run({ expertise: 'x'.repeat(200), billType: 'x'.repeat(100), sbu: 'x'.repeat(100), duration: 'x'.repeat(100), experience: 'x'.repeat(100), notes: 'x'.repeat(2000) });
+      await run({ expertise: 'x'.repeat(200), billType: 'x'.repeat(100), sbu: 'x'.repeat(100), plannedStatus: 'x'.repeat(100), experience: 'x'.repeat(100), notes: 'x'.repeat(2000) });
       expect(prisma.user.update).toHaveBeenCalledTimes(1);
 
       await expect(run({ expertise: 'x'.repeat(201) })).rejects.toThrow('Expertise must be at most 200 characters.');
-      await expect(run({ billType: 'x'.repeat(101) })).rejects.toThrow('Bill type must be at most 100 characters.');
+      await expect(run({ billType: 'x'.repeat(101) })).rejects.toThrow('Bill Type must be at most 100 characters.');
       await expect(run({ sbu: 'x'.repeat(101) })).rejects.toThrow('SBU must be at most 100 characters.');
-      await expect(run({ duration: 'x'.repeat(101) })).rejects.toThrow('Duration must be at most 100 characters.');
-      await expect(run({ experience: 'x'.repeat(101) })).rejects.toThrow('Experience must be at most 100 characters.');
-      await expect(run({ notes: 'x'.repeat(2001) })).rejects.toThrow('Notes must be at most 2000 characters.');
+      await expect(run({ plannedStatus: 'x'.repeat(101) })).rejects.toThrow('Planned Status must be at most 100 characters.');
+      await expect(run({ experience: 'x'.repeat(101) })).rejects.toThrow('Yrs of Experience must be at most 100 characters.');
+      await expect(run({ notes: 'x'.repeat(2001) })).rejects.toThrow('Note must be at most 2000 characters.');
       expect(prisma.user.update).toHaveBeenCalledTimes(1);
     });
 
@@ -439,13 +440,21 @@ describe('UserEditService.updateUser', () => {
     });
 
     it('refuses a value that is not text, and a date that is not a real YYYY-MM-DD day', async () => {
-      await expect(run({ billType: 5 as never })).rejects.toThrow('Bill type must be text.');
-      await expect(run({ notes: { a: 1 } as never })).rejects.toThrow('Notes must be text.');
-      await expect(run({ nonBilledSince: 20261201 as never })).rejects.toThrow('Non-billed since must be a date written as YYYY-MM-DD.');
+      await expect(run({ billType: 5 as never })).rejects.toThrow('Bill Type must be text.');
+      await expect(run({ plannedStatus: 5 as never })).rejects.toThrow('Planned Status must be text.');
+      await expect(run({ notes: { a: 1 } as never })).rejects.toThrow('Note must be text.');
+      await expect(run({ nonBilledSince: 20261201 as never })).rejects.toThrow('Non-Billed Date must be a date written as YYYY-MM-DD.');
       for (const bad of ['2026-02-30', '2026-13-01', '01/12/2026', '2026-1-5', 'tomorrow']) {
-        await expect(run({ nonBilledSince: bad })).rejects.toThrow('Non-billed since must be a real date written as YYYY-MM-DD.');
+        await expect(run({ nonBilledSince: bad })).rejects.toThrow('Non-Billed Date must be a real date written as YYYY-MM-DD.');
       }
       expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('never writes a duration: an old duration text or a Duration (Days) in the request is ignored', async () => {
+      await run({ duration: '6 months', durationDays: 40 } as never);
+      const { data } = prisma.user.update.mock.calls[0][0];
+      expect(data).not.toHaveProperty('duration');
+      expect(data).not.toHaveProperty('durationDays');
     });
 
     it('does not write a detail for the wrong reason: a refused detail changes nothing at all', async () => {
@@ -483,10 +492,10 @@ describe('UserEditService.updateUser', () => {
     });
 
     it('refuses a text over 100 characters, a value that is not text and a date that is not real; nothing is written', async () => {
-      await expect(change('x'.repeat(101), null)).rejects.toThrow('Bill type must be at most 100 characters.');
-      await expect(change(7 as never, null)).rejects.toThrow('Bill type must be text.');
-      await expect(change('Billed', '2026-02-31')).rejects.toThrow('Non-billed since must be a real date written as YYYY-MM-DD.');
-      await expect(change('Billed', true as never)).rejects.toThrow('Non-billed since must be a date written as YYYY-MM-DD.');
+      await expect(change('x'.repeat(101), null)).rejects.toThrow('Bill Type must be at most 100 characters.');
+      await expect(change(7 as never, null)).rejects.toThrow('Bill Type must be text.');
+      await expect(change('Billed', '2026-02-31')).rejects.toThrow('Non-Billed Date must be a real date written as YYYY-MM-DD.');
+      await expect(change('Billed', true as never)).rejects.toThrow('Non-Billed Date must be a date written as YYYY-MM-DD.');
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
   });

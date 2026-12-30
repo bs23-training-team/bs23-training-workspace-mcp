@@ -8,6 +8,13 @@ describe('ExportService.exportUsers', () => {
   const prisma = { user: { findMany: vi.fn() } };
   let service: ExportService;
 
+  // A fixed clock: 16:00 on 30 December 2026 in Asia/Dhaka. Only Date is faked.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-30T10:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
   beforeEach(async () => {
     prisma.user.findMany.mockReset().mockResolvedValue([]);
     const moduleRef = await Test.createTestingModule({
@@ -49,7 +56,7 @@ describe('ExportService.exportUsers', () => {
         billType: null,
         nonBilledSince: null,
         sbu: null,
-        duration: null,
+        plannedStatus: null,
         experience: null,
         notes: null,
         userSkills: [{ skill: { name: 'React' } }, { skill: { name: 'JavaScript' } }],
@@ -72,7 +79,8 @@ describe('ExportService.exportUsers', () => {
         billType: null,
         nonBilledSince: null,
         sbu: null,
-        duration: null,
+        plannedStatus: null,
+        durationDays: null,
         experience: null,
         notes: null,
       },
@@ -93,7 +101,7 @@ describe('ExportService.exportUsers', () => {
         billType: 'Non-billed',
         nonBilledSince: new Date('2026-12-15T00:00:00Z'),
         sbu: 'SBU 2',
-        duration: '3 months',
+        plannedStatus: 'Planned for project Z',
         experience: '2 years',
         notes: '=1+1',
         userSkills: [],
@@ -106,13 +114,28 @@ describe('ExportService.exportUsers', () => {
       billType: 'Non-billed',
       nonBilledSince: '2026-12-15',
       sbu: 'SBU 2',
-      duration: '3 months',
+      plannedStatus: 'Planned for project Z',
+      durationDays: 15,
       experience: '2 years',
-      notes: '=1+1', // the API sends the text as written; the web page guards it when it builds the file
+      notes: '=1+1', // the API sends the text as written: the XLSX writes it as a plain string cell
     });
     const select = prisma.user.findMany.mock.calls[0][0].select;
-    for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+    for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'plannedStatus', 'experience', 'notes']) {
       expect(select[column]).toBe(true);
     }
+    expect(select).not.toHaveProperty('duration');
+  });
+
+  it('calculates Duration (Days) for each row from the non-billed date to today in Asia/Dhaka (0, 16, null for no date, null for a future date)', async () => {
+    const base = { name: 'N', email: 'n@bs23.test', position: 'QA', resource: 'CENTRAL_RND', onboardDate: new Date('2026-09-01T00:00:00Z'), departureDate: null, expertise: null, billType: null, sbu: null, plannedStatus: null, experience: null, notes: null, userSkills: [], memberships: [] };
+    const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+    prisma.user.findMany.mockResolvedValue([
+      { ...base, userId: 'BS1', nonBilledSince: day('2026-12-30') },
+      { ...base, userId: 'BS2', nonBilledSince: day('2026-12-14') },
+      { ...base, userId: 'BS3', nonBilledSince: null },
+      { ...base, userId: 'BS4', nonBilledSince: day('2027-01-02') },
+    ]);
+    const { rows } = await service.exportUsers(PM);
+    expect(rows.map((r) => [r.userId, r.durationDays])).toEqual([['BS1', 0], ['BS2', 16], ['BS3', null], ['BS4', null]]);
   });
 });

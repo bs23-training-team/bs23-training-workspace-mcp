@@ -33,7 +33,7 @@ describe("PrivacyPage", () => {
   it("lists the work details of Central R&D users, who enters them and who can read them", () => {
     const text = html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
     expect(text).toContain(
-      "Work details for Central R&D users. Expertise, bill type, the date since when someone is non-billed, SBU, duration, experience and notes, as a PM enters them. The user can read their own.",
+      "Work details for Central R&D users. Expertise, bill type, the date since when someone is non-billed, SBU, planned status, experience and notes, as a PM enters them. The number of days since the non-billed date is calculated when it is shown, not stored. The user can read their own.",
     );
   });
 

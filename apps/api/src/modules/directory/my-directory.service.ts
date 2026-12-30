@@ -92,7 +92,7 @@ function toResponse(user: {
   billType: string | null;
   nonBilledSince: Date | null;
   sbu: string | null;
-  duration: string | null;
+  plannedStatus: string | null;
   experience: string | null;
   notes: string | null;
   memberships: { team: { id: string; name: string } }[];
@@ -107,6 +107,6 @@ function toResponse(user: {
     attendanceMode: user.attendanceMode,
     teams: user.memberships.map((m) => m.team).sort((a, b) => a.name.localeCompare(b.name)),
     onboardDate: user.onboardDate.toISOString().slice(0, 10),
-    ...centralRndOf(user),
+    ...centralRndOf(user, new Date()),
   };
 }

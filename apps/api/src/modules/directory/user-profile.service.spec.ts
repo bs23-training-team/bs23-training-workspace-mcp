@@ -28,7 +28,7 @@ describe('UserProfileService.getProfile', () => {
     billType: null,
     nonBilledSince: null,
     sbu: null,
-    duration: null,
+    plannedStatus: null,
     experience: null,
     notes: null,
     userSkills: [{ skill: { name: 'SQL' } }, { skill: { name: 'React' } }],
@@ -40,6 +40,13 @@ describe('UserProfileService.getProfile', () => {
     ],
     ...over,
   });
+
+  // A fixed clock: 16:00 on 30 December 2026 in Asia/Dhaka. Only Date is faked.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-30T10:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
 
   beforeEach(async () => {
     prisma.user.findFirst.mockReset().mockResolvedValue(row());
@@ -61,7 +68,8 @@ describe('UserProfileService.getProfile', () => {
       billType: null,
       nonBilledSince: null,
       sbu: null,
-      duration: null,
+      plannedStatus: null,
+      durationDays: null,
       experience: null,
       notes: null,
     });
@@ -70,9 +78,9 @@ describe('UserProfileService.getProfile', () => {
         resource: 'CENTRAL_RND',
         expertise: 'Java',
         billType: 'Billed',
-        nonBilledSince: new Date('2027-01-05T00:00:00Z'),
+        nonBilledSince: new Date('2026-12-14T00:00:00Z'),
         sbu: 'SBU 1',
-        duration: '1 year',
+        plannedStatus: 'Ready for a new project',
         experience: '5 years',
         notes: 'Ready for a new project.',
       }),
@@ -80,16 +88,29 @@ describe('UserProfileService.getProfile', () => {
     expect(await service.getProfile(PM, 'BS23001')).toMatchObject({
       expertise: 'Java',
       billType: 'Billed',
-      nonBilledSince: '2027-01-05',
+      nonBilledSince: '2026-12-14',
       sbu: 'SBU 1',
-      duration: '1 year',
+      plannedStatus: 'Ready for a new project',
+      durationDays: 16,
       experience: '5 years',
       notes: 'Ready for a new project.',
     });
     const sel = prisma.user.findFirst.mock.calls[0][0].select;
-    for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+    for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'plannedStatus', 'experience', 'notes']) {
       expect(sel[column]).toBe(true);
     }
+    expect(sel).not.toHaveProperty('duration');
+  });
+
+  it('calculates Duration (Days) from the non-billed date to today in Asia/Dhaka: 0 for today, null for no date or a future date', async () => {
+    const days = async (nonBilledSince: Date | null) => {
+      prisma.user.findFirst.mockResolvedValue(row({ nonBilledSince }));
+      return (await service.getProfile(PM, 'BS23001')).durationDays;
+    };
+    expect(await days(new Date('2026-12-30T00:00:00Z'))).toBe(0);
+    expect(await days(new Date('2026-12-14T00:00:00Z'))).toBe(16);
+    expect(await days(null)).toBeNull();
+    expect(await days(new Date('2027-01-05T00:00:00Z'))).toBeNull();
   });
 
   it('only lists current teams (left or archived teams are skipped)', async () => {

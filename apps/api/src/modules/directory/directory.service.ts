@@ -85,6 +85,8 @@ export class DirectoryService {
       },
     });
 
+    // One moment for every row, so Duration (Days) is the same for the whole page.
+    const now = new Date();
     const items: UserListItem[] = rows.map((row) => ({
       userId: row.userId,
       name: row.name,
@@ -98,7 +100,7 @@ export class DirectoryService {
       departureDate: row.departureDate ? toDateOnly(row.departureDate) : null,
       latestFeedback: row.feedbackVersions[0]?.text ?? null,
       managedByYou: true,
-      ...centralRndOf(row),
+      ...centralRndOf(row, now),
     }));
 
     return { items, total, page, pageSize, totalPages };

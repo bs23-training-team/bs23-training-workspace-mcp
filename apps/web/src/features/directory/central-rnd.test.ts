@@ -16,14 +16,21 @@ import {
   EMPTY_CENTRAL_RND_FORM,
   nextSort,
   NO_DEPARTURE_HINT,
+  shownDays,
   shownValue,
   sortLabel,
   textOrNull,
 } from "./central-rnd";
 
 describe("the columns of the Central R&D view", () => {
-  it("are the nine columns of the Excel sheet, in order", () => {
-    expect([...CENTRAL_RND_HEAD]).toEqual(["Employee ID", "Expertise", "Bill Type", "Non-billed Since", "SBU", "Duration", "Experience", "Notes", "Actions"]);
+  it("are the ten columns of the PM's file, in order, with the file's names", () => {
+    expect([...CENTRAL_RND_HEAD]).toEqual(["Employee ID", "Expertise", "Bill Type", "Non-Billed Date", "SBU", "Planned Status", "Duration (Days)", "Yrs of Experience", "Note", "Actions"]);
+  });
+
+  it("shows Duration (Days) as the number, or 'Not set' when the API has none", () => {
+    expect(shownDays(0)).toBe("0");
+    expect(shownDays(16)).toBe("16");
+    expect(shownDays(null)).toBe("Not set");
   });
 });
 
@@ -58,13 +65,13 @@ describe("the values of a form", () => {
   });
 
   it("shows nothing as null in a box and null as 'Not set' on a screen", () => {
-    expect(EMPTY_CENTRAL_RND_FORM).toEqual({ expertise: "", billType: "", nonBilledSince: "", sbu: "", duration: "", experience: "", notes: "" });
-    expect(centralRndFormOf({ expertise: "Node.js", billType: null, nonBilledSince: "2026-12-01", sbu: "SBU 1", duration: null, experience: "3 years", notes: null })).toEqual({
+    expect(EMPTY_CENTRAL_RND_FORM).toEqual({ expertise: "", billType: "", nonBilledSince: "", sbu: "", plannedStatus: "", experience: "", notes: "" });
+    expect(centralRndFormOf({ expertise: "Node.js", billType: null, nonBilledSince: "2026-12-01", sbu: "SBU 1", plannedStatus: null, experience: "3 years", notes: null })).toEqual({
       expertise: "Node.js",
       billType: "",
       nonBilledSince: "2026-12-01",
       sbu: "SBU 1",
-      duration: "",
+      plannedStatus: "",
       experience: "3 years",
       notes: "",
     });
@@ -79,10 +86,13 @@ describe("the values of a form", () => {
       billType: null,
       nonBilledSince: null,
       sbu: null,
-      duration: null,
+      plannedStatus: null,
       experience: null,
       notes: null,
     });
+    // Duration (Days) is calculated by the API: a request never carries it, nor the old stored duration
+    expect(centralRndRequest(EMPTY_CENTRAL_RND_FORM)).not.toHaveProperty("durationDays");
+    expect(centralRndRequest(EMPTY_CENTRAL_RND_FORM)).not.toHaveProperty("duration");
   });
 
   it("is sent only while the Resources choice is Central RND", () => {
@@ -167,6 +177,6 @@ describe("the calls", () => {
     await createTrainee({ ...input, resource: "TRAINEE", periodEnd: "2027-03-01" });
     const [, options] = request.mock.calls.at(-1) as [string, { body: Record<string, unknown> }];
     expect(options.body).toMatchObject({ resource: "TRAINEE", departureDate: "2027-03-01" });
-    for (const key of ["expertise", "billType", "nonBilledSince", "sbu", "duration", "experience", "notes"]) expect(options.body).not.toHaveProperty(key);
+    for (const key of ["expertise", "billType", "nonBilledSince", "sbu", "plannedStatus", "durationDays", "duration", "experience", "notes"]) expect(options.body).not.toHaveProperty(key);
   });
 });

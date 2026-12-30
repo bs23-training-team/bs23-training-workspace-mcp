@@ -24,13 +24,20 @@ describe('DirectoryService.listUsers', () => {
     billType: null,
     nonBilledSince: null,
     sbu: null,
-    duration: null,
+    plannedStatus: null,
     experience: null,
     notes: null,
     userSkills: [{ skill: { name: 'SQL' } }, { skill: { name: 'React' } }],
     feedbackVersions: [{ text: 'Good progress.' }],
     ...over,
   });
+
+  // A fixed clock: 16:00 on 30 December 2026 in Asia/Dhaka. Only Date is faked, so the async code is unchanged.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-30T10:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
 
   beforeEach(async () => {
     prisma.user.count.mockReset().mockResolvedValue(1);
@@ -67,7 +74,8 @@ describe('DirectoryService.listUsers', () => {
         billType: null,
         nonBilledSince: null,
         sbu: null,
-        duration: null,
+        plannedStatus: null,
+        durationDays: null,
         experience: null,
         notes: null,
       },
@@ -83,7 +91,7 @@ describe('DirectoryService.listUsers', () => {
           billType: 'Billed',
           nonBilledSince: new Date('2026-12-01T00:00:00Z'),
           sbu: 'SBU 7',
-          duration: '6 months',
+          plannedStatus: 'Moves to project Y in March',
           experience: '3 years',
           notes: 'Free from January.',
         }),
@@ -94,14 +102,41 @@ describe('DirectoryService.listUsers', () => {
         billType: 'Billed',
         nonBilledSince: '2026-12-01',
         sbu: 'SBU 7',
-        duration: '6 months',
+        plannedStatus: 'Moves to project Y in March',
+        durationDays: 29,
         experience: '3 years',
         notes: 'Free from January.',
       });
       const select = prisma.user.findMany.mock.calls[0][0].select;
-      for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+      for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'plannedStatus', 'experience', 'notes']) {
         expect(select[column]).toBe(true);
       }
+      // Duration (Days) is calculated from nonBilledSince: there is no column to read
+      expect(select).not.toHaveProperty('duration');
+      expect(select).not.toHaveProperty('durationDays');
+    });
+
+    it('calculates Duration (Days) for every row from the non-billed date to today in Asia/Dhaka: 0 for today, 16 for 16 days back, null for no date or a future date', async () => {
+      const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+      prisma.user.findMany.mockResolvedValue([
+        row({ userId: 'BS1', nonBilledSince: day('2026-12-30') }),
+        row({ userId: 'BS2', nonBilledSince: day('2026-12-14') }),
+        row({ userId: 'BS3', nonBilledSince: null }),
+        row({ userId: 'BS4', nonBilledSince: day('2026-12-31') }),
+      ]);
+      const items = (await service.listUsers(PM, {})).items;
+      expect(items.map((i) => [i.userId, i.nonBilledSince, i.durationDays])).toEqual([
+        ['BS1', '2026-12-30', 0],
+        ['BS2', '2026-12-14', 16],
+        ['BS3', null, null],
+        ['BS4', '2026-12-31', null],
+      ]);
+    });
+
+    it('does not accept a sort by Duration (Days): it is not stored, so it is not a sort key', async () => {
+      await service.listUsers(PM, { sort: 'durationDays' as never });
+      const { orderBy } = prisma.user.findMany.mock.calls[0][0];
+      expect(JSON.stringify(orderBy)).not.toContain('duration');
     });
 
     it('filters by bill type and SBU: the value as written, trimmed, case does not matter, a blank value is no filter', async () => {

@@ -66,7 +66,7 @@ account, and the response's `emailSent` is `false`.
 
 Add user (`POST /auth/accounts/trainees`): the departure date is required for every resource type except `CENTRAL_RND`. A Central R&D user may
 have none; the email then shows "Not set" and the nightly job never archives that user. A Central R&D user may also come with the seven Central R&D
-details (`expertise`, `billType`, `nonBilledSince`, `sbu`, `duration`, `experience`, `notes`), all optional, saved as written by
+details (`expertise`, `billType`, `nonBilledSince`, `sbu`, `plannedStatus`, `experience`, `notes`), all optional, saved as written by
 `central-rnd-details.ts` (the same code Edit user uses; see `modules/directory/README.md`).
 
 ## Password recovery

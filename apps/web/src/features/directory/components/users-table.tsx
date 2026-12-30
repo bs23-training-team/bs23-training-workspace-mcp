@@ -5,7 +5,7 @@ import type { UserListItem } from "@bs23/contracts";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { PROGRESS_HEAD, UserProgressCells, type ProgressCellState } from "./user-progress-cells";
 import { RowActionsMenu, type RowAction } from "./row-actions-menu";
-import { CENTRAL_RND_HEAD, nextSort, sortLabel, type SortableColumn, type SortState } from "../central-rnd";
+import { CENTRAL_RND_HEAD, CENTRAL_RND_LABEL, NOT_SET, nextSort, shownDays, sortLabel, type SortableColumn, type SortState } from "../central-rnd";
 import { Avatar, Table, Td } from "@/components/ui/ui";
 import { formatDate, POSITION_LABEL, RESOURCE_LABEL, tenureLabel } from "@/lib/utils";
 
@@ -22,16 +22,17 @@ function SortHeading({ title, column, sort, onSort }: { title: string; column: S
   );
 }
 
-/** The nine extra headings of the Central R&D view. Bill Type and SBU are sortable. */
+/** The ten extra headings of the Central R&D view, named as the PM's file names them. Bill Type and SBU are sortable. */
 function centralHead(sort: SortState, onSort: (next: SortState) => void) {
   return CENTRAL_RND_HEAD.map((title) => {
-    if (title === "Bill Type") return <SortHeading key={title} title={title} column="billType" sort={sort} onSort={onSort} />;
-    if (title === "SBU") return <SortHeading key={title} title={title} column="sbu" sort={sort} onSort={onSort} />;
+    if (title === CENTRAL_RND_LABEL.billType) return <SortHeading key={title} title={title} column="billType" sort={sort} onSort={onSort} />;
+    if (title === CENTRAL_RND_LABEL.sbu) return <SortHeading key={title} title={title} column="sbu" sort={sort} onSort={onSort} />;
     return title;
   });
 }
 
-const empty = <span className="text-muted">—</span>;
+/** What a Central R&D cell shows when nobody has filled it in (or, for Duration (Days), when there is no usable non-billed date). */
+const empty = <span className="text-muted">{NOT_SET}</span>;
 
 /** A long text stays on two lines; the full text is in the tooltip. */
 function Clamped({ text, className }: { text: string | null; className: string }) {
@@ -45,7 +46,7 @@ function Clamped({ text, className }: { text: string | null; className: string }
   );
 }
 
-/** The nine cells of a row in the Central R&D view, after "Latest feedback". */
+/** The ten cells of a row in the Central R&D view, after "Latest feedback". Duration (Days) is calculated by the API, never typed. */
 function CentralCells({ u, onAction }: { u: UserListItem; onAction: (action: RowAction, user: UserListItem) => void }) {
   return (
     <>
@@ -54,7 +55,8 @@ function CentralCells({ u, onAction }: { u: UserListItem; onAction: (action: Row
       <Td>{u.billType ?? empty}</Td>
       <Td>{u.nonBilledSince ? formatDate(u.nonBilledSince) : empty}</Td>
       <Td>{u.sbu ?? empty}</Td>
-      <Td>{u.duration ?? empty}</Td>
+      <Td>{u.plannedStatus ?? empty}</Td>
+      <Td>{u.durationDays === null ? empty : shownDays(u.durationDays)}</Td>
       <Td>{u.experience ?? empty}</Td>
       <Clamped text={u.notes} className="max-w-60" />
       <Td>
@@ -65,8 +67,8 @@ function CentralCells({ u, onAction }: { u: UserListItem; onAction: (action: Row
 }
 
 /**
- * The All Users table. The nine Central R&D columns (Employee ID, Expertise, Bill Type, Non-billed Since, SBU, Duration,
- * Experience, Notes, Actions) show only when `central` is true, which is when the Resources filter is Central RND.
+ * The All Users table. The ten Central R&D columns (Employee ID, Expertise, Bill Type, Non-Billed Date, SBU, Planned Status,
+ * Duration (Days), Yrs of Experience, Note, Actions) show only when `central` is true, which is when the Resources filter is Central RND.
  */
 export function UsersTable({ rows, central, loading, sort, onSort, progressOf, onAction }: { rows: UserListItem[]; central: boolean; loading: boolean; sort: SortState; onSort: (next: SortState) => void; progressOf: (userId: string) => ProgressCellState; onAction: (action: RowAction, user: UserListItem) => void }) {
   return (

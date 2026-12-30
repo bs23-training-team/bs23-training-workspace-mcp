@@ -33,7 +33,7 @@ if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST
 
 const PASSWORD = `Pw-${randomBytes(6).toString('hex')}-1a`;
 const NEW_PASSWORD = `New-${randomBytes(6).toString('hex')}-2b`;
-const DETAILS = ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes'] as const;
+const DETAILS = ['expertise', 'billType', 'nonBilledSince', 'sbu', 'plannedStatus', 'experience', 'notes'] as const;
 
 type Item = { userId: string; name: string; billType: string | null; sbu: string | null } & Record<string, unknown>;
 
@@ -66,6 +66,9 @@ describe.skipIf(!url)('Central R&D details over HTTP against PostgreSQL', () => 
     ((await call('post', '/auth/login').send({ identifier, password }).expect(200)).body as { accessToken: string }).accessToken;
   const list = async (token: string, query: string) => (await call('get', `/directory/users?${query}`, token).expect(200)).body as { items: Item[]; total: number; totalPages: number };
   const names = (items: Item[]) => items.map((i) => i.name);
+  // "Today" in Asia/Dhaka and a day moved by whole days, written independently of the API's own helper.
+  const dhakaToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const dayShift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
   let pm: string;
   let pm2: string;
@@ -98,7 +101,7 @@ describe.skipIf(!url)('Central R&D details over HTTP against PostgreSQL', () => 
     teamId = (await prisma.team.create({ data: { workspaceId, name: `Team ${run}`, pmId } })).id;
 
     // billType: Alpha (Cara, Zed), Beta (Bea), none (Abel, Mia). sbu: S1 (Bea, Zed), S2 (Cara, Mia), none (Abel).
-    await seed(CARA, 'Cara', { billType: 'Alpha', sbu: 'S2', expertise: 'Keep me', notes: 'Keep my notes', duration: '6 months', experience: '4 years', nonBilledSince: new Date('2026-06-01') });
+    await seed(CARA, 'Cara', { billType: 'Alpha', sbu: 'S2', expertise: 'Keep me', notes: 'Keep my notes', plannedStatus: 'Continues on the portal', experience: '4 years', nonBilledSince: new Date('2026-06-01') });
     await seed(BEA, 'Bea', { billType: 'Beta', sbu: 'S1' });
     await seed(ABEL, 'Abel');
     await seed(ZED, 'Zed', { billType: 'Alpha', sbu: 'S1' });
@@ -154,7 +157,7 @@ describe.skipIf(!url)('Central R&D details over HTTP against PostgreSQL', () => 
     it('returns the seven details on every row; the date is a plain day and what is not set is null', async () => {
       const { items } = await list(pm, 'resource=CENTRAL_RND&pageSize=50');
       const cara = items.find((i) => i.userId === CARA)!;
-      expect(cara).toMatchObject({ expertise: 'Keep me', billType: 'Alpha', nonBilledSince: '2026-06-01', sbu: 'S2', duration: '6 months', experience: '4 years', notes: 'Keep my notes' });
+      expect(cara).toMatchObject({ expertise: 'Keep me', billType: 'Alpha', nonBilledSince: '2026-06-01', sbu: 'S2', plannedStatus: 'Continues on the portal', experience: '4 years', notes: 'Keep my notes' });
       const abel = items.find((i) => i.userId === ABEL)!;
       for (const key of DETAILS) expect(abel[key]).toBeNull();
     });
@@ -253,7 +256,7 @@ describe.skipIf(!url)('Central R&D details over HTTP against PostgreSQL', () => 
       const res = await billing(CARA, { billType: '  Non-billed ', nonBilledSince: '2026-12-20', name: 'Hacked', notes: 'Hacked', expertise: 'Hacked', resource: 'SBU' }).expect(200);
       expect(res.body).toMatchObject({ userId: CARA, billType: 'Non-billed', nonBilledSince: '2026-12-20', name: 'Cara', resource: 'CENTRAL_RND', expertise: 'Keep me', notes: 'Keep my notes' });
       const row = await prisma.user.findUniqueOrThrow({ where: { userId: CARA } });
-      expect(row).toMatchObject({ billType: 'Non-billed', name: 'Cara', resource: 'CENTRAL_RND', expertise: 'Keep me', notes: 'Keep my notes', sbu: 'S2', duration: '6 months', experience: '4 years' });
+      expect(row).toMatchObject({ billType: 'Non-billed', name: 'Cara', resource: 'CENTRAL_RND', expertise: 'Keep me', notes: 'Keep my notes', sbu: 'S2', plannedStatus: 'Continues on the portal', experience: '4 years' });
       expect(row.nonBilledSince?.toISOString().slice(0, 10)).toBe('2026-12-20');
     });
 
@@ -267,6 +270,33 @@ describe.skipIf(!url)('Central R&D details over HTTP against PostgreSQL', () => 
       expect(res.body).toMatchObject({ billType: null, nonBilledSince: null });
       await billing(CARA, { billType: 'Billed', nonBilledSince: '2026-01-02' }).expect(200);
       expect((await billing(CARA, { billType: '   ', nonBilledSince: '' }).expect(200)).body).toMatchObject({ billType: null, nonBilledSince: null });
+      await billing(CARA, { billType: 'Alpha', nonBilledSince: '2026-06-01' }).expect(200); // back to the start values
+    });
+
+    it('calculates Duration (Days) from the non-billed date to today in Asia/Dhaka: 0 for today, 16 for 16 days back, null with no date or a future date; it is never stored', async () => {
+      const today = dhakaToday();
+      const cara = await login(CARA);
+      const seen = async (nonBilledSince: string | null) => {
+        const patched = (await billing(CARA, { billType: 'Alpha', nonBilledSince }).expect(200)).body as { durationDays: number | null };
+        const profile = (await call('get', `/directory/users/${CARA}`, pm).expect(200)).body as { durationDays: number | null };
+        const mine = (await call('get', '/directory/me', cara).expect(200)).body as { durationDays: number | null };
+        const row = (await list(pm, 'resource=CENTRAL_RND&pageSize=50')).items.find((i) => i.userId === CARA)!;
+        const exported = ((await call('get', '/directory/export/users', pm).expect(200)).body as { rows: Item[] }).rows.find((r) => r.userId === CARA)!;
+        // the same number everywhere the API sends the details
+        expect([profile.durationDays, mine.durationDays, row.durationDays, exported.durationDays]).toEqual([patched.durationDays, patched.durationDays, patched.durationDays, patched.durationDays]);
+        return patched.durationDays;
+      };
+      expect(await seen(today)).toBe(0);
+      expect(await seen(dayShift(today, -16))).toBe(16);
+      expect(await seen(dayShift(today, -1))).toBe(1);
+      expect(await seen(null)).toBeNull();
+      expect(await seen(dayShift(today, 1))).toBeNull();
+      expect(await seen(dayShift(today, 30))).toBeNull();
+
+      // nothing was stored: there is no duration column, and the date is the only value kept
+      const columns = await prisma.$queryRaw<{ column_name: string }[]>`SELECT column_name FROM information_schema.columns WHERE table_name = 'User' AND column_name IN ('duration', 'durationDays', 'plannedStatus')`;
+      expect(columns.map((c) => c.column_name)).toEqual(['plannedStatus']);
+
       await billing(CARA, { billType: 'Alpha', nonBilledSince: '2026-06-01' }).expect(200); // back to the start values
     });
 
@@ -297,24 +327,24 @@ describe.skipIf(!url)('Central R&D details over HTTP against PostgreSQL', () => 
   describe('the PM profile, the user profile and the export', () => {
     it('shows the seven details on the PM profile page data', async () => {
       const res = await call('get', `/directory/users/${CARA}`, pm).expect(200);
-      expect(res.body).toMatchObject({ userId: CARA, expertise: 'Keep me', billType: 'Alpha', nonBilledSince: '2026-06-01', sbu: 'S2', duration: '6 months', experience: '4 years', notes: 'Keep my notes' });
+      expect(res.body).toMatchObject({ userId: CARA, expertise: 'Keep me', billType: 'Alpha', nonBilledSince: '2026-06-01', sbu: 'S2', plannedStatus: 'Continues on the portal', experience: '4 years', notes: 'Keep my notes' });
     });
 
     it('lets the user read their own details, and nothing PM-side', async () => {
       const token = await login(CARA);
       const res = await call('get', '/directory/me', token).expect(200);
-      expect(res.body).toMatchObject({ userId: CARA, expertise: 'Keep me', billType: 'Alpha', nonBilledSince: '2026-06-01', sbu: 'S2', duration: '6 months', experience: '4 years', notes: 'Keep my notes' });
+      expect(res.body).toMatchObject({ userId: CARA, expertise: 'Keep me', billType: 'Alpha', nonBilledSince: '2026-06-01', sbu: 'S2', plannedStatus: 'Continues on the portal', experience: '4 years', notes: 'Keep my notes' });
       for (const key of ['pmId', 'feedback', 'departureDate', 'resource']) expect(res.body).not.toHaveProperty(key);
     });
 
     it('does not let the user change them: PUT /directory/me keeps only the name and the bio', async () => {
       const token = await login(CARA);
       const res = await call('put', '/directory/me', token)
-        .send({ name: 'Cara Renamed', bio: 'My bio', expertise: 'Everything', billType: 'Hacked', nonBilledSince: '2020-01-01', sbu: 'Hacked', duration: 'Hacked', experience: 'Hacked', notes: 'Hacked' })
+        .send({ name: 'Cara Renamed', bio: 'My bio', expertise: 'Everything', billType: 'Hacked', nonBilledSince: '2020-01-01', sbu: 'Hacked', plannedStatus: 'Hacked', duration: 'Hacked', durationDays: 999, experience: 'Hacked', notes: 'Hacked' })
         .expect(200);
       expect(res.body).toMatchObject({ name: 'Cara Renamed', bio: 'My bio', expertise: 'Keep me', billType: 'Alpha', notes: 'Keep my notes' });
       const row = await prisma.user.findUniqueOrThrow({ where: { userId: CARA } });
-      expect(row).toMatchObject({ expertise: 'Keep me', billType: 'Alpha', sbu: 'S2', duration: '6 months', experience: '4 years', notes: 'Keep my notes' });
+      expect(row).toMatchObject({ expertise: 'Keep me', billType: 'Alpha', sbu: 'S2', plannedStatus: 'Continues on the portal', experience: '4 years', notes: 'Keep my notes' });
       expect(row.nonBilledSince?.toISOString().slice(0, 10)).toBe('2026-06-01');
       await prisma.user.update({ where: { userId: CARA }, data: { name: 'Cara', bio: null } });
     });
@@ -332,7 +362,7 @@ describe.skipIf(!url)('Central R&D details over HTTP against PostgreSQL', () => 
     it('puts the seven details in the export, for every active user of the workspace only', async () => {
       const res = await call('get', '/directory/export/users', pm).expect(200);
       const rows = (res.body as { rows: Item[] }).rows;
-      expect(rows.find((r) => r.userId === CARA)).toMatchObject({ expertise: 'Keep me', billType: 'Alpha', nonBilledSince: '2026-06-01', sbu: 'S2', duration: '6 months', experience: '4 years', notes: 'Keep my notes' });
+      expect(rows.find((r) => r.userId === CARA)).toMatchObject({ expertise: 'Keep me', billType: 'Alpha', nonBilledSince: '2026-06-01', sbu: 'S2', plannedStatus: 'Continues on the portal', experience: '4 years', notes: 'Keep my notes' });
       const abel = rows.find((r) => r.userId === ABEL)!;
       for (const key of DETAILS) expect(abel[key]).toBeNull();
       expect(rows.some((r) => r.userId === ARCHIVED || r.userId === OTHER_WS)).toBe(false);
@@ -356,18 +386,18 @@ describe.skipIf(!url)('Central R&D details over HTTP against PostgreSQL', () => 
     it('creates the user with the details and no departure date; the PM and the user read the same values back', async () => {
       const userId = newId();
       const created = await call('post', '/auth/accounts/trainees', pm)
-        .send(body(userId, { expertise: '  Java, Spring ', billType: ' Billed ', nonBilledSince: '2026-11-30', sbu: 'SBU 5', duration: '9 months', experience: '5 years', notes: 'Line 1\nLine 2' }))
+        .send(body(userId, { expertise: '  Java, Spring ', billType: ' Billed ', nonBilledSince: '2026-11-30', sbu: 'SBU 5', plannedStatus: ' Moves to project Y ', experience: '5 years', notes: 'Line 1\nLine 2' }))
         .expect(201);
       expect(created.body).toMatchObject({ userId, resource: 'CENTRAL_RND', departureDate: null, active: true });
 
       const profile = await call('get', `/directory/users/${userId}`, pm).expect(200);
-      expect(profile.body).toMatchObject({ departureDate: null, expertise: 'Java, Spring', billType: 'Billed', nonBilledSince: '2026-11-30', sbu: 'SBU 5', duration: '9 months', experience: '5 years', notes: 'Line 1\nLine 2' });
+      expect(profile.body).toMatchObject({ departureDate: null, expertise: 'Java, Spring', billType: 'Billed', nonBilledSince: '2026-11-30', sbu: 'SBU 5', plannedStatus: 'Moves to project Y', experience: '5 years', notes: 'Line 1\nLine 2' });
 
       // Sign in with the temporary password, choose a new one, then read "my" details.
       const temp = (await call('post', '/auth/login').send({ identifier: userId, password: PASSWORD }).expect(200)).body as { accessToken: string };
       await call('post', '/auth/password/change', temp.accessToken).send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD }).expect(200);
       const mine = await call('get', '/directory/me', await login(userId, NEW_PASSWORD)).expect(200);
-      expect(mine.body).toMatchObject({ userId, expertise: 'Java, Spring', billType: 'Billed', nonBilledSince: '2026-11-30', sbu: 'SBU 5', duration: '9 months', experience: '5 years', notes: 'Line 1\nLine 2' });
+      expect(mine.body).toMatchObject({ userId, expertise: 'Java, Spring', billType: 'Billed', nonBilledSince: '2026-11-30', sbu: 'SBU 5', plannedStatus: 'Moves to project Y', experience: '5 years', notes: 'Line 1\nLine 2' });
     });
 
     it('creates a Central R&D user with no details at all, and no departure date', async () => {
@@ -388,7 +418,7 @@ describe.skipIf(!url)('Central R&D details over HTTP against PostgreSQL', () => 
     });
 
     it('answers 400 for a detail over its limit or a date that does not exist, and creates nothing', async () => {
-      for (const over of [{ expertise: 'x'.repeat(201) }, { notes: 'x'.repeat(2001) }, { billType: 'x'.repeat(101) }, { nonBilledSince: '2026-02-30' }, { nonBilledSince: 'soon' }, { sbu: 7 }]) {
+      for (const over of [{ expertise: 'x'.repeat(201) }, { notes: 'x'.repeat(2001) }, { billType: 'x'.repeat(101) }, { plannedStatus: 'x'.repeat(101) }, { nonBilledSince: '2026-02-30' }, { nonBilledSince: 'soon' }, { sbu: 7 }]) {
         const userId = newId();
         await call('post', '/auth/accounts/trainees', pm).send(body(userId, over)).expect(400);
         expect(await prisma.user.findUnique({ where: { userId } })).toBeNull();
@@ -423,9 +453,18 @@ describe.skipIf(!url)('Central R&D details over HTTP against PostgreSQL', () => 
       await prisma.user.update({ where: { userId: ZED }, data: { billType: 'Alpha', expertise: null, nonBilledSince: null } });
     });
 
+    it('saves Planned Status as written (trimmed), clears it with null, and ignores a duration or a Duration (Days) in the body', async () => {
+      const saved = await edit(ZED, { plannedStatus: '  Moves to project Y in March ', duration: '6 months', durationDays: 40 }).expect(200);
+      expect(saved.body).toMatchObject({ plannedStatus: 'Moves to project Y in March', durationDays: null });
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: ZED } })).plannedStatus).toBe('Moves to project Y in March');
+      const cleared = await edit(ZED, { plannedStatus: null }).expect(200);
+      expect(cleared.body).toMatchObject({ plannedStatus: null });
+      expect((await prisma.user.findUniqueOrThrow({ where: { userId: ZED } })).plannedStatus).toBeNull();
+    });
+
     it('answers 400 for a detail over its limit or a date that does not exist, and changes nothing', async () => {
       const before = await prisma.user.findUniqueOrThrow({ where: { userId: ZED } });
-      await edit(ZED, { name: 'Should not save', duration: 'x'.repeat(101) }).expect(400);
+      await edit(ZED, { name: 'Should not save', plannedStatus: 'x'.repeat(101) }).expect(400);
       await edit(ZED, { name: 'Should not save', nonBilledSince: '2026-04-31' }).expect(400);
       const after = await prisma.user.findUniqueOrThrow({ where: { userId: ZED } });
       expect(after.name).not.toBe('Should not save');

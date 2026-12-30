@@ -20,12 +20,19 @@ describe('MyDirectoryService', () => {
     billType: null,
     nonBilledSince: null,
     sbu: null,
-    duration: null,
+    plannedStatus: null,
     experience: null,
     notes: null,
     memberships: [{ team: { id: 't2', name: 'Beta' } }, { team: { id: 't1', name: 'Alpha' } }],
     ...over,
   });
+
+  // A fixed clock: 16:00 on 30 December 2026 in Asia/Dhaka. Only Date is faked.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-30T10:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
 
   beforeEach(async () => {
     prisma.user.findFirst.mockReset().mockResolvedValue(row());
@@ -55,7 +62,8 @@ describe('MyDirectoryService', () => {
         billType: null,
         nonBilledSince: null,
         sbu: null,
-        duration: null,
+        plannedStatus: null,
+        durationDays: null,
         experience: null,
         notes: null,
       });
@@ -66,9 +74,9 @@ describe('MyDirectoryService', () => {
         row({
           expertise: 'QA automation',
           billType: 'Billed',
-          nonBilledSince: new Date('2027-02-01T00:00:00Z'),
+          nonBilledSince: new Date('2026-12-14T00:00:00Z'),
           sbu: 'SBU 3',
-          duration: '8 months',
+          plannedStatus: 'Moves to project Y in March',
           experience: '4 years',
           notes: 'Prefers backend work.',
         }),
@@ -76,17 +84,30 @@ describe('MyDirectoryService', () => {
       await expect(service.getMine('BS23001')).resolves.toMatchObject({
         expertise: 'QA automation',
         billType: 'Billed',
-        nonBilledSince: '2027-02-01',
+        nonBilledSince: '2026-12-14',
         sbu: 'SBU 3',
-        duration: '8 months',
+        plannedStatus: 'Moves to project Y in March',
+        durationDays: 16,
         experience: '4 years',
         notes: 'Prefers backend work.',
       });
       const arg = prisma.user.findFirst.mock.calls[0][0];
       expect(arg.where).toEqual({ userId: 'BS23001', archivedAt: null });
-      for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+      for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'plannedStatus', 'experience', 'notes']) {
         expect(arg.select[column]).toBe(true);
       }
+      expect(arg.select).not.toHaveProperty('duration');
+    });
+
+    it('gives the user their own Duration (Days): 0 for today, null for no date or a future date', async () => {
+      const days = async (nonBilledSince: Date | null) => {
+        prisma.user.findFirst.mockResolvedValue(row({ nonBilledSince }));
+        return (await service.getMine('BS23001')).durationDays;
+      };
+      expect(await days(new Date('2026-12-30T00:00:00Z'))).toBe(0);
+      expect(await days(new Date('2026-12-14T00:00:00Z'))).toBe(16);
+      expect(await days(null)).toBeNull();
+      expect(await days(new Date('2027-02-01T00:00:00Z'))).toBeNull();
     });
 
     it('shows no PM-side private data (no PM, feedback, assessment settings, departure date)', async () => {

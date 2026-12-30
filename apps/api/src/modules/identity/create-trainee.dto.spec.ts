@@ -44,24 +44,30 @@ describe('CreateTraineeDto: the departure date', () => {
 describe('CreateTraineeDto: the Central R&D details', () => {
     it('are all optional', async () => {
         const dto = await read({ ...base });
-        for (const key of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+        for (const key of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'plannedStatus', 'experience', 'notes']) {
             expect((dto as unknown as Record<string, unknown>)[key]).toBeUndefined();
         }
     });
 
     it('are kept (trimmed) when sent, and null is allowed', async () => {
-        const dto = await read({ ...base, resource: 'CENTRAL_RND', expertise: ' Node.js ', billType: null, nonBilledSince: ' 2026-12-01 ', sbu: 'SBU 1', duration: '6m', experience: '3y', notes: ' hi ' });
-        expect(dto).toMatchObject({ expertise: 'Node.js', billType: null, nonBilledSince: '2026-12-01', sbu: 'SBU 1', duration: '6m', experience: '3y', notes: 'hi' });
+        const dto = await read({ ...base, resource: 'CENTRAL_RND', expertise: ' Node.js ', billType: null, nonBilledSince: ' 2026-12-01 ', sbu: 'SBU 1', plannedStatus: ' Next project ', experience: '3y', notes: ' hi ' });
+        expect(dto).toMatchObject({ expertise: 'Node.js', billType: null, nonBilledSince: '2026-12-01', sbu: 'SBU 1', plannedStatus: 'Next project', experience: '3y', notes: 'hi' });
     });
 
     it('must be text, within the limits of the contracts', async () => {
-        const over = { expertise: 201, billType: 101, sbu: 101, duration: 101, experience: 101, notes: 2001 } as const;
+        const over = { expertise: 201, billType: 101, sbu: 101, plannedStatus: 101, experience: 101, notes: 2001 } as const;
         for (const [field, length] of Object.entries(over)) {
             await expect(read({ ...base, [field]: 'x'.repeat(length) })).rejects.toBeInstanceOf(BadRequestException);
             await expect(read({ ...base, [field]: 'x'.repeat(length - 1) })).resolves.toBeDefined();
             await expect(read({ ...base, [field]: 12 })).rejects.toBeInstanceOf(BadRequestException);
         }
         await expect(read({ ...base, nonBilledSince: '2026-12-01T00:00:00Z' })).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('drop the old duration text and a Duration (Days) sent by the caller: the number is calculated', async () => {
+        const dto = await read({ ...base, resource: 'CENTRAL_RND', duration: '6 months', durationDays: 40 });
+        expect(dto).not.toHaveProperty('duration');
+        expect(dto).not.toHaveProperty('durationDays');
     });
 
     it('do not let a caller choose the workspace, the managing PM or the role', async () => {

@@ -32,7 +32,9 @@ describe('MyDirectoryController', () => {
       billType: 'Billed',
       nonBilledSince: '2026-01-01',
       sbu: 'SBU 1',
+      plannedStatus: 'Promote me',
       duration: '1 year',
+      durationDays: 999,
       experience: '10 years',
       notes: 'Raise my pay',
     });

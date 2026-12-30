@@ -4,11 +4,42 @@
 
 import type { CentralRndDetails, CentralRndDetailsInput, CentralRndTextField, SortDirection, UserListSort } from "@bs23/contracts";
 
-/** The extra columns of All Users when the Resources filter is Central RND, in the order of the Excel sheet. */
-export const CENTRAL_RND_HEAD = ["Employee ID", "Expertise", "Bill Type", "Non-billed Since", "SBU", "Duration", "Experience", "Notes", "Actions"] as const;
+/**
+ * The names of the Central R&D columns, exactly as the PM's file writes them. The table, the forms, the profile cards, the export
+ * and the messages of the API use these names. (Duration (Days) is a calculated number, so it is on screens and in the export only.)
+ */
+export const CENTRAL_RND_LABEL = {
+  expertise: "Expertise",
+  billType: "Bill Type",
+  nonBilledSince: "Non-Billed Date",
+  sbu: "SBU",
+  plannedStatus: "Planned Status",
+  durationDays: "Duration (Days)",
+  experience: "Yrs of Experience",
+  notes: "Note",
+} as const;
+
+/** The extra columns of All Users when the Resources filter is Central RND, in the order of the PM's file. */
+export const CENTRAL_RND_HEAD = [
+  "Employee ID",
+  CENTRAL_RND_LABEL.expertise,
+  CENTRAL_RND_LABEL.billType,
+  CENTRAL_RND_LABEL.nonBilledSince,
+  CENTRAL_RND_LABEL.sbu,
+  CENTRAL_RND_LABEL.plannedStatus,
+  CENTRAL_RND_LABEL.durationDays,
+  CENTRAL_RND_LABEL.experience,
+  CENTRAL_RND_LABEL.notes,
+  "Actions",
+] as const;
 
 /** The value a screen shows for a Central R&D field nobody has filled in yet. */
 export const NOT_SET = "Not set";
+
+/** Duration (Days) on a screen: the number of days, or "Not set" when there is no non-billed date yet (or it is still in the future). */
+export function shownDays(durationDays: number | null): string {
+  return durationDays === null ? NOT_SET : String(durationDays);
+}
 
 /** The filter value of the Resources select that opens the Central R&D view. */
 export const CENTRAL_RND_FILTER = "CENTRAL_RND";
@@ -52,7 +83,7 @@ export function centralRndFormOf(details: CentralRndDetails): CentralRndForm {
     billType: details.billType ?? "",
     nonBilledSince: details.nonBilledSince ?? "",
     sbu: details.sbu ?? "",
-    duration: details.duration ?? "",
+    plannedStatus: details.plannedStatus ?? "",
     experience: details.experience ?? "",
     notes: details.notes ?? "",
   };
@@ -63,7 +94,7 @@ export const EMPTY_CENTRAL_RND_FORM: CentralRndForm = centralRndFormOf({
   billType: null,
   nonBilledSince: null,
   sbu: null,
-  duration: null,
+  plannedStatus: null,
   experience: null,
   notes: null,
 });
@@ -81,7 +112,7 @@ export function centralRndRequest(form: CentralRndForm): CentralRndDetails {
     billType: textOrNull(form.billType),
     nonBilledSince: textOrNull(form.nonBilledSince),
     sbu: textOrNull(form.sbu),
-    duration: textOrNull(form.duration),
+    plannedStatus: textOrNull(form.plannedStatus),
     experience: textOrNull(form.experience),
     notes: textOrNull(form.notes),
   };
