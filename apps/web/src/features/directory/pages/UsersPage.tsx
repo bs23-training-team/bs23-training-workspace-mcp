@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { CentralRndValuesResponse, Position, UserListItem, UserListResponse, UserProfileResponse, UserProgressSummary, UserResource } from "@bs23/contracts";
-import { Download, Plus, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { TeamsTab } from "../components/teams-tab";
 import { type ProgressCellState } from "../components/user-progress-cells";
 import { ArchiveUserDialog } from "../components/archive-user-dialog";
 import { BillingDialog } from "../components/billing-dialog";
 import { EditUserDialog } from "../components/edit-user-dialog";
 import { type RowAction } from "../components/row-actions-menu";
+import { UploadUsersDialog } from "../components/upload-users-dialog";
+import { UsersPageActions } from "../components/users-page-actions";
 import { UsersTable } from "../components/users-table";
 import { createTeam, exportUsers, getCentralRndValues, getUserProfile, listWorkspaceTeams, listSkills, listUserSummaries, listUsers, type ApiTeam } from "../api";
 import { CENTRAL_RND_FILTER, DEFAULT_SORT, type SortState } from "../central-rnd";
@@ -54,6 +56,7 @@ export default function AllUsersPage() {
   const [progress, setProgress] = useState<{ ids: string; byUser: Record<string, UserProgressSummary>; error: boolean }>({ ids: "", byUser: {}, error: false });
   const [progressRetry, setProgressRetry] = useState(0);
 
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [teamName, setTeamName] = useState("");
   const [teamError, setTeamError] = useState("");
@@ -169,6 +172,12 @@ export default function AllUsersPage() {
     setReloadKey((k) => k + 1);
     toast(message);
   };
+  // After an upload: the list and the Central R&D filter values are read again (the same key that reloads them after Edit and Archive).
+  const uploadFinished = (message: string) => {
+    setUploadOpen(false);
+    setReloadKey((k) => k + 1);
+    if (message) toast(message);
+  };
   // A chosen value that no active user has any more stays in the list, so the select never shows a blank.
   const withChosen = (list: string[], chosen: string) => (chosen && !list.includes(chosen) ? [chosen, ...list] : list);
 
@@ -177,17 +186,7 @@ export default function AllUsersPage() {
       <PageHeader
         title="All Users"
         description="Every active user of the workspace. You can change only the users you manage. Users whose training period ends move to the Archive."
-        actions={
-          tab === "trainees" ? (
-            <Button onClick={exportAll}>
-              <Download className="h-4 w-4" /> Export all user info
-            </Button>
-          ) : (
-            <Button onClick={() => { setTeamError(""); setTeamOpen(true); }}>
-              <Plus className="h-4 w-4" /> Create team
-            </Button>
-          )
-        }
+        actions={<UsersPageActions tab={tab} onUpload={() => setUploadOpen(true)} onExport={exportAll} onCreateTeam={() => { setTeamError(""); setTeamOpen(true); }} />}
       />
       <Tabs label="Directory" value={tab} onChange={setTab} tabs={[{ id: "trainees", label: users ? `Users (${users.total})` : "Users" }, { id: "teams", label: teams ? `Teams (${teams.length})` : "Teams" }]} />
 
@@ -264,6 +263,8 @@ export default function AllUsersPage() {
       )}
       {action?.kind === "archive" && <ArchiveUserDialog userId={action.user.userId} name={action.user.name} onClose={() => setAction(null)} onArchived={() => done(`${action.user.name} was archived.`)} />}
       {action?.kind === "edit" && <EditUserDialog profile={action.profile} onClose={() => setAction(null)} onSaved={(m) => done(m)} />}
+
+      {uploadOpen && <UploadUsersDialog onClose={() => setUploadOpen(false)} onFinished={uploadFinished} />}
 
       {tab === "teams" && <TeamsTab teams={teams} error={teamsError} onRemoved={loadTeams} onRenamed={loadTeams} />}
 

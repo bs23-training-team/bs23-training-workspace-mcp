@@ -52,6 +52,9 @@ export class ApiError extends Error {
     this.name = "ApiError";
   }
 
+  /** The `rows` list some answers carry at the top level of their body (the 400 of the user upload). Only set for a call that asked for it with `keepRows`; `declare` so no other error even has the property. */
+  declare rows?: unknown;
+
   /** True when the call got a 401 and the cookies could not be renewed because the server did not answer (not because they were refused). */
   renewalFailed = false;
 
@@ -89,6 +92,8 @@ type Options = {
   auth?: boolean;
   /** A multipart upload (e.g. the profile photo). The browser sets the Content-Type boundary itself. */
   form?: FormData;
+  /** Keep the top-level `rows` list of an error body on `ApiError.rows`. Off for every call but the user upload, so no other call gets a new field. */
+  keepRows?: boolean;
   /** Give up waiting after this many ms (counts as "cannot reach the server"). Only for safe GET calls: never for a refresh or a write. */
   timeoutMs?: number;
 };
@@ -161,12 +166,14 @@ function refreshTokens(requestStartedAt: number): Promise<RefreshResult> {
 
 type ErrorFields = { message?: string | string[]; code?: string; details?: Record<string, unknown> };
 
-async function toError(res: Response): Promise<ApiError> {
+async function toError(res: Response, keepRows = false): Promise<ApiError> {
   let message = `Request failed (${res.status}).`;
   let fields: ErrorFields = {};
   let plainBody = false;
+  let rows: unknown;
   try {
-    const body = (await res.json()) as ErrorFields & { error?: ErrorFields | string };
+    const body = (await res.json()) as ErrorFields & { error?: ErrorFields | string; rows?: unknown };
+    if (keepRows) rows = body.rows;
     // Two shapes: Nest's { message, code } and some modules' { error: { code, message, details } }.
     fields = body.error && typeof body.error === "object" ? body.error : body;
     if (Array.isArray(fields.message)) message = fields.message.join(" ");
@@ -176,6 +183,7 @@ async function toError(res: Response): Promise<ApiError> {
   }
   const error = new ApiError(message, res.status, fields.code, fields.details);
   error.plainBody = plainBody;
+  if (rows !== undefined) error.rows = rows;
   return error;
 }
 
@@ -201,7 +209,7 @@ async function call(path: string, options: Options): Promise<Response> {
       markSignedOut();
       window.dispatchEvent(new Event(SESSION_ENDED)); // the shell sends the person to /login
     }
-    const error = await toError(res);
+    const error = await toError(res, options.keepRows);
     error.renewalFailed = renewalFailed;
     throw error;
   }

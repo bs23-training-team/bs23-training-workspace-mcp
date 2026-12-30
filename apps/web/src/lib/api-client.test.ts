@@ -152,4 +152,44 @@ describe("api-client with HttpOnly cookies", () => {
     expect(calls.filter((c) => c.url === "/api/auth/refresh")).toHaveLength(1);
     expect(held).toEqual(["bs23-api-refresh"]);
   });
+
+  describe("the rows of an error answer (the 400 of the user upload)", () => {
+    const rejected = { statusCode: 400, error: "Bad Request", message: "Some rows still have problems.", rows: [{ rowNumber: 3, errors: [{ field: "email", message: "Enter a valid email address." }] }] };
+
+    it("a call that asks with keepRows gets the rows of the body on the error", async () => {
+      setup(() => json(400, rejected));
+      const { request, ApiError } = await import("./api-client");
+      const error = await request("/auth/accounts/imports", { method: "POST", body: { rows: [] }, keepRows: true }).catch((e) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ status: 400, message: "Some rows still have problems.", rows: rejected.rows });
+    });
+
+    it("every other call gets the error it got before: no rows, not even the property", async () => {
+      setup(() => json(400, rejected));
+      const { request } = await import("./api-client");
+      const error = (await request("/auth/accounts/trainees", { method: "POST", body: {} }).catch((e) => e)) as object;
+      expect(error).toMatchObject({ status: 400, message: "Some rows still have problems.", details: undefined, code: undefined });
+      expect("rows" in error).toBe(false);
+      expect(Object.keys(error).sort()).toEqual(["code", "details", "name", "plainBody", "renewalFailed", "status"]);
+    });
+
+    it("keepRows on a body with no rows (a 409) adds nothing", async () => {
+      setup(() => json(409, { statusCode: 409, message: "Row 3: Email is already used by another account. The data changed while saving, so nothing was saved. Check the file again." }));
+      const { request } = await import("./api-client");
+      const error = (await request("/auth/accounts/imports", { method: "POST", body: {}, keepRows: true }).catch((e) => e)) as { status: number };
+      expect(error.status).toBe(409);
+      expect("rows" in error).toBe(false);
+    });
+
+    it("a multipart call sends the form as it is, with no JSON content type, and keeps the CSRF header", async () => {
+      const { calls } = setup(() => json(200, { ok: true }));
+      const { request } = await import("./api-client");
+      const form = new FormData();
+      form.append("file", new File(["Employee ID\nBS1001\n"], "users.csv"));
+      await request("/auth/accounts/imports/preview", { method: "POST", form });
+      expect(calls[0]!.init.body).toBe(form);
+      expect(headersOf(calls[0]!)["Content-Type"]).toBeUndefined();
+      expect(headersOf(calls[0]!)["X-Requested-With"]).toBe("bs23-web");
+    });
+  });
 });
