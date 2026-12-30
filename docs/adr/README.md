@@ -20,6 +20,7 @@ Each file records one decision: the problem, what was decided, what else was con
 | [0014](0014-remove-unused-features.md) | Unused features and code are removed, and knip blocks new dead code | Accepted |
 | [0015](0015-dependency-license-allowlist.md) | Production dependencies must use an allowed license | Accepted |
 | [0016](0016-account-mail-through-brevo.md) | Account mail goes through Brevo; everything else is an in-app notice | Accepted |
+| [0017](0017-user-upload-in-two-steps.md) | A user upload is checked first and saved second, all or nothing | Accepted |
 
 ## Adding an ADR
 

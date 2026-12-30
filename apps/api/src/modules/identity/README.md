@@ -69,6 +69,19 @@ have none; the email then shows "Not set" and the nightly job never archives tha
 details (`expertise`, `billType`, `nonBilledSince`, `sbu`, `plannedStatus`, `experience`, `notes`), all optional, saved as written by
 `central-rnd-details.ts` (the same code Edit user uses; see `modules/directory/README.md`).
 
+## Upload users (PM only)
+
+Two routes, in `user-import/` (see its README for the details and the measured times). Both are PM only; the PM, the workspace and the owner of new
+users come from the token, never from the file or the rows.
+
+| Route | What it does |
+| --- | --- |
+| `POST /auth/accounts/imports/preview` | Multipart, field `file` (.xlsx or .csv, at most 5 MB). Reads the file, matches the headings, checks every row and answers `200` with `{ columns, rows, summary }`. Nothing is saved. |
+| `POST /auth/accounts/imports` | JSON `{ rows: [...] }` (at least one row; this route alone accepts up to 5 MB of JSON). Checks every row again. If any row has a problem: `400` with `{ rows: [{ rowNumber, errors }] }` and nothing is written. Otherwise all rows are saved in one transaction (new users are created like Add user, existing users are updated, an empty cell keeps the saved value) and the answer is `201` with `{ created, updated, emailNotSent }`. Rate limit `account-provision`, shared with Add user. |
+
+Each new user gets the Add user account email with a temporary password made by the server. The password is never returned, logged or put in an error;
+a failed mail never undoes the save and is listed in `emailNotSent`. The decision is in [ADR-0017](../../../../../docs/adr/0017-user-upload-in-two-steps.md).
+
 ## Password recovery
 
 There are two ways to get back into an account. Both end with the person choosing a new password.

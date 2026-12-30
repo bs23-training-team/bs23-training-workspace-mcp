@@ -1,7 +1,13 @@
+import { USER_IMPORT_MAX_BYTES } from '@bs23/contracts';
 import { type ArgumentMetadata, type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { createRequire } from 'node:module';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
+
+// `express` is not a dependency of the API itself (Nest brings it), so it is read from the package that depends on it: the same
+// parser Nest uses, with a limit of our own for one route.
+const { json } = createRequire(createRequire(import.meta.url).resolve('@nestjs/platform-express'))('express') as typeof import('express');
 
 /**
  * The global pipe strips fields a DTO does not declare. A DTO that must instead REFUSE them (a client that sends a field the API
@@ -56,6 +62,10 @@ export function configureApp(app: INestApplication, options: { trustProxy?: stri
   );
   (app.getHttpAdapter().getInstance() as { disable(name: string): void }).disable('x-powered-by');
   app.useGlobalPipes(new AppValidationPipe());
+  // The user upload sends the corrected rows of a file of up to 5 MB, so that ONE route (POST /auth/accounts/imports) reads a bigger JSON body.
+  // This parser comes before the one below: once it has read a body, the other leaves it alone. Every other route keeps the default limit.
+  const importJson = json({ limit: USER_IMPORT_MAX_BYTES });
+  app.use('/auth/accounts/imports', (req: Request, res: Response, next: NextFunction) => (req.method === 'POST' && req.path === '/' ? importJson(req, res, next) : next()));
   // The JSON parser is registered here, ahead of Nest's own, so its error handler can follow it. Nest turns a parse error into a
   // BadRequestException that carries the parser's message (it names the position of the fault), and by then the type is lost.
   (app as NestExpressApplication).useBodyParser('json');
