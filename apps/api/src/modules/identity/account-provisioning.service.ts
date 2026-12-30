@@ -15,7 +15,7 @@ import type {
     UserResource,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { sendAccountCreatedMail } from './account-created-mail.js';
+import { newUserMailDetails, sendAccountCreatedMail } from './account-created-mail.js';
 import { orgToday, userSignInBlock, type AuthRole } from './account.js';
 import { recordAccountNotice, SECURITY_CATEGORY } from './account-notices.js';
 import { centralRndColumns, readCentralRndDetails } from './central-rnd-details.js';
@@ -36,22 +36,6 @@ import {
     parseDateOnly,
     passwordProblem,
 } from './provisioning.js';
-
-/** Names used in the account email. */
-const POSITION_LABEL: Record<Position, string> = {
-    FRONTEND: 'Frontend Developer',
-    BACKEND: 'Backend Developer',
-    FULLSTACK: 'Full-Stack Developer',
-    QA: 'Quality Assurance',
-    OTHER: 'Other',
-};
-
-const RESOURCE_LABEL: Record<UserResource, string> = {
-    TRAINEE: 'Trainee',
-    CENTRAL_RND: 'Central RND',
-    INDUSTRIAL_ATTACHMENT: 'Industrial Attachment',
-    SBU: 'SBU',
-};
 
 /** Advisory-lock key that serializes PM resets of one trainee (also used by the e2e test). */
 export const resetLockKey = (userId: string) => `pm-password-reset:${userId}`;
@@ -156,7 +140,7 @@ export class AccountProvisioningService {
 
     // The actor must be a PM that still exists in the workspace the caller
     // claims. A trainee, a stale token or another workspace fails here.
-    private async requireActorPm(actor: ProvisioningActor, denied = 'Only a PM of this workspace can create accounts.') {
+    async requireActorPm(actor: ProvisioningActor, denied = 'Only a PM of this workspace can create accounts.') {
         const pm =
             actor?.role === 'PM' && typeof actor.sub === 'string'
                 ? await this.prisma.pm.findUnique({
@@ -496,14 +480,15 @@ export class AccountProvisioningService {
             accountId: userId,
             createdByPmId: actorPm.pmId,
             temporaryPassword: input.temporaryPassword,
-            details: [
-                ['Team', teams.length ? teams.map((team) => team.name).sort().join(', ') : 'Not assigned yet'],
-                ['Position', customPosition ?? POSITION_LABEL[input.position as Position]],
-                ['Resource', RESOURCE_LABEL[resource as UserResource]],
-                ['Attendance mode', input.attendanceMode === 'ONLINE' ? 'Online' : 'Physical'],
-                ['Onboarding date', input.onboardDate],
-                ['Departure date', departureDate ? (input.departureDate as string) : 'Not set'],
-            ],
+            details: newUserMailDetails({
+                teamNames: teams.map((team) => team.name),
+                position: input.position as Position,
+                customPosition,
+                resource: resource as UserResource,
+                attendanceMode: input.attendanceMode as AttendanceMode,
+                onboardDate: input.onboardDate,
+                departureDate: departureDate ? (input.departureDate as string) : null,
+            }),
         });
 
         return {

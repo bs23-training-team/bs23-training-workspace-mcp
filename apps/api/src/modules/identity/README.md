@@ -69,6 +69,19 @@ have none; the email then shows "Not set" and the nightly job never archives tha
 details (`expertise`, `billType`, `nonBilledSince`, `sbu`, `plannedStatus`, `experience`, `notes`), all optional, saved as written by
 `central-rnd-details.ts` (the same code Edit user uses; see `modules/directory/README.md`).
 
+## Upload users (PM only)
+
+Two routes, in `user-import/` (see its README for the details and the measured times). Both are PM only; the PM, the workspace and the owner of new
+users come from the token, never from the file or the rows.
+
+| Route | What it does |
+| --- | --- |
+| `POST /auth/accounts/imports/preview` | Multipart, field `file` (.xlsx or .csv, at most 5 MB). Reads the file, matches the headings, checks every row and answers `200` with `{ columns, rows, summary }`. Nothing is saved. |
+| `POST /auth/accounts/imports` | JSON `{ rows: [...] }` (at least one row; this route alone accepts up to 5 MB of JSON). Checks every row again. If any row has a problem: `400` with `{ rows: [{ rowNumber, errors }] }` and nothing is written. Otherwise all rows are saved in one transaction (new users are created like Add user, existing users are updated, an empty cell keeps the saved value) and the answer is `201` with `{ created, updated, emailNotSent }`. Rate limit `account-provision`, shared with Add user. |
+
+Each new user gets the Add user account email with a temporary password made by the server. The password is never returned, logged or put in an error;
+a failed mail never undoes the save and is listed in `emailNotSent`. The decision is in [ADR-0017](../../../../../docs/adr/0017-user-upload-in-two-steps.md).
+
 ## Password recovery
 
 There are two ways to get back into an account. Both end with the person choosing a new password.
@@ -107,6 +120,7 @@ With `MAIL_PROVIDER=disabled` nothing is sent, so the emailed link cannot reach 
 | `security_event=password_reset_requested account=<id>` | A link was made for an existing, active account. It says nothing about the mail. |
 | `security_event=password_reset_mail account=<id> delivered=<true\|false> transport=<console\|disabled\|brevo>` | One line per mail attempt, after the request was answered. `delivered=true` means the provider accepted it. `false` with `transport=disabled` or `console` is expected there. |
 | `security_event=password_reset_mail account=<id> delivered=false reason=exception` | `MailService.send` threw. |
+| `security_event=import_account_mail account=<id> delivered=<true\|false> transport=<console\|disabled\|brevo>` or `... delivered=false reason=exception` | The same fields for the account email that the user upload sends to each new user, one line per mail, after the save was committed. Its own event name, so a reset-link line is never confused with an upload line. |
 | `... kind=pm_reset_notice` (added to the same line) | The notice mail after a PM reset, not a reset link. Nothing is sent or logged when `MAIL_PROVIDER=disabled`. |
 | `Email not sent (HTTP <status> code=<code>): to=<masked> subject="..."` | Brevo refused or did not answer. `code` is Brevo's short error code (for example `unauthorized`) when it sent one; the reply body and message are never logged. `request failed` means no answer (network or the 10 s timeout). |
 | `Password reset skipped: ... accounts=<id>,<id>` and `Sign-in refused: ... accounts=<id>,<id>` | One email is on more than one account (only possible for data from before the `global_unique_email` migration; new accounts are refused). Fix the rows listed. |

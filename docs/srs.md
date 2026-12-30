@@ -4,16 +4,16 @@ Dec 30, 2026 · @ISFAK
 
 ## Front matter
 
-This SRS states, as testable requirements, how the MCP pilot behaves today: `develop` at commit `51ef559` (PR #73, the Central R&D details) together with the PR that adds Planned Status and calculates Duration (Days). It follows ISO/IEC/IEEE 29148:2018 and turns the user stories in [docs/user-story-flows.md](user-story-flows.md) and the goals of the [PRD](prd.md) into requirements.
+This SRS states, as testable requirements, how the MCP pilot behaves today: `develop` at commit `c08263c` (PR #74) together with the PR that adds the user upload API. It follows ISO/IEC/IEEE 29148:2018 and turns the user stories in [docs/user-story-flows.md](user-story-flows.md) and the goals of the [PRD](prd.md) into requirements.
 
 | Field | Value |
 | --- | --- |
 | System | BS23 Training Workspace, MCP pilot (repository `bs23-training-team/bs23-training-workspace-mcp`) |
-| Version | 1.5 |
+| Version | 1.6 |
 | Status | In review |
 | Author | ISFAK (E11, DevOps and team lead) |
 | Approvers | Owner |
-| Source of truth | The code at `51ef559` with the Planned Status and Duration (Days) PR; where code and an older document differ, this SRS follows the code |
+| Source of truth | The code at `c08263c` with the user upload API PR; where code and an older document differ, this SRS follows the code |
 
 | Version | Date | Author | Change |
 | --- | --- | --- | --- |
@@ -23,6 +23,7 @@ This SRS states, as testable requirements, how the MCP pilot behaves today: `dev
 | 1.3 | 2026-12-28 | ISFAK | Moved into the repository as `docs/srs.md`; the traceability matrix (4.1) now uses the story IDs of `docs/user-story-flows.md`; FR-DIR-009 corrected to the code (peers of the same resource type, not of the same team) |
 | 1.4 | 2026-12-30 | ISFAK | Central R&D details on users: FR-DIR-010 to FR-DIR-014 added (seven stored fields, the Central R&D view of All Users, Change billing, the user reads their own details, export columns and formula guard); FR-AUTH-009, FR-DIR-003 and FR-JOB-002 changed because the departure date of a Central R&D user is optional; DIR-15 to DIR-17 added to the traceability matrix |
 | 1.5 | 2026-12-30 | ISFAK | Follow-up to PR #73, matching the PM's Central R&D file: Planned Status added as a stored optional text and Duration (Days) calculated from the non-billed date in Asia/Dhaka and never stored (the stored `duration` text is dropped); FR-DIR-010, FR-DIR-011 and FR-DIR-014 changed (FR-DIR-012 and FR-DIR-013 only follow the new names and the calculated number); the column names are those of the file; the XLSX export no longer adds a leading apostrophe because every value is a plain string cell |
+| 1.6 | 2026-12-30 | ISFAK | The server side of the user upload (the screen comes in the next PR): FR-DIR-015 (reading the file), FR-DIR-016 (checking the rows) and FR-DIR-017 (saving the rows, the account emails and the answer) added; IF-002 now also names the multipart upload; DIR-18 and DIR-19 added to the traceability matrix; ADR-0017 records the decisions |
 
 ## 1. Introduction
 
@@ -67,7 +68,7 @@ Out of scope: ERP and Microsoft Teams attendance (not connected), real personal 
 | --- | --- |
 | [ISO/IEC/IEEE 29148:2018](https://www.iso.org/standard/72089.html) | The structure and the quality rules of this SRS |
 | [PRD](prd.md) | The problem, goals, scope and success metrics |
-| [User stories and flows](user-story-flows.md) | The 171 user stories these requirements come from, with a flow diagram per module |
+| [User stories and flows](user-story-flows.md) | The 173 user stories these requirements come from, with a flow diagram per module |
 | [Architecture decisions](adr/README.md) | Why the main design choices were made |
 | Delivery pack (kept by E11 as a Claude Doc, not in the repository) | Handover, runbook, smoke checklist, demo script and known limitations |
 | Production readiness checklist (kept by E11 as a Claude Doc) | The status of 62 common production problems |
@@ -83,7 +84,7 @@ Out of scope: ERP and Microsoft Teams attendance (not connected), real personal 
 | ID | Interface | Requirement | Priority |
 | --- | --- | --- | --- |
 | IF-001 | Web user interface | The web app shall serve every trainee and PM screen over HTTPS and call the API only through its own `/api` path, which Vercel rewrites to the API host. | Must |
-| IF-002 | HTTP API | The API shall accept JSON over HTTPS, take identity only from the signed-in session (never from request headers that name a user), and answer errors with a status code and a message. | Must |
+| IF-002 | HTTP API | The API shall accept JSON over HTTPS (and, for the user upload only, one multipart file), take identity only from the signed-in session (never from request headers that name a user), and answer errors with a status code and a message. | Must |
 | IF-003 | Session cookies | The API shall keep the access and refresh tokens in HttpOnly, Secure cookies, and shall require the `x-requested-with` header on cookie-authenticated writes. | Must |
 | IF-004 | MCP endpoint | The API shall expose `POST /mcp` as stateless Streamable HTTP with four tools (`list_ai_tasks`, `claim_ai_task`, `get_task_context`, `save_task_result`), accept only a PM’s MCP bearer token (an app session is refused), and answer 405 to any other method. | Must |
 | IF-005 | Database | The API shall store all data in PostgreSQL through Prisma, and every schema change shall be a Prisma migration applied with `prisma migrate deploy` during the Render build. | Must |
@@ -132,6 +133,9 @@ IDs use `FR-<MODULE>-001` with three digits. The “Old ID” column gives the e
 | FR-DIR-012 | When a PM changes the billing of a user (`PATCH /directory/users/:userId/billing`), the system shall change only Bill Type and Non-Billed Date (Duration (Days) follows the date), leave every other field as it was, and answer the updated profile. It shall answer 404 for a user of another workspace and refuse any caller who is not a PM. | Must |  | `user-edit.service.spec.ts`, `user-edit.controller.spec.ts`, `directory-central-rnd.e2e-spec.ts`, `central-rnd.test.ts`, `central-rnd-view.test.tsx` |
 | FR-DIR-013 | The system shall show a user their own Central R&D details and Duration (Days) (`GET /directory/me`) and shall not let the user change them: `PUT /directory/me` changes only the display name and the bio. | Must |  | `my-directory.service.spec.ts`, `my-directory.controller.spec.ts`, `directory-central-rnd.e2e-spec.ts`, `central-rnd-view.test.tsx` |
 | FR-DIR-014 | The export of the user list shall always include the columns Expertise, Bill Type, Non-Billed Date, SBU, Planned Status, Duration (Days), Yrs of Experience and Note, and every value shall be written as a plain string cell exactly as saved (the number of days as its text), with no apostrophe added, so that a value that starts with `=`, `+`, `-` or `@` is read as text and never as a formula. | Should |  | `export.service.spec.ts`, `export-sheet.test.ts`, `directory-central-rnd.e2e-spec.ts` |
+| FR-DIR-015 | When a PM sends a file to `POST /auth/accounts/imports/preview` (multipart field `file`), the system shall read it and answer every row with its problems and save nothing. It shall accept only an .xlsx or .csv file, judged by the extension and by the content (an .xlsx must be a zip file, a .csv must be text), and answer 400 "Upload an .xlsx or .csv file." for any other file and 413 "The file is larger than 5 MB." for a file over 5 MB. It shall read the first worksheet of an .xlsx and, for a .csv, a comma-separated text with a leading byte order mark removed; take the first non-empty row as the headings; skip empty rows; trim every cell; read a number cell as its text and a date cell as `YYYY-MM-DD`; and read a date written as `YYYY-MM-DD`, `DD/MM/YYYY`, `D/M/YYYY` or `DD-MM-YYYY`. A heading matches by its letters and digits in lower case (so `Employee ID`, `employee_id` and `EMPLOYEE ID` are the same) against these names: Employee ID, User ID or ID; Employee Name or Name; Email or Email Address; Position; Attendance Mode or Attendance; User Type, Resource or Resource Type; Onboarding Date, Onboard Date or Joining Date; Departure Date; Teams or Team; Expertise; Bill Type; Non-Billed Date or Non-billed Since; SBU; Planned Status; Yrs of Experience, Years of Experience or Experience; Note or Notes. Duration (Days) and Duration shall be ignored because the system calculates them, any other heading shall be reported as unknown and its cells ignored, and the answer shall list the matched, the unknown and the ignored headings. A file with no Employee ID column, with no text at all, or with two headings that fill the same field shall be answered 400 with a message that names the problem. A value for position, attendance mode or user type shall match the saved value or its label by letters and digits (Full Stack, full-stack and FULLSTACK are the same); Other is not accepted from a file. Teams are a comma-separated list of names of the workspace's active teams. | Must |  | `file-reader.spec.ts`, `values.spec.ts`, `user-import.controller.spec.ts`, `user-import.e2e-spec.ts` |
+| FR-DIR-016 | The system shall check every row of an upload, in the preview and again on save, with the same rules, and answer for each row its row number, whether it creates or updates a user, the understood values, and a list of problems each naming its field. A row is matched to a user by Employee ID only: an ID of the PM's workspace is an update, an unused ID is a new user, an ID used by a PM or by a user of another workspace is refused ("This ID is already used.") without showing anything about the other account, and an archived user is refused until a PM activates them. An Employee ID or an email that appears twice in the file shall be a problem on every row that has it. A new user shall need the same details as Add user (name, email, position, attendance mode, user type, onboarding date, and a departure date unless the user is Central RND, an ID of the form `BS` and four digits, an email not used by any account); an update shall change only the cells that are filled, an empty cell shall keep the saved value and never clear it, and the departure date and email rules of Edit user shall apply (a user who stops being Central RND needs a departure date, and the departure date must follow the onboarding date). A team named in the file shall be joined only when the user has not left it, and the upload shall never remove a user from a team, archive a user or clear a Central R&D detail. The Central R&D details shall follow the limits of FR-DIR-010. | Must |  | `row-checker.spec.ts`, `user-import.service.spec.ts`, `user-import.e2e-spec.ts` |
+| FR-DIR-017 | When a PM sends the checked rows to `POST /auth/accounts/imports` (a JSON body of at least one row; this route alone accepts a body up to 5 MB), the system shall check every row again and, if any row has a problem, answer 400 with `{rows:[{rowNumber, errors}]}` and write nothing. Otherwise it shall generate a temporary password for each new user on the server and hash it before the transaction, then in one database transaction (timeout 120 s) take the same per-ID lock as Add user, check the rows again and answer 409 naming the row if a row changed in the meantime, create each new user exactly as Add user does (owner and workspace from the signed-in PM, a password change required at first sign-in, the team memberships, the credential and the "Your account was created" notice) and update each existing user; if any write fails nothing shall be saved. After the commit it shall send each new user the Add user account email at most 5 at a time; a mail that fails shall never undo the save and shall be reported. It shall answer 201 `{created, updated, emailNotSent:[{userId, name}]}` and write one log line that holds only the two counts, the PM and the workspace. A temporary password shall never be returned in an answer, written to a log, put in an error, a notice or an event. Only a PM may use either route (403 for a trainee, 401 without sign-in) and the save route shall share the account-creation rate limit of Add user. | Must |  | `user-import.service.spec.ts`, `user-import.controller.spec.ts`, `user-import.e2e-spec.ts` |
 
 #### 3.2.3 Skill assessment (FR-ASM)
 
@@ -384,6 +388,8 @@ Each row names story IDs of [docs/user-story-flows.md](user-story-flows.md) and 
 | DIR-15 Central R&D view of All Users | FR-DIR-010, FR-DIR-011 |
 | DIR-16 change billing | FR-DIR-012 |
 | DIR-17 a Central R&D user reads their own details | FR-DIR-013, FR-DIR-010 |
+| DIR-18 upload a file of users and see every problem | FR-DIR-015, FR-DIR-016 |
+| DIR-19 save the checked rows | FR-DIR-016, FR-DIR-017, FR-AUTH-009 |
 | SKILL-01 About you intake | FR-ASM-001 |
 | SKILL-02, SKILL-10, SKILL-17 tracker, integrity and PM reading | FR-ASM-007, FR-ASM-011, FR-ASM-012 |
 | SKILL-03, SKILL-04 configuration and question task | FR-ASM-002 |

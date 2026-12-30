@@ -2,6 +2,8 @@ import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { IdentityController } from './identity.controller.js';
+import { UserImportController } from './user-import/user-import.controller.js';
+import { UserImportService } from './user-import/user-import.service.js';
 import { IdentityService } from './identity.service.js';
 import { AccountProvisioningService } from './account-provisioning.service.js';
 import { AccountLifecycleService } from './account-lifecycle.service.js';
@@ -59,11 +61,12 @@ export const identityConfigCheck = {
 
 @Module({
     imports: [JwtModule.register({})],
-    controllers: [IdentityController],
+    controllers: [IdentityController, UserImportController],
     providers: [
         IdentityService,
         AccountProvisioningService,
         AccountLifecycleService,
+        UserImportService,
         MailService,
         JwtAuthGuard,
         RolesGuard,
