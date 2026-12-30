@@ -3,16 +3,9 @@
 import { useState } from "react";
 import { ARCHIVE_NOTE_MAX, ARCHIVE_REASONS, type ArchiveReason } from "@bs23/contracts";
 import { archiveUser } from "../api";
+import { ARCHIVE_REASON_LABEL as REASON_LABEL } from "../archive-reasons";
 import { Alert, Button, Field, Select, Textarea } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
-
-const REASON_LABEL: Record<ArchiveReason, string> = {
-  COMPLETED_TRAINING: "Completed training",
-  MOVED_TO_SBU: "Moved to SBU",
-  MOVED_TO_OTHER_SIDE: "Moved to another side",
-  LEFT_COMPANY: "Left the company",
-  OTHER: "Other",
-};
 
 /**
  * Archive a user by hand (POST /directory/users/:userId/archive). A reason and a note are required: the note says why.

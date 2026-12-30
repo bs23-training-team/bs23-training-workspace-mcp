@@ -72,3 +72,4 @@ The new save costs what the first one cost: creating users is dominated by one p
 - Edit user is the only way the mark goes away without a value in a file; a PM who saves Edit user without changing anything clears it.
 - The upload now writes the archive date and the history line through directory's code, in the upload's transaction. `docs/repo-structure.md` and ADR-0005 list it.
 - The log line of a save now carries `skipped` and `archived` as well as `created` and `updated`; it still holds counts, the PM and the workspace only.
+- The screen is on All Users (the PR "feat(directory): add the monthly upload screen and the Incomplete mark"): the user type is chosen before the file, the check step has four sections (new users, existing users, users not in the file, rows skipped by the system), and the Incomplete mark shows in All Users, on the profile and in Edit user; it needs no API change.

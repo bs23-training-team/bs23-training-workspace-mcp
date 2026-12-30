@@ -6,29 +6,52 @@ import type { ApiTeam } from "../api";
 import {
   CELL_KIND,
   choicesOf,
+  defaultOf,
   fillableColumns,
   FIELD_LABEL,
+  hasIssue,
+  isAdded,
+  isDefaulted,
+  isIsoDay,
   isRed,
-  planOf,
-  problemColumns,
-  problemRows,
+  isUsable,
+  isWarned,
+  isYellow,
+  newRows,
+  newUserColumns,
+  shownValue,
   type CellKey,
   type ColumnField,
+  type Decision,
   type DraftRow,
   type ImportDraft,
   type TextField,
 } from "../user-import";
-import { Badge, Button, Checkbox, Input, Select, Table, Td } from "@/components/ui/ui";
+import { Button, Checkbox, Input, Select, Table, Td } from "@/components/ui/ui";
 import { cn } from "@/lib/utils";
 
 /** The teams of the workspace the Teams cells choose from. */
 export type TeamsState = { status: "loading" } | { status: "ready"; list: Pick<ApiTeam, "id" | "name">[] } | { status: "error"; error: string };
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** How many rows a table shows at first and each time "Show more" is pressed. A table of thousands of boxes would make every key slow. */
+/** How many rows a section shows at first and each time "Show more" is pressed. A table of thousands of boxes would make every key slow. */
 export const ROWS_PER_PAGE = 50;
 
 const ID_OF = (row: DraftRow, key: CellKey) => `up-${row.rowNumber}-${key}`;
+
+/* ------------------------------- show more ------------------------------- */
+
+/** "Showing 50 of 120 new users. Show 50 more": every section pages the same way. */
+export function ShowMore({ shown, total, noun, onMore }: { shown: number; total: number; noun: string; onMore: () => void }) {
+  if (total <= shown) return null;
+  return (
+    <p className="mt-2 text-sm text-muted">
+      Showing {shown} of {total} {noun}.{" "}
+      <button type="button" className="font-medium text-brand-700 underline" onClick={onMore}>
+        Show {Math.min(ROWS_PER_PAGE, total - shown)} more
+      </button>
+    </p>
+  );
+}
 
 /* ------------------------------- one cell ------------------------------- */
 
@@ -38,6 +61,17 @@ function CellProblem({ id, message }: { id: string; message: string }) {
     <p id={id} className="mt-1 text-xs font-medium text-red-700">
       <span className="sr-only">Problem: </span>
       {message}
+    </p>
+  );
+}
+
+/** The warning of a cell, or what it will get, under it. Text as well as yellow. */
+function CellNote({ id, warning, willBe }: { id: string; warning?: string; willBe?: string }) {
+  return (
+    <p id={id} className="mt-1 text-xs text-amber-900">
+      <span className="sr-only">Warning: </span>
+      {warning}
+      {willBe && <span className={cn("block font-medium", warning && "mt-0.5")}>Will be: {willBe}</span>}
     </p>
   );
 }
@@ -56,9 +90,7 @@ const SHOWN_EMPTY = <span className="text-muted">Not set</span>;
 /** The text of a cell that is not being fixed. */
 function readOnlyOf(row: DraftRow, field: ColumnField): ReactNode {
   if (field === "teams") return row.values.teams.length ? row.values.teams.map((team) => team.name).join(", ") : SHOWN_EMPTY;
-  const value = row.values[field];
-  if (!value) return SHOWN_EMPTY;
-  return choicesOf(CELL_KIND[field]).find((choice) => choice.value === value)?.label ?? value;
+  return row.values[field] ? shownValue(row.values, field) : SHOWN_EMPTY;
 }
 
 export interface CellActions {
@@ -66,20 +98,26 @@ export interface CellActions {
   onTeams: (rowNumber: number, teams: UserImportTeam[]) => void;
 }
 
-/** A cell of the table: the box to fix it when the API found a problem in it, otherwise the value as text. */
-export function Cell({ row, field, teams, onCell, onTeams }: { row: DraftRow; field: ColumnField; teams: TeamsState } & CellActions) {
+/**
+ * A cell of the table of new users. A row set to Skip is grey text. A row set to Add has a box where the API found something (a problem:
+ * red, a warning or a default: yellow), otherwise it shows the value as text.
+ */
+export function Cell({ row, field, teams, uploadedOn, onCell, onTeams }: { row: DraftRow; field: ColumnField; teams: TeamsState; uploadedOn: string } & CellActions) {
   const kind = CELL_KIND[field];
-  const fixable = Boolean(row.errors[field]) || (field === "position" && Boolean(row.errors.customPosition));
-  if (!fixable) return <Td>{readOnlyOf(row, field)}</Td>;
+  if (!isAdded(row) || !hasIssue(row, field)) return <Td className={row.decision === "skip" ? "text-muted" : undefined}>{readOnlyOf(row, field)}</Td>;
 
   const id = ID_OF(row, field);
   const label = `${FIELD_LABEL[field]}, row ${row.rowNumber}`;
   const message = row.errors[field];
   const red = isRed(row, field);
+  const yellow = isYellow(row, field);
+  const warning = isWarned(row, field) ? row.warnings[field] : undefined;
+  const willBe = isDefaulted(row, field) ? defaultOf(field as "position" | "attendanceMode" | "onboardDate", uploadedOn) : undefined;
   const errorId = `${id}-error`;
-  const describedBy = red ? errorId : undefined;
+  const noteId = `${id}-note`;
+  const describedBy = red ? errorId : yellow ? noteId : undefined;
   const asRead = kind === "teams" ? "" : row.asRead[field as TextField];
-  const unreadable = Boolean(message) && asRead !== "" && (kind === "date" || kind === "position" || kind === "attendanceMode" || kind === "resource");
+  const unreadable = Boolean(message || row.warnings[field]) && asRead !== "" && (kind === "date" || kind === "position" || kind === "attendanceMode" || kind === "resource") && !isUsable(row.asRead, field);
 
   let box: ReactNode;
   if (kind === "teams") {
@@ -107,7 +145,7 @@ export function Cell({ row, field, teams, onCell, onTeams }: { row: DraftRow; fi
       );
   } else if (kind === "date") {
     const value = row.values[field as TextField];
-    box = <Input id={id} type="date" aria-label={label} aria-describedby={describedBy} invalid={red} className="min-w-[9.5rem]" value={ISO_DAY.test(value) ? value : ""} onChange={(e) => onCell(row.rowNumber, field as TextField, e.target.value)} />;
+    box = <Input id={id} type="date" aria-label={label} aria-describedby={describedBy} invalid={red} className="min-w-[9.5rem]" value={isIsoDay(value) ? value : ""} onChange={(e) => onCell(row.rowNumber, field as TextField, e.target.value)} />;
   } else if (kind === "text") {
     box = <Input id={id} aria-label={label} aria-describedby={describedBy} invalid={red} className="min-w-[9.5rem]" value={row.values[field as TextField]} onChange={(e) => onCell(row.rowNumber, field as TextField, e.target.value)} />;
   } else {
@@ -118,7 +156,7 @@ export function Cell({ row, field, teams, onCell, onTeams }: { row: DraftRow; fi
     const nameId = `${id}-name`;
     box = (
       <>
-        <Select id={id} aria-label={label} aria-describedby={describedBy} aria-invalid={red || undefined} className={cn("min-w-[9.5rem]", red && "border-red-400")} value={choices.some((c) => c.value === value) ? value : ""} onChange={(e) => onCell(row.rowNumber, field as TextField, e.target.value)}>
+        <Select id={id} aria-label={label} aria-describedby={describedBy} aria-invalid={red || undefined} className={cn("min-w-[9.5rem]", red && "border-red-400", yellow && "border-amber-400")} value={choices.some((c) => c.value === value) ? value : ""} onChange={(e) => onCell(row.rowNumber, field as TextField, e.target.value)}>
           <option value="">Choose…</option>
           {choices.map((choice) => (
             <option key={choice.value} value={choice.value}>
@@ -137,10 +175,11 @@ export function Cell({ row, field, teams, onCell, onTeams }: { row: DraftRow; fi
   }
 
   return (
-    <Td className={cn("min-w-[11rem]", red && "bg-red-50")}>
+    <Td className={cn("min-w-[11rem]", red && "bg-red-50", yellow && "bg-amber-50")}>
       {box}
       {unreadable && <InTheFile text={asRead} />}
       {red && message && <CellProblem id={errorId} message={message} />}
+      {yellow && <CellNote id={noteId} warning={warning} willBe={willBe} />}
     </Td>
   );
 }
@@ -180,15 +219,38 @@ export function FillControl({ field, count, onFill }: { field: TextField; count:
   );
 }
 
-/* ------------------------------- the table of problem rows ------------------------------- */
+/* ------------------------------- Add or Skip ------------------------------- */
 
-/** Only the rows with problems and only the columns that have a problem. A cell with a problem is red, says what is wrong and can be fixed. */
-export function ProblemTable({ draft, teams, shown, onMore, onFill, ...actions }: { draft: ImportDraft; teams: TeamsState; shown: number; onMore: () => void; onFill: (field: TextField, value: string, customPosition: string) => void } & CellActions) {
-  const rows = problemRows(draft);
-  // Employee ID and Employee Name are always shown (the first can only be fixed by hand, the second can be filled); then the columns with a problem.
-  const columns = ["userId", "name", ...problemColumns(draft).filter((field) => field !== "userId" && field !== "name")] as ColumnField[];
+/** The Add / Skip choice of one new user: two radio buttons, so the arrow keys move between them. */
+export function DecisionControl({ row, onDecision }: { row: DraftRow; onDecision: (rowNumber: number, decision: Decision) => void }) {
+  const name = `up-decision-${row.rowNumber}`;
+  return (
+    <fieldset className="flex gap-3">
+      <legend className="sr-only">
+        Row {row.rowNumber}, {row.values.userId || "no Employee ID"}: add or skip this user
+      </legend>
+      {(["add", "skip"] as const).map((decision) => (
+        <label key={decision} className="inline-flex cursor-pointer items-center gap-1.5 text-sm">
+          <input type="radio" name={name} value={decision} checked={row.decision === decision} onChange={() => onDecision(row.rowNumber, decision)} className="h-4 w-4 accent-brand-600" />
+          {decision === "add" ? "Add" : "Skip"}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/* ------------------------------- the table of new users ------------------------------- */
+
+/**
+ * The new users, one row each, with Add or Skip. A row set to Skip is grey and not checked. In a row set to Add, a red cell says what is
+ * wrong and can be fixed; a yellow cell says what the system did with it ("Will be: ...") and can be filled or left.
+ */
+export function NewUsersTable({ draft, teams, shown, onMore, onFill, onDecision, ...actions }: { draft: ImportDraft; teams: TeamsState; shown: number; onMore: () => void; onFill: (field: TextField, value: string, customPosition: string) => void; onDecision: (rowNumber: number, decision: Decision) => void } & CellActions) {
+  const rows = newRows(draft);
+  const columns = newUserColumns(draft);
   const fill = new Map(fillableColumns(draft).map((column) => [column.field, column.count]));
   const head: ReactNode[] = [
+    "Add or skip",
     "Row",
     ...columns.map((field) => (
       <div key={field}>
@@ -202,94 +264,23 @@ export function ProblemTable({ draft, teams, shown, onMore, onFill, ...actions }
     <div>
       <Table head={head}>
         {visible.map((row) => (
-          <tr key={row.rowNumber} className="align-top">
+          <tr key={row.rowNumber} className={cn("align-top", row.decision === "skip" && "bg-slate-50 text-muted")} data-skipped={row.decision === "skip" ? "true" : undefined}>
+            <Td>
+              <DecisionControl row={row} onDecision={onDecision} />
+            </Td>
             <Td className="whitespace-nowrap font-medium">
               Row {row.rowNumber}
-              {row.errors.row && <CellProblem id={ID_OF(row, "row")} message={row.errors.row} />}
+              {row.decision === "skip" && <span className="block text-xs font-normal">Skipped: not checked, not saved</span>}
+              {isAdded(row) && row.errors.row && <CellProblem id={ID_OF(row, "row")} message={row.errors.row} />}
+              {isAdded(row) && row.warnings.row && <CellNote id={`${ID_OF(row, "row")}-note`} warning={row.warnings.row} />}
             </Td>
             {columns.map((field) => (
-              <Cell key={field} row={row} field={field} teams={teams} {...actions} />
+              <Cell key={field} row={row} field={field} teams={teams} uploadedOn={draft.uploadedOn} {...actions} />
             ))}
           </tr>
         ))}
       </Table>
-      {rows.length > visible.length && (
-        <p className="mt-2 text-sm text-muted">
-          Showing {visible.length} of {rows.length} rows with problems.{" "}
-          <button type="button" className="font-medium text-brand-700 underline" onClick={onMore}>
-            Show {Math.min(ROWS_PER_PAGE, rows.length - visible.length)} more
-          </button>
-        </p>
-      )}
+      <ShowMore shown={visible.length} total={rows.length} noun="new users" onMore={onMore} />
     </div>
-  );
-}
-
-/* ------------------------------- all rows ------------------------------- */
-
-/** One row of the "All rows" list: a New or Update badge and what the row will do. */
-export function RowPlanItem({ row }: { row: DraftRow }) {
-  const plan = planOf(row);
-  const name = row.values.name || row.current?.name || "";
-  return (
-    <li className="space-y-1 px-3 py-2.5 text-sm">
-      <p className="flex flex-wrap items-center gap-2">
-        <Badge tone={row.action === "create" ? "green" : "blue"}>{row.action === "create" ? "New" : "Update"}</Badge>
-        <span className="font-medium">Row {row.rowNumber}</span>
-        <span className="font-mono text-xs">{row.values.userId || "No Employee ID"}</span>
-        {name && <span>{name}</span>}
-        {Object.keys(row.errors).length > 0 && <Badge tone="red">Has problems</Badge>}
-      </p>
-      {row.action === "create" ? (
-        <p className="text-xs text-muted">{plan.filled.length ? plan.filled.map((item) => `${item.label}: ${item.value}`).join(" · ") : "No details yet."}</p>
-      ) : (
-        <>
-          {plan.changes.length === 0 ? (
-            <p className="text-xs text-muted">Nothing changes.</p>
-          ) : (
-            <ul className="space-y-0.5 text-xs">
-              {plan.changes.map((change) => (
-                <li key={change.field}>
-                  <span className="font-medium">{change.label}:</span> {change.from} <span aria-label="becomes">→</span> <span className="font-medium">{change.to}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {plan.keeps.length > 0 && <p className="text-xs text-muted">Keeps current: {plan.keeps.map((field) => FIELD_LABEL[field]).join(", ")}.</p>}
-        </>
-      )}
-    </li>
-  );
-}
-
-/** Every row, collapsed until the PM opens it. */
-export function AllRows({ draft, open, onToggle, shown, onMore }: { draft: ImportDraft; open: boolean; onToggle: () => void; shown: number; onMore: () => void }) {
-  const rows = draft.rows;
-  return (
-    <section>
-      <h3 className="text-sm font-semibold">
-        <button type="button" aria-expanded={open} aria-controls="up-all-rows" onClick={onToggle} className="inline-flex items-center gap-1.5 rounded-md py-1 hover:text-brand-700">
-          <span aria-hidden>{open ? "▾" : "▸"}</span>
-          All rows ({rows.length})
-        </button>
-      </h3>
-      {open && (
-        <div id="up-all-rows">
-          <ul className="mt-2 divide-y divide-line rounded-lg border border-line">
-            {rows.slice(0, shown).map((row) => (
-              <RowPlanItem key={row.rowNumber} row={row} />
-            ))}
-          </ul>
-          {rows.length > shown && (
-            <p className="mt-2 text-sm text-muted">
-              Showing {shown} of {rows.length} rows.{" "}
-              <button type="button" className="font-medium text-brand-700 underline" onClick={onMore}>
-                Show {Math.min(ROWS_PER_PAGE, rows.length - shown)} more
-              </button>
-            </p>
-          )}
-        </div>
-      )}
-    </section>
   );
 }

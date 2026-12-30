@@ -13,6 +13,7 @@ import { ArchiveUserDialog } from "../components/archive-user-dialog";
 import { ResetPasswordDialog } from "../components/reset-password-dialog";
 import { CentralRndCard } from "../components/central-rnd-card";
 import { EditUserDialog } from "../components/edit-user-dialog";
+import { IncompleteNote } from "../components/incomplete-mark";
 import { UserLearning } from "../components/user-learning";
 import { UserSprint } from "../components/user-sprint";
 import { Avatar, Badge, Button, Card, EmptyState, KeyValue, Tabs, Textarea } from "@/components/ui/ui";
@@ -88,6 +89,7 @@ export default function TraineeProfilePM() {
   return (
     <div>
       <BackLink href={p.archivedAt ? "/pm/archive" : "/pm/users"} label={p.archivedAt ? "Archive" : "All Users"} />
+      <IncompleteNote fields={p.autoFilledFields} />
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Avatar name={p.name} src={p.photoPath ?? undefined} size={56} />

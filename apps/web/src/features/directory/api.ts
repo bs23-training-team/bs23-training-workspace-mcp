@@ -4,7 +4,7 @@
 // the signed-in PM (GET and POST /directory/teams).
 // See docs/web-api-integration.md.
 
-import type { UserImportError, UserImportPreviewResponse, UserImportSaveResponse, UserImportSaveRow } from "@bs23/contracts";
+import type { UserImportError, UserImportMonthlyPreviewResponse, UserImportSaveRequest, UserImportSaveResponse, UserResource } from "@bs23/contracts";
 import type { ActivateUserRequest, ArchiveUserRequest, ArchivedUserListResponse, CentralRndDetailsInput, CentralRndValuesResponse, ChangeBillingRequest, FeedbackVersionItem, MyDirectoryResponse, MyPmProfileResponse, SkillListResponse, TeamListItem, TeamListResponse, UpdateUserRequest, UserExportResponse, UserListQuery, UserListResponse, UserProfileResponse, UserSearchItem, UserSearchResponse } from "@bs23/contracts";
 import type { UserProgressSummaryResponse } from "@bs23/contracts";
 import { ApiError, request } from "@/lib/api-client";
@@ -239,8 +239,11 @@ export interface RejectedImportRow {
   errors: UserImportError[];
 }
 
-/** A failed result that may also carry the rows the API refused (only a 400 of the save does). */
-export type ImportResult<T> = Result<T> | { ok: false; error: string; rows: RejectedImportRow[] };
+/**
+ * A failed result. A 400 of the save also carries the rows the API refused (`rows`); any failure of the API carries its `status`
+ * (a 400 without rows is how the API refuses an archive target; a network failure has no status).
+ */
+export type ImportResult<T> = { ok: true; data?: T } | { ok: false; error: string; status?: number; rows?: RejectedImportRow[] };
 
 /** The `rows` of an error answer, kept only when every entry has the shape the screen reads. */
 function rejectedRows(value: unknown): RejectedImportRow[] | undefined {
@@ -255,25 +258,28 @@ function rejectedRows(value: unknown): RejectedImportRow[] | undefined {
 }
 
 /**
- * Step 1 of the user upload (POST /auth/accounts/imports/preview): sends the file as multipart, field "file". The answer has every row
- * and every problem; nothing is saved. The API checks the type and the size (5 MB) again and answers with its own message.
+ * Step 1 of the user upload (POST /auth/accounts/imports/preview): sends the file as multipart, field "file", and the user type of the
+ * file, field "userType" (the API then also lists the users of that type who are missing from the file). The answer has every row and
+ * every problem; nothing is saved. The API checks the type and the size (5 MB) again and answers with its own message.
  */
-export function previewUserImport(file: File): Promise<Result<UserImportPreviewResponse>> {
+export function previewUserImport(file: File, userType: UserResource): Promise<Result<UserImportMonthlyPreviewResponse>> {
   const form = new FormData();
+  form.append("userType", userType);
   form.append("file", file);
-  return run(() => request<UserImportPreviewResponse>("/auth/accounts/imports/preview", { method: "POST", form }));
+  return run(() => request<UserImportMonthlyPreviewResponse>("/auth/accounts/imports/preview", { method: "POST", form }));
 }
 
 /**
- * Step 2 of the user upload (POST /auth/accounts/imports): sends ALL rows. The API checks them again and saves all or none. A 400 comes
- * back with `rows`, the rows that still have a problem, so the screen can mark them again. There is no password in the answer.
+ * Step 2 of the user upload (POST /auth/accounts/imports): sends ALL rows (each new user with its decision), the user type of the file
+ * and the users to archive. The API checks them again and saves all or none. A 400 comes back with `rows`, the rows that still have a
+ * problem, so the screen can mark them again; a 400 without rows names an archive problem. There is no password in the answer.
  */
-export async function saveUserImport(rows: UserImportSaveRow[]): Promise<ImportResult<UserImportSaveResponse>> {
+export async function saveUserImport(body: UserImportSaveRequest): Promise<ImportResult<UserImportSaveResponse>> {
   try {
-    return ok(await request<UserImportSaveResponse>("/auth/accounts/imports", { method: "POST", body: { rows }, keepRows: true }));
+    return ok(await request<UserImportSaveResponse>("/auth/accounts/imports", { method: "POST", body, keepRows: true }));
   } catch (e) {
     if (!(e instanceof ApiError)) return fail("Something went wrong. Try again.");
     const refused = e.status === 400 ? rejectedRows(e.rows) : undefined;
-    return refused ? { ok: false, error: e.message, rows: refused } : fail(e.message);
+    return refused ? { ok: false, error: e.message, status: e.status, rows: refused } : { ok: false, error: e.message, status: e.status };
   }
 }
