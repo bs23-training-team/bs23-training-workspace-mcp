@@ -16,6 +16,9 @@ import type { UserResource } from '../directory/index.js';
 /** The largest file (and the largest JSON body of the save route), in bytes. */
 export const USER_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 
+/** The `code` of the 400 that refuses an archive target of the save: a user of the file, or not an active user of the file's type. */
+export const USER_IMPORT_ARCHIVE_TARGET_CODE = 'IMPORT_ARCHIVE_TARGET';
+
 /** The fields a row can carry, in the order the screens show them. `userId` is the Employee ID. */
 const USER_IMPORT_FIELDS = [
   'userId',
@@ -86,25 +89,6 @@ export interface UserImportValues {
   autoFilledFields?: AutoFilledField[];
 }
 
-export interface UserImportRowResult {
-  /** The row of the file (the first row after the headings is the row after the heading row). */
-  rowNumber: number;
-  /**
-   * "update" when the Employee ID belongs to an active user of the PM's workspace, "create" for an unused ID. This is the shape the
-   * screen of PR #76 was written against; since ADR-0018 the API can also send "skip" (see `UserImportPreviewRow`).
-   */
-  action: 'create' | 'update';
-  values: UserImportValues;
-  /** For an update only: what is stored now in the same fields, so the screen can show what will change. */
-  current?: UserImportValues;
-  /** Problems that block this row when it is set to be added. */
-  errors: UserImportError[];
-  /** Problems that do not block: what was treated as empty or not applied. Always sent by the API. */
-  warnings?: UserImportWarning[];
-  /** For a new row: the fields that get a default when the row is saved (position, attendanceMode, onboardDate). Always sent by the API. */
-  autoFilled?: AutoFilledField[];
-}
-
 export interface UserImportColumns {
   /** The headings of the file that were understood, with the field each one fills. */
   matched: { heading: string; field: UserImportField }[];
@@ -136,31 +120,37 @@ export interface UserImportMissingUser {
   nonBilledSince: string | null;
 }
 
-/**
- * A row of the preview as the API sends it since ADR-0018. The same as `UserImportRowResult`, except that `action` can also be "skip":
- * the row is never saved because it has no Employee ID, it is an archived user, its ID is used by a PM or by a user of another workspace
- * (the reason is a warning), or the PM chose to skip it (`decision: "skip"` in the save). A client written before ADR-0018 knows only
- * create and update; it shows a skipped row like an update and the save leaves it out.
- */
-export interface UserImportPreviewRow extends Omit<UserImportRowResult, 'action'> {
-  action: UserImportRowResult['action'] | 'skip';
+/** One row of the preview (ADR-0018). Nothing is saved by the preview. */
+export interface UserImportPreviewRow {
+  /** The row of the file (the first row after the headings is the row after the heading row). */
+  rowNumber: number;
+  /**
+   * "update" when the Employee ID belongs to an active user of the PM's workspace, "create" for an unused ID, "skip" when the row is
+   * never saved: it has no Employee ID, it is an archived user, its ID is used by a PM or by a user of another workspace (the reason is
+   * a warning), or the PM chose to skip it (`decision: "skip"` in the save).
+   */
+  action: 'create' | 'update' | 'skip';
+  values: UserImportValues;
+  /** For an update only: what is stored now in the same fields, so the screen can show what will change. */
+  current?: UserImportValues;
+  /** Problems that block this row when it is set to be added. */
+  errors: UserImportError[];
+  /** Problems that do not block: what was treated as empty or not applied. Always sent by the API. */
+  warnings?: UserImportWarning[];
+  /** For a new row: the fields that get a default when the row is saved (position, attendanceMode, onboardDate). Always sent by the API. */
+  autoFilled?: AutoFilledField[];
 }
 
-/** Answer (200) of POST /auth/accounts/imports/preview, as the screen of PR #76 reads it. Nothing is saved. */
-export interface UserImportPreviewResponse {
+/** Answer (200) of POST /auth/accounts/imports/preview. Nothing is saved. */
+export interface UserImportMonthlyPreviewResponse {
   columns: UserImportColumns;
-  rows: UserImportRowResult[];
+  rows: UserImportPreviewRow[];
   summary: UserImportSummary;
   /**
    * Only when the request named a `userType`: the active users of that type who are missing from the file. Nothing happens to them
    * unless the save asks for it (`archive`). Always sent by the API in that case.
    */
   missing?: UserImportMissingUser[];
-}
-
-/** What the API really answers: `UserImportPreviewResponse` whose rows can also have the action "skip". */
-export interface UserImportMonthlyPreviewResponse extends Omit<UserImportPreviewResponse, 'rows'> {
-  rows: UserImportPreviewRow[];
 }
 
 /**

@@ -2,7 +2,8 @@ import { USER_IMPORT_MAX_BYTES } from '@bs23/contracts';
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 
-import { cellText, readImportFile, TOO_LARGE, WRONG_FILE } from './file-reader.js';
+import { makeZip } from '../../../../test/support/make-zip.js';
+import { cellText, readImportFile, TOO_LARGE, TOO_LARGE_UNPACKED, USER_IMPORT_MAX_UNPACKED_BYTES, USER_IMPORT_MAX_ZIP_ENTRIES, WRONG_FILE } from './file-reader.js';
 
 type Cell = ExcelJS.CellValue;
 
@@ -239,4 +240,67 @@ describe('a file that is not an .xlsx or .csv', () => {
         expect(read.rows).toHaveLength(rows);
         // 30 s: reading 5 MB of rows takes 2 s alone but over 5 s when the api and web tests run at the same time.
     }, 30_000);
+});
+
+describe('an .xlsx that is large when unpacked', () => {
+    const parts = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `part-${i}.xml`, data: Buffer.from('x') }));
+    const xlsxFile = (buffer: Buffer) => file('users.xlsx', buffer);
+
+    it('has the limits the answer says: 50 MB unpacked and 1,000 parts', () => {
+        expect(USER_IMPORT_MAX_UNPACKED_BYTES).toBe(50 * 1024 * 1024);
+        expect(USER_IMPORT_MAX_ZIP_ENTRIES).toBe(1000);
+        expect(TOO_LARGE_UNPACKED).toBe('The file is too large when unpacked. Split it into smaller files.');
+    });
+
+    it('is refused with 400 when its parts unpack to more than 50 MB, before ExcelJS is given the file', async () => {
+        const big = makeZip([{ name: 'sheet1.xml', data: Buffer.from('x'), declaredSize: USER_IMPORT_MAX_UNPACKED_BYTES + 1 }]);
+        const error = await refusal(readImportFile(xlsxFile(big)));
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect((error as BadRequestException).message).toBe(TOO_LARGE_UNPACKED);
+    });
+
+    it('adds the parts up: two parts of 26 MB are refused, and exactly 50 MB in total is not refused for its size', async () => {
+        const two = makeZip([
+            { name: 'a.xml', data: Buffer.from('x'), declaredSize: 26 * 1024 * 1024 },
+            { name: 'b.xml', data: Buffer.from('x'), declaredSize: 26 * 1024 * 1024 },
+        ]);
+        expect(((await refusal(readImportFile(xlsxFile(two)))) as Error).message).toBe(TOO_LARGE_UNPACKED);
+        const exact = makeZip([{ name: 'a.xml', data: Buffer.from('x'), declaredSize: USER_IMPORT_MAX_UNPACKED_BYTES }]);
+        // It passes the size check; it is not a real workbook, so ExcelJS refuses it as a wrong file.
+        expect(((await refusal(readImportFile(xlsxFile(exact)))) as Error).message).toBe(WRONG_FILE);
+    });
+
+    it('is refused with 400 when it has more than 1,000 parts, and 1,000 parts are not refused for their number', async () => {
+        expect(((await refusal(readImportFile(xlsxFile(makeZip(parts(1001)))))) as Error).message).toBe(TOO_LARGE_UNPACKED);
+        // It passes the check on the number of parts; it is not a real workbook, so the file is read as an empty one.
+        expect(((await refusal(readImportFile(xlsxFile(makeZip(parts(1000)))))) as Error).message).toBe('The file is empty.');
+    });
+
+    it('a size in the zip64 extra field counts the same', async () => {
+        const big = makeZip([{ name: 'sheet1.xml', data: Buffer.from('x'), declaredSize: 8 * 1024 * 1024 * 1024, zip64: true }]);
+        expect(((await refusal(readImportFile(xlsxFile(big)))) as Error).message).toBe(TOO_LARGE_UNPACKED);
+    });
+
+    it('a corrupt zip gets the message of a wrong file type, not the size message', async () => {
+        const real = await xlsx([['Employee ID'], ['BS1001']]);
+        const truncated = real.subarray(0, real.length - 40);
+        const noEnd = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(200, 0x61)]);
+        const brokenDirectory = Buffer.from(real);
+        brokenDirectory.writeUInt32LE(real.length, real.length - 22 + 16);
+        for (const buffer of [truncated, noEnd, brokenDirectory]) {
+            const error = await refusal(readImportFile(xlsxFile(buffer)));
+            expect(error).toBeInstanceOf(BadRequestException);
+            expect((error as BadRequestException).message).toBe(WRONG_FILE);
+        }
+    });
+
+    it('a normal .xlsx is still read', async () => {
+        const read = await readImportFile(xlsxFile(await xlsx([['Employee ID', 'Employee Name'], ['BS1001', 'Test User One']])));
+        expect(read.rows).toEqual([{ rowNumber: 2, cells: { userId: 'BS1001', name: 'Test User One' } }]);
+    });
+
+    it('does not look at the zip of a .csv, and the size check does not apply to it', async () => {
+        const read = await readImportFile(csv('Employee ID\nBS1001\n'));
+        expect(read.rows).toHaveLength(1);
+    });
 });

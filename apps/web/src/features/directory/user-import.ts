@@ -611,10 +611,7 @@ export function applyRejection(draft: ImportDraft, rejected: readonly { rowNumbe
   };
 }
 
-/** The message of a 400 about an archive target (and the reason or the note): it goes above the "Not in this file" section. */
-export const isArchiveMessage = (message: string): boolean => /archiv|reason|note/i.test(message);
-
-/** The PM's last Save refused the archive: the 400 had no rows and its message names the archive. */
+/** The PM's last Save refused the archive: the 400 had the code IMPORT_ARCHIVE_TARGET, and its message goes above the "Not in this file" section. */
 export const withArchiveError = (draft: ImportDraft, message: string): ImportDraft => ({ ...draft, archiveError: message });
 
 /* ------------------------------- the list of existing users ------------------------------- */

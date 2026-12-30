@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import { Readable } from 'node:stream';
 
 import { FIELD_NAME, headingKind } from './columns.js';
+import { readZipDirectory, ZipDirectoryError } from './zip-directory.js';
 
 /** A file as multer hands it over (memory storage). */
 export type UploadedImportFile = { originalname?: string; buffer?: Buffer; size?: number } | undefined;
@@ -15,6 +16,10 @@ export type ReadFile = { columns: UserImportColumns; rows: ReadRow[] };
 
 export const WRONG_FILE = 'Upload an .xlsx or .csv file.';
 export const TOO_LARGE = 'The file is larger than 5 MB.';
+export const TOO_LARGE_UNPACKED = 'The file is too large when unpacked. Split it into smaller files.';
+/** What an .xlsx may unpack to, and how many parts (zip entries) it may have. A real file of users has about ten parts. */
+export const USER_IMPORT_MAX_UNPACKED_BYTES = 50 * 1024 * 1024;
+export const USER_IMPORT_MAX_ZIP_ENTRIES = 1000;
 
 const ZIP_START = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
@@ -39,6 +44,21 @@ export function cellText(value: unknown): string {
     return '';
 }
 
+/**
+ * An .xlsx is a zip, and ExcelJS unpacks all of it into memory. The size the zip's own directory states is read first, without
+ * unpacking: over 50 MB unpacked or over 1,000 parts is refused (400) before ExcelJS sees the file. A zip whose directory cannot be
+ * read is not an .xlsx either, so it gets the message of a wrong file type.
+ */
+function refuseUnpackedSize(buffer: Buffer): void {
+    try {
+        const { entries, unpackedBytes } = readZipDirectory(buffer);
+        if (unpackedBytes > USER_IMPORT_MAX_UNPACKED_BYTES || entries > USER_IMPORT_MAX_ZIP_ENTRIES) throw new BadRequestException(TOO_LARGE_UNPACKED);
+    } catch (error) {
+        if (error instanceof ZipDirectoryError) throw new BadRequestException(WRONG_FILE);
+        throw error;
+    }
+}
+
 /** Which kind of file this is, from the name and the first bytes: an .xlsx is a zip, a .csv is text. Anything else is refused. */
 function fileKind(file: NonNullable<UploadedImportFile>): { kind: 'xlsx' | 'csv'; buffer: Buffer } {
     const buffer = file.buffer;
@@ -47,7 +67,10 @@ function fileKind(file: NonNullable<UploadedImportFile>): { kind: 'xlsx' | 'csv'
     if (buffer.length > USER_IMPORT_MAX_BYTES) throw new PayloadTooLargeException(TOO_LARGE);
     if (buffer.length === 0) throw new BadRequestException('The file is empty.');
     const zip = buffer.subarray(0, 4).equals(ZIP_START);
-    if (name.endsWith('.xlsx') && zip) return { kind: 'xlsx', buffer };
+    if (name.endsWith('.xlsx') && zip) {
+        refuseUnpackedSize(buffer);
+        return { kind: 'xlsx', buffer };
+    }
     // A csv is text: a zip (an .xlsx renamed) or a file with a NUL byte (an old .xls, an image) is not one.
     if (name.endsWith('.csv') && !zip && !buffer.includes(0)) {
         return { kind: 'csv', buffer: buffer.subarray(0, 3).equals(UTF8_BOM) ? buffer.subarray(3) : buffer };
