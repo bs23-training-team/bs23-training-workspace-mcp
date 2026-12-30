@@ -1,6 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalPassThroughEnv": ["DATABASE_URL", "DIRECT_URL", "REDIS_URL", "PORT"],
+  "globalPassThroughEnv": ["DATABASE_URL", "DIRECT_URL", "PORT"],
   "tasks": {
     "db:generate": {
       "inputs": ["prisma/schema/**", "prisma.config.ts"],

@@ -1,7 +1,7 @@
 # Local Development Setup
 
 This guide takes you from zero to a running BS23 Training Workspace on your own machine:
-website + API + database (with demo data) + Redis.
+website + API + database (with demo data).
 
 **Time needed:** about 30–60 minutes the first time (mostly downloads).
 
@@ -20,7 +20,6 @@ Product and requirement documents: [docs/prd.md](prd.md), [docs/srs.md](srs.md),
 | Web | `apps/web` | http://localhost:3000 | Next.js frontend |
 | API | `apps/api` | http://localhost:4000 | NestJS backend |
 | Postgres 18 | Docker | `localhost:5433` | Main database (port **5433**, not 5432) |
-| Redis 8 | Docker | `localhost:6379` | Started for local development; no code uses it yet |
 
 ---
 
@@ -151,7 +150,7 @@ pnpm setup:local
 
 1. installs dependencies exactly as locked (`pnpm install --frozen-lockfile`)
 2. creates `apps/api/.env` from `apps/api/.env.example` if it does not exist yet
-3. starts Postgres 18 and Redis 8 in Docker (`pnpm infra:up`)
+3. starts Postgres 18 in Docker (`pnpm infra:up`)
 4. creates the database tables (`pnpm db:deploy`)
 5. generates the Prisma client (`pnpm db:generate`)
 6. adds demo data (`pnpm db:seed`)
@@ -243,7 +242,7 @@ Rules for branches, commits and PRs: [CONTRIBUTING.md](../CONTRIBUTING.md). The 
 | Command | What it does |
 |---|---|
 | `pnpm setup:local` | full local setup (install, Docker, migrations, client, seed) |
-| `pnpm infra:up` / `pnpm infra:down` | start / stop Postgres + Redis (data is kept) |
+| `pnpm infra:up` / `pnpm infra:down` | start / stop Postgres (data is kept) |
 | `pnpm infra:logs` | show their logs (Ctrl+C to exit) |
 | `pnpm dev` | run web + API with auto-reload |
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm build` | the same checks CI runs |
@@ -264,6 +263,15 @@ pnpm setup:local
 ```
 
 Never run this, or any migration or seed, against a Neon / staging / production database.
+
+**If you started the stack before Redis was removed (2026-12-31):** the old Redis container and its volume are still on your machine, and Docker may warn about an "orphan" container. Remove them once with:
+
+```bash
+docker compose -f infra/docker-compose.yml down --remove-orphans
+docker volume rm bs23_redisdata   # only if it exists; it held nothing the project uses
+```
+
+Your Postgres data is not touched by `down` (no `-v`).
 
 ---
 
@@ -346,9 +354,9 @@ Your database is behind `develop`. Run `pnpm setup:local`.
 The Prisma client is old. Run `pnpm db:generate`.
 
 **`port is already allocated` when Docker starts**
-Something else is already using port 5433 or 6379. Find it with:
+Something else is already using port 5433. Find it with:
 ```bash
-lsof -i :5433 -i :6379
+lsof -i :5433
 ```
 (macOS / Linux.)
 Tell E11 what is listed before stopping anything.

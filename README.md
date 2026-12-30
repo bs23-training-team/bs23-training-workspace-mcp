@@ -16,7 +16,7 @@ This repository is the **MCP pilot**, a copy of [bs23-training-workspace](https:
 | Shared types | `packages/contracts` (`@bs23/contracts`) |
 | Monorepo | pnpm workspaces and Turborepo, Node 26 (`.nvmrc`) |
 
-`infra/docker-compose.yml` also starts Redis for local development; no code uses it yet.
+`infra/docker-compose.yml` starts the local Postgres 18 (port 5433). Nothing else runs in Docker: the background jobs run inside the API, so there is no Redis.
 
 ## Quick start
 

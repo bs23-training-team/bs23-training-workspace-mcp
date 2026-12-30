@@ -8,7 +8,7 @@ The only place for business rules: permissions, scores, deadlines, approvals, XP
 From the repository root (see [docs/setup.md](../../docs/setup.md) for first-time setup):
 
 ```bash
-pnpm infra:up      # Postgres + Redis in Docker
+pnpm infra:up      # Postgres in Docker
 pnpm dev           # web on :3000, api on :4000
 ```
 
@@ -26,7 +26,6 @@ variable is missing.
 |---|---|---|
 | `DATABASE_URL` | the running API | On Neon: the **pooled** connection string |
 | `DIRECT_URL` | Prisma CLI (migrations) | On Neon: the **direct** (non-pooled) connection string |
-| `REDIS_URL` | background jobs (coming later) | |
 | `PORT` | HTTP server | default 4000 |
 | `SENTRY_DSN` | error reports | empty or unset = off. Set it on Render only (see "Error reports (Sentry)") |
 | `SENTRY_ENVIRONMENT` | error reports | the environment name shown in Sentry; default `NODE_ENV` |

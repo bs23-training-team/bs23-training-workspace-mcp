@@ -89,22 +89,21 @@ decisions below exist to reduce that friction.
 Turborepo runs `db:generate` (Prisma client) before every `build`, `typecheck`, `lint`, `test` and
 `dev` task (`turbo.json`).
 
-### 2.3 Background jobs (planned)
+### 2.3 Background jobs (the worker and Redis plan below was not built)
 
-| Option | Verdict |
+> **Not built.** The plan below (Redis + BullMQ and a second entrypoint `worker.ts`) was replaced by [ADR-0008](adr/0008-background-jobs-inside-the-api.md): the jobs run inside the API with `@nestjs/schedule`, there is no `worker.ts`, and no code uses Redis. The Redis container was removed from the local Docker Compose on 2026-12-31 (decided by E11). The text of this section is kept as the history of the decision.
+
+| Option | Verdict at the time |
 |---|---|
-| **Redis + BullMQ** (`@nestjs/bullmq`): retries, backoff, timeouts, delayed jobs, job status | **Chosen** |
+| **Redis + BullMQ** (`@nestjs/bullmq`): retries, backoff, timeouts, delayed jobs, job status | Chosen then; not built |
 | pg-boss (Postgres queue): no extra service, but constant polling may keep Neon compute awake | Fallback |
 | In-memory events / `setTimeout` | Ruled out by the SRS |
 
-> Replaced by [ADR-0008](adr/0008-background-jobs-inside-the-api.md): the jobs run inside the API with `@nestjs/schedule`, and no code uses Redis.
-
-Workers run as a **second entrypoint inside `apps/api`** (`main.ts` = HTTP, `worker.ts` = job
+The plan was that workers run as a **second entrypoint inside `apps/api`** (`main.ts` = HTTP, `worker.ts` = job
 processors): same code and image, deployed as a separate process. A separate `apps/worker` app was
 rejected because it would duplicate modules, the Prisma client and config.
 
-> To verify before Phase 3: hosted Redis free tiers (e.g. Upstash) may limit requests, and BullMQ
-> polls Redis often. If the limits are too low, re-evaluate pg-boss or a small self-hosted Redis.
+> Moot: no Redis is used, so the question of hosted Redis limits no longer arises.
 
 ---
 
@@ -370,13 +369,13 @@ In the MCP pilot, migrations against any shared database are run by hand; there 
 
 ## 6. Environments, secrets and configuration
 
-| Environment | Database | Redis | Deployed from | Purpose |
-|---|---|---|---|---|
-| **local** | Postgres 18 in Docker Compose (host port **5433**) | Redis 8 in Docker Compose (6379) | developer machine | daily development |
-| **ci/test** | Postgres 18 service container, fresh per run | added with the first Redis feature | GitHub Actions | automated checks on real PostgreSQL |
-| **shared dev** | Neon `development` branch | none | manual migration by hand (pilot; no workflow) | team integration |
-| **staging** | Neon (separate project or branch) | hosted Redis (TBD) | auto-deploy on merge to `develop` (planned) | integration, smoke tests, restore drills |
-| **production** | Neon (separate, protected) | hosted Redis (TBD) | `develop` → `main` with manual approval (planned) | real users |
+| Environment | Database | Deployed from | Purpose |
+|---|---|---|---|
+| **local** | Postgres 18 in Docker Compose (host port **5433**) | developer machine | daily development |
+| **ci/test** | Postgres 18 service container, fresh per run | GitHub Actions | automated checks on real PostgreSQL |
+| **shared dev** | Neon `development` branch | manual migration by hand (pilot; no workflow) | team integration |
+| **staging** | Neon (separate project or branch) | auto-deploy on merge to `develop` (planned) | integration, smoke tests, restore drills |
+| **production** | Neon (separate, protected) | `develop` → `main` with manual approval (planned) | real users |
 
 - Local Postgres uses the same major version as Neon's default (18), so behavior matches.
 - Local Postgres is on host port **5433**, not 5432, so it never collides with a Postgres already
@@ -494,10 +493,10 @@ Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQub
 ## 8. Local development and Docker
 
 - `pnpm setup:local` (`scripts/setup-local.sh`) does the whole local setup: locked install, creates
-  `apps/api/.env` from the example if missing, starts Postgres + Redis, applies migrations, generates
+  `apps/api/.env` from the example if missing, starts Postgres, applies migrations, generates
   the Prisma client and seeds. It is safe to run again after every `git pull`. Details: [setup.md](setup.md).
-- `infra/docker-compose.yml` runs Postgres 18 and Redis 8 (`pnpm infra:up`, `infra:down`, `infra:logs`).
-- Ports: web 3000, API 4000, Postgres 5433, Redis 6379.
+- `infra/docker-compose.yml` runs Postgres 18 (`pnpm infra:up`, `infra:down`, `infra:logs`). There is no Redis.
+- Ports: web 3000, API 4000, Postgres 5433.
 - Team machines: E11 uses macOS; everyone else uses Windows with Docker Desktop and **Git Bash** (no WSL).
 - Planned (Phase 3): multi-stage Dockerfiles using `turbo prune`. `apps/api` builds one image that runs
   as `api` (`node dist/main.js`) or `worker` (`node dist/worker.js`), as a non-root user with health checks.
@@ -519,7 +518,7 @@ Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQub
 ## 10. Observability (later phases)
 
 - `GET /health/live` (process up) and `GET /health/ready` (database reachable, HTTP 503 if not).
-  Implemented; the Redis check is added with the first Redis feature.
+  Implemented. (A Redis check was planned for the first Redis feature; no Redis is used.)
 - Planned: structured JSON logs with request IDs and scrubbed private fields; job monitoring (queue depth,
   failed jobs, retries, ERP/Teams sync freshness, mail status); error tracking and uptime alerts
   (tools chosen in Phase 5).
@@ -529,7 +528,7 @@ Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQub
 ## 11. Open questions
 
 1. Hosting for staging / production (Phase 3, after checking free-tier terms).
-2. Hosted Redis provider and its limits (Phase 3).
+2. ~~Hosted Redis provider and its limits (Phase 3).~~ Closed on 2026-12-31: Redis is not used (ADR-0008).
 3. Isolated code runner for AI-01 (code execution with resource and network limits).
 4. File storage for PDFs and profile photos.
 5. Retention, recovery (RPO/RTO) and load targets.
