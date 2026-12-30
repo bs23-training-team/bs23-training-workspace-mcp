@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { UserProfileResponse } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CENTRAL_RND_SELECT, centralRndOf } from '../identity/central-rnd-details.js';
 import { parseIntakeContext } from '../assessment/intake-input.js';
 import type { PmActor } from './directory.actor.js';
 
@@ -34,6 +35,7 @@ export class UserProfileService {
         skillAssessmentMarks: true,
         mustChangePassword: true,
         archivedAt: true,
+        ...CENTRAL_RND_SELECT,
         userSkills: { select: { skill: { select: { name: true } } } },
         // The skills the user chose in the first-login Skill Assessment (E03's form), used when no skill was saved on the user.
         expertiseVersions: { orderBy: { version: 'desc' }, take: 1, select: { intake: true } },
@@ -76,6 +78,7 @@ export class UserProfileService {
       mustChangePassword: user.mustChangePassword,
       archivedAt: user.archivedAt ? user.archivedAt.toISOString() : null,
       managedByYou: true,
+      ...centralRndOf(user),
       feedback: user.feedbackVersions.map((f) => ({
         version: f.version,
         text: f.text,

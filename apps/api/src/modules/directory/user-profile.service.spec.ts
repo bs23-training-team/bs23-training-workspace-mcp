@@ -24,6 +24,13 @@ describe('UserProfileService.getProfile', () => {
     skillAssessmentMarks: 100,
     mustChangePassword: false,
     archivedAt: null,
+    expertise: null,
+    billType: null,
+    nonBilledSince: null,
+    sbu: null,
+    duration: null,
+    experience: null,
+    notes: null,
     userSkills: [{ skill: { name: 'SQL' } }, { skill: { name: 'React' } }],
     memberships: [{ team: { id: 't2', name: 'Beta' } }, { team: { id: 't1', name: 'Alpha' } }],
     expertiseVersions: [],
@@ -46,6 +53,43 @@ describe('UserProfileService.getProfile', () => {
     prisma.user.findFirst.mockResolvedValue(null);
     await expect(service.getProfile(PM, 'BS99999')).rejects.toThrow('User not found.');
     expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ userId: 'BS99999', workspaceId: 'ws1' });
+  });
+
+  it('returns the seven Central R&D details (the date as YYYY-MM-DD), null when not set, and selects those columns', async () => {
+    expect(await service.getProfile(PM, 'BS23001')).toMatchObject({
+      expertise: null,
+      billType: null,
+      nonBilledSince: null,
+      sbu: null,
+      duration: null,
+      experience: null,
+      notes: null,
+    });
+    prisma.user.findFirst.mockResolvedValue(
+      row({
+        resource: 'CENTRAL_RND',
+        expertise: 'Java',
+        billType: 'Billed',
+        nonBilledSince: new Date('2027-01-05T00:00:00Z'),
+        sbu: 'SBU 1',
+        duration: '1 year',
+        experience: '5 years',
+        notes: 'Ready for a new project.',
+      }),
+    );
+    expect(await service.getProfile(PM, 'BS23001')).toMatchObject({
+      expertise: 'Java',
+      billType: 'Billed',
+      nonBilledSince: '2027-01-05',
+      sbu: 'SBU 1',
+      duration: '1 year',
+      experience: '5 years',
+      notes: 'Ready for a new project.',
+    });
+    const sel = prisma.user.findFirst.mock.calls[0][0].select;
+    for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+      expect(sel[column]).toBe(true);
+    }
   });
 
   it('only lists current teams (left or archived teams are skipped)', async () => {

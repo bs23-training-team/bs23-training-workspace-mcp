@@ -353,7 +353,7 @@ In the MCP pilot, migrations against any shared database are run by hand; there 
 ### 5.4 Seeds
 
 - `apps/api/prisma/seed/seed.ts` (`pnpm db:seed`) creates the demo workspace `bs23`, PMs `PM001` and
-  `PM002`, users `BS23001`–`BS23004` (one per resource type), a team, skills, an `XpRule` and two levels.
+  `PM002`, users `BS23001`–`BS23005` (one per resource type, plus a second Central R&D user with no departure date), a team, skills, an `XpRule` and two levels.
   All demo passwords are `Password123!` on a local database. On any database that is not on this
   machine the seed refuses to run unless `SEED_PASSWORD` is set to a strong value (the default is
   public because this repository is public).

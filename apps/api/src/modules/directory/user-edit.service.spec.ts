@@ -161,6 +161,68 @@ describe('UserEditService.updateUser', () => {
       await expect(run({ departureDate: null })).rejects.toThrow('Choose a departure date.');
     });
 
+    describe('Central R&D users', () => {
+      /** The user being edited: a Central R&D user, with or without a departure date. Everything else is the default. */
+      const centralRnd = (departureDate: Date | null, over: Record<string, unknown> = {}) =>
+        prisma.user.findFirst.mockImplementation(({ where }: { where: Record<string, unknown> }) =>
+          Promise.resolve(where.userId === 'BS23001' ? { pmId: 'PM001', archivedAt: null, departureDate, resource: 'CENTRAL_RND', ...over } : null),
+        );
+
+      it('may clear the departure date, even when the user had one before', async () => {
+        centralRnd(new Date('2027-01-31T00:00:00Z'));
+        await run({ resource: 'CENTRAL_RND', departureDate: null });
+        expect(prisma.user.update.mock.calls[0][0].data.departureDate).toBeNull();
+      });
+
+      it('may have no departure date and keep saving other changes', async () => {
+        centralRnd(null);
+        await run({ resource: 'CENTRAL_RND', departureDate: null, name: 'New Name' });
+        expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({ name: 'New Name', departureDate: null });
+      });
+
+      it('still checks a departure date that is sent (after the onboarding date)', async () => {
+        centralRnd(null);
+        await expect(run({ resource: 'CENTRAL_RND', departureDate: '2026-11-01' })).rejects.toThrow('The departure date must be after the onboarding date.');
+      });
+
+      it('may become Central R&D with no date, from a user who had one', async () => {
+        await run({ resource: 'CENTRAL_RND', departureDate: null });
+        expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({ resource: 'CENTRAL_RND', departureDate: null });
+      });
+
+      it.each(['TRAINEE', 'INDUSTRIAL_ATTACHMENT', 'SBU'] as const)(
+        'answers 400 when the resource changes to %s and the date is empty (they had none as Central R&D)',
+        async (resource) => {
+          centralRnd(null);
+          await expect(run({ resource, departureDate: null })).rejects.toThrow('Choose a departure date.');
+          expect(prisma.user.update).not.toHaveBeenCalled();
+        },
+      );
+
+      it('accepts the change to another resource when a valid date comes with it', async () => {
+        centralRnd(null);
+        await run({ resource: 'TRAINEE', departureDate: '2027-03-01' });
+        expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({ resource: 'TRAINEE', departureDate: new Date('2027-03-01T00:00:00Z') });
+      });
+
+      it('keeps the archived rule: an archived user still needs a new date to come back', async () => {
+        centralRnd(null, { archivedAt: new Date('2026-08-02T00:00:00Z') });
+        await expect(run({ resource: 'CENTRAL_RND', departureDate: null })).rejects.toThrow(
+          'Set a new departure date after today to move this user back to All Users.',
+        );
+      });
+    });
+
+    it('stays required for the other three types: clearing it is refused, whichever the type', async () => {
+      for (const resource of ['TRAINEE', 'INDUSTRIAL_ATTACHMENT', 'SBU'] as const) {
+        prisma.user.findFirst.mockImplementation(({ where }: { where: Record<string, unknown> }) =>
+          Promise.resolve(where.userId === 'BS23001' ? { pmId: 'PM001', archivedAt: null, departureDate: new Date('2027-01-31T00:00:00Z'), resource } : null),
+        );
+        await expect(run({ resource, departureDate: null })).rejects.toThrow('Choose a departure date.');
+      }
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
     it('may stay empty for a user who has none (reactivated earlier)', async () => {
       prisma.user.findFirst.mockImplementation(({ where }: { where: Record<string, unknown> }) =>
         Promise.resolve(where.userId === 'BS23001' ? { pmId: 'PM001', archivedAt: null, departureDate: null } : null),
@@ -314,6 +376,118 @@ describe('UserEditService.updateUser', () => {
     it('does the user update and the team changes in one transaction', async () => {
       await run();
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Central R&D details', () => {
+    const detailColumns = ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes'];
+
+    it('leaves every detail column alone when none is sent (left out = unchanged)', async () => {
+      await run();
+      const { data } = prisma.user.update.mock.calls[0][0];
+      for (const column of detailColumns) expect(data).not.toHaveProperty(column);
+    });
+
+    it('saves the details exactly as written: trimmed, the date as a day, no list to choose from', async () => {
+      await run({
+        expertise: '  Node.js & SQL ',
+        billType: ' Billed (client X) ',
+        nonBilledSince: '2026-12-01',
+        sbu: 'sbu 7',
+        duration: 'about 6 months',
+        experience: '3y',
+        notes: '  line one\nline two  ',
+      });
+      expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({
+        expertise: 'Node.js & SQL',
+        billType: 'Billed (client X)',
+        nonBilledSince: new Date('2026-12-01T00:00:00Z'),
+        sbu: 'sbu 7',
+        duration: 'about 6 months',
+        experience: '3y',
+        notes: 'line one\nline two',
+      });
+    });
+
+    it('clears a detail with null, an empty text or spaces only (saved as null)', async () => {
+      await run({ expertise: null, billType: '', sbu: '   ', nonBilledSince: null, notes: '\n ' });
+      expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({
+        expertise: null,
+        billType: null,
+        sbu: null,
+        nonBilledSince: null,
+        notes: null,
+      });
+    });
+
+    it('accepts a text of exactly the limit and refuses one more character, naming the field', async () => {
+      await run({ expertise: 'x'.repeat(200), billType: 'x'.repeat(100), sbu: 'x'.repeat(100), duration: 'x'.repeat(100), experience: 'x'.repeat(100), notes: 'x'.repeat(2000) });
+      expect(prisma.user.update).toHaveBeenCalledTimes(1);
+
+      await expect(run({ expertise: 'x'.repeat(201) })).rejects.toThrow('Expertise must be at most 200 characters.');
+      await expect(run({ billType: 'x'.repeat(101) })).rejects.toThrow('Bill type must be at most 100 characters.');
+      await expect(run({ sbu: 'x'.repeat(101) })).rejects.toThrow('SBU must be at most 100 characters.');
+      await expect(run({ duration: 'x'.repeat(101) })).rejects.toThrow('Duration must be at most 100 characters.');
+      await expect(run({ experience: 'x'.repeat(101) })).rejects.toThrow('Experience must be at most 100 characters.');
+      await expect(run({ notes: 'x'.repeat(2001) })).rejects.toThrow('Notes must be at most 2000 characters.');
+      expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts the length after trimming', async () => {
+      await run({ expertise: ' '.repeat(50) + 'x'.repeat(200) + ' '.repeat(50) });
+      expect(prisma.user.update.mock.calls[0][0].data.expertise).toBe('x'.repeat(200));
+    });
+
+    it('refuses a value that is not text, and a date that is not a real YYYY-MM-DD day', async () => {
+      await expect(run({ billType: 5 as never })).rejects.toThrow('Bill type must be text.');
+      await expect(run({ notes: { a: 1 } as never })).rejects.toThrow('Notes must be text.');
+      await expect(run({ nonBilledSince: 20261201 as never })).rejects.toThrow('Non-billed since must be a date written as YYYY-MM-DD.');
+      for (const bad of ['2026-02-30', '2026-13-01', '01/12/2026', '2026-1-5', 'tomorrow']) {
+        await expect(run({ nonBilledSince: bad })).rejects.toThrow('Non-billed since must be a real date written as YYYY-MM-DD.');
+      }
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('does not write a detail for the wrong reason: a refused detail changes nothing at all', async () => {
+      await expect(run({ name: 'Changed', sbu: 'x'.repeat(101) })).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('changeBilling', () => {
+    const change = (billType: string | null, nonBilledSince: string | null, userId = 'BS23001') => service.changeBilling(PM, userId, { billType, nonBilledSince });
+
+    it('says "not found" for a user of another workspace and writes nothing', async () => {
+      prisma.user.findFirst.mockResolvedValue(null);
+      await expect(change('Billed', null)).rejects.toThrow('User not found.');
+      expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ userId: 'BS23001', workspaceId: 'ws1' });
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('changes ONLY the bill type and the non-billed date, as written (trimmed)', async () => {
+      const result = await change('  Non-billed  ', '2026-12-15');
+      const { where, data } = prisma.user.update.mock.calls[0][0];
+      expect(where).toEqual({ userId: 'BS23001' });
+      expect(data).toEqual({ billType: 'Non-billed', nonBilledSince: new Date('2026-12-15T00:00:00Z') });
+      expect(profiles.getProfile).toHaveBeenCalledWith(PM, 'BS23001');
+      expect(result).toEqual({ userId: 'BS23001' });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('clears both with null, an empty text or spaces', async () => {
+      await change(null, null);
+      expect(prisma.user.update.mock.calls[0][0].data).toEqual({ billType: null, nonBilledSince: null });
+      await change('  ', '');
+      expect(prisma.user.update.mock.calls[1][0].data).toEqual({ billType: null, nonBilledSince: null });
+    });
+
+    it('refuses a text over 100 characters, a value that is not text and a date that is not real; nothing is written', async () => {
+      await expect(change('x'.repeat(101), null)).rejects.toThrow('Bill type must be at most 100 characters.');
+      await expect(change(7 as never, null)).rejects.toThrow('Bill type must be text.');
+      await expect(change('Billed', '2026-02-31')).rejects.toThrow('Non-billed since must be a real date written as YYYY-MM-DD.');
+      await expect(change('Billed', true as never)).rejects.toThrow('Non-billed since must be a date written as YYYY-MM-DD.');
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
   });
 });

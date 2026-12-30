@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PROFILE_BIO_MAX, PROFILE_NAME_MAX, type MyDirectoryResponse } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CENTRAL_RND_SELECT, centralRndOf } from '../identity/central-rnd-details.js';
 import { checkPhotoDataUrl } from './photo-data-url.js';
 
 export const MAX_NAME_LENGTH = PROFILE_NAME_MAX;
@@ -15,6 +16,7 @@ const MY_SELECT = {
   position: true,
   attendanceMode: true,
   onboardDate: true,
+  ...CENTRAL_RND_SELECT,
   memberships: {
     where: { leftAt: null, team: { archivedAt: null } },
     select: { team: { select: { id: true, name: true } } },
@@ -23,7 +25,7 @@ const MY_SELECT = {
 
 /**
  * The user's own Profile & settings page (FR-PRF-01..03). A user can change only the display name and
- * the bio; position, team, onboarding date and attendance mode are managed by the PM (read only here).
+ * the bio; position, team, onboarding date, attendance mode and the Central R&D details are managed by the PM (read only here).
  */
 @Injectable()
 export class MyDirectoryService {
@@ -86,6 +88,13 @@ function toResponse(user: {
   position: MyDirectoryResponse['position'];
   attendanceMode: MyDirectoryResponse['attendanceMode'];
   onboardDate: Date;
+  expertise: string | null;
+  billType: string | null;
+  nonBilledSince: Date | null;
+  sbu: string | null;
+  duration: string | null;
+  experience: string | null;
+  notes: string | null;
   memberships: { team: { id: string; name: string } }[];
 }): MyDirectoryResponse {
   return {
@@ -98,5 +107,6 @@ function toResponse(user: {
     attendanceMode: user.attendanceMode,
     teams: user.memberships.map((m) => m.team).sort((a, b) => a.name.localeCompare(b.name)),
     onboardDate: user.onboardDate.toISOString().slice(0, 10),
+    ...centralRndOf(user),
   };
 }

@@ -1,8 +1,14 @@
 import { ASSESSMENT_MINUTES_MESSAGE, isAssessmentMinutes } from '@bs23/contracts';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { SYSTEM_FEEDBACK_PREFIX, type UpdateUserRequest, type UserProfileResponse } from '@bs23/contracts';
+import {
+  SYSTEM_FEEDBACK_PREFIX,
+  type ChangeBillingRequest,
+  type UpdateUserRequest,
+  type UserProfileResponse,
+} from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { orgToday } from '../identity/account.js';
+import { centralRndColumns, readCentralRndDetails } from '../identity/central-rnd-details.js';
 import type { PmActor } from './directory.actor.js';
 import { checkDepartureDate } from './departure-rules.js';
 import { UserProfileService } from './user-profile.service.js';
@@ -18,6 +24,9 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  *  - the departure date must be after the onboarding date, and a changed date must be after today
  *  - an archived user needs a new departure date after today; saving brings them back to All Users
  *  - at least one team; leaving a team keeps the row (`leftAt`), going back clears `leftAt`
+ *  - a CENTRAL_RND user may have no departure date (such a user is never archived by the nightly job); a user who stops being
+ *    CENTRAL_RND needs one
+ *  - the Central R&D details are optional: left out = unchanged, null = cleared
  */
 @Injectable()
 export class UserEditService {
@@ -31,7 +40,7 @@ export class UserEditService {
 
     const current = await this.prisma.user.findFirst({
       where: { userId, workspaceId },
-      select: { archivedAt: true, departureDate: true, position: true, customPosition: true },
+      select: { archivedAt: true, departureDate: true, position: true, customPosition: true, resource: true },
     });
     if (!current) throw new NotFoundException('User not found.');
 
@@ -56,6 +65,8 @@ export class UserEditService {
       throw new BadRequestException('Total marks must be a whole number from 1 to 1000.');
     }
 
+    const details = readCentralRndDetails(input);
+
     const onboard = input.onboardDate;
     const departure = input.departureDate || null;
     if (!isDate(onboard) || (departure !== null && !isDate(departure))) {
@@ -68,7 +79,12 @@ export class UserEditService {
       throw new BadRequestException('Set a new departure date after today to move this user back to All Users.');
     }
     if (!departure) {
-      if (currentDeparture) throw new BadRequestException('Choose a departure date.');
+      // A Central R&D user may have none, even if they had one before. Anyone else keeps the rule: no date only if there never was one,
+      // and a user who stops being Central R&D must get one.
+      const stopsBeingCentralRnd = current.resource === 'CENTRAL_RND' && input.resource !== 'CENTRAL_RND';
+      if (input.resource !== 'CENTRAL_RND' && (currentDeparture || stopsBeingCentralRnd)) {
+        throw new BadRequestException('Choose a departure date.');
+      }
     } else {
       // The same rules as Active on the Archive page; an unchanged date may already be in the past.
       checkDepartureDate(departure, onboard, today, currentDeparture !== departure);
@@ -102,6 +118,7 @@ export class UserEditService {
           departureDate: departure ? toDate(departure) : null,
           ...(minutes !== undefined && { skillAssessmentMinutes: minutes }),
           ...(marks !== undefined && { skillAssessmentMarks: marks }),
+          ...centralRndColumns(details),
           ...(current.archivedAt && { archivedAt: null }), // a new departure date reactivates the user
         },
       });
@@ -136,6 +153,23 @@ export class UserEditService {
       }
     });
 
+    return this.profiles.getProfile(actor, userId);
+  }
+
+  /**
+   * Change billing: the bill type and the non-billed date of one user of the PM's workspace, nothing else. Another workspace's user is
+   * "not found". Both values are checked like the same fields of Edit user (null or an empty text clears one).
+   */
+  async changeBilling(actor: PmActor, userId: string, input: ChangeBillingRequest): Promise<UserProfileResponse> {
+    const current = await this.prisma.user.findFirst({ where: { userId, workspaceId: actor.workspaceId }, select: { userId: true } });
+    if (!current) throw new NotFoundException('User not found.');
+
+    const details = readCentralRndDetails({ billType: input.billType, nonBilledSince: input.nonBilledSince });
+    // Only these two columns are written, whatever else the caller sent.
+    await this.prisma.user.update({
+      where: { userId },
+      data: centralRndColumns({ billType: details.billType, nonBilledSince: details.nonBilledSince }),
+    });
     return this.profiles.getProfile(actor, userId);
   }
 }

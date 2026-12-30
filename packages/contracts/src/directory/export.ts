@@ -1,10 +1,11 @@
 // Owner: E02. Types of "Export all user info" (GET /directory/export/users).
 // The API sends the rows as JSON; the web page builds the XLSX file from them.
 
+import type { CentralRndDetails } from './central-rnd.js';
 import type { Position, UserResource } from './index.js';
 
 /** One row of the export. Dates are "YYYY-MM-DD". Columns from other modules (progress, XP...) come later. */
-export interface UserExportRow {
+export interface UserExportRow extends CentralRndDetails {
   userId: string;
   name: string;
   email: string;

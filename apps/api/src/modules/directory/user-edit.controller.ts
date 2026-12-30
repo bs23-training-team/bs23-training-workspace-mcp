@@ -1,9 +1,11 @@
-import { BadRequestException, Body, Controller, Param, Put, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Param, Patch, Put, Req, UseGuards } from '@nestjs/common';
 import {
   ATTENDANCE_MODES,
+  CENTRAL_RND_TEXT_FIELDS,
   POSITIONS,
   USER_RESOURCES,
   type AttendanceMode,
+  type ChangeBillingRequest,
   type Position,
   type UpdateUserRequest,
   type UserProfileResponse,
@@ -42,9 +44,38 @@ export class UserEditController {
       teamIds: Array.isArray(b.teamIds) ? b.teamIds.filter((x): x is string => typeof x === 'string') : [],
       ...optionalNumber('skillAssessmentMinutes', b.skillAssessmentMinutes),
       ...optionalNumber('skillAssessmentMarks', b.skillAssessmentMarks),
+      ...centralRndFields(b),
     };
     return this.edit.updateUser(actor, userId, request);
   }
+
+  /** Change billing: only the bill type and the non-billed date change. Both keys must be sent (null clears one). */
+  @Patch(':userId/billing')
+  changeBilling(
+    @Param('userId') userId: string,
+    @Req() req: RequestWithUser,
+    @Body() body: Record<string, unknown> | undefined,
+  ): Promise<UserProfileResponse> {
+    const actor = requirePm(req);
+    const b = body ?? {};
+    if (b.billType === undefined || b.nonBilledSince === undefined) {
+      throw new BadRequestException('Send both billType and nonBilledSince (text, or null to clear).');
+    }
+    const request = { billType: b.billType, nonBilledSince: b.nonBilledSince } as ChangeBillingRequest;
+    return this.edit.changeBilling(actor, userId, request);
+  }
+}
+
+/**
+ * The Central R&D fields that the body names. A field that is left out stays out (unchanged); null clears it. What is in them is
+ * checked by the service (text, length, a real date), so a value of another type reaches it as it was sent.
+ */
+function centralRndFields(b: Record<string, unknown>): Partial<Record<(typeof CENTRAL_RND_TEXT_FIELDS)[number] | 'nonBilledSince', string | null>> {
+  const out: Record<string, unknown> = {};
+  for (const key of [...CENTRAL_RND_TEXT_FIELDS, 'nonBilledSince'] as const) {
+    if (b[key] !== undefined) out[key] = b[key];
+  }
+  return out as Partial<Record<string, string | null>>;
 }
 
 function text(value: unknown): string {

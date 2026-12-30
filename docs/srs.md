@@ -1,19 +1,19 @@
 # BS23 MCP pilot: Software Requirements Specification (SRS)
 
-Dec 26, 2026 · @ISFAK
+Dec 30, 2026 · @ISFAK
 
 ## Front matter
 
-This SRS states, as testable requirements, how the MCP pilot behaves today: `develop` at commit `7fda055` (PR #70, merged 28 December 2026). It follows ISO/IEC/IEEE 29148:2018 and turns the user stories in [docs/user-story-flows.md](user-story-flows.md) and the goals of the [PRD](prd.md) into requirements.
+This SRS states, as testable requirements, how the MCP pilot behaves today: `develop` at commit `7efb86d` (PR #71, documents only, so the code is that of `7fda055`, PR #70) together with the PR that adds the Central R&D details to users. It follows ISO/IEC/IEEE 29148:2018 and turns the user stories in [docs/user-story-flows.md](user-story-flows.md) and the goals of the [PRD](prd.md) into requirements.
 
 | Field | Value |
 | --- | --- |
 | System | BS23 Training Workspace, MCP pilot (repository `bs23-training-team/bs23-training-workspace-mcp`) |
-| Version | 1.3 |
+| Version | 1.4 |
 | Status | In review |
 | Author | ISFAK (E11, DevOps and team lead) |
 | Approvers | Owner |
-| Source of truth | The code at `7fda055`; where code and an older document differ, this SRS follows the code |
+| Source of truth | The code at `7efb86d` with the Central R&D details PR; where code and an older document differ, this SRS follows the code |
 
 | Version | Date | Author | Change |
 | --- | --- | --- | --- |
@@ -21,6 +21,7 @@ This SRS states, as testable requirements, how the MCP pilot behaves today: `dev
 | 1.1 | 2026-12-26 | ISFAK | PR #68 (leave and retake notices; unused notices and appeals removed) and PR #69 (four XP rules, published reports for trainees, dead parts removed); FR-SPR-006 retired; FR-ASM-015, FR-GRW-011 to FR-GRW-014 and FR-RPT-007 added |
 | 1.2 | 2026-12-28 | ISFAK | PR #70: sign-in rate-limit counters in the database (FR-AUTH-004), nightly counter cleanup (FR-JOB-006 added) |
 | 1.3 | 2026-12-28 | ISFAK | Moved into the repository as `docs/srs.md`; the traceability matrix (4.1) now uses the story IDs of `docs/user-story-flows.md`; FR-DIR-009 corrected to the code (peers of the same resource type, not of the same team) |
+| 1.4 | 2026-12-30 | ISFAK | Central R&D details on users: FR-DIR-010 to FR-DIR-014 added (seven stored fields, the Central R&D view of All Users, Change billing, the user reads their own details, export columns and formula guard); FR-AUTH-009, FR-DIR-003 and FR-JOB-002 changed because the departure date of a Central R&D user is optional; DIR-15 to DIR-17 added to the traceability matrix |
 
 ## 1. Introduction
 
@@ -65,7 +66,7 @@ Out of scope: ERP and Microsoft Teams attendance (not connected), real personal 
 | --- | --- |
 | [ISO/IEC/IEEE 29148:2018](https://www.iso.org/standard/72089.html) | The structure and the quality rules of this SRS |
 | [PRD](prd.md) | The problem, goals, scope and success metrics |
-| [User stories and flows](user-story-flows.md) | The 168 user stories these requirements come from, with a flow diagram per module |
+| [User stories and flows](user-story-flows.md) | The 171 user stories these requirements come from, with a flow diagram per module |
 | [Architecture decisions](adr/README.md) | Why the main design choices were made |
 | Delivery pack (kept by E11 as a Claude Doc, not in the repository) | Handover, runbook, smoke checklist, demo script and known limitations |
 | Production readiness checklist (kept by E11 as a Claude Doc) | The status of 62 common production problems |
@@ -106,7 +107,7 @@ IDs use `FR-<MODULE>-001` with three digits. The “Old ID” column gives the e
 | FR-AUTH-006 | While an account carries a temporary password, the system shall allow only the routes marked for it (such as the password change and sign-out) until the password is changed. | Must | FR-AUTH-03 | `account.spec.ts`, `account-provisioning.spec.ts` |
 | FR-AUTH-007 | When a user asks for a password reset, the system shall email a link that works once, expires after 30 minutes and is refused for archived accounts. | Must | FR-AUTH-04 | `account-password-reset.spec.ts`, `identity-recovery.spec.ts` |
 | FR-AUTH-008 | The system shall limit forgot-password requests to 10 per account per hour and reset requests to 10 per IP per hour. | Must |  | `rate-limit.spec.ts` |
-| FR-AUTH-009 | When a PM creates a trainee or PM account, the system shall set a temporary password and tell the PM whether the credentials email was sent. | Must | FR-AUTH-08, FR-DIR-04, FR-DIR-09 | `account-provisioning.spec.ts` |
+| FR-AUTH-009 | When a PM creates a trainee or PM account, the system shall set a temporary password and tell the PM whether the credentials email was sent. For a user whose resource type is Central RND the departure date may be left out (the user then has none), and the seven Central R&D details (FR-DIR-010) may be sent, all optional; for every other resource type the departure date is required. | Must | FR-AUTH-08, FR-DIR-04, FR-DIR-09 | `account-provisioning.spec.ts`, `create-trainee.dto.spec.ts`, `directory-central-rnd.e2e-spec.ts` |
 | FR-AUTH-010 | When a PM resets a trainee’s password, the system shall show a one-time temporary password once, require a change at the next sign-in and end the trainee’s open sessions. | Should |  | `auth-pm-reset-password.e2e-spec.ts` |
 | FR-AUTH-011 | When a user signs out, changes the password or completes a reset, the system shall end the related sessions. | Must | US-06 | `identity-auth.spec.ts`, `identity-cookies.spec.ts` |
 | FR-AUTH-012 | The system shall allow each route only to the roles it names (`PM`, `USER`) and only within the caller’s workspace. | Must | DS-02.5 | `security.spec.ts`, `read-routes.e2e-spec.ts` |
@@ -118,13 +119,18 @@ IDs use `FR-<MODULE>-001` with three digits. The “Old ID” column gives the e
 | --- | --- | --- | --- | --- |
 | FR-DIR-001 | The system shall show a PM every active user of the PM’s workspace in the user list. | Must | FR-ROLE-02, FR-DIR-01 (deviation: the PRD limited it to the PM’s teams) | `directory-list.e2e-spec.ts` |
 | FR-DIR-002 | When a PM searches, the system shall match users by name or user id, never by email, and the header search shall include archived users. | Must | FR-DIR-02, FR-DIR-10 | `search.service.spec.ts`, `directory-search-wildcards.e2e-spec.ts` |
-| FR-DIR-003 | When a PM adds a user, the system shall require every field except resource and accept only team ids of the same workspace. | Must | FR-DIR-03, FR-DIR-04 | `directory-manage.e2e-spec.ts` |
+| FR-DIR-003 | When a PM adds or edits a user, the system shall require every field except resource and accept only team ids of the same workspace. The departure date is optional for a user whose resource type is Central RND (a Central R&D user may have none); for every other resource type it stays required, and a Central R&D user who is changed to another resource type needs one (400 “Choose a departure date.”). | Must | FR-DIR-03, FR-DIR-04 | `directory-manage.e2e-spec.ts`, `user-edit.service.spec.ts`, `directory-central-rnd.e2e-spec.ts` |
 | FR-DIR-004 | The system shall let a PM create, rename and delete teams, with team names of at most 100 characters. | Must |  | `directory-manage.e2e-spec.ts` |
 | FR-DIR-005 | When a PM archives a user, the system shall refuse that user’s sign-in and further requests until a PM activates the user again. | Must |  | `user-archive.service.spec.ts`, `directory-manage.e2e-spec.ts` |
 | FR-DIR-006 | The system shall let a user change only their own display name, bio and photo, with a photo of at most 60 KB. | Could | FR-PRF-01 | `my-directory.service.spec.ts`, `photo-data-url.spec.ts` |
 | FR-DIR-007 | When a PM saves feedback on a trainee, the system shall keep it as a new version of at most 5,000 characters. | Should |  | `feedback.service.spec.ts` |
 | FR-DIR-008 | The system shall let a PM export the user list as a file. | Should |  | `export.service.spec.ts` |
 | FR-DIR-009 | The system shall show a trainee the other active users of their workspace with the same resource type, never themself. | Could |  | `directory-peers.e2e-spec.ts` |
+| FR-DIR-010 | The system shall store seven Central R&D details for a user, exactly as a PM writes them (spaces at both ends are cut, an empty value is saved as not set, there are no fixed lists): Expertise up to 200 characters, Bill Type, SBU, Duration and Experience up to 100 characters each, Notes up to 2,000 characters, and Non-billed Since as a date (`YYYY-MM-DD`). It shall refuse a longer value, a value that is not text, and a date that is not a real date (400). A PM may set them when adding a user (all optional) and when editing a user; Employee ID is the existing User ID. | Must |  | `central-rnd-details.spec.ts`, `create-trainee.dto.spec.ts`, `account-provisioning.spec.ts`, `user-edit.service.spec.ts`, `directory-central-rnd.e2e-spec.ts` |
+| FR-DIR-011 | When a PM filters the user list by the resource type Central RND, the system shall show for each user Employee ID, Expertise, Bill Type, Non-billed Since, SBU, Duration, Experience, Notes and Actions (view profile, edit, archive, change billing); filter by Bill Type and by SBU (one plain value each, upper and lower case ignored, `_` and `%` taken as written); and sort by Bill Type or SBU in either direction, with empty values last and the name and User ID as tie-breakers (the default order is by name). `GET /directory/users/central-rnd-values` shall give a PM the sorted, distinct, non-empty Bill Type and SBU values of the active Central R&D users of the workspace for the two filters. | Must |  | `directory.service.spec.ts`, `directory.controller.spec.ts`, `directory-central-rnd.e2e-spec.ts`, `central-rnd.test.ts`, `central-rnd-view.test.tsx` |
+| FR-DIR-012 | When a PM changes the billing of a user (`PATCH /directory/users/:userId/billing`), the system shall change only Bill Type and Non-billed Since, leave every other field as it was, and answer the updated profile. It shall answer 404 for a user of another workspace and refuse any caller who is not a PM. | Must |  | `user-edit.service.spec.ts`, `user-edit.controller.spec.ts`, `directory-central-rnd.e2e-spec.ts`, `central-rnd.test.ts`, `central-rnd-view.test.tsx` |
+| FR-DIR-013 | The system shall show a user their own Central R&D details (`GET /directory/me`) and shall not let the user change them: `PUT /directory/me` changes only the display name and the bio. | Must |  | `my-directory.service.spec.ts`, `my-directory.controller.spec.ts`, `directory-central-rnd.e2e-spec.ts`, `central-rnd-view.test.tsx` |
+| FR-DIR-014 | The export of the user list shall always include the columns Expertise, Bill Type, Non-billed Since, SBU, Duration, Experience and Notes, and every text cell that starts with `=`, `+`, `-` or `@` shall be written with a leading apostrophe, so that a spreadsheet program reads it as text. | Should |  | `export.service.spec.ts`, `export-sheet.test.ts`, `directory-central-rnd.e2e-spec.ts` |
 
 #### 3.2.3 Skill assessment (FR-ASM)
 
@@ -268,7 +274,7 @@ Default XP rules, which a PM may change: on-time sprint 20, module 10, course fi
 | ID | Requirement | Priority | Old ID | Verified by |
 | --- | --- | --- | --- | --- |
 | FR-JOB-001 | While `SCHEDULED_JOBS` is not `off`, the API shall run the assessment deadline sweep on `ASSESSMENT_SWEEP_CRON` (every 10 minutes by default) and skip a run while the previous one is still going. | Must |  | `scheduled-jobs.service.spec.ts`, `job-runner.spec.ts` |
-| FR-JOB-002 | The API shall archive users whose departure date has passed, and sign them out, once a day at 00:05 Asia/Dhaka (`ARCHIVE_DEPARTED_CRON`). | Should | FR-AUTH-06, FR-DIR-06 | `scheduled-jobs.e2e-spec.ts`, `lifecycle.spec.ts` |
+| FR-JOB-002 | The API shall archive users whose departure date has passed, and sign them out, once a day at 00:05 Asia/Dhaka (`ARCHIVE_DEPARTED_CRON`). A user with no departure date (only a Central R&D user may have none) shall never be archived by this job. | Should | FR-AUTH-06, FR-DIR-06 | `scheduled-jobs.e2e-spec.ts`, `lifecycle.spec.ts`, `directory-central-rnd.e2e-spec.ts` |
 | FR-JOB-003 | Once a day at 00:10 Asia/Dhaka (`NIGHTLY_GROWTH_CRON`), the API shall refresh every active user’s streak, pay due streak milestones and re-check automatic badges, and on Mondays also run the engagement drop alert (FR-GRW-014). | Should | FR-GRW-39, FR-GRW-45 | `scheduled-jobs.service.spec.ts`, `growth-triggers.e2e-spec.ts` |
 | FR-JOB-004 | Each job shall log its start, its counts and any error (never personal data), and one failed run shall not stop the next. | Must |  | `job-runner.spec.ts` |
 | FR-JOB-005 | If a job’s cron setting is not a valid cron expression, then the API shall log a warning and use that job’s default. | Should |  | `scheduled-jobs.service.spec.ts` |
@@ -357,7 +363,7 @@ Each row names story IDs of [docs/user-story-flows.md](user-story-flows.md) and 
 | AUTH-05 reset link, AUTH-06 new password | FR-AUTH-007, FR-AUTH-008, FR-AUTH-011 |
 | AUTH-07 change password | FR-AUTH-005, FR-AUTH-011 |
 | AUTH-08 temporary password first | FR-AUTH-006 |
-| AUTH-09, AUTH-10 create PM and trainee accounts | FR-AUTH-009, FR-DIR-003 |
+| AUTH-09, AUTH-10 create PM and trainee accounts | FR-AUTH-009, FR-DIR-003, FR-DIR-010 |
 | AUTH-11 PM resets a password | FR-AUTH-010 |
 | AUTH-12 first PM from the command line | none (operator tool) |
 | AUTH-13 rate limits | FR-AUTH-004, FR-AUTH-008, FR-JOB-006 |
@@ -365,15 +371,18 @@ Each row names story IDs of [docs/user-story-flows.md](user-story-flows.md) and 
 | AUTH-15 account notices | FR-NOT-001 |
 | AUTH-16 privacy notice | FR-PRV-001 |
 | DIR-01, DIR-02 user list and profile | FR-DIR-001, FR-LRN-007 |
-| DIR-03 edit a user | FR-DIR-003 |
+| DIR-03 edit a user | FR-DIR-003, FR-DIR-010 |
 | DIR-04 to DIR-06 archive and activate | FR-DIR-005, FR-JOB-002 |
 | DIR-07 teams | FR-DIR-004 |
 | DIR-08 feedback | FR-DIR-007 |
 | DIR-09 search | FR-DIR-002 |
-| DIR-10 export | FR-DIR-008 |
+| DIR-10 export | FR-DIR-008, FR-DIR-014 |
 | DIR-11 skills list | none (lookup for filters) |
-| DIR-12, DIR-13 own profile | FR-DIR-006 |
+| DIR-12, DIR-13 own profile | FR-DIR-006, FR-DIR-013 |
 | DIR-14 peers | FR-DIR-009 |
+| DIR-15 Central R&D view of All Users | FR-DIR-010, FR-DIR-011 |
+| DIR-16 change billing | FR-DIR-012 |
+| DIR-17 a Central R&D user reads their own details | FR-DIR-013, FR-DIR-010 |
 | SKILL-01 About you intake | FR-ASM-001 |
 | SKILL-02, SKILL-10, SKILL-17 tracker, integrity and PM reading | FR-ASM-007, FR-ASM-011, FR-ASM-012 |
 | SKILL-03, SKILL-04 configuration and question task | FR-ASM-002 |

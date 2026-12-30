@@ -1,7 +1,10 @@
 // Owner: E02. Types shared by apps/api and apps/web for the directory module.
 // Already re-exported from src/index.ts: do not edit that file.
 
+import type { CentralRndDetails } from './central-rnd.js';
+
 export * from './teams.js';
+export * from './central-rnd.js';
 export * from './profile.js';
 export * from './edit.js';
 export * from './archive.js';
@@ -26,14 +29,28 @@ export interface UserListQuery {
   resource?: UserResource;
   /** Skill name, e.g. "React". */
   skill?: string;
+  /** Central R&D filter: the bill type, written exactly (upper/lower case does not matter). */
+  billType?: string;
+  /** Central R&D filter: the SBU, written exactly (upper/lower case does not matter). */
+  sbu?: string;
+  /** Order of the list. Default `name`. Users with no value come last; the name and the User ID break ties. */
+  sort?: UserListSort;
+  /** Direction of `sort`. Default `asc`. */
+  dir?: SortDirection;
   /** 1-based page number. */
   page?: number;
   /** Rows per page. Default 5, maximum 50. */
   pageSize?: number;
 }
 
-/** One row of the All Users list. Dates are "YYYY-MM-DD". */
-export interface UserListItem {
+export const USER_LIST_SORTS = ['name', 'billType', 'sbu'] as const;
+export type UserListSort = (typeof USER_LIST_SORTS)[number];
+
+export const SORT_DIRECTIONS = ['asc', 'desc'] as const;
+export type SortDirection = (typeof SORT_DIRECTIONS)[number];
+
+/** One row of the All Users list. Dates are "YYYY-MM-DD". The Central R&D details are null until a PM sets them. */
+export interface UserListItem extends CentralRndDetails {
   userId: string;
   name: string;
   email: string;

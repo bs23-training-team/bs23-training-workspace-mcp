@@ -16,6 +16,13 @@ describe('MyDirectoryService', () => {
     position: 'FULLSTACK',
     attendanceMode: 'PHYSICAL',
     onboardDate: new Date('2026-09-01T00:00:00Z'),
+    expertise: null,
+    billType: null,
+    nonBilledSince: null,
+    sbu: null,
+    duration: null,
+    experience: null,
+    notes: null,
     memberships: [{ team: { id: 't2', name: 'Beta' } }, { team: { id: 't1', name: 'Alpha' } }],
     ...over,
   });
@@ -44,7 +51,42 @@ describe('MyDirectoryService', () => {
           { id: 't2', name: 'Beta' },
         ],
         onboardDate: '2026-09-01',
+        expertise: null,
+        billType: null,
+        nonBilledSince: null,
+        sbu: null,
+        duration: null,
+        experience: null,
+        notes: null,
       });
+    });
+
+    it('lets the user read their own Central R&D details (the date as YYYY-MM-DD)', async () => {
+      prisma.user.findFirst.mockResolvedValue(
+        row({
+          expertise: 'QA automation',
+          billType: 'Billed',
+          nonBilledSince: new Date('2027-02-01T00:00:00Z'),
+          sbu: 'SBU 3',
+          duration: '8 months',
+          experience: '4 years',
+          notes: 'Prefers backend work.',
+        }),
+      );
+      await expect(service.getMine('BS23001')).resolves.toMatchObject({
+        expertise: 'QA automation',
+        billType: 'Billed',
+        nonBilledSince: '2027-02-01',
+        sbu: 'SBU 3',
+        duration: '8 months',
+        experience: '4 years',
+        notes: 'Prefers backend work.',
+      });
+      const arg = prisma.user.findFirst.mock.calls[0][0];
+      expect(arg.where).toEqual({ userId: 'BS23001', archivedAt: null });
+      for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+        expect(arg.select[column]).toBe(true);
+      }
     });
 
     it('shows no PM-side private data (no PM, feedback, assessment settings, departure date)', async () => {

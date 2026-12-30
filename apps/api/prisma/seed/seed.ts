@@ -3,8 +3,9 @@
 // Run from the repo root:   pnpm db:seed
 // Safe to run many times: every row is upserted by a stable key, nothing is duplicated.
 //
-// Creates: 1 workspace, 2 PMs, 4 users (one per resource type), their login credentials,
-// 6 skills, 1 team with all 4 users, the XP rule row and 2 levels.
+// Creates: 1 workspace, 2 PMs, 5 users (one per resource type, and a second Central R&D user), their login credentials,
+// 6 skills, 1 team with all 5 users, the XP rule row and 2 levels. The two Central R&D users also get example Central R&D
+// details (fake values) and no departure date, so the Central R&D view of All Users has something to show.
 // Courses are NOT seeded here: the real 50-course catalog is still an open decision (PRD p.9).
 
 import 'dotenv/config';
@@ -71,6 +72,18 @@ const users: {
   attendanceMode: AttendanceMode;
   pmId: string;
   skills: string[];
+  /** Central R&D details (fake example values). Left out = not set. */
+  central?: {
+    expertise: string;
+    billType: string;
+    nonBilledSince?: Date;
+    sbu: string;
+    duration: string;
+    experience: string;
+    notes: string;
+  };
+  /** A Central R&D user may have no departure date; the nightly job never archives such a user. */
+  noDepartureDate?: boolean;
 }[] = [
   {
     userId: 'BS23001',
@@ -91,6 +104,14 @@ const users: {
     attendanceMode: 'ONLINE',
     pmId: 'PM001',
     skills: ['HTML & CSS', 'JavaScript', 'React'],
+    central: {
+      expertise: 'Front-end, React, accessibility',
+      billType: 'Billed',
+      sbu: 'SBU 1',
+      duration: '6 months',
+      experience: '4 years',
+      notes: 'Example data. Works on the customer portal.',
+    },
   },
   {
     userId: 'BS23003',
@@ -111,6 +132,26 @@ const users: {
     attendanceMode: 'ONLINE',
     pmId: 'PM002',
     skills: ['Testing'],
+  },
+  {
+    userId: 'BS23005',
+    name: 'Demo Central RND Two',
+    email: 'bs23005@bs23.test',
+    resource: 'CENTRAL_RND',
+    position: 'BACKEND',
+    attendanceMode: 'PHYSICAL',
+    pmId: 'PM001',
+    skills: ['Node.js', 'SQL', 'Testing'],
+    central: {
+      expertise: 'Back-end, Node.js, databases',
+      billType: 'Non-billed',
+      nonBilledSince: new Date('2026-12-01'),
+      sbu: 'SBU 2',
+      duration: '3 months',
+      experience: '2 years',
+      notes: 'Example data. Free from December; open to a new project.',
+    },
+    noDepartureDate: true,
   },
 ];
 
@@ -153,16 +194,19 @@ async function main(): Promise<void> {
     skillIds.set(name, skill.id);
   }
 
-  for (const { skills, ...user } of users) {
+  for (const { skills, central, noDepartureDate, ...user } of users) {
+    // The Central R&D details are saved on every run, so an older local database shows them too.
+    const details = central ? { ...central, nonBilledSince: central.nonBilledSince ?? null } : {};
     await prisma.user.upsert({
       where: { userId: user.userId },
-      update: { name: user.name, email: user.email, pmId: user.pmId },
+      update: { name: user.name, email: user.email, pmId: user.pmId, ...details },
       create: {
         ...user,
+        ...details,
         workspaceId,
         emailVerified: true,
         onboardDate: new Date('2026-11-01'),
-        departureDate: new Date('2027-01-31'),
+        departureDate: noDepartureDate ? null : new Date('2027-01-31'),
         skillAssessmentMinutes: 60,
         skillAssessmentMarks: 100,
       },

@@ -137,6 +137,41 @@ describe('archiveDepartedUsers (departure-date job)', () => {
         expect(userRow(h, 'BS23003').archivedAt).toBeNull();
     });
 
+    it('never archives a user with no departure date (a Central R&D user may have none), however late the job runs or how often', async () => {
+        const { h, workspace } = await setup();
+        const noEnd = h.db.addUser(h.passwordHash, {
+            userId: 'BS23010',
+            workspaceId: workspace.id,
+            email: 'no.end@bs23.test',
+            resource: 'CENTRAL_RND',
+            onboardDate: day('2015-01-01'),
+            departureDate: null,
+        });
+        const login = await h.service.login({ identifier: noEnd.userId, password: PASSWORD });
+
+        // Today, then ten years on, then again: the user with a date in the past is archived, the one with none never is.
+        await archiveDepartedUsers(prismaOf(h));
+        await archiveDepartedUsers(prismaOf(h), new Date('2036-06-01T00:00:00Z'));
+        await archiveDepartedUsers(prismaOf(h), new Date('2036-06-01T00:00:00Z'));
+
+        expect(userRow(h, 'BS23010').archivedAt).toBeNull();
+        expect(userRow(h, 'BS23010').departureDate).toBeNull();
+        // Still signed in: no session of this user ended, and the refresh token still works.
+        const sessions = h.db.rows('session').filter((row) => row.userId === 'BS23010');
+        expect(sessions.length).toBeGreaterThan(0);
+        expect(sessions.every((row) => !row.endedAt)).toBe(true);
+        expect((await h.service.refresh(login.refreshToken)).message).toBe('Token refreshed.');
+        expect(userRow(h, 'BS23002').archivedAt).toBeInstanceOf(Date);
+    });
+
+    it('does not count a user with no departure date in the number it reports', async () => {
+        const { h, workspace } = await setup();
+        h.db.addUser(h.passwordHash, { userId: 'BS23011', workspaceId: workspace.id, email: 'a@bs23.test', resource: 'CENTRAL_RND', departureDate: null });
+        h.db.addUser(h.passwordHash, { userId: 'BS23012', workspaceId: workspace.id, email: 'b@bs23.test', resource: 'CENTRAL_RND', departureDate: null });
+
+        expect(await archiveDepartedUsers(prismaOf(h))).toEqual({ archived: 1 }); // only BS23002
+    });
+
     it('never touches PMs (they have no departure date)', async () => {
         const { h } = await setup();
         const pmsBefore = JSON.stringify(h.db.rows('pm'));

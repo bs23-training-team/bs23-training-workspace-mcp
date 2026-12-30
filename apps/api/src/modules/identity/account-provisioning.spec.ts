@@ -557,6 +557,121 @@ describe('AccountProvisioningService.createTrainee (Add Trainee, PRD FR-DIR-04, 
         expect(h.db.rows('user')).toHaveLength(1);
     });
 
+    describe('the departure date and the Central R&D details', () => {
+        it.each([undefined, null, ''])('a CENTRAL_RND user may be created with no departure date (%s)', async (departureDate) => {
+            const { h, actor, input } = await withTeam();
+
+            const result = await h.provisioning.createTrainee(actor, input({ resource: 'CENTRAL_RND', departureDate }));
+
+            expect(result).toMatchObject({ userId: 'BS2302', resource: 'CENTRAL_RND', departureDate: null, active: true });
+            expect(h.db.rows('user')[1]).toMatchObject({ userId: 'BS2302', resource: 'CENTRAL_RND', departureDate: null, archivedAt: null });
+            // The credentials email still goes out, and says there is no date instead of printing "undefined".
+            const { text } = h.mail.send.mock.calls[0][0];
+            expect(text).toContain('Departure date: Not set\n');
+            expect(text).not.toContain('undefined');
+        });
+
+        it.each(['TRAINEE', 'INDUSTRIAL_ATTACHMENT', 'SBU'])('a %s user cannot be created with no departure date (400)', async (resource) => {
+            const { h, actor, input } = await withTeam();
+            for (const departureDate of [undefined, null, '']) {
+                await expect(h.provisioning.createTrainee(actor, input({ resource, departureDate }))).rejects.toThrow('Departure date is required (YYYY-MM-DD).');
+            }
+            expect(h.db.rows('user')).toHaveLength(1);
+        });
+
+        it('a user with no resource (the default, TRAINEE) still needs a departure date', async () => {
+            const { h, actor, input } = await withTeam();
+            await expect(h.provisioning.createTrainee(actor, input({ resource: undefined, departureDate: undefined }))).rejects.toThrow(BadRequestException);
+            expect(h.db.rows('user')).toHaveLength(1);
+        });
+
+        it('a departure date that is sent is still checked for a CENTRAL_RND user', async () => {
+            const { h, actor, input } = await withTeam();
+            const bad = (overrides: Record<string, unknown>) =>
+                expect(h.provisioning.createTrainee(actor, input({ resource: 'CENTRAL_RND', ...overrides }))).rejects.toThrow(BadRequestException);
+            await bad({ departureDate: 'soon' });
+            await bad({ departureDate: '2026-01-01' }); // not after onboarding
+            await bad({ onboardDate: '2020-01-01', departureDate: '2021-01-01' }); // already past
+            expect(h.db.rows('user')).toHaveLength(1);
+        });
+
+        it('saves the seven details exactly as written (trimmed), and the date as a day', async () => {
+            const { h, actor, input } = await withTeam();
+
+            await h.provisioning.createTrainee(
+                actor,
+                input({
+                    resource: 'CENTRAL_RND',
+                    departureDate: undefined,
+                    expertise: '  Node.js, SQL ',
+                    billType: ' Non-billed ',
+                    nonBilledSince: '2026-12-01',
+                    sbu: 'SBU 7',
+                    duration: '6 months',
+                    experience: '3 years',
+                    notes: '  free from January  ',
+                }),
+            );
+
+            expect(h.db.rows('user')[1]).toMatchObject({
+                expertise: 'Node.js, SQL',
+                billType: 'Non-billed',
+                nonBilledSince: new Date('2026-12-01T00:00:00Z'),
+                sbu: 'SBU 7',
+                duration: '6 months',
+                experience: '3 years',
+                notes: 'free from January',
+            });
+        });
+
+        it('stores an empty detail as null and writes no detail column when none is sent', async () => {
+            const { h, actor, input } = await withTeam();
+            await h.provisioning.createTrainee(actor, input({ resource: 'CENTRAL_RND', departureDate: undefined, expertise: '   ', billType: '', nonBilledSince: '', notes: null }));
+            expect(h.db.rows('user')[1]).toMatchObject({ expertise: null, billType: null, nonBilledSince: null, notes: null });
+
+            await h.provisioning.createTrainee(actor, input({ userId: 'bs2303', email: 'two@example.com' }));
+            const plain = h.db.rows('user')[2];
+            for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+                expect(plain[column] ?? null).toBeNull();
+            }
+        });
+
+        it('refuses a detail over its limit, a detail that is not text and a date that is not real; no user is created', async () => {
+            const { h, actor, input } = await withTeam();
+            const bad = (overrides: Record<string, unknown>, message: string) =>
+                expect(h.provisioning.createTrainee(actor, input({ resource: 'CENTRAL_RND', departureDate: undefined, ...overrides }))).rejects.toThrow(message);
+
+            await bad({ expertise: 'x'.repeat(201) }, 'Expertise must be at most 200 characters.');
+            await bad({ billType: 'x'.repeat(101) }, 'Bill type must be at most 100 characters.');
+            await bad({ sbu: 'x'.repeat(101) }, 'SBU must be at most 100 characters.');
+            await bad({ duration: 'x'.repeat(101) }, 'Duration must be at most 100 characters.');
+            await bad({ experience: 'x'.repeat(101) }, 'Experience must be at most 100 characters.');
+            await bad({ notes: 'x'.repeat(2001) }, 'Notes must be at most 2000 characters.');
+            await bad({ billType: 5 }, 'Bill type must be text.');
+            await bad({ nonBilledSince: '2026-02-30' }, 'Non-billed since must be a real date written as YYYY-MM-DD.');
+            await bad({ nonBilledSince: 'last week' }, 'Non-billed since must be a real date written as YYYY-MM-DD.');
+            expect(h.db.rows('user')).toHaveLength(1);
+            expect(h.db.rows('credential')).toHaveLength(2); // only the two seeded accounts
+        });
+
+        it('accepts a text of exactly the limit', async () => {
+            const { h, actor, input } = await withTeam();
+            await h.provisioning.createTrainee(
+                actor,
+                input({ resource: 'CENTRAL_RND', expertise: 'x'.repeat(200), billType: 'x'.repeat(100), sbu: 'x'.repeat(100), duration: 'x'.repeat(100), experience: 'x'.repeat(100), notes: 'x'.repeat(2000) }),
+            );
+            expect(h.db.rows('user')[1].notes).toHaveLength(2000);
+        });
+
+        it('keeps the credentials email as it is: the details are not in it', async () => {
+            const { h, actor, input } = await withTeam();
+            await h.provisioning.createTrainee(actor, input({ resource: 'CENTRAL_RND', billType: 'Secret-bill-type', notes: 'Secret-note', expertise: 'Secret-skill' }));
+            const { text } = h.mail.send.mock.calls[0][0];
+            expect(text).not.toContain('Secret-');
+            expect(text).toContain('Resource: Central RND\n');
+        });
+    });
+
     it.each([1, 30, 180, 181, 240, 300, 600, 2147483647])('accepts %i minutes of skill assessment time', async (minutes) => {
         const { h, actor, input } = await withTeam();
         await h.provisioning.createTrainee(actor, input({ skillAssessmentMinutes: minutes }));
