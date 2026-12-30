@@ -88,4 +88,4 @@ The repository is the source of truth for these documents: a PR that changes beh
 
 ## Status
 
-The pilot runs on demo data. Before real personal data goes in, the entry criteria in the [PRD](docs/prd.md) (section 12) must be met, including a reviewed privacy notice with consent, error tracking and a tested database restore. The repository has no LICENSE file yet.
+The pilot runs on demo data. Before real personal data goes in, the entry criteria in the [PRD](docs/prd.md) (section 12) must be met, including a reviewed privacy notice with consent, error tracking and a tested database restore. The repository is public but the software is not open source: all rights are reserved by Brain Station 23 PLC, see [LICENSE](LICENSE).

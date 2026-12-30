@@ -499,7 +499,7 @@ Each row names story IDs of [docs/user-story-flows.md](user-story-flows.md) and 
 - [ ] Review the privacy notice (FR-PRV-001) and add a consent step, owner: Owner
 - [ ] Decide on a retention rule for archived users’ personal data, owner: Owner
 - [ ] Decide whether XP is backfilled for modules and finals finished before 26 December 2026, owner: Owner
-- [ ] Choose a LICENSE for the public repository, owner: Owner
+- [x] Choose a LICENSE for the public repository. Decided on 2026-12-31: all rights reserved by Brain Station 23 PLC, see `LICENSE`.
 
 ### 5.3 Change control
 

@@ -189,7 +189,7 @@ Owners are proposed; “needed by” dates are for the Owner to set.
 - [ ] Who owns the product copy, and is Bangla needed? owner: Owner
 - [ ] Should the product add analytics (screen views, funnels)? owner: Owner
 - [ ] Should XP be backfilled for modules and finals finished before 26 December 2026? owner: Owner
-- [ ] Which LICENSE should the public repository use? owner: Owner
+- [x] Which LICENSE should the public repository use? Decided on 2026-12-31: all rights reserved by Brain Station 23 PLC, see `LICENSE`.
 - [ ] Who reviews the privacy notice at Brain Station 23? owner: Owner
 - [ ] When will the ERP and Teams integrations be connected, if at all? owner: Owner
 
