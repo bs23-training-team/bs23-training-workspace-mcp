@@ -23,6 +23,8 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # cron follows @nestjs/schedule (it depends on an exact cron version), so update the two together by hand.
+      - dependency-name: "cron"
 
   - package-ecosystem: github-actions
     directory: /
