@@ -28,6 +28,8 @@ variable is missing.
 | `DIRECT_URL` | Prisma CLI (migrations) | On Neon: the **direct** (non-pooled) connection string |
 | `REDIS_URL` | background jobs (coming later) | |
 | `PORT` | HTTP server | default 4000 |
+| `SENTRY_DSN` | error reports | empty or unset = off. Set it on Render only (see "Error reports (Sentry)") |
+| `SENTRY_ENVIRONMENT` | error reports | the environment name shown in Sentry; default `NODE_ENV` |
 | `SCHEDULED_JOBS` | background jobs | `off` starts none of the jobs below; anything else, or unset, leaves them on. Tests run with `off` |
 | `ASSESSMENT_SWEEP_CRON` | background jobs | default `*/10 * * * *` (every 10 minutes) |
 | `ARCHIVE_DEPARTED_CRON` | background jobs | default `5 0 * * *` (00:05 Asia/Dhaka) |
@@ -49,6 +51,20 @@ Each run logs its start, its result counts and any error (the error class and co
 stop the next one, and a run that starts while the previous one is still going is skipped. The jobs are safe to run twice, so a second API
 instance would only repeat the work; set `SCHEDULED_JOBS=off` on it. The sweep wakes the database every 10 minutes, so check the
 database host's usage after turning it on. The ERP sync is not scheduled: the ERP client is not connected.
+
+## Error reports (Sentry)
+
+The API can report its unexpected errors to [Sentry](https://sentry.io). It is **off** unless `SENTRY_DSN` is set, and the DSN is never logged. With no DSN the SDK is not even started and nothing leaves the server. Code: `src/observability/`.
+
+**What is sent.** Only an unexpected error: a 5xx answer, or an error that is not an HTTP error. A 4xx answer (a wrong password, a missing page, a rule that refused the request) is never sent. The event holds the error type, the first line of its message (at most 300 characters, with email addresses, user IDs such as `BS23001`, UUIDs, sign-in tokens and connection strings masked), the place in the code (file shortened to `apps/api/...` or `node_modules/...`, function, line), the time, the environment name, the SDK version, and the **route pattern** with the method, for example `GET /directory/users/:userId`.
+
+**What is never sent.** The request body, cookies, headers, query string, the user, the real address (the pattern is sent instead; when no route matched, the text `(no route)`), breadcrumbs, extra data, local variables, the host name, traces, profiles, logs and metrics. `sendDefaultPii` is off, tracing and breadcrumbs are off, and every event is rebuilt from an allow-list of fields in `scrubEvent` before it leaves, so a field a later SDK version adds is not sent until someone adds it on purpose. A mistake in one layer does not leak: `error-reporting.privacy.spec.ts` runs the real SDK with a transport that keeps the event in memory and fails if any made-up email, ID, token, cookie, body field, IP address or query value is in the bytes.
+
+**What it does not cover.** Only errors that reach the HTTP layer are reported. A crash of the process and a failed background job are not (they stay in the logs). Free text inside an error message is masked for the shapes above and cut to its first line, which is not a guarantee: keep personal data out of exception messages.
+
+**How to turn it on.** In the Render dashboard, set `SENTRY_DSN` (the project's DSN from Sentry) and, if wanted, `SENTRY_ENVIRONMENT` (default: `NODE_ENV`), then redeploy. At start the log says `error reports: on (Sentry)` or `error reports: off (SENTRY_DSN is not set)`. To turn it off, remove `SENTRY_DSN`. Do not put a DSN in a `.env` file or in the repository.
+
+**Why `@sentry/node` and not `@sentry/nestjs`.** The Nest package of the 11.x line supports Nest 12, but every 11.x `@sentry/node` depends on a Sentry CLI package under the Functional Source License, which the licence check (`pnpm run licenses`) refuses. The Nest package of the 10.x line does not support Nest 12 (its peer range stops at Nest 11). So the API uses `@sentry/node` 10.60.0, pinned, with its own global exception filter (`ErrorReportingFilter`). The sprint and growth controllers have exception filters of their own that answer before the global one, so those filters call `reportUnexpectedError` too.
 
 ## Database (Prisma 7)
 

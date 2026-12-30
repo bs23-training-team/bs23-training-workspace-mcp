@@ -84,6 +84,13 @@ export default function PrivacyPage() {
         </p>
       </section>
 
+      <section aria-labelledby="errors" className="mt-8">
+        <h2 id="errors" className="text-xl font-semibold">Error reports</h2>
+        <p className="mt-3">
+          When the server hits an unexpected error (a failure on our side, not a wrong password or a page that does not exist), it can send a short technical report to Sentry, an outside error-tracking service. Sentry receives the kind of error, the place in the code where it happened, the name of the route, for example <code>/directory/users/:userId</code>, and a short error message in which email addresses, user IDs and sign-in tokens are hidden. Sentry receives no personal data: not your name, email address or user ID, no request content, no cookies or headers, and not the address you visited. Error reports are sent only when the server has been set up for them.
+        </p>
+      </section>
+
       <section aria-labelledby="keep" className="mt-8">
         <h2 id="keep" className="text-xl font-semibold">How long we keep it</h2>
         <p className="mt-3">
