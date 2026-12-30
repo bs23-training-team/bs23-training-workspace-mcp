@@ -69,10 +69,11 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
   const bounce = email('bounce');
 
   // IDs of the form BS and four digits that are free in this database (the new ones, and the ones of the existing users).
+  // Never BS9000 to BS9999: `directory-central-rnd.e2e-spec.ts` picks its own IDs there at random, without asking the database, and the two files run at the same time.
   const taken = new Set<string>();
   const freeId = async () => {
     for (;;) {
-      const id = `BS${randomInt(1000, 10000)}`;
+      const id = `BS${randomInt(1000, 9000)}`;
       if (taken.has(id)) continue;
       taken.add(id);
       if (!(await prisma.user.findUnique({ where: { userId: id } })) && !(await prisma.pm.findUnique({ where: { pmId: id } }))) return id;
@@ -82,7 +83,7 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
   const freeIds = async (count: number) => {
     const picked: string[] = [];
     while (picked.length < count) {
-      const candidates = [...new Set(Array.from({ length: count * 2 }, () => `BS${randomInt(1000, 10000)}`))].filter((id) => !taken.has(id));
+      const candidates = [...new Set(Array.from({ length: count * 2 }, () => `BS${randomInt(1000, 9000)}`))].filter((id) => !taken.has(id));
       const used = new Set([
         ...(await prisma.user.findMany({ where: { userId: { in: candidates } }, select: { userId: true } })).map((u) => u.userId),
         ...(await prisma.pm.findMany({ where: { pmId: { in: candidates } }, select: { pmId: true } })).map((p) => p.pmId),
