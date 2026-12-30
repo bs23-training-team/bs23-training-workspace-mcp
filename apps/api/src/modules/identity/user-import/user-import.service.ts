@@ -272,7 +272,7 @@ export class UserImportService {
                     departureDate: day(plan.departureDate),
                 }),
             });
-            logMailAttempt(this.logger, plan.userId, outcome, 'import_account_created');
+            logMailAttempt(this.logger, plan.userId, outcome, undefined, 'import_account_mail');
             if (!emailSent) notSent.push({ userId: plan.userId, name: plan.name });
         });
         return notSent.sort((a, b) => a.userId.localeCompare(b.userId));

@@ -39,7 +39,7 @@ file, a file without an Employee ID column, or two headings that fill the same f
   `central-rnd-details.ts`, `NEW_ACCOUNT_ID_FORMAT`) and is imported here, not copied.
 - A temporary password is a secret: it is generated and hashed before the transaction, stored hashed, put only in the account email, and never
   returned, logged, or put in an error, a notice or an event. Log lines hold counts, the PM id and the workspace id only.
-- Emails go out after the commit, at most 5 at a time. A failed mail is reported in `emailNotSent` and never undoes the save.
+- Emails go out after the commit, at most 5 at a time. A failed mail is reported in `emailNotSent` and never undoes the save. Each attempt writes one line `security_event=import_account_mail account=<id> delivered=<true|false> transport=<...>` (or `reason=exception`), made by `logMailAttempt` with its own event name; the save itself writes `security_event=users_imported created=<n> updated=<m> by=<pmId> workspace=<id>`.
 - No migration: the upload uses User, Membership, Credential and the notice table.
 
 ## Measured times

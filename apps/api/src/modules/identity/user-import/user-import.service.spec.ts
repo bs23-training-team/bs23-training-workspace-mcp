@@ -349,9 +349,10 @@ describe('save: every row is fine', () => {
             ],
         });
         expect(db.committed.some((c) => c.op === 'user.createMany')).toBe(true);
-        expect(lines.some((l) => l.includes('security_event=password_reset_mail account=BS1001 delivered=false transport=disabled kind=import_account_created'))).toBe(true);
-        expect(lines.some((l) => l.includes('security_event=password_reset_mail account=BS1002 delivered=false reason=exception kind=import_account_created'))).toBe(true);
-        expect(lines.some((l) => l.includes('account=BS1003 delivered=true transport=brevo'))).toBe(true);
+        expect(lines.some((l) => l.includes('security_event=import_account_mail account=BS1001 delivered=false transport=disabled'))).toBe(true);
+        expect(lines.some((l) => l.includes('security_event=import_account_mail account=BS1002 delivered=false reason=exception'))).toBe(true);
+        expect(lines.some((l) => l.includes('security_event=import_account_mail account=BS1003 delivered=true transport=brevo'))).toBe(true);
+        expect(lines.some((l) => l.includes('password_reset_mail') || l.includes('kind='))).toBe(false);
     });
 
     it('sends at most five emails at a time', async () => {

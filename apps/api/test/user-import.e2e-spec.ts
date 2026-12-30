@@ -72,6 +72,24 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       if (!(await prisma.user.findUnique({ where: { userId: id } })) && !(await prisma.pm.findUnique({ where: { pmId: id } }))) return id;
     }
   };
+  /** `count` IDs that are free in this database, found with two queries for each round instead of two for each ID. */
+  const freeIds = async (count: number) => {
+    const picked: string[] = [];
+    while (picked.length < count) {
+      const candidates = [...new Set(Array.from({ length: count * 2 }, () => `BS${randomInt(1000, 10000)}`))].filter((id) => !taken.has(id));
+      const used = new Set([
+        ...(await prisma.user.findMany({ where: { userId: { in: candidates } }, select: { userId: true } })).map((u) => u.userId),
+        ...(await prisma.pm.findMany({ where: { pmId: { in: candidates } }, select: { pmId: true } })).map((p) => p.pmId),
+      ]);
+      for (const id of candidates) {
+        if (picked.length < count && !used.has(id)) {
+          taken.add(id);
+          picked.push(id);
+        }
+      }
+    }
+    return picked;
+  };
   let NEW_ONE: string, NEW_CENTRAL: string, NEW_BOUNCE: string, NEW_ROLLBACK: string, EXISTING: string, CENTRAL_EXISTING: string, ARCHIVED: string, OTHER_WS: string, PM_ID: string;
 
   const dhakaToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -426,6 +444,55 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       const res = await save([{ rowNumber: 2, userId: OTHER_WS, name: 'Test Overwrite' }]).expect(400);
       expect(res.body.rows).toEqual([{ rowNumber: 2, errors: [{ field: 'userId', message: 'This ID is already used.' }] }]);
       expect((await prisma.user.findUniqueOrThrow({ where: { userId: OTHER_WS } })).name).toBe('Test Other Workspace');
+    });
+  });
+
+  // The save route reads a JSON body of up to 5 MB (a file of 5 MB can carry thousands of rows). Every other route keeps the small default
+  // (100 KB), so the bigger limit must not leak to them.
+  describe('the size of a JSON body', () => {
+    const OVER_100_KB = 100 * 1024;
+
+    it('a save whose body is over 100 KB is accepted and creates the users', async () => {
+      const count = 400;
+      const ids = await freeIds(count);
+      const rows = ids.map((userId, i) => ({
+        rowNumber: i + 2,
+        userId,
+        name: `Test Bulk User ${i + 1}`,
+        email: email(`bulk${i + 1}`),
+        position: 'BACKEND',
+        attendanceMode: 'ONLINE',
+        resource: 'TRAINEE',
+        onboardDate: '2026-12-01',
+        departureDate: dayShift(dhakaToday(), 200),
+        notes: `Made-up note for the made-up user number ${i + 1}, only here to make the body bigger.`,
+      }));
+      expect(Buffer.byteLength(JSON.stringify({ rows }))).toBeGreaterThan(OVER_100_KB);
+      const before = await counts();
+
+      const res = await save(rows).expect(201);
+
+      expect(res.body).toEqual({ created: count, updated: 0, emailNotSent: [] });
+      const after = await counts();
+      expect(after.users - before.users).toBe(count);
+      expect(after.credentials - before.credentials).toBe(count);
+      expect(await prisma.user.count({ where: { workspaceId, userId: { in: ids } } })).toBe(count);
+      expect(mails.filter((m) => m.to.startsWith('test.bulk')).length).toBe(count);
+    }, 120_000);
+
+    it('a body over 100 KB is still refused (413) on every other JSON route, with or without sign-in', async () => {
+      const big = 'a'.repeat(150 * 1024);
+      expect(Buffer.byteLength(JSON.stringify({ password: big }))).toBeGreaterThan(OVER_100_KB);
+      const before = await counts();
+
+      await call('post', '/auth/login').send({ identifier: pmEmail, password: big }).expect(413);
+      await call('post', '/auth/accounts/trainees', pm).send({ name: big }).expect(413);
+      // the same path with something added to it is not the upload route either
+      await call('post', '/auth/accounts/imports/preview', pm).send({ rows: [{ rowNumber: 2, userId: big }] }).expect(413);
+      // and on the upload route itself the limit is its own: 5 MB
+      await save([{ rowNumber: 2, userId: 'BS1001', notes: 'a'.repeat(150 * 1024) }]).expect(400);
+
+      expect(await counts()).toEqual(before);
     });
   });
 });
