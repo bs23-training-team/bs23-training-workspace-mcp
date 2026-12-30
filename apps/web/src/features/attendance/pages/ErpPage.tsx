@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import { createLeaveRequest, createReconciliation, errorText, getMyLeave, getMyReconciliations } from "../api";
 import { useLoad } from "../hooks";
+import { erpTabOf, type ErpTab } from "../erp-tab";
 import type { LeaveInput } from "../types";
 import { ErpAttendance, dmy } from "../components/erp-attendance-table";
 import { DateMultiPicker } from "../components/date-multi-picker";
@@ -15,13 +17,27 @@ const blankLeave: LeaveInput = { start: "", end: "", type: "Personal", reason: "
 
 /** Trainee page "ERP": leave requests, the own ERP attendance and reconciliation requests. All data comes from the API. */
 export default function ERPPage() {
+  // useSearchParams needs a Suspense boundary above it (the same rule as the PM page "Attendance").
+  return (
+    <Suspense fallback={<Loading />}>
+      <Erp />
+    </Suspense>
+  );
+}
+
+function Erp() {
   const toast = useToast();
-  type Tab = "leave" | "erp" | "reconciliation";
-  // `?tab=erp` (View Attendance History on the dashboard) opens the ERP attendance tab directly.
-  const [tab, setTab] = useState<Tab>(() => {
-    const q = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tab");
-    return q === "erp" || q === "reconciliation" ? q : "leave";
-  });
+  // `?tab=leave` (the "Leave decided" notice in the bell) and `?tab=erp` (View Attendance History on the dashboard) open that tab. The address is
+  // read with useSearchParams, not window.location: after a click in the app the address of the page is not changed yet while the page is first drawn.
+  const wantedTab = useSearchParams().get("tab");
+  const [tab, setTab] = useState<ErpTab>(erpTabOf(wantedTab) ?? "leave");
+  // A notice clicked while this page is already open changes the address only: follow it (set during the render, not in an effect).
+  const [seenTab, setSeenTab] = useState(wantedTab);
+  if (seenTab !== wantedTab) {
+    setSeenTab(wantedTab);
+    const next = erpTabOf(wantedTab);
+    if (next) setTab(next);
+  }
   const [leave, setLeave] = useState<LeaveInput>(blankLeave);
   const [leaveError, setLeaveError] = useState("");
   const [leaveBusy, setLeaveBusy] = useState(false);
