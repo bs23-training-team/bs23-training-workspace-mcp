@@ -4,17 +4,20 @@
 
 All Users table, Add/Edit trainee, teams, full evaluation profile with ten cards, RND feedback.
 
-## Connected to the API so far
+## Connected to the API
 
-| Screen | Routes | Still on the mock |
-| --- | --- | --- |
-| Add PM, Add user | `POST /auth/accounts/pms`, `/auth/accounts/trainees` | Edit user |
-| Reset password (trainee profile) | `POST /auth/accounts/trainees/:userId/reset-password` | |
-| Teams tab, Create team, the team box of Add user | `GET` / `POST /directory/teams` | All Users table, profile page, export |
-| Upload users (All Users header, Users tab), the Incomplete mark | `POST /auth/accounts/imports/preview`, `POST /auth/accounts/imports` | |
+Every screen of this feature reads and writes through the API (`api.ts`, the web app's own `/api` path). Nothing is on a mock any more.
 
-A new account is stored in the database but does not appear in the All Users table until that table is
-connected.
+| Screen | Routes |
+| --- | --- |
+| All Users table, filters, export | `GET /directory/users`, `GET /directory/users/central-rnd-values`, `GET /directory/export/users` |
+| Profile page, Edit user, Change billing, feedback | `GET` and `PUT /directory/users/:userId`, `PATCH /directory/users/:userId/billing`, `POST /directory/users/:userId/feedback` |
+| Archive and activate, the archive list | `POST /directory/users/:userId/archive`, `POST /directory/users/:userId/activate`, `GET /directory/archive` |
+| Add PM, Add user | `POST /auth/accounts/pms`, `/auth/accounts/trainees` |
+| Reset password (trainee profile) | `POST /auth/accounts/trainees/:userId/reset-password` |
+| Teams tab, Create team, the team box of Add user | `GET` / `POST /directory/teams`, `PATCH` / `DELETE /directory/teams/:id` |
+| Own profile and photo (PM and trainee) | `/directory/pm-me`, `/directory/me` |
+| Upload users (All Users header, Users tab), the Incomplete mark | `POST /auth/accounts/imports/preview`, `POST /auth/accounts/imports` |
 
 ## Upload users (DIR-18, DIR-19, DIR-20; FR-DIR-015 to FR-DIR-019)
 
@@ -83,13 +86,15 @@ screens use the names of the PM's file (`CENTRAL_RND_LABEL` in `central-rnd.ts`)
 Pure helpers (`central-rnd.ts`, `export-sheet.ts`) hold the rules the screens share, so they are tested without a browser
 (`central-rnd.test.ts`, `central-rnd-view.test.tsx`, `export-sheet.test.ts`).
 
-## Suggested layout
+## Layout
 
 ```
 directory/
 ├── components/        # React components of this feature
+├── pages/             # the screens the routes in src/app import
 ├── api.ts             # calls to the NestJS API, through the web app's own /api path (a rewrite to API_ORIGIN, server side)
-├── fixtures.ts        # fake data to build the UI before the API is ready; delete when connected
+├── user-import*.ts    # the rules of the user upload (user-import.ts) and its two calls (user-import-flow.ts)
+├── central-rnd.ts     # the Central R&D labels and helpers
 └── index.ts           # what pages import from this feature
 ```
 

@@ -50,7 +50,7 @@ Some features have more than one client file: `directory` has `profile-parts-api
    `next.config.ts`, `package.json` dependencies) go through their owner: E01 shell, E10 ui, E11 tooling.
 5. **Never commit `.env` files or secrets.** The repo is public. `NEXT_PUBLIC_*` variables are visible
    in the browser.
-6. Deployed environments use demo data only. The API seed's passwords are for local work.
+6. The hosted pilot holds real staff data (since December 2026). Demo data is only the local seed (`pnpm db:seed`); its accounts and passwords are for local work, never for a deployed site. Never paste real data into a test, a log, a screenshot or a pull request.
 
 ## 3. Run everything locally
 

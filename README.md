@@ -4,7 +4,7 @@ One workspace for PM-managed training and the trainee learning journey: skill as
 
 This repository is the **MCP pilot**, a copy of [bs23-training-workspace](https://github.com/bs23-training-team/bs23-training-workspace) taken at v1.2.0. The API makes no AI calls and holds no AI key: every AI step becomes a task that each PM's own Claude agent completes through the MCP endpoint `POST /mcp` ([ADR-0001](docs/adr/0001-ai-work-through-mcp.md)).
 
-> **This repository is public.** Never commit `.env` files, keys, passwords, tokens or real personal data. Deployed environments hold demo data only.
+> **This repository is public.** Never commit `.env` files, keys, passwords, tokens or real personal data. The hosted pilot has held real staff data since December 2026; "demo data" means only the local seed (`pnpm db:seed`).
 
 ## Stack
 
@@ -78,6 +78,8 @@ docs/         product, requirements, decisions, setup and architecture documents
 | [User stories and flows](docs/user-story-flows.md) | Every user story with its status and code evidence, and a flow diagram per module |
 | [Architecture decisions](docs/adr/README.md) | Why the main design choices were made (ADR-0001 to ADR-0016) |
 | [Setup guide](docs/setup.md) | First-time setup, daily commands, tests, troubleshooting |
+| [Environment variables](docs/environment.md) | Every variable the code reads: what it does, where it is set, whether it is required, whether it is a secret |
+| [Operations: database restore](docs/operations.md) | The snapshot before each migration and how to test a restore |
 | [Architecture](docs/architecture.md) | How the system is built and its rules |
 | [Repository structure](docs/repo-structure.md) | What every folder is for and where your code goes |
 | [Web and API integration](docs/web-api-integration.md) | How the web talks to the API and how to add a screen |
@@ -88,4 +90,4 @@ The repository is the source of truth for these documents: a PR that changes beh
 
 ## Status
 
-The pilot runs on demo data. Before real personal data goes in, the entry criteria in the [PRD](docs/prd.md) (section 12) must be met, including a reviewed privacy notice with consent, error tracking and a tested database restore. The repository is public but the software is not open source: all rights are reserved by Brain Station 23 PLC, see [LICENSE](LICENSE).
+The hosted pilot has held real staff data since December 2026. The entry criteria for real data in the [PRD](docs/prd.md) (section 12) are not all met. Status: privacy notice reviewed by Brain Station 23 and consent decided: requested, pending; the pilot's own Brevo key: pending; error tracking: Sentry error reports added (on when `SENTRY_DSN` is set on Render); a tested database restore: pending; reset and account mails reach Microsoft 365 inboxes: pending. The restore procedure is in [docs/operations.md](docs/operations.md). The repository is public but the software is not open source: all rights are reserved by Brain Station 23 PLC, see [LICENSE](LICENSE).
