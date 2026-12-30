@@ -10,12 +10,17 @@ import { Scrim } from "./scrim";
 export const closesOnEscape = (key: string, persistent?: boolean) => key === "Escape" && !persistent;
 export const closesOnBackdropClick = (persistent?: boolean) => !persistent;
 
+/** The width of the box on a screen wider than a phone. `full` is for a table (the user upload): almost the whole window. Default: `wide` or the normal width. */
+export type DialogSize = "full";
+/** The class of the box's maximum width. `wide` and the normal width are the same as before; only `size="full"` is new. */
+export const dialogWidth = (wide?: boolean, size?: DialogSize) => (size === "full" ? "sm:max-w-[min(96vw,90rem)]" : wide ? "sm:max-w-3xl" : "sm:max-w-lg");
+
 /**
  * Accessible dialog: focus trap, Escape to close, focus restore (SRS §4 accessibility).
  * `persistent` is for a dialog that holds something shown only once (a temporary password): Escape, a click outside and the
  * corner X do nothing, so only the buttons in the dialog close it. Default: off, every other dialog is unchanged.
  */
-export function Dialog({ open, onClose, title, children, footer, wide, persistent }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean; persistent?: boolean }) {
+export function Dialog({ open, onClose, title, children, footer, wide, size, persistent }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean; size?: DialogSize; persistent?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -64,7 +69,7 @@ export function Dialog({ open, onClose, title, children, footer, wide, persisten
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4">
       {closesOnBackdropClick(persistent) && <Scrim label="Close dialog" onClose={onClose} />}
-      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("relative max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white shadow-xl sm:rounded-2xl", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("relative max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white shadow-xl sm:rounded-2xl", dialogWidth(wide, size))}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white px-5 py-4">
           <h2 id={titleId} className="text-base font-semibold">
             {title}

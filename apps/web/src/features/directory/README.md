@@ -11,9 +11,31 @@ All Users table, Add/Edit trainee, teams, full evaluation profile with ten cards
 | Add PM, Add user | `POST /auth/accounts/pms`, `/auth/accounts/trainees` | Edit user |
 | Reset password (trainee profile) | `POST /auth/accounts/trainees/:userId/reset-password` | |
 | Teams tab, Create team, the team box of Add user | `GET` / `POST /directory/teams` | All Users table, profile page, export |
+| Upload users (All Users header, Users tab) | `POST /auth/accounts/imports/preview`, `POST /auth/accounts/imports` | |
 
 A new account is stored in the database but does not appear in the All Users table until that table is
 connected.
+
+## Upload users (DIR-18, DIR-19; FR-DIR-015 to FR-DIR-017)
+
+The **Upload users** button sits on the All Users header next to Export all user info, on the Users tab only (`components/users-page-actions.tsx`).
+It opens one dialog (`components/upload-users-dialog.tsx`) with three steps. The API owns every rule and checks every row again on save
+(ADR-0017); the web only shapes what the PM sees and sends.
+
+| Step | What the PM sees and does | Call |
+| --- | --- | --- |
+| 1. Choose the file | One file box (`.xlsx` or `.csv`) and one line on the expected headings. A file over 5 MB (`USER_IMPORT_MAX_BYTES`) or of another type is refused in the browser, with no call. A waiting text shows while the file is read. The API's message shows if it refuses the file | `POST /auth/accounts/imports/preview` (multipart field `file`) |
+| 2. Check the rows | A wide dialog (`size="full"`). A summary (rows, new users, updates, rows with problems) and the unknown and ignored columns. **Rows with problems**: one table of only the rows with a problem and only the columns that have a problem on at least one row (`components/upload-users-table.tsx`). A red cell shows its problem under the box and is fixed in place: a text box, a date box, a dropdown for Position (Frontend, Backend, Full Stack, QA, Other with a position name box), Attendance Mode and User Type, and a multi-select of the workspace's teams. When the file's text could not be read it shows next to the box ("In the file: ..."). Each column with empty red cells has **Fill all empty**, which never overwrites a filled cell (not offered for Employee ID, Email and Teams, where one value for many rows can only make duplicates). **All rows** is collapsed; it shows New or Update, and for an update the current and the new value ("keeps current" for an empty cell). Both lists show 50 rows and a Show more button. Save is disabled while a required red cell is empty and the page says how many problems are left | `GET /directory/teams` (once, for the Teams box) |
+| Save | Sends every row (not only the fixed ones): the values as typed, teams as team IDs, dates as `YYYY-MM-DD`, empty values left out. While saving the dialog cannot be closed and says "Saving N rows. A large file can take up to a minute; keep this page open." A 400 puts the returned problems back on the rows (red again) and says nothing was saved. A 409 or another failure shows the API's message and a button to choose the file again | `POST /auth/accounts/imports` (JSON `{rows}`) |
+| 3. Result | "Added X users, updated Y users." and, when the account email failed for some users, a list (Employee ID, name) with the advice to use Reset password for each. Closing the dialog reloads the user list and the Central R&D filter values and shows a toast | |
+
+A cell loses its red mark in the browser only when it was empty and is now filled; a changed value stays marked until the API accepts it on save.
+The web never shows, stores or logs a password: the API returns none.
+
+Rules that need no browser live in `user-import.ts` (what is red, what Fill all empty does, when Save is blocked, which rows are sent, how a 400 goes back
+onto the rows) and the two calls in `user-import-flow.ts`, tested in `user-import.test.ts`, `user-import-api.test.ts`; the dialog steps are rendered
+in `upload-users-dialog.test.tsx` and the button in `users-page-upload.test.tsx`. The 400 of the save carries a `rows` list at the top level of its
+body; `request()` keeps it only for a call that asks (`keepRows` in `lib/api-client.ts`), so no other call changes.
 
 ## Central R&D details (FR-DIR-010 to FR-DIR-014)
 

@@ -47,4 +47,4 @@ Reading and checking are fast (about 1 s for 5,000 rows). Saving updates is fast
 - The checker, the save and the preview share one set of rules, so a change to Add user or Edit user rules (for example the departure rules) must be made in the shared code (`departure-rules.ts`, `central-rnd-details.ts`, the Add user constants) and not copied.
 - The save of many new users holds a request open for up to a minute (see the table). The rate limit of Add user (60 requests an hour per address) applies to the save route; the preview has none, because it writes nothing.
 - A zip file that expands very large is limited only by the 5 MB of the upload, not by its unpacked size.
-- The Upload button and the popup table are the next PR; until then the routes are used only through the API.
+- The screen is on All Users (PR #76): an "Upload users" button opens a dialog that checks the file, shows only the rows and columns with problems for the PM to fix, saves all rows, and shows the result.
