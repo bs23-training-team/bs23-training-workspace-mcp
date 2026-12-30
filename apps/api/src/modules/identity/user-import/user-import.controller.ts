@@ -1,4 +1,4 @@
-import { USER_IMPORT_MAX_BYTES, type UserImportPreviewResponse, type UserImportSaveResponse } from '@bs23/contracts';
+import { USER_IMPORT_MAX_BYTES, type UserImportMonthlyPreviewResponse, type UserImportSaveResponse } from '@bs23/contracts';
 import {
     BadRequestException,
     Body,
@@ -27,11 +27,12 @@ import { RateLimitGuard } from '../guards/rate-limit.guard.js';
 import { RolesGuard } from '../guards/roles.guard.js';
 import type { AuthenticatedRequest } from '../types.js';
 import { TOO_LARGE, WRONG_FILE, type UploadedImportFile } from './file-reader.js';
-import { SaveImportDto } from './save-import.dto.js';
+import { PreviewImportDto, SaveImportDto } from './save-import.dto.js';
 import { UserImportService } from './user-import.service.js';
 
 // `expectedType` keeps validation working when decorator metadata is not emitted (Vitest), as in the other identity controllers.
 const validation = new ValidationPipe({ whitelist: true, transform: true, expectedType: SaveImportDto });
+const previewValidation = new ValidationPipe({ whitelist: true, transform: true, expectedType: PreviewImportDto });
 
 /** What the PM reads when the upload itself is refused: the file is too big, or it is not one file in the field "file". */
 @Injectable()
@@ -65,8 +66,12 @@ export class UserImportController {
     @UseGuards(NoStoreGuard, JwtAuthGuard, RolesGuard)
     @Roles('PM')
     @UseInterceptors(UploadMessages, FileInterceptor('file', { limits: { fileSize: USER_IMPORT_MAX_BYTES, files: 1, fields: 10 } }))
-    preview(@Req() req: AuthenticatedRequest, @UploadedFile() file: UploadedImportFile): Promise<UserImportPreviewResponse> {
-        return this.imports.preview(req.user, file);
+    preview(
+        @Req() req: AuthenticatedRequest,
+        @UploadedFile() file: UploadedImportFile,
+        @Body(previewValidation) body: PreviewImportDto,
+    ): Promise<UserImportMonthlyPreviewResponse> {
+        return this.imports.preview(req.user, file, body?.userType ?? null);
     }
 
     @Post()

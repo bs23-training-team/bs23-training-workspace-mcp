@@ -163,6 +163,9 @@ web view ──HTTP──▶ controller ──▶ service ──▶ repository /
 5. **Modules talk through exports.** To use another module, import its NestJS module and call its
    exported service. Reading another module's tables is allowed; writing to
    them is not (for example, only growth-core writes XP and awards; engagement asks growth-core).
+   A module may export a plain function that takes a transaction client, so a write can share a
+   caller's transaction; the owner module keeps the code and its tests (for example
+   `directory/user-archive-write.ts`, which the user upload calls; see ADR-0018).
 6. **Shared shapes go to `packages/contracts`.** A type both web and API need lives in
    `packages/contracts/src/<m>/`.
 7. **Identity comes only from `req.user`.** The auth guard (E01) sets `req.user`; a module reads who

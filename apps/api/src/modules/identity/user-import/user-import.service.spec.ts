@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, InternalSer
 import { ConfigService } from '@nestjs/config';
 
 import type { PrismaService } from '../../../prisma/prisma.service.js';
+import { orgToday } from '../account.js';
 import type { AccountProvisioningService } from '../account-provisioning.service.js';
 import type { MailService } from '../mail.service.js';
 import { verifyPassword } from '../password.js';
@@ -47,6 +48,7 @@ function storedUser(over: Row = {}): Row {
         plannedStatus: null,
         experience: null,
         notes: null,
+        autoFilledFields: [],
         memberships: [{ team: TEAM_ALPHA }],
         ...over,
     };
@@ -63,10 +65,24 @@ function fake(store: { users?: Row[]; pms?: Row[]; teams?: Row[]; memberships?: 
     let pending: { op: string; args: unknown }[] = [];
     let inTransaction = false;
     const failOn = { op: '', error: null as unknown };
+    /** How many rows a write says it changed (an `updateMany` that finds nothing says 0). */
+    const counts: Record<string, number> = {};
 
     const reads = (viaTx: boolean) => ({
         user: {
-            findMany: vi.fn(async ({ where }: { where: { userId: { in: string[] } } }) => (viaTx && store.txUsers ? store.txUsers : state.users).filter((u) => where.userId.in.includes(u.userId as string))),
+            // Two kinds of question: some users by ID (the check), or the users of a workspace of one type (the missing list, the archive check).
+            findMany: vi.fn(async ({ where, select }: { where: { userId?: { in: string[] }; workspaceId?: string; resource?: string; archivedAt?: null }; select?: Record<string, boolean> }) =>
+                (viaTx && store.txUsers ? store.txUsers : state.users)
+                    .filter(
+                        (u) =>
+                            (!where.userId || where.userId.in.includes(u.userId as string)) &&
+                            (!where.workspaceId || u.workspaceId === where.workspaceId) &&
+                            (!where.resource || u.resource === where.resource) &&
+                            (where.archivedAt !== null || u.archivedAt === null),
+                    )
+                    // Prisma gives only the fields in `select`, when there is one
+                    .map((u) => (select ? Object.fromEntries(Object.keys(select).filter((key) => select[key]).map((key) => [key, u[key]])) : u)),
+            ),
         },
         pm: { findMany: vi.fn(async ({ where }: { where: { pmId: { in: string[] } } }) => state.pms.filter((p) => where.pmId.in.includes(p.pmId as string))) },
         team: { findMany: vi.fn(async () => state.teams) },
@@ -87,10 +103,11 @@ function fake(store: { users?: Row[]; pms?: Row[]; teams?: Row[]; memberships?: 
             }
             if (failOn.op === name) throw failOn.error;
             pending.push({ op: name, args });
-            return { count: 1 };
+            return { count: counts[name] ?? 1 };
         });
     const writes = (viaTx: boolean) => ({
-        user: { ...reads(viaTx).user, createMany: write('user.createMany', viaTx), update: write('user.update', viaTx) },
+        user: { ...reads(viaTx).user, createMany: write('user.createMany', viaTx), update: write('user.update', viaTx), updateMany: write('user.updateMany', viaTx) },
+        feedbackVersion: { findFirst: vi.fn(async () => ({ version: 2 })), create: write('feedbackVersion.create', viaTx) },
         membership: {
             findMany: vi.fn(async () => state.memberships),
             createMany: write('membership.createMany', viaTx),
@@ -123,7 +140,7 @@ function fake(store: { users?: Row[]; pms?: Row[]; teams?: Row[]; memberships?: 
             }
         }),
     };
-    return { prisma, tx, committed, outside, failOn, wasInTransaction: () => inTransaction };
+    return { prisma, tx, committed, outside, failOn, counts, wasInTransaction: () => inTransaction };
 }
 
 function build(db = fake(), mailSend?: ReturnType<typeof vi.fn>) {
@@ -186,8 +203,11 @@ describe('preview', () => {
         );
         expect(answer.columns.unknown).toEqual(['Favourite colour']);
         expect(answer.columns.ignored).toEqual(['Duration (Days)']);
-        expect(answer.summary).toEqual({ total: 3, create: 2, update: 1, withErrors: 1 });
-        expect(answer.rows.map((r) => [r.rowNumber, r.action, r.errors.length])).toEqual([[2, 'create', 0], [3, 'update', 0], [4, 'create', 7]]);
+        expect(answer.summary).toEqual({ total: 3, create: 2, update: 1, withErrors: 1, skip: 0, withWarnings: 0 });
+        // row 4 has no name, an email that is not one and no departure date: the only things that block a new user
+        expect(answer.rows.map((r) => [r.rowNumber, r.action, r.errors.length])).toEqual([[2, 'create', 0], [3, 'update', 0], [4, 'create', 3]]);
+        expect(answer.rows[2]!.autoFilled).toEqual(['position', 'attendanceMode', 'onboardDate']);
+        expect(answer.missing).toBeUndefined(); // no user type: no missing list
         expect(answer.rows[0]!.values).toMatchObject({ userId: 'BS1001', position: 'BACKEND', onboardDate: '2026-12-01', departureDate: '2027-06-30', teams: [TEAM_ALPHA] });
         expect(answer.rows[1]!.current).toMatchObject({ userId: 'BS2001', name: 'Test User Two', teams: [TEAM_ALPHA] });
         expect(JSON.stringify(answer)).not.toContain('"plan"');
@@ -216,19 +236,76 @@ describe('preview', () => {
     });
 });
 
+describe('preview: a user type (the monthly upload)', () => {
+    const people = () => [
+        storedUser({ userId: 'BS3001', name: 'Test Rnd One', email: 'rnd.one@example.com', resource: 'CENTRAL_RND', billType: 'BILLED', sbu: 'SBU-1', nonBilledSince: new Date('2026-10-05T00:00:00Z') }),
+        storedUser({ userId: 'BS3002', name: 'Test Rnd Two', email: 'rnd.two@example.com', resource: 'CENTRAL_RND' }),
+        storedUser({ userId: 'BS3003', name: 'Test Rnd Archived', email: 'rnd.three@example.com', resource: 'CENTRAL_RND', archivedAt: new Date('2026-11-01T00:00:00Z') }),
+        storedUser({ userId: 'BS3004', name: 'Test Rnd Other Workspace', email: 'rnd.four@example.com', resource: 'CENTRAL_RND', workspaceId: 'ws-2' }),
+        storedUser({ userId: 'BS2001', resource: 'TRAINEE' }),
+    ];
+
+    it('lists the ACTIVE users of that type in this workspace who are not in the file, and nobody else', async () => {
+        const { service } = build(fake({ users: people() }));
+        const answer = await service.preview(ACTOR, csv('Employee ID,Employee Name,Email\nBS3001,Test Rnd One,rnd.one@example.com\n'), 'CENTRAL_RND');
+        // BS3001 is in the file; BS3003 is archived; BS3004 is in another workspace; BS2001 is a trainee
+        expect(answer.missing).toEqual([{ userId: 'BS3002', name: 'Test Rnd Two', email: 'rnd.two@example.com', billType: null, sbu: null, nonBilledSince: null }]);
+        // nothing is archived by looking
+    });
+
+    it('a trainee is never in the missing list of a Central RND upload, and a Central RND user is never in the missing list of a trainee upload', async () => {
+        const { service } = build(fake({ users: people() }));
+        const rnd = await service.preview(ACTOR, csv('Employee ID,Employee Name,Email\nBS9999,Test New,test.new@example.com\n'), 'CENTRAL_RND');
+        expect(rnd.missing!.map((m) => m.userId)).toEqual(['BS3001', 'BS3002']);
+        const trainee = await service.preview(ACTOR, csv('Employee ID,Employee Name,Email\nBS9999,Test New,test.new@example.com\n'), 'TRAINEE');
+        expect(trainee.missing!.map((m) => m.userId)).toEqual(['BS2001']);
+    });
+
+    it('shows the billing details of a missing user, and the date as a day', async () => {
+        const { service } = build(fake({ users: people() }));
+        const answer = await service.preview(ACTOR, csv('Employee ID,Employee Name,Email\nBS9999,Test New,test.new@example.com\n'), 'CENTRAL_RND');
+        expect(answer.missing![0]).toEqual({ userId: 'BS3001', name: 'Test Rnd One', email: 'rnd.one@example.com', billType: 'BILLED', sbu: 'SBU-1', nonBilledSince: '2026-10-05' });
+    });
+
+    it('an empty User Type cell is the chosen type: a new row has no departure date to ask for (Central RND)', async () => {
+        const { service } = build(fake());
+        const answer = await service.preview(ACTOR, csv('Employee ID,Employee Name,Email\nBS9999,Test New,test.new@example.com\n'), 'CENTRAL_RND');
+        expect(answer.rows[0]!.errors).toEqual([]); // a trainee would be asked for a departure date
+        expect(answer.rows[0]!.values.resource).toBeNull(); // `values` is what the file says; the type is the one chosen
+        expect(answer.rows[0]!.autoFilled).toEqual(['position', 'attendanceMode', 'onboardDate']);
+        expect(answer.summary).toMatchObject({ create: 1, withErrors: 0 });
+    });
+
+    it('without a user type an empty cell is a trainee, who needs a departure date, and there is no missing list', async () => {
+        const { service } = build(fake({ users: people() }));
+        const answer = await service.preview(ACTOR, csv('Employee ID,Employee Name,Email\nBS9999,Test New,test.new@example.com\n'));
+        expect(answer.missing).toBeUndefined();
+        expect(answer.rows[0]!.errors.map((e) => e.field)).toEqual(['departureDate']);
+    });
+
+    it('a row with no Employee ID is skipped with the reason, and does not hide anyone from the missing list', async () => {
+        const { service } = build(fake({ users: people() }));
+        const answer = await service.preview(ACTOR, csv('Employee ID,Employee Name,Email\n,Test Nobody,test.nobody@example.com\nBS3001,Test Rnd One,rnd.one@example.com\n'), 'CENTRAL_RND');
+        expect(answer.rows[0]!.action).toBe('skip');
+        expect(answer.rows[0]!.warnings).toHaveLength(1);
+        expect(answer.summary).toMatchObject({ skip: 1, withWarnings: 1, withErrors: 0 });
+        expect(answer.missing!.map((m) => m.userId)).toEqual(['BS3002']);
+    });
+});
+
 describe('save: a row with a problem', () => {
     it('answers 400 with every row that has a problem and writes nothing: no transaction, no password, no email', async () => {
         const db = fake({ users: [storedUser()] });
         const { service, send } = build(db);
         const error = await service
-            .save(ACTOR, { rows: [NEW_ROW(1), NEW_ROW(2, { email: 'broken', rowNumber: 9 }), { rowNumber: 11, userId: 'BS2001', notes: 'n'.repeat(2001) }] })
+            .save(ACTOR, { rows: [NEW_ROW(1), NEW_ROW(2, { email: 'broken', rowNumber: 9 }), NEW_ROW(3, { name: '', rowNumber: 11 }), { rowNumber: 12, userId: 'BS2001', notes: 'n'.repeat(2001) }] })
             .catch((e: unknown) => e);
         expect(error).toBeInstanceOf(BadRequestException);
         const body = (error as BadRequestException).getResponse() as { rows: { rowNumber: number; errors: { field: string; message: string }[] }[]; message: string };
         expect(body.rows).toEqual([
             { rowNumber: 9, errors: [{ field: 'email', message: 'Enter a valid email address.' }] },
-            { rowNumber: 11, errors: [{ field: 'notes', message: 'Note must be at most 2000 characters.' }] },
-        ]);
+            { rowNumber: 11, errors: [{ field: 'name', message: 'Name is required.' }] },
+        ]); // the long note of the update (row 12) is only a warning
         expect(body.message).toBe('Some rows still have problems. Nothing was saved.');
         expect(db.prisma.$transaction).not.toHaveBeenCalled();
         expect(db.outside).toEqual([]);
@@ -254,7 +331,7 @@ describe('save: every row is fine', () => {
         expect(db.prisma.$transaction).toHaveBeenCalledTimes(1);
         expect((db.prisma.$transaction.mock.calls[0] as unknown[])[1]).toEqual({ timeout: 120_000, maxWait: 10_000 });
         expect(db.outside).toEqual([]);
-        expect(answer).toEqual({ created: 2, updated: 1, emailNotSent: [] });
+        expect(answer).toEqual({ created: 2, updated: 1, skipped: 0, archived: 0, emailNotSent: [] });
 
         const ops = db.committed.map((c) => c.op);
         expect(ops[0]).toBe('lock');
@@ -263,7 +340,7 @@ describe('save: every row is fine', () => {
 
         const users = (db.committed.find((c) => c.op === 'user.createMany')!.args as { data: Row[] }).data;
         expect(users).toHaveLength(2);
-        expect(users[0]).toMatchObject({ userId: 'BS1001', workspaceId: 'ws-1', pmId: 'PM001', resource: 'CENTRAL_RND', mustChangePassword: true, emailVerified: true, departureDate: null, plannedStatus: 'Next project', nonBilledSince: new Date('2026-12-01T00:00:00Z'), email: 'test.user1@example.com' });
+        expect(users[0]).toMatchObject({ userId: 'BS1001', workspaceId: 'ws-1', pmId: 'PM001', resource: 'CENTRAL_RND', autoFilledFields: [], mustChangePassword: true, emailVerified: true, departureDate: null, plannedStatus: 'Next project', nonBilledSince: new Date('2026-12-01T00:00:00Z'), email: 'test.user1@example.com' });
         expect(users[1]).toMatchObject({ userId: 'BS1002', position: 'OTHER', customPosition: 'Data Scientist', departureDate: new Date('2027-06-30T00:00:00Z') });
         const memberships = db.committed.filter((c) => c.op === 'membership.createMany').map((c) => (c.args as { data: Row[] }).data);
         expect(memberships[0]).toEqual([
@@ -278,7 +355,7 @@ describe('save: every row is fine', () => {
         // the update changes only what the row filled
         expect(db.committed.find((c) => c.op === 'user.update')!.args).toEqual({ where: { userId: 'BS2001' }, data: { name: 'Renamed User', plannedStatus: 'Moves in March' } });
 
-        expect(lines.find((l) => l.includes('security_event=users_imported'))).toBe('security_event=users_imported created=2 updated=1 by=PM001 workspace=ws-1');
+        expect(lines.find((l) => l.includes('security_event=users_imported'))).toBe('security_event=users_imported created=2 updated=1 skipped=0 archived=0 by=PM001 workspace=ws-1');
         expect(send).toHaveBeenCalledTimes(2);
     });
 
@@ -343,6 +420,8 @@ describe('save: every row is fine', () => {
         expect(answer).toEqual({
             created: 3,
             updated: 1,
+            skipped: 0,
+            archived: 0,
             emailNotSent: [
                 { userId: 'BS1001', name: 'Test User 1' },
                 { userId: 'BS1002', name: 'Test User 2' },
@@ -404,6 +483,194 @@ describe('save: every row is fine', () => {
         expect(sizes('credential.createMany')).toEqual([500, 500, 200]);
         expect(sizes('notification.createMany')).toEqual([500, 500, 200]);
         expect(db.committed.filter((c) => c.op === 'lock')).toHaveLength(1);
+    });
+});
+
+describe('save: the PR #76 request and answer shapes (the screen now on develop)', () => {
+    it('a request with only rows, no user type, no decision and no archive, saves as before, and the answer only gained fields', async () => {
+        const db = fake({ users: [storedUser()] });
+        const { service } = build(db);
+        const answer = await service.save(ACTOR, {
+            rows: [NEW_ROW(1), { rowNumber: 5, userId: 'BS2001', name: 'Renamed User' }],
+        });
+        expect(answer).toEqual({ created: 1, updated: 1, skipped: 0, archived: 0, emailNotSent: [] });
+        expect(answer).toMatchObject({ created: 1, updated: 1, emailNotSent: [] }); // the three fields the screen reads are still there
+        expect(db.committed.map((c) => c.op)).toEqual(['lock', 'user.createMany', 'credential.createMany', 'notification.createMany', 'user.update']);
+        expect(db.committed.some((c) => c.op === 'user.updateMany' || c.op === 'feedbackVersion.create')).toBe(false); // nobody is archived
+    });
+
+    it('the preview of a file with no user type has the same keys as before, and only gained fields', async () => {
+        const { service } = build(fake());
+        const answer = await service.preview(ACTOR, csv(`${HEAD}\nBS1001,Test User One,test.one@example.com,Backend,Online,Trainee,01/12/2026,30/06/2027,Team Alpha\n`));
+        expect(Object.keys(answer).sort()).toEqual(['columns', 'rows', 'summary']);
+        expect(Object.keys(answer.rows[0]!).sort()).toEqual(['action', 'autoFilled', 'errors', 'rowNumber', 'values', 'warnings'].sort());
+        expect(answer.summary).toEqual({ total: 1, create: 1, update: 0, withErrors: 0, skip: 0, withWarnings: 0 });
+        expect(answer.rows[0]!.autoFilled).toEqual([]);
+        expect(answer.rows[0]!.warnings).toEqual([]);
+    });
+});
+
+describe('save: a row the PM skips, and a row the rules skip', () => {
+    it('decision "skip" is not checked and not saved: it is counted, and the other rows are saved', async () => {
+        const db = fake();
+        const { service, send } = build(db);
+        // the skipped row has an email that is not one: it would block a row that is added
+        const answer = await service.save(ACTOR, { rows: [NEW_ROW(1), NEW_ROW(2, { email: 'broken', decision: 'skip' }), NEW_ROW(3, { decision: 'add' })] });
+        expect(answer).toEqual({ created: 2, updated: 0, skipped: 1, archived: 0, emailNotSent: [] });
+        const users = (db.committed.find((c) => c.op === 'user.createMany')!.args as { data: Row[] }).data;
+        expect(users.map((u) => u.userId)).toEqual(['BS1001', 'BS1003']);
+        expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it('a skipped row does not make its Employee ID or email count as a duplicate', async () => {
+        const db = fake();
+        const { service } = build(db);
+        const answer = await service.save(ACTOR, { rows: [NEW_ROW(1), NEW_ROW(2, { userId: 'BS1001', email: 'test.user1@example.com', decision: 'skip' })] });
+        expect(answer).toMatchObject({ created: 1, skipped: 1 });
+    });
+
+    it('a row with no Employee ID is skipped by the rules, with no error, and an archived user is not written to', async () => {
+        const db = fake({ users: [storedUser({ userId: 'BS2001', archivedAt: new Date('2026-11-01T00:00:00Z') })] });
+        const { service } = build(db);
+        const answer = await service.save(ACTOR, { rows: [NEW_ROW(1), { rowNumber: 4, userId: '', name: 'Test Nobody', email: 'test.nobody@example.com' }, { rowNumber: 5, userId: 'BS2001', name: 'Changed Name' }] });
+        expect(answer).toEqual({ created: 1, updated: 0, skipped: 2, archived: 0, emailNotSent: [] });
+        expect(db.committed.some((c) => c.op === 'user.update')).toBe(false);
+    });
+
+    it('a new user gets the defaults, and the fields that got one are written to autoFilledFields', async () => {
+        const db = fake();
+        const { service } = build(db);
+        await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: [{ rowNumber: 2, userId: 'BS1001', name: 'Test Rnd New', email: 'rnd.new@example.com' }] });
+        const [user] = (db.committed.find((c) => c.op === 'user.createMany')!.args as { data: Row[] }).data;
+        expect(user).toMatchObject({
+            resource: 'CENTRAL_RND',
+            position: 'OTHER',
+            attendanceMode: 'PHYSICAL',
+            onboardDate: orgToday(),
+            departureDate: null,
+            autoFilledFields: ['position', 'attendanceMode', 'onboardDate'],
+        });
+    });
+
+    it('an update that fills a field the upload had defaulted removes that field from autoFilledFields; an empty cell changes nothing', async () => {
+        const db = fake({ users: [storedUser({ userId: 'BS3001', resource: 'CENTRAL_RND', position: 'OTHER', customPosition: 'Not set', attendanceMode: 'PHYSICAL', autoFilledFields: ['position', 'attendanceMode', 'onboardDate'] })] });
+        const { service } = build(db);
+        await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: [{ rowNumber: 2, userId: 'BS3001', position: 'BACKEND', attendanceMode: 'ONLINE', onboardDate: '2026-11-15' }] });
+        const update = db.committed.find((c) => c.op === 'user.update')!.args as { data: Row };
+        expect(update.data.autoFilledFields).toEqual([]);
+
+        const second = fake({ users: [storedUser({ userId: 'BS3001', resource: 'CENTRAL_RND', position: 'OTHER', customPosition: 'Not set', attendanceMode: 'PHYSICAL', autoFilledFields: ['position', 'attendanceMode', 'onboardDate'] })] });
+        await build(second).service.save(ACTOR, { userType: 'CENTRAL_RND', rows: [{ rowNumber: 2, userId: 'BS3001', attendanceMode: 'ONLINE' }] });
+        const partly = second.committed.find((c) => c.op === 'user.update')!.args as { data: Row };
+        expect(partly.data.autoFilledFields).toEqual(['position', 'onboardDate']);
+
+        const third = fake({ users: [storedUser({ userId: 'BS3001', resource: 'CENTRAL_RND', autoFilledFields: ['position'] })] });
+        await build(third).service.save(ACTOR, { userType: 'CENTRAL_RND', rows: [{ rowNumber: 2, userId: 'BS3001', name: 'Only A Name' }] });
+        const none = third.committed.find((c) => c.op === 'user.update')!.args as { data: Row };
+        expect(none.data).not.toHaveProperty('autoFilledFields'); // nothing was filled, so the mark stays
+    });
+});
+
+describe('save: archive the users missing from the file', () => {
+    const rnd = (n: number, over: Row = {}) => storedUser({ userId: `BS300${n}`, name: `Test Rnd ${n}`, email: `rnd.${n}@example.com`, resource: 'CENTRAL_RND', ...over });
+    const archive = (userIds: string[], over: Row = {}) => ({ userIds, reason: 'LEFT_COMPANY', note: 'Not in the January list.', ...over }) as never;
+    const file = () => [{ rowNumber: 2, userId: 'BS3001', name: 'Test Rnd 1' }];
+
+    it('archives each chosen user in the SAME transaction as the rows, with the same writes as Archive user', async () => {
+        const db = fake({ users: [rnd(1), rnd(2), rnd(3)] });
+        const { service } = build(db);
+        const answer = await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: file(), archive: archive(['BS3003', 'BS3002']) });
+        expect(db.prisma.$transaction).toHaveBeenCalledTimes(1);
+        expect(db.outside).toEqual([]);
+        expect(answer).toMatchObject({ created: 0, updated: 1, skipped: 0, archived: 2 });
+
+        const ops = db.committed.map((c) => c.op);
+        expect(ops).toEqual(['user.update', 'user.updateMany', 'feedbackVersion.create', 'user.updateMany', 'feedbackVersion.create']); // the rows first, then the archives
+        const archives = db.committed.filter((c) => c.op === 'user.updateMany').map((c) => c.args as { where: Row; data: Row });
+        expect(archives.map((a) => a.where.userId)).toEqual(['BS3002', 'BS3003']); // one fixed order
+        expect(archives[0]!.where).toEqual({ userId: 'BS3002', workspaceId: 'ws-1', archivedAt: null, resource: 'CENTRAL_RND' });
+        expect(archives[0]!.data.archivedAt).toBeInstanceOf(Date);
+        const history = db.committed.filter((c) => c.op === 'feedbackVersion.create').map((c) => (c.args as { data: Row }).data);
+        expect(history[0]).toMatchObject({ authorId: 'PM001', version: 3 });
+        expect(history[0]).toMatchObject({ workspaceId: 'ws-1', userId: 'BS3002' });
+        expect(history[0]!.text).toBe('[System] Archived - Left the company. Not in the January list.');
+        expect(history[1]).toMatchObject({ userId: 'BS3003' });
+    });
+
+    it('does not archive anybody that is not asked for: no archive, no archive writes', async () => {
+        const db = fake({ users: [rnd(1), rnd(2)] });
+        const { service } = build(db);
+        const answer = await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: file(), archive: { userIds: [], reason: 'LEFT_COMPANY', note: '' } as never });
+        expect(answer).toMatchObject({ archived: 0 });
+        expect(db.committed.some((c) => c.op === 'user.updateMany')).toBe(false);
+    });
+
+    it.each([
+        ['a user that is in the file', ['BS3001'], 'BS3001 is in the file, so it cannot be archived.'],
+        ['a trainee, when the file is Central RND', ['BS2001'], 'BS2001 is not an active Central RND user of this workspace, so it cannot be archived.'],
+        ['a user that does not exist', ['BS0000'], 'BS0000 is not an active Central RND user of this workspace, so it cannot be archived.'],
+        ['an archived user', ['BS3004'], 'BS3004 is not an active Central RND user of this workspace, so it cannot be archived.'],
+        ['a user of another workspace', ['BS3005'], 'BS3005 is not an active Central RND user of this workspace, so it cannot be archived.'],
+    ])('answers 400 naming the user for %s, and nothing is saved', async (_name, ids, message) => {
+        const db = fake({ users: [rnd(1), rnd(2), rnd(4, { archivedAt: new Date('2026-11-01T00:00:00Z') }), rnd(5, { workspaceId: 'ws-2' }), storedUser()] });
+        const { service, send } = build(db);
+        const error = await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: [...file(), NEW_ROW(9)], archive: archive(ids) }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect((error as Error).message).toBe(message);
+        expect(db.prisma.$transaction).not.toHaveBeenCalled();
+        expect(db.committed).toEqual([]);
+        expect(send).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 when users are archived without the user type of the file, and when the reason or the note is missing', async () => {
+        const db = fake({ users: [rnd(1), rnd(2)] });
+        const { service } = build(db);
+        const noType = await service.save(ACTOR, { rows: file(), archive: archive(['BS3002']) }).catch((e: unknown) => e);
+        expect((noType as Error).message).toBe('Choose the user type of the file before archiving users.');
+        const noNote = await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: file(), archive: archive(['BS3002'], { note: '  ' }) }).catch((e: unknown) => e);
+        expect(noNote).toBeInstanceOf(BadRequestException);
+        expect((noNote as Error).message).toBe('Write a note: why is this user archived?');
+        const noReason = await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: file(), archive: archive(['BS3002'], { reason: undefined }) }).catch((e: unknown) => e);
+        expect((noReason as Error).message).toBe('Choose a reason.');
+        expect(db.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('a row with a problem stops the archives too: nothing is saved', async () => {
+        const db = fake({ users: [rnd(1), rnd(2)] });
+        const { service } = build(db);
+        await expect(service.save(ACTOR, { userType: 'CENTRAL_RND', rows: [...file(), NEW_ROW(9, { email: 'broken' })], archive: archive(['BS3002']) })).rejects.toBeInstanceOf(BadRequestException);
+        expect(db.prisma.$transaction).not.toHaveBeenCalled();
+        expect(db.committed).toEqual([]);
+    });
+
+    it('rolls back the users AND the archives together when an archive write fails', async () => {
+        const db = fake({ users: [rnd(1), rnd(2)] });
+        db.failOn.op = 'feedbackVersion.create';
+        db.failOn.error = new Error('history write failed');
+        const { service, send } = build(db);
+        const error = await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: [NEW_ROW(9, { resource: 'CENTRAL_RND', departureDate: null }), ...file()], archive: archive(['BS3002']) }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(InternalServerErrorException);
+        expect(db.committed).toEqual([]);
+        expect(send).not.toHaveBeenCalled();
+    });
+
+    it('a user archived by somebody else since the check stops the whole save with a 409', async () => {
+        const db = fake({ users: [rnd(1), rnd(2)] });
+        db.counts['user.updateMany'] = 0; // the conditional write finds nobody to archive
+        const { service, send } = build(db);
+        const error = await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: file(), archive: archive(['BS3002']) }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(ConflictException);
+        expect((error as Error).message).toContain('BS3002');
+        expect(db.committed).toEqual([]);
+        expect(send).not.toHaveBeenCalled();
+    });
+
+    it('writes the log line with the counts', async () => {
+        const db = fake({ users: [rnd(1), rnd(2)] });
+        const { service } = build(db);
+        const lines = listen();
+        await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: [...file(), NEW_ROW(9, { decision: 'skip' })], archive: archive(['BS3002']) });
+        expect(lines).toContain('security_event=users_imported created=0 updated=1 skipped=1 archived=1 by=PM001 workspace=ws-1');
     });
 });
 

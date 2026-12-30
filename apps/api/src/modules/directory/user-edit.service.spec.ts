@@ -352,6 +352,14 @@ describe('UserEditService.updateUser', () => {
       expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({ position: 'BACKEND', customPosition: null });
     });
 
+    it('empties autoFilledFields: a PM who saves Edit user has checked the user, so the incomplete mark goes (even when no field changed)', async () => {
+      await run({ skillAssessmentMinutes: 30 });
+      expect(prisma.user.update.mock.calls[0][0].data.autoFilledFields).toEqual([]);
+      prisma.user.update.mockClear();
+      await run({ name: 'Brishty Das' });
+      expect(prisma.user.update.mock.calls[0][0].data.autoFilledFields).toEqual([]);
+    });
+
     it('saves trimmed values, never touches the User ID, and returns the new profile', async () => {
       const result = await run({ skillAssessmentMinutes: 30 });
       const { where, data } = prisma.user.update.mock.calls[0][0];

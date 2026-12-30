@@ -1,6 +1,7 @@
 // Owner: E02. Types shared by apps/api and apps/web for the directory module.
 // Already re-exported from src/index.ts: do not edit that file.
 
+import type { AutoFilledField } from './auto-filled.js';
 import type { CentralRndDetailsResponse } from './central-rnd.js';
 
 export * from './teams.js';
@@ -14,6 +15,7 @@ export * from './search.js';
 export * from './skills.js';
 export * from './peers.js';
 export * from './profile-parts.js';
+export * from './auto-filled.js';
 
 export const POSITIONS = ['FRONTEND', 'BACKEND', 'FULLSTACK', 'QA', 'OTHER'] as const;
 export type Position = (typeof POSITIONS)[number];
@@ -65,6 +67,8 @@ export interface UserListItem extends CentralRndDetailsResponse {
   latestFeedback: string | null;
   /** true when the calling PM manages this user: only then may the UI offer edit and archive. */
   managedByYou: boolean;
+  /** The fields that got a default in a user upload (the user is "Incomplete" while this is not empty). Always sent by the API. */
+  autoFilledFields?: AutoFilledField[];
 }
 
 export interface UserListResponse {

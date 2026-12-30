@@ -139,7 +139,8 @@ Facts about the tree today (checked 2026-12-22), where it differs from the rules
 | `ai-assessment` | ai-tasks: `AiQuestionDraft`, `AiTaskEvent` | `ai-assessment.service.ts`, `final-assessment.service.ts`, `progress-questions.handler.ts` |
 | `assessment` | ai-tasks: `AiQuestionBatch` | `expertise-question-set.handler.ts` |
 | `directory` | identity: `User`, `Pm` | `user-edit`, `user-archive`, `user-activate`, `my-directory` and `my-pm-profile` services |
-| `identity` | directory: `Membership`; growth-core: `XpRule` | `account-provisioning.service.ts`, `provisioning.ts` |
+| `identity` | directory: `Membership`; growth-core: `XpRule` | `account-provisioning.service.ts`, `provisioning.ts`, `user-import/user-import.service.ts` (the team memberships of an uploaded user) |
+| `identity` | directory: `FeedbackVersion` (the archive history line) | `user-import/user-import.service.ts`, through the plain function `archiveUserInTransaction` in `directory/user-archive-write.ts` (the code and its tests stay in `directory`; ADR-0018) |
 
 **End-to-end specs live in two places.** `apps/api/test/` holds 41 `*.e2e-spec.ts` files and 30 more sit next to their code under `apps/api/src/modules/`. `vitest.config.e2e.ts` runs all of them (`**/*.e2e-spec.ts`).
 

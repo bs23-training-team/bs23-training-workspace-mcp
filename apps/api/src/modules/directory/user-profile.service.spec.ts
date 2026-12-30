@@ -31,6 +31,7 @@ describe('UserProfileService.getProfile', () => {
     plannedStatus: null,
     experience: null,
     notes: null,
+    autoFilledFields: [],
     userSkills: [{ skill: { name: 'SQL' } }, { skill: { name: 'React' } }],
     memberships: [{ team: { id: 't2', name: 'Beta' } }, { team: { id: 't1', name: 'Alpha' } }],
     expertiseVersions: [],
@@ -100,6 +101,13 @@ describe('UserProfileService.getProfile', () => {
       expect(sel[column]).toBe(true);
     }
     expect(sel).not.toHaveProperty('duration');
+  });
+
+  it('returns the fields a user upload filled with a default (empty for a user nobody uploaded), and selects that column', async () => {
+    expect((await service.getProfile(PM, 'BS23001')).autoFilledFields).toEqual([]);
+    prisma.user.findFirst.mockResolvedValue(row({ autoFilledFields: ['attendanceMode'] }));
+    expect((await service.getProfile(PM, 'BS23001')).autoFilledFields).toEqual(['attendanceMode']);
+    expect(prisma.user.findFirst.mock.calls[1][0].select.autoFilledFields).toBe(true);
   });
 
   it('calculates Duration (Days) from the non-billed date to today in Asia/Dhaka: 0 for today, null for no date or a future date', async () => {
