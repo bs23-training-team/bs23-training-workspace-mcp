@@ -160,6 +160,38 @@ describe('policy routes', () => {
       expect((await ctx.upload(ctx.pm, samplePolicyPdf())).status).toBe(500);
       expect(ctx.db.versions).toHaveLength(0);
     });
+
+    it('answers 409 with a code, not 500, when the version number still collides after the retries', async () => {
+      const original = ctx.db.policyVersion.create;
+      let tries = 0;
+      ctx.db.policyVersion.create = async () => {
+        tries += 1;
+        throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+      };
+      const res = await ctx.upload(ctx.pm, samplePolicyPdf());
+      ctx.db.policyVersion.create = original;
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ code: 'UPLOAD_CONFLICT' });
+      expect(String(res.body.message)).toContain('Upload the file again');
+      expect(tries).toBe(3);
+      expect(ctx.db.versions).toHaveLength(0);
+    });
+
+    it('takes the per-workspace upload lock before it reads the highest version number', async () => {
+      const order: string[] = [];
+      const execute = ctx.db.$executeRaw.bind(ctx.db);
+      const aggregate = ctx.db.policyVersion.aggregate.bind(ctx.db.policyVersion);
+      ctx.db.$executeRaw = (async (...args: unknown[]) => {
+        order.push('lock');
+        return (execute as (...a: unknown[]) => Promise<number>)(...args);
+      }) as typeof ctx.db.$executeRaw;
+      ctx.db.policyVersion.aggregate = async (args: { where: Record<string, unknown> }) => {
+        order.push('read');
+        return aggregate(args);
+      };
+      expect((await ctx.upload(ctx.pm, samplePolicyPdf())).status).toBe(201);
+      expect(order).toEqual(['lock', 'read']);
+    });
   });
 
   describe('draft, publish, history, rollback', () => {

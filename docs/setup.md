@@ -296,9 +296,15 @@ E2E_CONFIRM_TEST_DB=yes \
 pnpm --filter api test:e2e
 ```
 
-The two older real-login specs (in `apps/api/src/modules/growth-core/http` and
-`apps/api/src/modules/engagement`) do not read `TEST_DATABASE_URL`. They read `DATABASE_URL`. For a full
-run, set `DATABASE_URL` and `DIRECT_URL` to the same local test database as well, in the same command:
+The two real-login specs (`apps/api/src/modules/growth-core/http/real-login.e2e-spec.ts` and
+`apps/api/src/modules/engagement/real-login.e2e-spec.ts`) follow the same rule: they read
+`TEST_DATABASE_URL`, refuse a database without `test` in its name or without `E2E_CONFIRM_TEST_DB=yes`,
+check `current_database()` once more, and skip themselves when the variables are not set. They need no seed.
+
+The other older specs under `apps/api/src/modules` (growth-core, engagement, learning, attendance: they use
+`createTestPrisma()` or start a Nest module themselves) still read `DATABASE_URL`, and most of them need the
+seeded `bs23` workspace (`pnpm db:seed`). For a full run, set `DATABASE_URL` and `DIRECT_URL` to the same
+local test database as well, in the same command:
 
 ```bash
 DATABASE_URL=postgresql://bs23:bs23_local_password@localhost:5433/bs23_test \
@@ -308,9 +314,14 @@ E2E_CONFIRM_TEST_DB=yes \
 pnpm --filter api test:e2e
 ```
 
-Without that, those two specs use the database from `apps/api/.env` and fail if it is behind the
-current migrations. CI does the same: it creates `bs23_test`, runs `pnpm db:deploy` against it and sets
-`TEST_DATABASE_URL` and `E2E_CONFIRM_TEST_DB=yes`.
+Without that, those specs use the database from `apps/api/.env` and fail if it is behind the current
+migrations. CI does the same: it creates `bs23_test`, runs `pnpm db:deploy` against it and sets
+`TEST_DATABASE_URL` and `E2E_CONFIRM_TEST_DB=yes`; its `DATABASE_URL` is the seeded `bs23_ci`.
+
+**Timeouts.** The e2e config (`apps/api/vitest.config.e2e.ts`) sets `testTimeout` and `hookTimeout` to 20 s.
+The full suite runs many files in parallel against one database, so a test that takes a few hundred
+milliseconds alone can pass vitest's default 5 s when the machine is busy. A test that still times out
+alone at 20 s is a real fault.
 
 ---
 

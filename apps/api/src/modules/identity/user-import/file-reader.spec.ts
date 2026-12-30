@@ -237,5 +237,6 @@ describe('a file that is not an .xlsx or .csv', () => {
         const padding = USER_IMPORT_MAX_BYTES - Buffer.byteLength(text);
         const read = await readImportFile(csv(text + ' '.repeat(padding)));
         expect(read.rows).toHaveLength(rows);
-    });
+        // 30 s: reading 5 MB of rows takes 2 s alone but over 5 s when the api and web tests run at the same time.
+    }, 30_000);
 });

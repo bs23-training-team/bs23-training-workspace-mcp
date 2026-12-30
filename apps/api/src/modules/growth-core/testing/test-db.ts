@@ -48,3 +48,31 @@ export async function loadSeed(prisma: PrismaService): Promise<{
   }
   return { workspaceId: workspace.id, users: users.map((u) => u.userId) };
 }
+
+/**
+ * For the e2e specs that start a whole Nest module (ConfigModule + PrismaModule): the module reads
+ * DATABASE_URL, so this points it at the test database first. It follows the same rules as the specs in
+ * apps/api/test: it reads TEST_DATABASE_URL, refuses a database whose name has no "test" in it, refuses to
+ * run unless E2E_CONFIRM_TEST_DB is "yes", and refuses a host that is not this machine.
+ *
+ * Returns the URL, or undefined when TEST_DATABASE_URL is not set (the spec then skips itself, as the
+ * other e2e specs do). DATABASE_URL and DIRECT_URL are overwritten in this process only, so a value from
+ * apps/api/.env or from the shell can never make the spec write to another database.
+ */
+export function useTestDatabase(): string | undefined {
+  const url = process.env['TEST_DATABASE_URL'];
+  if (!url) return undefined;
+  const parsed = new URL(url);
+  const name = parsed.pathname.replace(/^\//, '');
+  if (!/test/i.test(name) || process.env['E2E_CONFIRM_TEST_DB'] !== 'yes') {
+    throw new Error(
+      'Refusing to run: TEST_DATABASE_URL must name a database containing "test" and E2E_CONFIRM_TEST_DB must be "yes".',
+    );
+  }
+  if (parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
+    throw new Error(`Refusing to run tests against a non-local database (${parsed.hostname}).`);
+  }
+  process.env['DATABASE_URL'] = url;
+  process.env['DIRECT_URL'] = url;
+  return url;
+}
