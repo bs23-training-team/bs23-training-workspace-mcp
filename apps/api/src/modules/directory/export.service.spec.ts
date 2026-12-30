@@ -45,6 +45,13 @@ describe('ExportService.exportUsers', () => {
         resource: 'SBU',
         onboardDate: new Date('2026-09-01T00:00:00Z'),
         departureDate: null,
+        expertise: null,
+        billType: null,
+        nonBilledSince: null,
+        sbu: null,
+        duration: null,
+        experience: null,
+        notes: null,
         userSkills: [{ skill: { name: 'React' } }, { skill: { name: 'JavaScript' } }],
         memberships: [{ team: { name: 'Beta' } }, { team: { name: 'Alpha' } }],
       },
@@ -61,7 +68,51 @@ describe('ExportService.exportUsers', () => {
         teams: ['Alpha', 'Beta'],
         onboardDate: '2026-09-01',
         departureDate: null,
+        expertise: null,
+        billType: null,
+        nonBilledSince: null,
+        sbu: null,
+        duration: null,
+        experience: null,
+        notes: null,
       },
     ]);
+  });
+
+  it('includes the seven Central R&D details in every row, the date as YYYY-MM-DD, and selects those columns', async () => {
+    prisma.user.findMany.mockResolvedValue([
+      {
+        userId: 'BS23002',
+        name: 'Tanvir',
+        email: 't@bs23.test',
+        position: 'FRONTEND',
+        resource: 'CENTRAL_RND',
+        onboardDate: new Date('2026-09-01T00:00:00Z'),
+        departureDate: null,
+        expertise: 'React',
+        billType: 'Non-billed',
+        nonBilledSince: new Date('2026-12-15T00:00:00Z'),
+        sbu: 'SBU 2',
+        duration: '3 months',
+        experience: '2 years',
+        notes: '=1+1',
+        userSkills: [],
+        memberships: [],
+      },
+    ]);
+    const { rows } = await service.exportUsers(PM);
+    expect(rows[0]).toMatchObject({
+      expertise: 'React',
+      billType: 'Non-billed',
+      nonBilledSince: '2026-12-15',
+      sbu: 'SBU 2',
+      duration: '3 months',
+      experience: '2 years',
+      notes: '=1+1', // the API sends the text as written; the web page guards it when it builds the file
+    });
+    const select = prisma.user.findMany.mock.calls[0][0].select;
+    for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+      expect(select[column]).toBe(true);
+    }
   });
 });

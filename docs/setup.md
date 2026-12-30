@@ -213,6 +213,7 @@ All demo accounts use the password `Password123!`. Never use it anywhere real.
 | BS23002 | `BS23002` | CENTRAL_RND |
 | BS23003 | `BS23003` | INDUSTRIAL_ATTACHMENT |
 | BS23004 | `BS23004` | SBU |
+| BS23005 | `BS23005` | CENTRAL_RND (no departure date) |
 
 The seed also creates the workspace `bs23`, a team, 6 skills, an XP rule and 2 levels. Sign in with
 these accounts at http://localhost:3000.

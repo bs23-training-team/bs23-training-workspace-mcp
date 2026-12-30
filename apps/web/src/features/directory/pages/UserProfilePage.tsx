@@ -11,6 +11,7 @@ import { UserAttendance } from "@/features/attendance";
 import { getUserProfile, saveFeedback } from "../api";
 import { ArchiveUserDialog } from "../components/archive-user-dialog";
 import { ResetPasswordDialog } from "../components/reset-password-dialog";
+import { CentralRndCard } from "../components/central-rnd-card";
 import { EditUserDialog } from "../components/edit-user-dialog";
 import { UserLearning } from "../components/user-learning";
 import { UserSprint } from "../components/user-sprint";
@@ -141,6 +142,11 @@ export default function TraineeProfilePM() {
             ]}
           />
         </Card>
+      )}
+      {part === "personal" && p.resource === "CENTRAL_RND" && (
+        <div className="mt-6">
+          <CentralRndCard details={p} description="Use Edit to change these details." />
+        </div>
       )}
       {part === "skills" && <UserAssessmentResults key={p.userId} userId={p.userId} />}
       {part === "learning" && <UserLearning userId={id} />}

@@ -24,6 +24,23 @@ describe('MyDirectoryController', () => {
     expect(mine.updateMine).toHaveBeenCalledWith('BS23001', 'Ann', 'Hi');
   });
 
+  it('ignores the Central R&D fields in PUT: the user can read them but not change them', async () => {
+    await controller.update(traineeReq, {
+      name: 'Ann',
+      bio: 'Hi',
+      expertise: 'Everything',
+      billType: 'Billed',
+      nonBilledSince: '2026-01-01',
+      sbu: 'SBU 1',
+      duration: '1 year',
+      experience: '10 years',
+      notes: 'Raise my pay',
+    });
+    // Only the user id, the name and the bio reach the service: it has no way to write another column.
+    expect(mine.updateMine).toHaveBeenCalledTimes(1);
+    expect(mine.updateMine.mock.calls[0]).toEqual(['BS23001', 'Ann', 'Hi']);
+  });
+
   it('sets and removes the picture of the caller only', async () => {
     await controller.setPhoto(traineeReq, { dataUrl: 'data:image/png;base64,AAAA', userId: 'OTHER' });
     expect(mine.setPhoto).toHaveBeenCalledWith('BS23001', 'data:image/png;base64,AAAA');

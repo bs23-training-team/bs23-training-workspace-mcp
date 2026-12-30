@@ -2,18 +2,18 @@
 
 This file is the single source of the pilot's user stories and flow diagrams. The [PRD](prd.md) points here for stories, and the [SRS](srs.md) traces every story ID below to its requirements (section 4.1). A PR that adds, changes or removes behaviour updates the matching story rows and diagram here in the same PR, raises the revision and names the commit it was checked against.
 
-- **Date:** 2026-12-26
-- **Commit analysed:** `a1db94809fe8dd471f19cdac4945df19215db8af` (branch `develop`, `git describe`: `v1.3.0-64-ga1db948`) for the stories changed in Revision 2, and `7fda0559f7de60deb5e4815d28abcb2568c17aaf` (PR #70) for AUTH-13 and the scheduled jobs (SYS-01, SYS-04); every other story is from the Revision 1 analysis of `b4e91401bf46016548a9d13d07e48c6ea5ff8667` (`v1.3.0-62-gb4e9140`).
-- **Revision:** 2. After PR #68 (leave and retake notices, unused notice types and the Appeal model removed) and PR #69 (four XP rules working, published reports for trainees, dead tables and routes removed), the 11 Partial stories and NTF-06 were re-read at `a1db948`: AUTH-15, SKILL-15, XP-06, RPT-04 and RPT-05 are now Implemented; NTF-06 is Implemented; SPR-07, DSH-04 and DSH-05 were removed with the parts they described; AUTH-13 stays Partial; AUTH-05 and CRS-04 are Implemented because E11 confirmed the deployed mail and YouTube settings on 2026-12-26 (not read from code); XP-15, XP-16, XP-17 and RPT-07 were added for the new behaviour. PR #70 then moved the sign-in rate-limit counters into the database, so AUTH-13 is Implemented (E11 decided the temporary per-account throttle is enough; there is no account lockout), and SYS-04 was added for the new nightly cleanup of those counters. Stories outside this list were not re-read.
-- **Method:** read-only analysis of the source code with `git`, `ls`, `grep` and file reads. Nothing was run: no build, server, test, migration, seed script, database call or external API call. No `.env` file was opened (only `.env.example` files, for variable names). Two small throwaway Python scripts were used only to write and check this one file; no repository file was changed. Revision 2 read the merged code at `a1db948` with `git show` and `git grep`.
+- **Date:** 2026-12-30
+- **Commit analysed:** `7efb86d5a7b2078ef75cca24d06e1d3b7c0b4bd6` (branch `develop`, PR #71) plus the changes of the PR that adds the Central R&D details, for the stories changed in Revision 3 (AUTH-10, DIR-03, DIR-10, DIR-12, SYS-02 and the new DIR-15, DIR-16, DIR-17); `a1db94809fe8dd471f19cdac4945df19215db8af` (branch `develop`, `git describe`: `v1.3.0-64-ga1db948`) for the stories changed in Revision 2, and `7fda0559f7de60deb5e4815d28abcb2568c17aaf` (PR #70) for AUTH-13 and the scheduled jobs (SYS-01, SYS-04); every other story is from the Revision 1 analysis of `b4e91401bf46016548a9d13d07e48c6ea5ff8667` (`v1.3.0-62-gb4e9140`).
+- **Revision:** 3. The Central R&D details were added to users (PR "feat(directory): add Central R&D details to users"): seven new fields, the Central R&D view of All Users, Change billing, the optional departure date for Central R&D users, the export columns and the own-profile card. AUTH-10, DIR-03, DIR-10, DIR-12 and SYS-02 were changed and DIR-15, DIR-16 and DIR-17 were added; the DIR diagram and the counts follow. Stories outside this list were not re-read in Revision 3. Revision 2: after PR #68 (leave and retake notices, unused notice types and the Appeal model removed) and PR #69 (four XP rules working, published reports for trainees, dead tables and routes removed), the 11 Partial stories and NTF-06 were re-read at `a1db948`: AUTH-15, SKILL-15, XP-06, RPT-04 and RPT-05 are now Implemented; NTF-06 is Implemented; SPR-07, DSH-04 and DSH-05 were removed with the parts they described; AUTH-13 stays Partial; AUTH-05 and CRS-04 are Implemented because E11 confirmed the deployed mail and YouTube settings on 2026-12-26 (not read from code); XP-15, XP-16, XP-17 and RPT-07 were added for the new behaviour. PR #70 then moved the sign-in rate-limit counters into the database, so AUTH-13 is Implemented (E11 decided the temporary per-account throttle is enough; there is no account lockout), and SYS-04 was added for the new nightly cleanup of those counters. Stories outside this list were not re-read.
+- **Method:** read-only analysis of the source code with `git`, `ls`, `grep` and file reads. In Revisions 1 and 2 nothing was run: no build, server, test, migration, seed script, database call or external API call. No `.env` file was opened (only `.env.example` files, for variable names). Two small throwaway Python scripts were used only to write and check this one file; no repository file was changed. Revision 2 read the merged code at `a1db948` with `git show` and `git grep`. Revision 3 was written together with the code of its PR: the new rows were checked against that diff, and the unit tests, the HTTP end-to-end tests on a local test database and the checks listed in the PR were run (see the SRS, section 4.1, for the test files).
 - **Evidence paths:** `api:` = `apps/api/src/`, `web:` = `apps/web/src/`, `schema:` = `apps/api/prisma/schema/schema.prisma`, `contracts:` = `packages/contracts/src/`. Two shorthands are added so paths stay readable: `m:` = `apps/api/src/modules/` and `f:` = `apps/web/src/features/`. `file:NN` is the line of the route decorator or the statement named in the row.
 
 ## 1. Summary
 
 - **Actors:** 6 (Anyone not signed in, Trainee, PM, System (scheduled jobs and request handling in the API process), External Claude agent (connects with a PM's MCP token), Operator (command line)).
   Sub-types: Trainee has four kinds set by `User.resource` (`TRAINEE`, `CENTRAL_RND`, `INDUSTRIAL_ATTACHMENT`, `SBU`) and two attendance modes (`PHYSICAL`, `ONLINE`) (`m:identity/account-provisioning.service.ts`, `schema:`). The code has one PM role and no PM sub-types.
-- **Modules documented:** 16 story groups (AUTH 16, DIR 14, SKILL 21, CRS 10, LRN 8, PCK 12, SPR 11, ATT 12, XP 17, ENG 11, RPT 7, POL 6, DSH 3, NTF 6, AIQ 10, SYS 4).
-- **User stories:** 168 total. By status: Implemented 166, Partial 0, Disabled 2, Unverified 0.
+- **Modules documented:** 16 story groups (AUTH 16, DIR 17, SKILL 21, CRS 10, LRN 8, PCK 12, SPR 11, ATT 12, XP 17, ENG 11, RPT 7, POL 6, DSH 3, NTF 6, AIQ 10, SYS 4).
+- **User stories:** 171 total. By status: Implemented 169, Partial 0, Disabled 2, Unverified 0.
 - **Diagrams:** 17 Mermaid (1 overall journey and 16 module).
 - **AI steps:** 8 (all are tasks for an external Claude agent through the MCP queue; the API itself calls no AI provider).
 
@@ -129,7 +129,7 @@ Context: backend `api:modules/identity` (controller `m:identity/identity.control
 | AUTH-07 | Anyone | As a signed-in user, I want to change my password (all other sessions end), so that I can keep my account safe | `/change-password` | `POST /auth/password/change` | No | Implemented | `m:identity/identity.controller.ts:197`, `f:auth/api.ts:248` |
 | AUTH-08 | Anyone | As a user with a temporary password, I want to be sent to change it first, so that nobody keeps a password a PM chose | `/change-password` (redirect) | `GET /auth/me`, `POST /auth/password/change` | No | Implemented | `m:identity/decorators/access.decorators.ts:11`, `f:shell/components/app-shell.tsx:126-131` |
 | AUTH-09 | PM | As a PM, I want to create another PM account, so that a colleague can manage the workspace | `/pm/dashboard` (Add PM dialog) | `POST /auth/accounts/pms` | No | Implemented | `m:identity/identity.controller.ts:149`, `m:identity/account-provisioning.service.ts:235`, `f:directory/api.ts:38`, `f:dashboard/pages/PmDashboardPage.tsx:50` |
-| AUTH-10 | PM | As a PM, I want to create a trainee account and see the temporary password once (and have it emailed if mail is on), so that the trainee can sign in | `/pm/dashboard` (Add user dialog) | `POST /auth/accounts/trainees` | No | Implemented | `m:identity/identity.controller.ts:157`, `m:identity/account-provisioning.service.ts:338,305`, `f:directory/api.ts:64`, `f:dashboard/pages/PmDashboardPage.tsx:49` |
+| AUTH-10 | PM | As a PM, I want to create a trainee account and see the temporary password once (and have it emailed if mail is on), so that the trainee can sign in; for a Central R&D user the departure date is optional and the seven Central R&D details can be filled in, all optional | `/pm/dashboard` (Add user dialog) | `POST /auth/accounts/trainees` | No | Implemented | `m:identity/identity.controller.ts:157`, `m:identity/account-provisioning.service.ts:339,402`, `m:identity/dto/create-trainee.dto.ts`, `m:identity/central-rnd-details.ts`, `f:directory/api.ts:63`, `f:directory/components/trainee-form.tsx`, `f:dashboard/pages/PmDashboardPage.tsx:49` |
 | AUTH-11 | PM | As a PM, I want to give a trainee a new temporary password, so that a locked-out trainee can sign in | `/pm/trainees/[id]` | `POST /auth/accounts/trainees/:userId/reset-password` | No | Implemented | `m:identity/identity.controller.ts:166`, `m:identity/account-provisioning.service.ts:529`, `f:directory/api.ts:144`, `f:directory/pages/UserProfilePage.tsx:181` |
 | AUTH-12 | Operator | As an operator, I want to create the very first PM and workspace from the command line, so that a new installation can be used | none (CLI) | none | No | Implemented | `m:identity/cli/provision-initial-pm.ts` |
 | AUTH-13 | System | As the system, I want to limit repeated login, reset, refresh and account-creation calls with counters kept in the database (shared by every API instance and kept across restarts), so that guessing passwords is slow | none (every request) | `POST /auth/login`, `/auth/refresh`, `/auth/password/forgot`, `/auth/password/reset`, `/auth/accounts/*` | No | Implemented [counters live in the `AuthRateLimitBucket` table, one atomic `INSERT … ON CONFLICT` per hit, the key is an unsalted SHA-256 hash; the same identifier is stopped for 15 minutes after 10 login attempts, which E11 accepted instead of an account lockout; a database outage makes these routes fail] | `m:identity/rate-limit.ts:46-56,142`, `m:identity/guards/rate-limit.guard.ts:40,68`, migration `20261227094912_auth_rate_limit_bucket` |
@@ -194,24 +194,27 @@ Notes: Login always checks the password against a dummy hash for an unknown id, 
 
 ### 4.2 DIR: Users, teams and profiles (backend `directory`, frontend `directory`)
 
-Context: backend `m:directory` (14 controllers, all routes listed below); frontend `f:directory`; PM manages everyone in the workspace, a trainee manages only their own profile.
+Context: backend `m:directory` (14 controllers, all routes listed below; the Central R&D routes sit in `directory.controller.ts` and `user-edit.controller.ts`); frontend `f:directory`; PM manages everyone in the workspace, a trainee manages only their own profile.
 
 | ID | Actor | User story | Entry point | API endpoint(s) | AI | Status | Evidence |
 |---|---|---|---|---|---|---|---|
 | DIR-01 | PM | As a PM, I want to list and filter all active users (page size 5 by default, at most 50), so that I can find a trainee | `/pm/users` | `GET /directory/users` | No | Implemented | `m:directory/directory.controller.ts:22` |
 | DIR-02 | PM | As a PM, I want to open one user's profile, so that I can see their details, learning and skills | `/pm/trainees/[id]` | `GET /directory/users/:userId`, `GET /learning/users/:userId/roadmap`, `GET /assessment/users/:userId/skill-profile` | No | Implemented | `m:directory/user-profile.controller.ts:16`, `f:directory/components/user-learning.tsx:25`, `f:directory/profile-parts-api.ts:13` |
-| DIR-03 | PM | As a PM, I want to edit a user (name, position, teams, dates, resource), so that records stay right | `/pm/trainees/[id]` | `PUT /directory/users/:userId` | No | Implemented | `m:directory/user-edit.controller.ts:25` |
+| DIR-03 | PM | As a PM, I want to edit a user (name, position, teams, dates, resource and, for a Central R&D user, the seven Central R&D details; a Central R&D user may have no departure date), so that records stay right | `/pm/trainees/[id]`, `/pm/users` (Actions, Edit) | `PUT /directory/users/:userId` | No | Implemented | `m:directory/user-edit.controller.ts:27`, `m:directory/user-edit.service.ts:38,71-90`, `f:directory/components/edit-user-dialog.tsx` |
 | DIR-04 | PM | As a PM, I want to archive a user with a reason and note, so that a departed trainee is removed from active lists | `/pm/trainees/[id]` | `POST /directory/users/:userId/archive` | No | Implemented | `m:directory/user-archive.controller.ts:16` |
 | DIR-05 | PM | As a PM, I want to see the archive, so that I can review past users | `/pm/archive` | `GET /directory/archive` | No | Implemented | `m:directory/archive.controller.ts:16`, `f:directory/api.ts:163` |
 | DIR-06 | PM | As a PM, I want to reactivate an archived user (a new departure date after today is required), so that a returning trainee can work again | `/pm/archive` | `POST /directory/users/:userId/activate` | No | Implemented | `m:directory/user-activate.controller.ts:16` |
 | DIR-07 | PM | As a PM, I want to create, rename and delete teams (name up to 100 characters, 409 when duplicate or linked), so that trainees can be grouped | `/pm/users` | `GET`, `POST /directory/teams`, `PATCH`, `DELETE /directory/teams/:id` | No | Implemented | `m:directory/teams.controller.ts:16,21,27,33`, `f:directory/api.ts:87,94` |
 | DIR-08 | PM | As a PM, I want to write feedback on a trainee (versioned, up to 5000 characters), so that there is a record of guidance | `/pm/trainees/[id]` | `POST /directory/users/:userId/feedback` | No | Implemented | `m:directory/feedback.controller.ts:16` |
 | DIR-09 | PM | As a PM, I want to search users by name or user id (never by email), so that I can jump to a person (active and archived users) | PM header search | `GET /directory/search` | No | Implemented | `m:directory/search.controller.ts:16`, `f:directory/api.ts:167`, `f:directory/components/pm-search.tsx` |
-| DIR-10 | PM | As a PM, I want to export the user list to a spreadsheet, so that I can share or archive it | `/pm/users` | `GET /directory/export/users` | No | Implemented | `m:directory/export.controller.ts:16`, `f:directory/api.ts:211` |
+| DIR-10 | PM | As a PM, I want to export the user list to a spreadsheet that always has the Central R&D columns (Expertise, Bill Type, Non-billed Since, SBU, Duration, Experience, Notes) and writes text that starts with `=`, `+`, `-` or `@` as plain text, so that I can share or archive it safely | `/pm/users` | `GET /directory/export/users` | No | Implemented | `m:directory/export.controller.ts:16`, `m:directory/export.service.ts`, `f:directory/api.ts:223`, `f:directory/export-sheet.ts:34,39`, `f:directory/pages/UsersPage.tsx:139` |
 | DIR-11 | PM | As a PM, I want the skills list for filters and edits, so that I can pick known skills | `/pm/users` | `GET /directory/skills` | No | Implemented | `m:directory/skills.controller.ts:16`, `f:directory/api.ts:121`, `f:directory/pages/UsersPage.tsx:60` |
-| DIR-12 | Trainee | As a trainee, I want to edit my own name, bio and photo (JPG, PNG or WebP up to 60 KB), so that my profile is mine | `/trainee/profile` | `GET`, `PUT /directory/me`, `PUT`, `DELETE /directory/me/photo` | No | Implemented | `m:directory/my-directory.controller.ts:16,21,30,35`, `f:directory/api.ts:192-206`, `m:directory/photo-data-url.ts:7` |
+| DIR-12 | Trainee | As a trainee, I want to edit my own name, bio and photo (JPG, PNG or WebP up to 60 KB), so that my profile is mine (the Central R&D details are not editable here; see DIR-17) | `/trainee/profile` | `GET`, `PUT /directory/me`, `PUT`, `DELETE /directory/me/photo` | No | Implemented | `m:directory/my-directory.controller.ts:16,21,30,35`, `f:directory/api.ts:192-206`, `m:directory/photo-data-url.ts:7` |
 | DIR-13 | PM | As a PM, I want to edit my own name, bio and photo, so that my profile is mine | `/pm/settings` | `GET`, `PUT /directory/pm-me`, `PUT`, `DELETE /directory/pm-me/photo` | No | Implemented | `m:directory/my-pm-profile.controller.ts:16,21,30,35`, `f:directory/api.ts:173-187` |
 | DIR-14 | Trainee | As a trainee, I want a list of peers of my own resource type, so that I can pick someone to thank | `/trainee/gamification` | `GET /directory/peers` | No | Implemented | `m:directory/peers.controller.ts:18`, `f:engagement/api.ts:155` |
+| DIR-15 | PM | As a PM, I want All Users, when the Resources filter is Central RND, to show Employee ID, Expertise, Bill Type, Non-billed Since, SBU, Duration, Experience, Notes and Actions, with Bill Type and SBU filters (offered from the values in use) and sorting by Bill Type or SBU (empty values last), so that I can see and find Central R&D users | `/pm/users` | `GET /directory/users` (`billType`, `sbu`, `sort`, `dir`), `GET /directory/users/central-rnd-values` | No | Implemented | `m:directory/directory.controller.ts:25,58`, `m:directory/directory.service.ts:30,111,128`, `f:directory/pages/UsersPage.tsx:153`, `f:directory/components/users-table.tsx:49,71`, `f:directory/central-rnd.ts` |
+| DIR-16 | PM | As a PM, I want to change the Bill Type and the Non-billed Since date of a Central R&D user from the Actions menu (next to View profile, Edit and Archive), so that billing stays current without opening the whole edit form | `/pm/users` (Actions, Change billing) | `PATCH /directory/users/:userId/billing` | No | Implemented | `m:directory/user-edit.controller.ts:53`, `m:directory/user-edit.service.ts:163`, `f:directory/api.ts:149`, `f:directory/components/billing-dialog.tsx:38`, `f:directory/components/row-actions-menu.tsx` |
+| DIR-17 | Trainee | As a Central R&D user, I want to read my own Central R&D details but not change them, so that I know what my PM has recorded | `/trainee/profile` | `GET /directory/me` | No | Implemented | `m:directory/my-directory.service.ts`, `m:directory/my-directory.controller.ts:16,21`, `f:shell/pages/ProfilePage.tsx:115`, `f:directory/components/central-rnd-card.tsx` |
 
 ```mermaid
 flowchart TD
@@ -227,18 +230,26 @@ flowchart TD
     P9["Manages teams"]
     P10["Opens Archive"]
     P11["Activates with new departure date"]
+    P12["Chooses Central RND in the Resources filter"]
+    P13["Filters by Bill Type or SBU, sorts by heading"]
+    P14["Opens Actions: view, edit, archive or change billing"]
+    P15["Submits Bill Type and Non-billed Since"]
   end
   subgraph T["Trainee"]
     T1["Edits own name, bio, photo"]
+    T2["Reads own Central R&D details"]
   end
   subgraph SYS["System / API"]
     S1["Returns users of this workspace only"]
     S2{"Edit allowed by departure rules?"}
     S3["Saves and ends sessions if archived"]
     S4["Stores new feedback version"]
+    S5["Lists Central R&D users with the seven details"]
+    S6["Saves only Bill Type and Non-billed Since"]
   end
   X1["400 rule not met"]
   X2["409 concurrent change or duplicate"]
+  X3["404 user is not in this workspace"]
   P1 --> S1
   S1 --> P2
   P2 --> P3
@@ -258,9 +269,19 @@ flowchart TD
   P10 --> P11
   P11 --> S2
   T1 --> S1
+  P2 --> P12
+  P12 --> S5
+  S5 --> P13
+  P13 --> P14
+  P14 -->|"edit"| P5
+  P14 -->|"archive"| P6
+  P14 -->|"change billing"| P15
+  P15 -->|"user is in another workspace"| X3
+  P15 --> S6
+  T2 --> S1
 ```
 
-Notes: Archived and departed users sign in as inactive (AUTH-14). Departure rules are in `m:directory/departure-rules.ts`. The profile page also shows the learner roadmap (LRN-08) and skill profile (SKILL-17). README contradiction: `f:directory/README.md:9-17` says the All Users table and Edit user are "still on the mock", but `f:directory/api.ts` calls the real endpoints (section 8).
+Notes: Archived and departed users sign in as inactive (AUTH-14). Departure rules are in `m:directory/departure-rules.ts`. A Central R&D user may have no departure date; the nightly job never archives a user with no date (SYS-02), and a user who stops being Central R&D must get a date (`m:directory/user-edit.service.ts:71-90`). The seven Central R&D details are saved as written (trimmed, empty is null, no fixed lists); the API refuses a value over its limit (`packages/contracts/src/directory/central-rnd.ts`). `PUT /directory/me` does not accept them. The profile page also shows the learner roadmap (LRN-08) and skill profile (SKILL-17). README contradiction: `f:directory/README.md:9-17` says the All Users table and Edit user are "still on the mock", but `f:directory/api.ts` calls the real endpoints (section 8).
 
 ### 4.3 SKILL: Skill Assessment (backend `assessment`, frontend `assessment`)
 
@@ -1085,7 +1106,7 @@ Context: `api:scheduler/scheduled-jobs.module.ts`, `api:scheduler/scheduled-jobs
 | ID | Actor | User story | Entry point | API endpoint(s) | AI | Status | Evidence |
 |---|---|---|---|---|---|---|---|
 | SYS-01 | System | As the system, I want to start the four jobs when the API starts (unless `SCHEDULED_JOBS=off`; a wrong cron value falls back to the default with a warning; a job that is still running is skipped), so that nobody has to run a cron service | none | none | No | Implemented | `api:scheduler/scheduled-jobs.service.ts:47,51-53,66,96`, `apps/api/README.md` |
-| SYS-02 | System | As the system, I want to archive users whose departure date has passed, end their sessions and cancel unused reset links every night at 00:05 Asia/Dhaka, so that departed people lose access | none (cron) | none | No | Implemented | `m:identity/account-lifecycle.service.ts:17`, `api:scheduler/scheduled-jobs.service.ts:52` |
+| SYS-02 | System | As the system, I want to archive users whose departure date has passed (a user with no departure date, which only a Central R&D user may have, is never archived), end their sessions and cancel unused reset links every night at 00:05 Asia/Dhaka, so that departed people lose access | none (cron) | none | No | Implemented | `m:identity/account-lifecycle.service.ts:17`, `api:scheduler/scheduled-jobs.service.ts:52` |
 | SYS-03 | Anyone | As an operator or a monitor, I want a live check and a ready check (503 when the database is down), so that I can see if the API works | none | `GET /health/live`, `GET /health/ready` | No | Implemented | `api:health/health.controller.ts:14,19` |
 | SYS-04 | System | As the system, I want to delete the sign-in rate-limit counters whose window is over every night at 00:20 Asia/Dhaka and log how many went, so that the table does not grow | none (cron) | none | No | Implemented | `m:identity/rate-limit.ts` (`deleteExpired`), `api:scheduler/scheduled-jobs.service.ts:66`, `api:scheduler/scheduled-jobs.config.ts:47-50` |
 
@@ -1192,7 +1213,7 @@ Every route first finds the caller's workspace from the token and then reads or 
 | Module | PM | Trainee | Anyone (not signed in) | External agent (token) | Evidence |
 |---|---|---|---|---|---|
 | AUTH | R/W (create accounts, reset trainee password) | W (own password) | W (login, forgot, reset) | - | `m:identity/identity.controller.ts:69-197` |
-| DIR | R/W (all users, teams, archive, feedback) | R/W (own profile), R (peers) | - | - | `m:directory/*.controller.ts` |
+| DIR | R/W (all users, teams, archive, feedback, Central R&D details and billing) | R/W (own profile), R (own Central R&D details), R (peers) | - | - | `m:directory/*.controller.ts` |
 | SKILL | R/W (configure, decide retakes, suggestions) | R/W (own intake, answers, retake request) | - | W (question sets, grading, suggestions) | `m:assessment/assessment.controller.ts:48-334` |
 | CRS | R/W (generate, assign, delete) | R (assigned lessons) | - | W (outline, lessons) | `m:course/course.controller.ts:51-197` |
 | LRN | R (trainee roadmap) | R/W (own completion) | - | - | `m:learning/learning.controller.ts:41-70`, `m:learning/pm-learner/pm-learner.controller.ts:35` |
@@ -1330,7 +1351,7 @@ Removed by PR #69: the `OutboxEvent` table, its writes and the empty `OutboxModu
 - `packages/contracts/src` (only the files quoted), `schema:` (only the models named), seed scripts (names and writers), CI workflow (job names), `load-tests/k6/` (file names), the READMEs compared in section 8
 
 **Not checked**
-- runtime behaviour: nothing was started, built or tested, and no database or external service was called
+- runtime behaviour: for Revisions 1 and 2 nothing was started, built or tested, and no database or external service was called; in Revision 3 only the code of the Central R&D PR was run (its tests, on a local test database), and no external service was called
 - environment values; variable names looked at in code and `.env.example`: `DATABASE_URL`, `DIRECT_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `MAIL_PROVIDER`, `BREVO_API_KEY`, `MAIL_FROM`, `WEB_APP_URL`, `WEB_ORIGIN`, `YOUTUBE_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET_NAME`, `LESSON_STORAGE`, `ERP_PROVIDER`, `ERP_DUMMY_MODE`, `ATTENDANCE_DUMMY_BOOT`, `SCHEDULED_JOBS`, `ASSESSMENT_SWEEP_CRON`, `ARCHIVE_DEPARTED_CRON`, `NIGHTLY_GROWTH_CRON`, `MCP_ALLOWED_HOSTS`, `IDENTITY_EXPOSE_DEV_TOKENS`, `AI_DEV_SMALL`, `TRUST_PROXY`, `POLICY_*`, `AUTH_RATE_LIMIT_*`, `NEXT_PUBLIC_API_URL`, `API_ORIGIN`
 - external services: Brevo, YouTube Data API, Supabase Storage, and any Claude agent
 - CI and deployment: the workflow job names were read; hosting, the database host and the deployed configuration were not

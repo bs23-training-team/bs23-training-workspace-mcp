@@ -1,4 +1,4 @@
-import { ASSESSMENT_MINUTES_MESSAGE, isAssessmentMinutes } from '@bs23/contracts';
+import { ASSESSMENT_MINUTES_MESSAGE, isAssessmentMinutes, type CentralRndDetailsInput } from '@bs23/contracts';
 import {
     BadRequestException,
     ConflictException,
@@ -18,6 +18,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { sendAccountCreatedMail } from './account-created-mail.js';
 import { orgToday, userSignInBlock, type AuthRole } from './account.js';
 import { recordAccountNotice, SECURITY_CATEGORY } from './account-notices.js';
+import { centralRndColumns, readCentralRndDetails } from './central-rnd-details.js';
 import { isEmailFormat, normalizeEmail } from './email.js';
 import { webAppUrl } from './identity-env.js';
 import { logMailAttempt } from './mail-log.js';
@@ -72,9 +73,10 @@ export type CreatePmInput = {
 
 /**
  * Add Trainee (PRD FR-DIR-04). Every field is required except `resource`,
- * which defaults to TRAINEE (the PRD names it the default type).
+ * which defaults to TRAINEE (the PRD names it the default type), the Central R&D details (all optional) and, for a
+ * CENTRAL_RND user only, the departure date.
  */
-export type CreateTraineeInput = {
+export type CreateTraineeInput = CentralRndDetailsInput & {
     userId: string;
     name: string;
     email: string;
@@ -84,8 +86,8 @@ export type CreateTraineeInput = {
     attendanceMode: string;
     /** YYYY-MM-DD */
     onboardDate: string;
-    /** YYYY-MM-DD, after the onboarding date and in the future. */
-    departureDate: string;
+    /** YYYY-MM-DD, after the onboarding date and in the future. Only a CENTRAL_RND user may leave it out (null or empty). */
+    departureDate?: string | null;
     resource?: string;
     /** Zero or more teams owned by the acting PM. */
     teamIds?: string[];
@@ -115,7 +117,8 @@ export type CreatedTrainee = {
     position: string;
     attendanceMode: string;
     onboardDate: string;
-    departureDate: string;
+    /** null only for a CENTRAL_RND user created without one. */
+    departureDate: string | null;
     skillAssessmentMinutes: number | null;
     skillAssessmentMarks: number | null;
     teamIds: string[];
@@ -375,20 +378,28 @@ export class AccountProvisioningService {
             throw new BadRequestException('Onboarding date must be a valid YYYY-MM-DD date.');
         }
 
-        const departureDate = parseDateOnly(input.departureDate);
+        // A Central R&D user may have no departure date (the nightly job never archives such a user). Every other resource needs one.
+        const noDeparture = input.departureDate === undefined || input.departureDate === null || input.departureDate === '';
+        let departureDate: Date | null = null;
 
-        if (!departureDate) {
-            throw new BadRequestException('Departure date is required (YYYY-MM-DD).');
+        if (!(noDeparture && resource === 'CENTRAL_RND')) {
+            departureDate = parseDateOnly(input.departureDate);
+
+            if (!departureDate) {
+                throw new BadRequestException('Departure date is required (YYYY-MM-DD).');
+            }
+
+            if (departureDate.getTime() <= onboardDate.getTime()) {
+                throw new BadRequestException('Departure date must be after the onboarding date.');
+            }
+
+            // An account whose departure date has already passed could never sign in.
+            if (departureDate.getTime() <= orgToday().getTime()) {
+                throw new BadRequestException('Departure date must be in the future.');
+            }
         }
 
-        if (departureDate.getTime() <= onboardDate.getTime()) {
-            throw new BadRequestException('Departure date must be after the onboarding date.');
-        }
-
-        // An account whose departure date has already passed could never sign in.
-        if (departureDate.getTime() <= orgToday().getTime()) {
-            throw new BadRequestException('Departure date must be in the future.');
-        }
+        const details = readCentralRndDetails(input);
 
         const minutes = input.skillAssessmentMinutes === undefined ? null : this.requiredMinutes(input.skillAssessmentMinutes);
         const marks = input.skillAssessmentMarks === undefined ? null : this.requiredInt(input.skillAssessmentMarks, 'Skill assessment marks', 1, 1000);
@@ -444,6 +455,7 @@ export class AccountProvisioningService {
                         departureDate,
                         skillAssessmentMinutes: minutes,
                         skillAssessmentMarks: marks,
+                        ...centralRndColumns(details),
                         mustChangePassword: true,
                         emailVerified: true,
                     },
@@ -490,7 +502,7 @@ export class AccountProvisioningService {
                 ['Resource', RESOURCE_LABEL[resource as UserResource]],
                 ['Attendance mode', input.attendanceMode === 'ONLINE' ? 'Online' : 'Physical'],
                 ['Onboarding date', input.onboardDate],
-                ['Departure date', input.departureDate],
+                ['Departure date', departureDate ? (input.departureDate as string) : 'Not set'],
             ],
         });
 
@@ -504,7 +516,7 @@ export class AccountProvisioningService {
             position: input.position,
             attendanceMode: input.attendanceMode,
             onboardDate: input.onboardDate,
-            departureDate: input.departureDate,
+            departureDate: departureDate ? (input.departureDate as string) : null,
             skillAssessmentMinutes: minutes,
             skillAssessmentMarks: marks,
             teamIds,

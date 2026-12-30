@@ -20,6 +20,13 @@ describe('DirectoryService.listUsers', () => {
     resource: 'TRAINEE',
     onboardDate: new Date('2026-09-01T00:00:00Z'),
     departureDate: null,
+    expertise: null,
+    billType: null,
+    nonBilledSince: null,
+    sbu: null,
+    duration: null,
+    experience: null,
+    notes: null,
     userSkills: [{ skill: { name: 'SQL' } }, { skill: { name: 'React' } }],
     feedbackVersions: [{ text: 'Good progress.' }],
     ...over,
@@ -56,8 +63,114 @@ describe('DirectoryService.listUsers', () => {
         departureDate: null,
         latestFeedback: 'Good progress.',
         managedByYou: true,
+        expertise: null,
+        billType: null,
+        nonBilledSince: null,
+        sbu: null,
+        duration: null,
+        experience: null,
+        notes: null,
       },
     ]);
+  });
+
+  describe('Central R&D details', () => {
+    it('returns the seven details of each user, the date as YYYY-MM-DD, and asks the database for those columns', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        row({
+          resource: 'CENTRAL_RND',
+          expertise: 'Node.js, SQL',
+          billType: 'Billed',
+          nonBilledSince: new Date('2026-12-01T00:00:00Z'),
+          sbu: 'SBU 7',
+          duration: '6 months',
+          experience: '3 years',
+          notes: 'Free from January.',
+        }),
+      ]);
+      const [item] = (await service.listUsers(PM, {})).items;
+      expect(item).toMatchObject({
+        expertise: 'Node.js, SQL',
+        billType: 'Billed',
+        nonBilledSince: '2026-12-01',
+        sbu: 'SBU 7',
+        duration: '6 months',
+        experience: '3 years',
+        notes: 'Free from January.',
+      });
+      const select = prisma.user.findMany.mock.calls[0][0].select;
+      for (const column of ['expertise', 'billType', 'nonBilledSince', 'sbu', 'duration', 'experience', 'notes']) {
+        expect(select[column]).toBe(true);
+      }
+    });
+
+    it('filters by bill type and SBU: the value as written, trimmed, case does not matter, a blank value is no filter', async () => {
+      await service.listUsers(PM, { resource: 'CENTRAL_RND', billType: '  Non-billed ', sbu: 'sbu 7' });
+      const { where } = prisma.user.findMany.mock.calls[0][0];
+      expect(where).toMatchObject({
+        workspaceId: 'ws1',
+        archivedAt: null,
+        resource: 'CENTRAL_RND',
+        billType: { equals: 'Non-billed', mode: 'insensitive' },
+        sbu: { equals: 'sbu 7', mode: 'insensitive' },
+      });
+
+      prisma.user.findMany.mockClear();
+      await service.listUsers(PM, { billType: '   ', sbu: '' });
+      const blank = prisma.user.findMany.mock.calls[0][0].where;
+      expect(blank).not.toHaveProperty('billType');
+      expect(blank).not.toHaveProperty('sbu');
+    });
+
+    it('escapes _, % and \\ in the filters: the database compares case-insensitively with ILIKE, where they are wildcards', async () => {
+      await service.listUsers(PM, { billType: 'Non_billed', sbu: '100%' });
+      expect(prisma.user.findMany.mock.calls[0][0].where).toMatchObject({
+        billType: { equals: 'Non\\_billed', mode: 'insensitive' },
+        sbu: { equals: '100\\%', mode: 'insensitive' },
+      });
+    });
+
+    it('sorts by name by default and the User ID breaks ties', async () => {
+      await service.listUsers(PM, {});
+      expect(prisma.user.findMany.mock.calls[0][0].orderBy).toEqual([{ name: 'asc' }, { userId: 'asc' }]);
+      prisma.user.findMany.mockClear();
+      await service.listUsers(PM, { sort: 'name', dir: 'desc' });
+      expect(prisma.user.findMany.mock.calls[0][0].orderBy).toEqual([{ name: 'desc' }, { userId: 'asc' }]);
+    });
+
+    it.each(['billType', 'sbu'] as const)('sorts by %s with empty values last in both directions; name and User ID keep paging stable', async (sort) => {
+      await service.listUsers(PM, { sort });
+      expect(prisma.user.findMany.mock.calls[0][0].orderBy).toEqual([{ [sort]: { sort: 'asc', nulls: 'last' } }, { name: 'asc' }, { userId: 'asc' }]);
+      prisma.user.findMany.mockClear();
+      await service.listUsers(PM, { sort, dir: 'desc' });
+      expect(prisma.user.findMany.mock.calls[0][0].orderBy).toEqual([{ [sort]: { sort: 'desc', nulls: 'last' } }, { name: 'asc' }, { userId: 'asc' }]);
+    });
+  });
+
+  describe('centralRndValues', () => {
+    it('asks only for active Central R&D users of the PM workspace and for non-null values', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      await service.centralRndValues(PM);
+      expect(prisma.user.findMany).toHaveBeenCalledTimes(2);
+      const [bill, sbu] = prisma.user.findMany.mock.calls.map((c) => c[0]);
+      expect(bill).toMatchObject({ where: { workspaceId: 'ws1', resource: 'CENTRAL_RND', archivedAt: null, billType: { not: null } }, distinct: ['billType'] });
+      expect(sbu).toMatchObject({ where: { workspaceId: 'ws1', resource: 'CENTRAL_RND', archivedAt: null, sbu: { not: null } }, distinct: ['sbu'] });
+    });
+
+    it('returns the distinct values without empty ones, sorted without regard to case', async () => {
+      prisma.user.findMany
+        .mockResolvedValueOnce([{ billType: 'non-billed' }, { billType: 'Billed' }, { billType: '' }, { billType: null }, { billType: 'Billed' }])
+        .mockResolvedValueOnce([{ sbu: 'SBU 9' }, { sbu: 'SBU 10' }, { sbu: '   ' }]);
+      await expect(service.centralRndValues(PM)).resolves.toEqual({
+        billTypes: ['Billed', 'non-billed'],
+        sbus: ['SBU 10', 'SBU 9'],
+      });
+    });
+
+    it('returns empty lists when nobody has a value', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      await expect(service.centralRndValues(PM)).resolves.toEqual({ billTypes: [], sbus: [] });
+    });
   });
 
   it('shows the feedback of every user to every PM, and says managedByYou: true also for another PM\'s user', async () => {

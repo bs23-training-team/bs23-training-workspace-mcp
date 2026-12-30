@@ -1,10 +1,13 @@
 import { BadRequestException, Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import {
   POSITIONS,
+  SORT_DIRECTIONS,
+  USER_LIST_SORTS,
   USER_RESOURCES,
-  type Position,
+  type CentralRndValuesResponse,
+  type SortDirection,
   type UserListResponse,
-  type UserResource,
+  type UserListSort,
 } from '@bs23/contracts';
 import { DirectoryService } from './directory.service.js';
 import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
@@ -28,16 +31,33 @@ export class DirectoryController {
     @Query('skill') skill?: unknown,
     @Query('page') page?: unknown,
     @Query('pageSize') pageSize?: unknown,
+    @Query('billType') billType?: unknown,
+    @Query('sbu') sbu?: unknown,
+    @Query('sort') sort?: unknown,
+    @Query('dir') dir?: unknown,
   ): Promise<UserListResponse> {
     const actor = requirePm(req);
     return this.directory.listUsers(actor, {
       q: text(q, 'q'),
       skill: text(skill, 'skill'),
+      billType: text(billType, 'billType'),
+      sbu: text(sbu, 'sbu'),
       position: oneOf(POSITIONS, text(position, 'position'), 'position'),
       resource: oneOf(USER_RESOURCES, text(resource, 'resource'), 'resource'),
+      sort: oneOf<UserListSort>(USER_LIST_SORTS, text(sort, 'sort'), 'sort'),
+      dir: oneOf<SortDirection>(SORT_DIRECTIONS, text(dir, 'dir'), 'dir'),
       page: toInt(text(page, 'page'), 'page'),
       pageSize: toInt(text(pageSize, 'pageSize'), 'pageSize'),
     });
+  }
+
+  /**
+   * The values the Bill Type and SBU filters offer. Declared in this controller, which the module lists first, so the path is never read as
+   * `directory/users/:userId`.
+   */
+  @Get('users/central-rnd-values')
+  centralRndValues(@Req() req: RequestWithUser): Promise<CentralRndValuesResponse> {
+    return this.directory.centralRndValues(requirePm(req));
   }
 }
 
@@ -48,7 +68,7 @@ function text(value: unknown, name: string): string | undefined {
   return value;
 }
 
-function oneOf<T extends Position | UserResource>(
+function oneOf<T extends string>(
   allowed: readonly T[],
   value: string | undefined,
   name: string,

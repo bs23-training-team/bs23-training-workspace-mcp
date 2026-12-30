@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AttendanceMode, Position, UpdateUserRequest, UserProfileResponse, UserResource } from "@bs23/contracts";
 import { listWorkspaceTeams, updateUser, type ApiTeam } from "../api";
+import { CentralRndSection } from "./central-rnd-fields";
+import { CENTRAL_RND_FILTER, centralRndFormOf, centralRndPart, departureNote, type CentralRndForm } from "../central-rnd";
 import { Button, Checkbox, Field, Input, Select } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { POSITION_LABEL, MODE_LABEL, RESOURCE_LABEL, addDays } from "@/lib/utils";
@@ -32,6 +34,8 @@ export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserPro
   const [attendanceMode, setAttendanceMode] = useState<AttendanceMode>(profile.attendanceMode);
   const [onboardDate, setOnboardDate] = useState(profile.onboardDate);
   const [departureDate, setDepartureDate] = useState(profile.departureDate ?? "");
+  // The Central R&D details. They are shown and saved only while the Resources choice is Central RND.
+  const [crnd, setCrnd] = useState<CentralRndForm>(() => centralRndFormOf(profile));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   // Every team of the workspace.
@@ -53,11 +57,15 @@ export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserPro
     });
   }, []);
 
-  const departureNote = archived
-    ? "Pick a date after today to extend the period. Saving moves the user back to All Users."
-    : !profile.departureDate && !departureDate
-      ? "No departure date is set. Pick a date to set one."
-      : "The user moves to the Archive on the departure date.";
+  const periodNote = departureNote(
+    resource,
+    departureDate,
+    archived
+      ? "Pick a date after today to extend the period. Saving moves the user back to All Users."
+      : !profile.departureDate && !departureDate
+        ? "No departure date is set. Pick a date to set one."
+        : "The user moves to the Archive on the departure date.",
+  );
 
   const save = async () => {
     setError("");
@@ -70,6 +78,7 @@ export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserPro
       onboardDate,
       departureDate: departureDate || null,
       teamIds,
+      ...centralRndPart(resource, crnd),
     };
     setSaving(true);
     const r = await updateUser(profile.userId, body);
@@ -169,15 +178,16 @@ export function EditUserDialog({ profile, onClose, onSaved }: { profile: UserPro
           </Field>
         </Section>
 
-        <Section title="Training period" note={departureNote}>
+        <Section title="Training period" note={periodNote}>
           <Field label="Onboarding date" htmlFor="eod" required>
             <Input id="eod" type="date" value={onboardDate} onChange={(e) => setOnboardDate(e.target.value)} />
           </Field>
-          <Field label="Departure date" htmlFor="eper" required={archived || !!profile.departureDate}>
+          <Field label="Departure date" htmlFor="eper" required={resource !== CENTRAL_RND_FILTER && (archived || !!profile.departureDate)}>
             <Input id="eper" type="date" min={onboardDate ? addDays(onboardDate, 1) : undefined} value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
           </Field>
         </Section>
 
+        <CentralRndSection resource={resource} form={crnd} onChange={(field, value) => setCrnd((current) => ({ ...current, [field]: value }))} idPrefix="edit" />
       </div>
     </Dialog>
   );

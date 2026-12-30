@@ -168,6 +168,17 @@ model User {
   createdAt              DateTime       @default(now())
   updatedAt              DateTime       @updatedAt
 
+  // Central R&D details. The values are kept exactly as the PM wrote them (trimmed at both ends; an empty value is stored as null) and
+  // there are no fixed lists. They are meant for CENTRAL_RND users, but the database does not check the type. Only a PM changes them;
+  // the user can read their own. Every column is optional, so existing rows are untouched.
+  expertise      String?   @db.VarChar(200)
+  billType       String?   @db.VarChar(100)
+  nonBilledSince DateTime? @db.Date
+  sbu            String?   @db.VarChar(100)
+  duration       String?   @db.VarChar(100)
+  experience     String?   @db.VarChar(100)
+  notes          String?   @db.VarChar(2000)
+
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   pm        Pm        @relation(fields: [pmId], references: [pmId], onDelete: Restrict)
 
@@ -220,6 +231,9 @@ model User {
   @@index([workspaceId, resource])
   @@index([workspaceId, archivedAt])
   @@index([pmId])
+  // The Central R&D view of All Users filters by bill type or SBU.
+  @@index([workspaceId, resource, billType])
+  @@index([workspaceId, resource, sbu])
 }
 
 model Credential {

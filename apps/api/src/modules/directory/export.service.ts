@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { UserExportResponse, UserExportRow } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CENTRAL_RND_SELECT, centralRndOf } from '../identity/central-rnd-details.js';
 import type { PmActor } from './directory.actor.js';
 
 /** "Export all user info": every active user, not affected by any filter of the list. */
@@ -21,6 +22,7 @@ export class ExportService {
         resource: true,
         onboardDate: true,
         departureDate: true,
+        ...CENTRAL_RND_SELECT,
         userSkills: { select: { skill: { select: { name: true } } } },
         memberships: {
           where: { leftAt: null, team: { archivedAt: null } },
@@ -40,6 +42,7 @@ export class ExportService {
       teams: u.memberships.map((m) => m.team.name).sort(),
       onboardDate: toDateOnly(u.onboardDate),
       departureDate: u.departureDate ? toDateOnly(u.departureDate) : null,
+      ...centralRndOf(u),
     }));
     return { rows };
   }

@@ -1,7 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { SYSTEM_FEEDBACK_PREFIX, type UserListItem, type UserListQuery, type UserListResponse } from '@bs23/contracts';
+import {
+  SYSTEM_FEEDBACK_PREFIX,
+  type CentralRndValuesResponse,
+  type UserListItem,
+  type UserListQuery,
+  type UserListResponse,
+} from '@bs23/contracts';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CENTRAL_RND_SELECT, centralRndOf } from '../identity/central-rnd-details.js';
 import type { PmActor } from './directory.actor.js';
 import { escapeLikeText } from './like-text.js';
 
@@ -22,11 +29,18 @@ export class DirectoryService {
    */
   async listUsers(actor: PmActor, query: UserListQuery): Promise<UserListResponse> {
     const q = query.q?.trim();
+    const billType = query.billType?.trim();
+    const sbu = query.sbu?.trim();
     const where: Prisma.UserWhereInput = {
       workspaceId: actor.workspaceId,
       archivedAt: null,
       ...(query.position && { position: query.position }),
       ...(query.resource && { resource: query.resource }),
+      // The Central R&D filters: the value as the PM wrote it, upper/lower case does not matter (an exact match, not a search).
+      // Prisma turns a case-insensitive `equals` into ILIKE, where `_` and `%` are wildcards: they are escaped, so a value like
+      // "Non_billed" matches only itself.
+      ...(billType && { billType: { equals: escapeLikeText(billType), mode: 'insensitive' } }),
+      ...(sbu && { sbu: { equals: escapeLikeText(sbu), mode: 'insensitive' } }),
       // TODO(E03): reads E03's Skill table through the UserSkill relation; move to an E03 service when it exports one.
       ...(query.skill && { userSkills: { some: { skill: { name: query.skill } } } }),
       // PRD FR-DIR-02: search by name or User ID only. Not by email: every PM sees every user, so
@@ -47,7 +61,7 @@ export class DirectoryService {
 
     const rows = await this.prisma.user.findMany({
       where,
-      orderBy: [{ name: 'asc' }, { userId: 'asc' }],
+      orderBy: orderOf(query),
       skip: (page - 1) * pageSize,
       take: pageSize,
       select: {
@@ -60,6 +74,7 @@ export class DirectoryService {
         resource: true,
         onboardDate: true,
         departureDate: true,
+        ...CENTRAL_RND_SELECT,
         userSkills: { select: { skill: { select: { name: true } } } },
         feedbackVersions: {
           where: { NOT: { text: { startsWith: SYSTEM_FEEDBACK_PREFIX } } },
@@ -83,10 +98,53 @@ export class DirectoryService {
       departureDate: row.departureDate ? toDateOnly(row.departureDate) : null,
       latestFeedback: row.feedbackVersions[0]?.text ?? null,
       managedByYou: true,
+      ...centralRndOf(row),
     }));
 
     return { items, total, page, pageSize, totalPages };
   }
+
+  /**
+   * What the Bill Type and SBU filters of the Central R&D view offer: the distinct values (as written, no empty ones) among the active
+   * CENTRAL_RND users of the PM's workspace, sorted. Every PM of the workspace sees the same values.
+   */
+  async centralRndValues(actor: PmActor): Promise<CentralRndValuesResponse> {
+    const base = { workspaceId: actor.workspaceId, resource: 'CENTRAL_RND' as const, archivedAt: null };
+    const [billTypes, sbus] = await Promise.all([
+      this.prisma.user.findMany({ where: { ...base, billType: { not: null } }, distinct: ['billType'], select: { billType: true } }),
+      this.prisma.user.findMany({ where: { ...base, sbu: { not: null } }, distinct: ['sbu'], select: { sbu: true } }),
+    ]);
+    return {
+      billTypes: sortedValues(billTypes.map((r) => r.billType)),
+      sbus: sortedValues(sbus.map((r) => r.sbu)),
+    };
+  }
+}
+
+/**
+ * The order of the list. Users with no value in the sorted column come last, whichever direction; the name and then the User ID break
+ * ties, so a page never shows the same user twice or skips one.
+ */
+function orderOf(query: UserListQuery): Prisma.UserOrderByWithRelationInput[] {
+  const dir = query.dir ?? 'asc';
+  switch (query.sort) {
+    case 'billType':
+      return [{ billType: { sort: dir, nulls: 'last' } }, { name: 'asc' }, { userId: 'asc' }];
+    case 'sbu':
+      return [{ sbu: { sort: dir, nulls: 'last' } }, { name: 'asc' }, { userId: 'asc' }];
+    default:
+      return [{ name: dir }, { userId: 'asc' }];
+  }
+}
+
+/** Distinct, non-empty, sorted without regard to upper/lower case (then by code point, so the order is the same everywhere). */
+function sortedValues(values: (string | null)[]): string[] {
+  const unique = [...new Set(values.filter((v): v is string => !!v && v.trim() !== ''))];
+  return unique.sort((a, b) => {
+    const x = a.toLowerCase();
+    const y = b.toLowerCase();
+    return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0;
+  });
 }
 
 function toDateOnly(date: Date): string {
