@@ -4,5 +4,5 @@ type HealthCheckState = 'up' | 'down';
 
 export interface HealthResponse {
   status: 'ok' | 'error';
-  checks: Partial<Record<'database' | 'redis', HealthCheckState>>;
+  checks: Partial<Record<'database', HealthCheckState>>;
 }
