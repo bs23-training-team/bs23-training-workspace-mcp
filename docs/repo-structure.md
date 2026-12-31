@@ -57,37 +57,45 @@ code, and the READMEs of the newer modules describe what the code does.
 ## The whole tree
 
 ```
-bs23-training-workspace/
+bs23-training-workspace-mcp/
 ├── apps/                          ← the two runnable applications
 │   ├── web/                       ← FRONTEND: Next.js website (port 3000)
 │   │   ├── src/app/               ← routes: pages and layouts (App Router)
-│   │   ├── src/features/          ← one folder per module's UI
+│   │   ├── src/features/          ← one folder per module's UI (18 folders)
+│   │   ├── src/components/        ← shared UI building blocks (components/ui)
+│   │   ├── src/lib/               ← the one API client and other shared helpers
+│   │   ├── test/                  ← ALL web tests: the same path as the file under src/ (test/features/<module>/...)
 │   │   ├── public/                ← static images and icons
 │   │   ├── .env.example           ← web settings to copy into .env.local
-│   │   ├── next.config.ts         ← Next.js settings
+│   │   ├── next.config.ts         ← Next.js settings (security headers, the /api rewrite)
 │   │   ├── eslint.config.mjs      ← lint rules for the web
+│   │   ├── vitest.config.mts      ← web tests (test/**/*.test.ts and *.test.tsx)
 │   │   └── package.json           ← web dependencies and scripts
 │   │
 │   └── api/                       ← BACKEND: NestJS API (port 4000), the only place for business rules
 │       ├── src/main.ts            ← starts the HTTP server
 │       ├── src/app.module.ts      ← root module: every module is already registered here
-│       ├── src/modules/           ← one folder per module's backend (18 folders)
+│       ├── src/modules/           ← one folder per module's backend (17 folders), production code only
 │       ├── src/health/            ← /health/live and /health/ready; reference shape for a module
 │       ├── src/config/            ← checks required environment variables at startup
+│       ├── src/observability/     ← error reports to Sentry (on when SENTRY_DSN is set)
 │       ├── src/prisma/            ← PrismaService: the one database client
+│       ├── src/scheduler/         ← the background jobs (deadline sweep, departed user archive, nightly streak and badge check)
 │       ├── src/generated/         ← Prisma client, generated, not in git
 │       ├── prisma/schema/
 │       │   ├── base.prisma        ← generator + datasource
 │       │   ├── schema.prisma      ← all tables, one section per module
 │       │   └── README.md          ← how to change the schema, step by step
 │       ├── prisma/migrations/     ← database change history (never edit a merged folder)
-│       ├── prisma/seed/seed.ts    ← local demo data, `pnpm db:seed`
+│       ├── prisma/seed/seed.ts    ← local demo data, `pnpm db:seed` (seed-perf.ts: the performance data)
 │       ├── prisma.config.ts       ← tells Prisma where the schema is and which URL to use
-│       ├── test/                  ← API end-to-end tests
+│       ├── test/unit/             ← ALL API unit tests: the same path as the file under src/ (test/unit/modules/<module>/...)
+│       ├── test/e2e/              ← ALL tests that need the database (*.e2e-spec.ts); modules/<module>/ for the ones of one module
+│       ├── test/support/          ← fakes, fixtures and helpers of the tests (modules/<module>/..., fixtures/latency)
 │       ├── .env.example           ← API settings to copy into .env
 │       ├── .oxlintrc.json         ← lint rules for the API
-│       ├── vitest.config.ts       ← unit tests (*.spec.ts)
-│       ├── vitest.config.e2e.ts   ← tests that need the database (*.e2e-spec.ts)
+│       ├── vitest.config.ts       ← unit tests (test/unit/**/*.spec.ts)
+│       ├── vitest.config.e2e.ts   ← tests that need the database (test/e2e/**/*.e2e-spec.ts)
 │       └── package.json           ← API dependencies and scripts
 │
 ├── packages/                      ← code shared by web and API (not run on its own)
@@ -96,29 +104,45 @@ bs23-training-workspace/
 ├── infra/
 │   └── docker-compose.yml         ← local Postgres 18 (port 5433)
 │
+├── load-tests/
+│   └── k6/                        ← k6 scripts (smoke, load, stress, latency) and their README; the results are in docs/test-reports/load/
+│
 ├── scripts/                       ← helper scripts
 │   ├── setup-local.sh             ← `pnpm setup:local`: whole local setup in one command
 │   ├── check-migrations.sh        ← the `Migration guard` CI check
+│   ├── check-licenses.mjs         ← the `License check` CI check (`pnpm run licenses`)
 │   └── pr-labels.sh               ← picks PR labels from the changed paths
 │
 ├── docs/                          ← documentation
+│   ├── prd.md                     ← product requirements
+│   ├── srs.md                     ← testable requirements and the traceability matrix
+│   ├── user-story-flows.md        ← every user story: screen, API route, status
 │   ├── architecture.md            ← architecture decisions and why they were made
+│   ├── adr/                       ← one file per decision (ADR-0001 to ADR-0018)
 │   ├── repo-structure.md          ← this file
+│   ├── project-history.md         ← the team, who built what, the milestones of both repositories
 │   ├── setup.md                   ← first-time setup on Mac / Windows (Git Bash) / Linux
-│   └── web-api-integration.md     ← how the web talks to the API and how to add a screen
+│   ├── environment.md             ← every environment variable
+│   ├── operations.md              ← the database snapshot before each migration and how to restore it
+│   ├── web-api-integration.md     ← how the web talks to the API and how to add a screen
+│   └── test-reports/              ← what each test suite covers, and the written results (load/ holds the k6 reports)
 │
 ├── .github/
-│   ├── workflows/ci.yml           ← CI + `Migration guard`: must be green to merge
+│   ├── workflows/ci.yml           ← CI, `Migration guard`, `Secret scan`, `Dead code (knip)`, `License check`, `Dependency audit`: must be green to merge
 │   ├── workflows/pr-title.yml     ← `PR title` check: must be green to merge
 │   ├── workflows/pr-labels.yml    ← adds labels to PRs (helper, not required)
+│   ├── dependabot.yml             ← weekly dependency update PRs
 │   └── pull_request_template.md   ← checklist shown on every new PR
 │
 ├── CONTRIBUTING.md                ← team rules: branches, PRs, migrations, secrets
 ├── README.md                      ← project intro and quick start
-├── package.json                   ← root scripts: dev, build, lint, test, typecheck, setup:local, db:*, infra:*
-├── pnpm-workspace.yaml            ← tells pnpm which folders are packages
+├── LICENSE                        ← the licence of the code
+├── package.json                   ← root scripts: dev, build, lint, test, typecheck, knip, licenses, setup:local, db:*, infra:*
+├── pnpm-workspace.yaml            ← tells pnpm which folders are packages (and the dependency overrides)
 ├── pnpm-lock.yaml                 ← exact versions of every dependency (commit it, never edit by hand)
 ├── turbo.json                     ← task order (generate Prisma client → build / lint / test)
+├── knip.json                      ← where the dead-code check looks
+├── .gitleaksignore                ← findings of the secret scan that were checked and are not secrets
 ├── .nvmrc                         ← Node version (26), read by fnm
 └── .gitignore                     ← files git never tracks (.env, node_modules, build output)
 ```
@@ -140,8 +164,6 @@ Facts about the tree today (checked 2026-12-22), where it differs from the rules
 | `identity` | directory: `Membership`; growth-core: `XpRule` | `account-provisioning.service.ts`, `provisioning.ts`, `user-import/user-import.service.ts` (the team memberships of an uploaded user) |
 | `identity` | directory: `FeedbackVersion` (the archive history line) | `user-import/user-import.service.ts`, through the plain function `archiveUserInTransaction` in `directory/user-archive-write.ts` (the code and its tests stay in `directory`; ADR-0018) |
 
-**End-to-end specs live in two places.** `apps/api/test/` holds 41 `*.e2e-spec.ts` files and 30 more sit next to their code under `apps/api/src/modules/`. `vitest.config.e2e.ts` runs all of them (`**/*.e2e-spec.ts`).
-
 **File naming in `apps/web` is mixed.** Component files (`.tsx`) are PascalCase in some features and kebab-case in others, sometimes inside one feature (PascalCase / kebab-case counts per feature: `course-roadmap` 21 / 0, `reports` 6 / 0, `assessment` 6 / 5, `directory` 3 / 15, `gamification-core` 2 / 7, `engagement` 0 / 6). Files of `apps/api` are kebab-case.
 
 **Contracts folders without types.** `packages/contracts/src/` has a `catalog` folder (the starter name of the course types) but no `course` folder, which is the name of the API module. `catalog` and `identity` each hold only an empty `export {}`.
@@ -159,6 +181,7 @@ Facts about the tree today (checked 2026-12-22), where it differs from the rules
 | `pnpm infra:up` / `pnpm infra:down` / `pnpm infra:logs` | start / stop / watch local Postgres |
 | `pnpm dev` | run web + API with auto-reload |
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm build` | the same checks CI runs |
+| `pnpm knip` · `pnpm knip --production` · `pnpm run licenses` | dead code (tests counted, then not counted) · the licence allowlist |
 | `pnpm --filter api test:e2e` | API tests that need the local database |
 | `pnpm db:validate` | check the Prisma schema |
 | `pnpm db:migrate --name <change> --create-only` | create a migration without running it (then read the SQL) |

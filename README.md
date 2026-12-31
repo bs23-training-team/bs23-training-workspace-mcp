@@ -60,12 +60,12 @@ Why it is set up this way: [ADR-0006](docs/adr/0006-hosting-on-free-plans.md). R
 ## Repository layout
 
 ```
-apps/web      Next.js frontend (src/features/<module> per module)
-apps/api      NestJS backend, the only place for business rules (src/modules/<module> per module)
+apps/web      Next.js frontend (src/features/<module> per module; all tests in test/)
+apps/api      NestJS backend, the only place for business rules (src/modules/<module> per module; all tests in test/)
 packages/     shared code (contracts)
 infra/        local Docker Compose
 scripts/      setup and CI helper scripts
-load-tests/   k6 load tests and their results
+load-tests/   k6 load test scripts (their results are in docs/test-reports/load)
 docs/         product, requirements, decisions, setup and architecture documents
 ```
 
@@ -76,11 +76,13 @@ docs/         product, requirements, decisions, setup and architecture documents
 | [PRD](docs/prd.md) | The problem, goals, scope, success metrics and release plan |
 | [SRS](docs/srs.md) | Testable requirements (functional and non-functional) and their traceability |
 | [User stories and flows](docs/user-story-flows.md) | Every user story with its status and code evidence, and a flow diagram per module |
-| [Architecture decisions](docs/adr/README.md) | Why the main design choices were made (ADR-0001 to ADR-0016) |
+| [Architecture decisions](docs/adr/README.md) | Why the main design choices were made (ADR-0001 to ADR-0018) |
 | [Setup guide](docs/setup.md) | First-time setup, daily commands, tests, troubleshooting |
 | [Environment variables](docs/environment.md) | Every variable the code reads: what it does, where it is set, whether it is required, whether it is a secret |
 | [Operations: database restore](docs/operations.md) | The snapshot before each migration and how to test a restore |
 | [Architecture](docs/architecture.md) | How the system is built and its rules |
+| [Project history](docs/project-history.md) | The team, who built what, and the milestones of this repository and of the first one |
+| [Test reports](docs/test-reports/README.md) | What each test suite covers, how to run it, where CI runs it, and the written results (tests, lint, knip, audit, load tests) |
 | [Repository structure](docs/repo-structure.md) | What every folder is for and where your code goes |
 | [Web and API integration](docs/web-api-integration.md) | How the web talks to the API and how to add a screen |
 | [Contributing](CONTRIBUTING.md) | Branches, PRs, migrations, secrets |
