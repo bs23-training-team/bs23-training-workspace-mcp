@@ -520,13 +520,20 @@ Recommended extras (not in the SRS): secret scanning and dependency audit. Both 
 
 ---
 
-## 10. Observability (later phases)
+## 10. Observability
 
 - `GET /health/live` (process up) and `GET /health/ready` (database reachable, HTTP 503 if not).
   Implemented. (A Redis check was planned for the first Redis feature; no Redis is used.)
-- Planned: structured JSON logs with request IDs and scrubbed private fields; job monitoring (queue depth,
-  failed jobs, retries, ERP/Teams sync freshness, mail status); error tracking and uptime alerts
-  (tools chosen in Phase 5).
+- **Error reports.** Implemented: the API reports its unexpected errors (no HTTP status, or 5xx) to Sentry. It is
+  on only when `SENTRY_DSN` is set, and every event is rebuilt from an allow-list of fields (route pattern instead of
+  the real address, first line of the message masked, no body, cookies, headers, query string or user). The
+  decision, the package choice (`@sentry/node` 10.60.0 with the API's own global exception filter) and what it
+  does not cover (process crashes and failed background jobs) are in [ADR-0019](adr/0019-error-reports-with-sentry.md);
+  how to turn it on and what is sent are in [apps/api/README.md](../apps/api/README.md) ("Error reports (Sentry)").
+  The code is `apps/api/src/observability/`.
+- Planned (later phases): structured JSON logs with request IDs and scrubbed private fields; job monitoring
+  (queue depth, failed jobs, retries, ERP/Teams sync freshness, mail status); alerts on the error reports and
+  uptime alerts (tools chosen in Phase 5).
 
 ---
 
@@ -572,3 +579,4 @@ Recommended extras (not in the SRS): secret scanning and dependency audit. Both 
 | 2026-12-26 | Pilot cleanup finished (PR #67). The sprint task owner and category, the sprint notices, the outbox write of the sprint module and the unused code and schema are gone; migration `20261226090000_drop_unused_schema` drops the tables, columns and enum values and deletes the cancelled lesson quiz AI tasks. The API runs the assessment sweep, the archive of departed users and the nightly streak and badge check itself (`@nestjs/schedule`); the `assessment:worker` and the CLI scripts were removed. Completing the last lesson of a module marks it `MASTERED` and awards the module XP at once, and a confirmed course final with the verdict `READY_FOR_INDUSTRY` awards the final XP at once (each once; a PM can reverse it). Kudos XP still waits for a PM. CI also runs `knip`, `knip --production` and the license check. |
 | 2026-12-26 | The 11 partial stories were finished (E11). Four XP rules now work: the daily cap on module XP (over it the event waits for a PM), the streak milestone XP (25 XP at every 5 days of a streak, once), the PM review multiplier (applied when a PM awards XP that waited) and the Monday engagement drop alert (a new "Engagement drop" notice for the PMs). Trainees see the reports a PM published, read only and printable, and a "Report published" notice tells them. The parts that could never show data were removed: the course approval filter and `Course.isApproved`, the dashboard exam counts, the sprint meeting banner (`GET /sprint/meeting`), the report PDF record route and the outbox. Migration `20261226145800_finish_partial_stories` drops the tables `Attempt`, `Response`, `QuestionSet`, `Rubric`, `IntegrityEvent`, `DsMeeting`, `ReportFile` and `OutboxEvent`, the column `Course.isApproved` and the attempt and question set columns that pointed at them, and adds the `STREAK_MILESTONE` XP source. |
 | 2026-12-31 | Final cleanup before the move to a new repository: the team and its history are in [project-history.md](project-history.md), `.github/CODEOWNERS` was removed, and the E-numbers were replaced by module names in the documents and code comments (the ADRs and the dated rows of this table keep them). |
+| 2026-12-31 | Section 10 now describes the error reports to Sentry that PR #79 added and points to [ADR-0019](adr/0019-error-reports-with-sentry.md); the other documents were brought up to date for v2.0.0 (documents only, no code change). |

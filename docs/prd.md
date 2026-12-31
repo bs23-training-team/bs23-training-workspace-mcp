@@ -4,12 +4,12 @@ Dec 31, 2026 · @ISFAK
 
 ## 1. Document control
 
-This PRD describes the MCP pilot as it runs today: `develop` at commit `7fda055` (PR #70, merged 28 December 2026).
+This PRD describes the MCP pilot as it runs today: `develop` at commit `44a2076` (PR #83, merged 31 December 2026), released as v2.0.0.
 
 | Field | Value |
 | --- | --- |
 | Product | BS23 Training Workspace, MCP pilot (repository `bs23-training-team/bs23-training-workspace-mcp`) |
-| Version | 1.3 |
+| Version | 1.4 |
 | Status | In review |
 | Author | ISFAK (DevOps and team lead) |
 | Approvers | Owner |
@@ -22,6 +22,7 @@ This PRD describes the MCP pilot as it runs today: `develop` at commit `7fda055`
 | 1.1 | 2026-12-26 | ISFAK | PR #68 and #69: leave, retake and report notices, four XP rules, published reports for trainees; meeting banner and dashboard exam counts removed; US-036 and US-037 added |
 | 1.2 | 2026-12-28 | ISFAK | PR #70: sign-in rate-limit counters kept in the database. Moved into the repository as `docs/prd.md`; the story list US-001 to US-037 moved to `docs/user-story-flows.md`, whose story IDs the SRS now traces |
 | 1.3 | 2026-12-31 | ISFAK | The hosted pilot holds real staff data (since December 2026), so every "demo data only" statement about hosted environments is replaced by that fact and by the status of each entry criterion for real data (section 12); Sentry error reports added to the API; the LICENSE decided; Redis removed from local Docker. Demo data now means only the local seed |
+| 1.4 | 2026-12-31 | ISFAK | The PRD now describes `develop` at `44a2076` (PR #83), released as v2.0.0, where version 1.3 named `7fda055` (PR #70). The story count in section 7 is corrected from 168 to 174, the count of the story rows of `docs/user-story-flows.md` (172 Implemented, 2 Disabled; 17 diagrams as before). Section 6 now names two Directory features that the code has had since PR #73 to #78 and the PRD did not list: the Central R&D details of users and the monthly user upload (ADR-0017 and ADR-0018). Also since PR #70 and not listed before: the trainee page ERP opening the tab its address names (PR #79) and the final cleanup of PR #83 (tests in `apps/api/test` and `apps/web/test`, `docs/project-history.md`, `docs/test-reports`, CODEOWNERS removed). No goal, metric or risk changed |
 
 ## 2. Summary
 
@@ -78,7 +79,7 @@ The app has two sign-in roles, `USER` (trainee) and `PM`. The AI agent acts thro
 
 - **In scope (this release):**
   - Accounts and sign-in: PM-created accounts, login, refresh, logout, password change, forgot and reset, PM reset of a trainee password.
-  - Directory: trainee and PM profiles and photos, teams, search, peers, archive and activate, profile export.
+  - Directory: trainee and PM profiles and photos, teams, search, peers, archive and activate, profile export, the Central R&D details of users, and the monthly upload of users from an .xlsx or .csv file (checked first, then saved in one step, with the missing users offered for archive).
   - Skill assessment: intake, AI question set, timed test with proctoring signals, grading, skill analysis, course suggestions, retakes.
   - Courses and learning: AI course generation, assignment, a roadmap with modules unlocked in order, lesson completion, course final assessment.
   - Daily sprint: tasks, carry forward, on-time submission, the PM DS sheet and its Excel export, sprint reports.
@@ -100,7 +101,7 @@ The app has two sign-in roles, `USER` (trainee) and `PM`. The AI agent acts thro
 
 ## 7. User stories and requirements
 
-The user stories live in one place: [docs/user-story-flows.md](user-story-flows.md). It lists every story with its actor, entry point, API endpoints, status and code evidence, and draws one flow diagram per module (168 stories and 17 diagrams at commit `7fda055`). The [SRS](srs.md) turns those stories into testable requirements with a MoSCoW priority (section 3.2) and traces each story to its requirements (section 4.1).
+The user stories live in one place: [docs/user-story-flows.md](user-story-flows.md). It lists every story with its actor, entry point, API endpoints, status and code evidence, and draws one flow diagram per module (174 stories and 17 diagrams at commit `44a2076`). The [SRS](srs.md) turns those stories into testable requirements with a MoSCoW priority (section 3.2) and traces each story to its requirements (section 4.1).
 
 The 37 summary stories US-001 to US-037 that this section held until version 1.1 are kept in the git history of this file.
 

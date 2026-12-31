@@ -22,6 +22,7 @@ Each file records one decision: the problem, what was decided, what else was con
 | [0016](0016-account-mail-through-brevo.md) | Account mail goes through Brevo; everything else is an in-app notice | Accepted |
 | [0017](0017-user-upload-in-two-steps.md) | A user upload is checked first and saved second, all or nothing | Accepted |
 | [0018](0018-monthly-user-upload.md) | The user upload is a monthly sync of one user type: defaults and warnings instead of required cells, and the missing users are kept or archived | Accepted |
+| [0019](0019-error-reports-with-sentry.md) | Unexpected API errors are reported to Sentry, with an allow-list of fields and no personal data | Accepted |
 
 ## Adding an ADR
 
