@@ -14,8 +14,8 @@ describe("PrivacyPage", () => {
     expect(html).toContain("Privacy notice");
   });
 
-  it("covers what is kept, who sees it, AI tasks, retention and who to ask", () => {
-    for (const heading of ["What we keep about you", "Who can see it", "AI tasks", "How long we keep it", "Questions and requests"]) {
+  it("covers what is kept, who sees it, AI tasks, error reports, retention and who to ask", () => {
+    for (const heading of ["What we keep about you", "Who can see it", "AI tasks", "Error reports", "How long we keep it", "Questions and requests"]) {
       expect(html).toContain(heading);
     }
     expect(html).toContain("The PMs of your workspace");
@@ -35,6 +35,15 @@ describe("PrivacyPage", () => {
     expect(text).toContain(
       "Work details for Central R&D users. Expertise, bill type, the date since when someone is non-billed, SBU, planned status, experience and notes, as a PM enters them. The number of days since the non-billed date is calculated when it is shown, not stored. The user can read their own.",
     );
+  });
+
+  it("lists Sentry, says what its error reports hold and that they carry no personal data", () => {
+    const text = html.replace(/<[^>]+>/g, "");
+    expect(text).toContain("Error reports");
+    expect(text).toContain("Sentry, an outside error-tracking service");
+    expect(text).toContain("the name of the route, for example /directory/users/:userId");
+    expect(text).toContain("Sentry receives no personal data: not your name, email address or user ID, no request content, no cookies or headers, and not the address you visited.");
+    expect(text).toContain("Error reports are sent only when the server has been set up for them.");
   });
 
   it("links back to sign-in and asks for no data", () => {

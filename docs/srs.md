@@ -1,6 +1,6 @@
 # BS23 MCP pilot: Software Requirements Specification (SRS)
 
-Dec 30, 2026 · @ISFAK
+Dec 31, 2026 · @ISFAK
 
 ## Front matter
 
@@ -9,7 +9,7 @@ This SRS states, as testable requirements, how the MCP pilot behaves today: `dev
 | Field | Value |
 | --- | --- |
 | System | BS23 Training Workspace, MCP pilot (repository `bs23-training-team/bs23-training-workspace-mcp`) |
-| Version | 1.9 |
+| Version | 2.0 |
 | Status | In review |
 | Author | ISFAK (E11, DevOps and team lead) |
 | Approvers | Owner |
@@ -27,6 +27,7 @@ This SRS states, as testable requirements, how the MCP pilot behaves today: `dev
 | 1.7 | 2026-12-30 | ISFAK | The screen of the user upload (Upload users on All Users): it shows the checks of FR-DIR-015 and FR-DIR-016 (summary, unknown and ignored columns, the rows and columns with problems, fixed in place, Fill all empty) and sends the rows of FR-DIR-017 (every row, one save, the answer with the users whose account email failed); no requirement text changed; the web tests were added to the "Verified by" of FR-DIR-015 to FR-DIR-017 and to DIR-18 and DIR-19 in the traceability matrix |
 | 1.8 | 2026-12-30 | ISFAK | The user upload becomes a monthly sync of one user type (the API; the screen comes in the next PR): FR-DIR-015 (an optional `userType` next to the file), FR-DIR-016 (checking: only an Employee ID, a name, an email and, for a new user who is not Central R&D, a departure date block a new row; everything else is a warning, a default or a skipped row) and FR-DIR-017 (saving: `userType`, `decision`, `archive`, and the answer with `skipped` and `archived`) changed; FR-DIR-018 (the missing users and archiving them in the same save) and FR-DIR-019 (the defaults, `autoFilledFields` and the incomplete mark that Edit user clears) added; FR-DIR-003 notes that Edit user empties the mark; DIR-18 and DIR-19 changed and DIR-20 added to the traceability matrix; the 173 user stories became 174; ADR-0018 records the decisions |
 | 1.9 | 2026-12-30 | ISFAK | The screen of the monthly user upload and the Incomplete mark (web only: no API, contract or schema change). Sentences about the screen were added to FR-DIR-015 (the user type is chosen before the file and sent with it), FR-DIR-016 (the four sections, red and yellow cells, Add or Skip, 50 rows at a time), FR-DIR-017 (what the screen sends, when Save is disabled, how a 400 and the result are shown), FR-DIR-018 (Keep or Archive, the reason and the prefilled note) and FR-DIR-019 (the Incomplete badge, the profile note and the amber fields of Edit user); the web tests were added to the "Verified by" of FR-DIR-018 and FR-DIR-019 and to DIR-01 to DIR-03 and DIR-18 to DIR-20 in the traceability matrix; no requirement of the API changed |
+| 2.0 | 2026-12-31 | ISFAK | Error reports of the API (Sentry): NFR-OBS-001 added (on only when `SENTRY_DSN` is set; only unexpected 5xx errors; no request body, cookies, headers, query string, user or real address). The privacy page lists Sentry. Also in this release, with no requirement text changed: the user upload names an archive refusal with a code (FR-DIR-017), refuses an .xlsx that unpacks to more than 50 MB or 1,000 entries (FR-DIR-015) and the trainee's leave notice opens the leave part of the page |
 
 ## 1. Introduction
 
@@ -345,6 +346,7 @@ Targets marked “proposed” need the Owner’s approval; the measured value to
 | NFR-SEC-001 | Security | The API shall send helmet headers with a content security policy of `default-src 'none'` and `frame-ancestors 'none'`. | `configure-app.spec.ts` |
 | NFR-SEC-002 | Security | CI shall fail on a committed secret (gitleaks) and on a high or critical dependency advisory (`pnpm audit`). | CI jobs “Secret scan” and “Dependency audit” |
 | NFR-SEC-003 | Security | Logs shall carry account ids, never passwords, tokens or email bodies. | Code review |
+| NFR-OBS-001 | Observability | When `SENTRY_DSN` is set, the API shall send an error report to Sentry only for an unexpected error (a 5xx or an error that is not an HTTP error; never a 4xx), and the report shall hold no request body, cookies, headers, query string, user, breadcrumbs or real address (the route pattern, for example `/directory/users/:userId`, is sent instead) and only the first line of the error message with email addresses, user IDs and tokens masked. When `SENTRY_DSN` is not set, nothing shall be sent. | `error-reporting.spec.ts`, `error-reporting.privacy.spec.ts`, `module-filters.spec.ts` |
 | NFR-REL-001 | Reliability | `/health/ready` shall answer 503 when the database is unreachable. | `health.controller.spec.ts` |
 | NFR-REL-002 | Reliability | Before a migration reaches production, a Neon snapshot or restore point shall exist. | Release checklist |
 | NFR-AVL-001 | Availability | The API shall be kept awake by an external ping of `/health/live`; a sleeping instance shall wake on the next request. | cron-job.org history |

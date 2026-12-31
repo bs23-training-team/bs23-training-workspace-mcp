@@ -23,8 +23,8 @@ const PREVIEW = {
     { userId: "BS3002", name: "Test Missing Two", email: "test.missing2@example.com", billType: "Billed", sbu: "SBU 1", nonBilledSince: "2026-11-01" },
   ],
 };
-const rejection = (status: number, message: string, rows?: unknown) => {
-  const error = new ApiError(message, status);
+const rejection = (status: number, message: string, rows?: unknown, code?: string) => {
+  const error = new ApiError(message, status, code);
   if (rows !== undefined) error.rows = rows;
   return error;
 };
@@ -79,12 +79,22 @@ describe("saveUserImport (the call)", () => {
   it("a 409, a 400 with no rows and a network failure carry the status and the message, no rows", async () => {
     request.mockRejectedValueOnce(rejection(409, "Row 3: Email is already used by another account. The data changed while saving, so nothing was saved. Check the file again."));
     expect(await saveUserImport(body)).toEqual({ ok: false, error: "Row 3: Email is already used by another account. The data changed while saving, so nothing was saved. Check the file again.", status: 409 });
-    request.mockRejectedValueOnce(rejection(400, "BS3001 is in the file, so it cannot be archived."));
-    expect(await saveUserImport(body)).toEqual({ ok: false, error: "BS3001 is in the file, so it cannot be archived.", status: 400 });
+    request.mockRejectedValueOnce(rejection(400, "rows must contain at least 1 elements"));
+    expect(await saveUserImport(body)).toEqual({ ok: false, error: "rows must contain at least 1 elements", status: 400 });
     request.mockRejectedValueOnce(new ApiError("Cannot reach the server. Is the API running?", 0));
     expect(await saveUserImport(body)).toEqual({ ok: false, error: "Cannot reach the server. Is the API running?", status: 0 });
     request.mockRejectedValueOnce(new Error("boom"));
     expect(await saveUserImport(body)).toEqual({ ok: false, error: "Something went wrong. Try again." });
+  });
+
+  it("the code of an archive-target 400 reaches the caller next to the message and the status, and no code is invented for other errors", async () => {
+    request.mockRejectedValueOnce(rejection(400, "BS3001 is in the file, so it cannot be archived.", undefined, "IMPORT_ARCHIVE_TARGET"));
+    const refused = await saveUserImport(body);
+    expect(refused).toEqual({ ok: false, error: "BS3001 is in the file, so it cannot be archived.", status: 400, code: "IMPORT_ARCHIVE_TARGET" });
+    request.mockRejectedValueOnce(rejection(409, "The data changed while saving.", undefined, "SOME_OTHER_CODE"));
+    expect(await saveUserImport(body)).toEqual({ ok: false, error: "The data changed while saving.", status: 409, code: "SOME_OTHER_CODE" });
+    request.mockRejectedValueOnce(rejection(400, "Choose a reason."));
+    expect(await saveUserImport(body)).not.toHaveProperty("code");
   });
 
   it("rows of a 400 that do not have the expected shape are not trusted", async () => {
@@ -190,7 +200,7 @@ describe("saving (what the dialog does with the answer)", () => {
 
   it("a 400 about an archive target keeps the check step, with its message for the section 'Not in this file'", async () => {
     const draft = setMissingChoice(await checked(), "BS3001", "archive");
-    request.mockRejectedValueOnce(rejection(400, "BS3001 is in the file, so it cannot be archived."));
+    request.mockRejectedValueOnce(rejection(400, "BS3001 is in the file, so it cannot be archived.", undefined, "IMPORT_ARCHIVE_TARGET"));
     const stage = await saveRows(draft);
     expect(stage).toMatchObject({ step: "check", saving: false, notice: "" });
     if (stage.step !== "check") throw new Error("not the check step");
@@ -199,13 +209,25 @@ describe("saving (what the dialog does with the answer)", () => {
     expect(stage.draft.missing.find((u) => u.userId === "BS3001")!.choice).toBe("archive");
   });
 
-  it("a 400 without rows that is not about the archive, or when nobody is archived, is a failure", async () => {
+  it("a 400 without rows and without the archive-target code is a failure, whatever its words say", async () => {
     const withArchive = setMissingChoice(await checked(), "BS3001", "archive");
     request.mockRejectedValueOnce(rejection(400, "rows must contain at least 1 elements"));
     expect(await saveRows(withArchive)).toEqual({ step: "failed", message: "rows must contain at least 1 elements" });
+    // The words of an archive message are not enough: only the code of the API says "an archive target was refused".
+    request.mockRejectedValueOnce(rejection(400, "Choose a reason."));
+    expect(await saveRows(withArchive)).toEqual({ step: "failed", message: "Choose a reason." });
+    request.mockRejectedValueOnce(rejection(400, "BS3001 is in the file, so it cannot be archived."));
+    expect(await saveRows(withArchive)).toEqual({ step: "failed", message: "BS3001 is in the file, so it cannot be archived." });
     const keep = await checked();
     request.mockRejectedValueOnce(rejection(400, "Choose a reason."));
     expect(await saveRows(keep)).toEqual({ step: "failed", message: "Choose a reason." });
+  });
+
+  it("the archive-target code is read as it is, also when the PM chose nobody to archive", async () => {
+    const keep = await checked();
+    request.mockRejectedValueOnce(rejection(400, "BS3001 is in the file, so it cannot be archived.", undefined, "IMPORT_ARCHIVE_TARGET"));
+    const stage = await saveRows(keep);
+    expect(stage).toMatchObject({ step: "check" });
   });
 
   it("a 409 or any other error shows the API's message and asks for the file again", async () => {

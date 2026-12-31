@@ -6,6 +6,7 @@ import {
   type ExceptionFilter,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { reportUnexpectedError, requestOfHost } from '../../../observability/error-reporting.js';
 import { SprintError, type SprintErrorCode } from '../errors.js';
 
 /**
@@ -43,6 +44,7 @@ export class SprintErrorFilter implements ExceptionFilter {
   catch(error: SprintError, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
     const status = STATUS[error.code] ?? STATUS.INTERNAL;
+    if (status === STATUS.INTERNAL) reportUnexpectedError(error, requestOfHost(host));
     const body: { error: { code: string; message: string; details?: Record<string, unknown> } } = {
       error: {
         code: status === STATUS.INTERNAL ? 'INTERNAL' : error.code,
@@ -96,6 +98,8 @@ export class SprintValidationFilter implements ExceptionFilter {
     // so a 403 from E01's role guard is not turned into a 422.
     const isValidationFailure = error.getStatus() === 400;
     const status = isValidationFailure ? 422 : error.getStatus();
+    // Only a 5xx is sent (the helper skips every other status), so a validation failure or a 403 never reaches the error reports.
+    reportUnexpectedError(error, requestOfHost(host));
 
     response.status(status).json({
       error: {
@@ -148,6 +152,7 @@ export class SprintUnexpectedErrorFilter implements ExceptionFilter {
     const response = host.switchToHttp().getResponse<Response>();
     // The cause stays in the server's log, never in the answer.
     this.logger.error('sprint: an unexpected error reached the HTTP layer', error);
+    reportUnexpectedError(error, requestOfHost(host));
     response.status(500).json({
       error: {
         code: 'INTERNAL',

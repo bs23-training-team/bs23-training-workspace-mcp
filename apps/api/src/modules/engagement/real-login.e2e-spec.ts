@@ -6,6 +6,7 @@ import request from 'supertest';
 import { validateEnv } from '../../config/env.validation.js';
 import { PrismaModule } from '../../prisma/prisma.module.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { useTestDatabase } from '../growth-core/testing/test-db.js';
 import { ensureTestJwtSecrets } from '../growth-core/testing/test-env.js';
 import { parseDay } from '../growth-core/time/org-time.js';
 import { EngagementModule } from './engagement.module.js';
@@ -14,7 +15,7 @@ import { configureApp } from '../../config/configure-app.js';
 // The engagement routes with E01's REAL login and guard (nothing replaced): a trainee and a PM log in with a
 // password and the access token they get is what lets them call our routes. This is the check that engagement
 // understands the req.user that E01's JwtAuthGuard really sets ({ sub, sid, workspaceId, role }).
-// Needs the local database. Run: pnpm --filter api test:e2e
+// Needs the local test database. Run: TEST_DATABASE_URL=... E2E_CONFIRM_TEST_DB=yes pnpm --filter api test:e2e
 // Own temporary workspace with its own PMs, trainees, credentials and sessions, removed afterwards.
 
 ensureTestJwtSecrets(); // growth-core imports E01's IdentityModule, which needs JWT secrets to start
@@ -25,7 +26,11 @@ function hashPassword(password: string): string {
   return `${salt}:${scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex')}`;
 }
 
-describe('engagement HTTP routes with the real login (database, E01 guard)', () => {
+// Runs only on the test database: TEST_DATABASE_URL and E2E_CONFIRM_TEST_DB=yes (see docs/setup.md). Skipped without them.
+const testDatabaseUrl = useTestDatabase();
+const suite = testDatabaseUrl ? describe : describe.skip;
+
+suite('engagement HTTP routes with the real login (database, E01 guard)', () => {
   // E01 upper-cases a trainee id when it logs in, so the ids here are upper case.
   const tag = randomUUID().slice(0, 6).toUpperCase();
   const PM = `TERPM${tag}`;
@@ -53,6 +58,8 @@ describe('engagement HTTP routes with the real login (database, E01 guard)', () 
     configureApp(app);
     await app.init();
     prisma = moduleRef.get(PrismaService);
+    const [{ name: databaseName }] = await prisma.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
+    expect(databaseName, 'this spec must run on the test database').toMatch(/test/i);
     workspaceId = (await prisma.workspace.create({ data: { name: 'Engagement real login test', slug: `t-erlogin-${tag}` } })).id;
     await prisma.xpRule.create({ data: { workspaceId } });
     await prisma.pm.create({ data: { pmId: PM, workspaceId, email: pmEmail, name: `PM ${PM}`, emailVerified: true } });

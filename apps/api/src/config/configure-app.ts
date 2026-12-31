@@ -4,6 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createRequire } from 'node:module';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
+import { ErrorReportingFilter } from '../observability/error-reporting.filter.js';
 
 // `express` is not a dependency of the API itself (Nest brings it), so it is read from the package that depends on it: the same
 // parser Nest uses, with a limit of our own for one route.
@@ -62,6 +63,8 @@ export function configureApp(app: INestApplication, options: { trustProxy?: stri
   );
   (app.getHttpAdapter().getInstance() as { disable(name: string): void }).disable('x-powered-by');
   app.useGlobalPipes(new AppValidationPipe());
+  // Reports an unexpected (5xx) error when SENTRY_DSN is set, then answers as Nest always did. Nothing changes without a DSN.
+  app.useGlobalFilters(new ErrorReportingFilter(app.getHttpAdapter()));
   // The user upload sends the corrected rows of a file of up to 5 MB, so that ONE route (POST /auth/accounts/imports) reads a bigger JSON body.
   // This parser comes before the one below: once it has read a body, the other leaves it alone. Every other route keeps the default limit.
   const importJson = json({ limit: USER_IMPORT_MAX_BYTES });

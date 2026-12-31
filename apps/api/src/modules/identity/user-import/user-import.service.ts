@@ -7,6 +7,7 @@ import {
     type UserImportSaveRequest,
     type UserImportSaveResponse,
     type UserImportSummary,
+    USER_IMPORT_ARCHIVE_TARGET_CODE,
 } from '@bs23/contracts';
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -43,6 +44,10 @@ const HASH_PARALLEL = 8;
 /** One upload may hold thousands of rows, so the save may take longer than the default 5 seconds of a transaction. */
 const TRANSACTION_TIMEOUT_MS = 120_000;
 const TRANSACTION_MAX_WAIT_MS = 10_000;
+
+/** 400 for an archive target the save refuses. The `code` lets the screen recognise it without reading the words. */
+const refusedArchiveTarget = (message: string): BadRequestException =>
+    new BadRequestException({ statusCode: 400, error: 'Bad Request', message, code: USER_IMPORT_ARCHIVE_TARGET_CODE });
 
 const chunks = <T>(items: readonly T[], size = CHUNK): T[][] => {
     const parts: T[][] = [];
@@ -170,7 +175,7 @@ export class UserImportService {
     private async refuseArchiveTargets(db: Db, workspaceId: string, userType: UserResource, userIds: readonly string[], rows: readonly { userId?: string | null }[]): Promise<void> {
         const inFile = new Set(rows.map((row) => idOf(row.userId)).filter(Boolean));
         for (const userId of userIds) {
-            if (inFile.has(userId)) throw new BadRequestException(`${userId} is in the file, so it cannot be archived.`);
+            if (inFile.has(userId)) throw refusedArchiveTarget(`${userId} is in the file, so it cannot be archived.`);
         }
         const active = new Set<string>();
         for (const part of chunks(userIds)) {
@@ -178,7 +183,7 @@ export class UserImportService {
             for (const user of found) active.add(user.userId);
         }
         for (const userId of userIds) {
-            if (!active.has(userId)) throw new BadRequestException(`${userId} is not an active ${RESOURCE_LABEL[userType]} user of this workspace, so it cannot be archived.`);
+            if (!active.has(userId)) throw refusedArchiveTarget(`${userId} is not an active ${RESOURCE_LABEL[userType]} user of this workspace, so it cannot be archived.`);
         }
     }
 

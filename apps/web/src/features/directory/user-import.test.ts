@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UserImportColumns, UserImportError, UserImportMissingUser, UserImportMonthlyPreviewResponse, UserImportPreviewResponse, UserImportPreviewRow, UserImportRowResult, UserImportValues, UserResource } from "@bs23/contracts";
+import type { UserImportColumns, UserImportError, UserImportMissingUser, UserImportMonthlyPreviewResponse, UserImportPreviewRow, UserImportValues, UserResource } from "@bs23/contracts";
 import {
   applyRejection,
   archiveIds,
@@ -20,7 +20,6 @@ import {
   FILE_WRONG_TYPE,
   hasIssue,
   isAdded,
-  isArchiveMessage,
   isDefaulted,
   isRed,
   isSaving,
@@ -462,13 +461,6 @@ describe("the users who are not in the file", () => {
     expect(setAllMissing(refused, "keep").archiveError).toBe("");
   });
 
-  it("knows an archive message from another 400", () => {
-    for (const message of ["BS3001 is in the file, so it cannot be archived.", "BS3009 is not an active Central RND user of this workspace, so it cannot be archived.", "Choose a reason.", "Write a note: why is this user archived?", "Choose the user type of the file before archiving users."]) {
-      expect(isArchiveMessage(message)).toBe(true);
-    }
-    expect(isArchiveMessage("rows must contain at least 1 elements")).toBe(false);
-    expect(isArchiveMessage("Cannot reach the server. Is the API running?")).toBe(false);
-  });
 });
 
 describe("Fill all empty", () => {
@@ -700,14 +692,13 @@ describe("the steps", () => {
   });
 });
 
-describe("an answer without the fields ADR-0018 added", () => {
-  // The answer the screen of PR #76 read: create and update rows only, no warnings, no defaults, no list of missing users.
-  const oldRow: UserImportRowResult = { rowNumber: 2, action: "create", values: values(), errors: [{ field: "name", message: "Name is required." }] };
-  const oldAnswer: UserImportPreviewResponse = { columns: NO_COLUMNS, rows: [oldRow, { ...oldRow, rowNumber: 3, action: "update", errors: [], current: values() }], summary: { total: 2, create: 1, update: 1, withErrors: 1 } };
+describe("an answer without the optional fields", () => {
+  // The optional fields can be missing: no warnings, no defaults, no list of missing users.
+  const bare: UserImportPreviewRow = { rowNumber: 2, action: "create", values: values(), errors: [{ field: "name", message: "Name is required." }] };
+  const answer: UserImportMonthlyPreviewResponse = { columns: NO_COLUMNS, rows: [bare, { ...bare, rowNumber: 3, action: "update", errors: [], current: values() }], summary: { total: 2, create: 1, update: 1, withErrors: 1 } };
 
-  it("is still a valid answer of the monthly preview, and gives a draft with no warning, no default and nobody missing", () => {
-    const monthly: UserImportMonthlyPreviewResponse = oldAnswer; // the rows only widen: "skip" is one more action
-    const d = draftOf(monthly, "TRAINEE", UPLOADED);
+  it("gives a draft with no warning, no default and nobody missing", () => {
+    const d = draftOf(answer, "TRAINEE", UPLOADED);
     expect(d.rows.map((r) => r.action)).toEqual(["create", "update"]);
     expect(d.rows.every((r) => r.autoFilled.length === 0 && Object.keys(r.warnings).length === 0)).toBe(true);
     expect(d.missing).toEqual([]);

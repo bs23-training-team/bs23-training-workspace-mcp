@@ -617,6 +617,8 @@ describe('save: archive the users missing from the file', () => {
         const error = await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: [...file(), NEW_ROW(9)], archive: archive(ids) }).catch((e: unknown) => e);
         expect(error).toBeInstanceOf(BadRequestException);
         expect((error as Error).message).toBe(message);
+        // The answer names the refusal in a field, so the screen does not have to read the words.
+        expect((error as BadRequestException).getResponse()).toMatchObject({ statusCode: 400, message, code: 'IMPORT_ARCHIVE_TARGET' });
         expect(db.prisma.$transaction).not.toHaveBeenCalled();
         expect(db.committed).toEqual([]);
         expect(send).not.toHaveBeenCalled();
@@ -627,6 +629,8 @@ describe('save: archive the users missing from the file', () => {
         const { service } = build(db);
         const noType = await service.save(ACTOR, { rows: file(), archive: archive(['BS3002']) }).catch((e: unknown) => e);
         expect((noType as Error).message).toBe('Choose the user type of the file before archiving users.');
+        // Only a refused archive target carries the code; a missing type, reason or note is a plain 400.
+        expect((noType as BadRequestException).getResponse()).not.toHaveProperty('code');
         const noNote = await service.save(ACTOR, { userType: 'CENTRAL_RND', rows: file(), archive: archive(['BS3002'], { note: '  ' }) }).catch((e: unknown) => e);
         expect(noNote).toBeInstanceOf(BadRequestException);
         expect((noNote as Error).message).toBe('Write a note: why is this user archived?');

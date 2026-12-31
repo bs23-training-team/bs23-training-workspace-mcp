@@ -133,12 +133,16 @@ export class PolicyService {
       throw error;
     }
 
-    // The version number is max + 1 inside one transaction; the unique (workspaceId, version) index
-    // makes two uploads at the same moment retry instead of sharing a number.
+    // The version number is max + 1 inside one transaction. Uploads of one workspace take turns on an advisory
+    // lock, so the numbers they read never overlap and every upload of a burst succeeds. Without the lock four
+    // uploads at the same moment all read the same maximum, and with three retries the fourth always lost and
+    // surfaced as a 500. The unique (workspaceId, version) index stays as the last guard: if it still fires after
+    // the retries, the PM gets a 409 and can upload again.
     let row: SummaryRow | undefined;
     for (let attempt = 0; attempt < 3 && !row; attempt++) {
       try {
         row = await this.prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`policy-version:${actor.workspaceId}`}))`;
           const last = await tx.policyVersion.aggregate({ where: { workspaceId: actor.workspaceId }, _max: { version: true } });
           return tx.policyVersion.create({
             data: {
@@ -157,7 +161,10 @@ export class PolicyService {
           });
         });
       } catch (error) {
-        if (!isUniqueViolation(error) || attempt === 2) throw error;
+        if (!isUniqueViolation(error)) throw error;
+        if (attempt === 2) {
+          throw fail(ConflictException, 'UPLOAD_CONFLICT', 'Other uploads were saved at the same moment, so this one could not get a version number. Upload the file again.');
+        }
       }
     }
     if (!row) throw new InternalServerErrorException('The draft could not be saved.');

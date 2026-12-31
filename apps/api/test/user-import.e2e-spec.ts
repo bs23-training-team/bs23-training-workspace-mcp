@@ -30,6 +30,7 @@ import { hashPassword, verifyPassword } from '../src/modules/identity/password.j
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearAuthRateLimits, uniqueClientIp } from './support/auth-rate-limit-fixture.js';
+import { makeZip } from './support/make-zip.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (url && (!/test/i.test(new URL(url).pathname) || process.env.E2E_CONFIRM_TEST_DB !== 'yes')) {
@@ -324,6 +325,18 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       const big = await call('post', '/auth/accounts/imports/preview', pm).attach('file', Buffer.alloc(5 * 1024 * 1024 + 1024, 0x61), 'users.csv').expect(413);
       expect(big.body.message).toBe('The file is larger than 5 MB.');
     });
+
+    it('refuses an .xlsx that unpacks to more than 50 MB or has more than 1,000 parts (400), and reads a corrupt zip as a wrong file', async () => {
+      const refuse = (file: Buffer) => call('post', '/auth/accounts/imports/preview', pm).attach('file', file, 'users.xlsx').expect(400);
+      const tooBig = makeZip([{ name: 'xl/worksheets/sheet1.xml', data: Buffer.from('x'), declaredSize: 50 * 1024 * 1024 + 1 }]);
+      expect((await refuse(tooBig)).body.message).toBe('The file is too large when unpacked. Split it into smaller files.');
+      const tooMany = makeZip(Array.from({ length: 1001 }, (_, i) => ({ name: `part-${i}.xml`, data: Buffer.from('x') })));
+      expect((await refuse(tooMany)).body.message).toBe('The file is too large when unpacked. Split it into smaller files.');
+      const real = await xlsx([['Employee ID'], ['BS1001']]);
+      expect((await refuse(real.subarray(0, real.length - 40))).body.message).toBe('Upload an .xlsx or .csv file.');
+      const fine = await preview(real, 'users.xlsx');
+      expect(fine.summary.total).toBe(1);
+    });
   });
 
   describe('save', () => {
@@ -610,6 +623,8 @@ describe.skipIf(!url)('The user upload over HTTP against PostgreSQL', () => {
       for (const [name, body, message] of cases) {
         const res = await call('post', '/auth/accounts/imports', pm).send({ rows, ...body });
         expect([name, res.status, res.body.message]).toEqual([name, 400, message]);
+        // An archive target the save refuses has a code of its own; the other refusals do not.
+        expect([name, res.body.code]).toEqual([name, message.endsWith('cannot be archived.') ? 'IMPORT_ARCHIVE_TARGET' : undefined]);
       }
       expect(await counts()).toEqual(before);
       expect((await prisma.user.findUniqueOrThrow({ where: { userId: C } })).archivedAt).toBeNull();

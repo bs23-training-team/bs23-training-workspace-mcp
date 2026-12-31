@@ -91,7 +91,9 @@ suite('policy against real PostgreSQL', () => {
   });
 
   it('publishes that race each other never leave two ACTIVE versions', async () => {
-    const drafts = await Promise.all([upload(), upload(), upload(), upload()]);
+    // The drafts are made one after another: this test is about racing publishes only. Racing uploads have their own test below.
+    const drafts: Awaited<ReturnType<typeof upload>>[] = [];
+    for (let i = 0; i < 4; i++) drafts.push(await upload());
     const results = await Promise.allSettled(drafts.map((d) => service.publishDraft(actor, d.id)));
     for (const r of results) {
       if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(ConflictException);
@@ -105,6 +107,15 @@ suite('policy against real PostgreSQL', () => {
     const numbers = drafts.filter((d) => d.status === 'fulfilled').map((d) => (d as PromiseFulfilledResult<{ version: number }>).value.version);
     expect(new Set(numbers).size).toBe(numbers.length);
     expect(numbers.length).toBeGreaterThan(0);
+  });
+
+  it('every upload of a burst succeeds and gets its own version number', async () => {
+    // Eight uploads at the same moment: the advisory lock makes them take turns, so none of them meets the unique key.
+    const results = await Promise.allSettled(Array.from({ length: 8 }, () => upload()));
+    expect(results.filter((r) => r.status === 'rejected')).toEqual([]);
+    const numbers = results.map((r) => (r as PromiseFulfilledResult<{ version: number }>).value.version);
+    expect(new Set(numbers).size).toBe(8);
+    expect(Math.max(...numbers) - Math.min(...numbers)).toBe(7);
   });
 
   it('activate rolls back to an archived version and keeps exactly one ACTIVE', async () => {

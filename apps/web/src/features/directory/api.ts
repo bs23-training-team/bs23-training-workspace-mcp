@@ -241,9 +241,10 @@ export interface RejectedImportRow {
 
 /**
  * A failed result. A 400 of the save also carries the rows the API refused (`rows`); any failure of the API carries its `status`
- * (a 400 without rows is how the API refuses an archive target; a network failure has no status).
+ * and, when the API names it, its `code` (the 400 that refuses an archive target has the code IMPORT_ARCHIVE_TARGET and no rows;
+ * a network failure has no status).
  */
-export type ImportResult<T> = { ok: true; data?: T } | { ok: false; error: string; status?: number; rows?: RejectedImportRow[] };
+export type ImportResult<T> = { ok: true; data?: T } | { ok: false; error: string; status?: number; code?: string; rows?: RejectedImportRow[] };
 
 /** The `rows` of an error answer, kept only when every entry has the shape the screen reads. */
 function rejectedRows(value: unknown): RejectedImportRow[] | undefined {
@@ -272,7 +273,7 @@ export function previewUserImport(file: File, userType: UserResource): Promise<R
 /**
  * Step 2 of the user upload (POST /auth/accounts/imports): sends ALL rows (each new user with its decision), the user type of the file
  * and the users to archive. The API checks them again and saves all or none. A 400 comes back with `rows`, the rows that still have a
- * problem, so the screen can mark them again; a 400 without rows names an archive problem. There is no password in the answer.
+ * problem, so the screen can mark them again; a 400 with the code IMPORT_ARCHIVE_TARGET refuses an archive target. There is no password in the answer.
  */
 export async function saveUserImport(body: UserImportSaveRequest): Promise<ImportResult<UserImportSaveResponse>> {
   try {
@@ -280,6 +281,7 @@ export async function saveUserImport(body: UserImportSaveRequest): Promise<Impor
   } catch (e) {
     if (!(e instanceof ApiError)) return fail("Something went wrong. Try again.");
     const refused = e.status === 400 ? rejectedRows(e.rows) : undefined;
-    return refused ? { ok: false, error: e.message, status: e.status, rows: refused } : { ok: false, error: e.message, status: e.status };
+    const failure = { ok: false as const, error: e.message, status: e.status, ...(e.code ? { code: e.code } : {}) };
+    return refused ? { ...failure, rows: refused } : failure;
   }
 }
