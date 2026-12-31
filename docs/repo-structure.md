@@ -118,7 +118,7 @@ bs23-training-workspace-mcp/
 │   ├── srs.md                     ← testable requirements and the traceability matrix
 │   ├── user-story-flows.md        ← every user story: screen, API route, status
 │   ├── architecture.md            ← architecture decisions and why they were made
-│   ├── adr/                       ← one file per decision (ADR-0001 to ADR-0018)
+│   ├── adr/                       ← one file per decision (ADR-0001 to ADR-0019)
 │   ├── repo-structure.md          ← this file
 │   ├── project-history.md         ← the team, who built what, the milestones of both repositories
 │   ├── setup.md                   ← first-time setup on Mac / Windows (Git Bash) / Linux

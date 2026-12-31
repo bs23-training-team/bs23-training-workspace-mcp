@@ -4,16 +4,16 @@ Dec 31, 2026 · @ISFAK
 
 ## Front matter
 
-This SRS states, as testable requirements, how the MCP pilot behaves today: `develop` at commit `b5ca6e7` (the merge of PR #77, the monthly user upload API) together with the PR that adds the monthly upload screen and the Incomplete mark. It follows ISO/IEC/IEEE 29148:2018 and turns the user stories in [docs/user-story-flows.md](user-story-flows.md) and the goals of the [PRD](prd.md) into requirements.
+This SRS states, as testable requirements, how the MCP pilot behaves today: `develop` at commit `44a2076` (PR #83), released as v2.0.0. It follows ISO/IEC/IEEE 29148:2018 and turns the user stories in [docs/user-story-flows.md](user-story-flows.md) and the goals of the [PRD](prd.md) into requirements.
 
 | Field | Value |
 | --- | --- |
 | System | BS23 Training Workspace, MCP pilot (repository `bs23-training-team/bs23-training-workspace-mcp`) |
-| Version | 2.1 |
+| Version | 2.2 |
 | Status | In review |
 | Author | ISFAK (DevOps and team lead) |
 | Approvers | Owner |
-| Source of truth | The code at `b5ca6e7` (PR #77) with the monthly upload screen PR; where code and an older document differ, this SRS follows the code |
+| Source of truth | The code at `44a2076` (PR #83), released as v2.0.0; where code and an older document differ, this SRS follows the code |
 
 | Version | Date | Author | Change |
 | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ This SRS states, as testable requirements, how the MCP pilot behaves today: `dev
 | 1.9 | 2026-12-30 | ISFAK | The screen of the monthly user upload and the Incomplete mark (web only: no API, contract or schema change). Sentences about the screen were added to FR-DIR-015 (the user type is chosen before the file and sent with it), FR-DIR-016 (the four sections, red and yellow cells, Add or Skip, 50 rows at a time), FR-DIR-017 (what the screen sends, when Save is disabled, how a 400 and the result are shown), FR-DIR-018 (Keep or Archive, the reason and the prefilled note) and FR-DIR-019 (the Incomplete badge, the profile note and the amber fields of Edit user); the web tests were added to the "Verified by" of FR-DIR-018 and FR-DIR-019 and to DIR-01 to DIR-03 and DIR-18 to DIR-20 in the traceability matrix; no requirement of the API changed |
 | 2.0 | 2026-12-31 | ISFAK | Error reports of the API (Sentry): NFR-OBS-001 added (on only when `SENTRY_DSN` is set; only unexpected 5xx errors; no request body, cookies, headers, query string, user or real address). The privacy page lists Sentry. Also in this release, with no requirement text changed: the user upload names an archive refusal with a code (FR-DIR-017), refuses an .xlsx that unpacks to more than 50 MB or 1,000 entries (FR-DIR-015) and the trainee's leave notice opens the leave part of the page |
 | 2.1 | 2026-12-31 | ISFAK | The hosted pilot holds real staff data (since December 2026): every statement that hosted environments hold demo data only is replaced (sections 1.2, 3.6, 5.1 and 5.2), and the open issues list the status of each entry criterion for real data. No requirement text changed. Also: the LICENSE decided, Redis removed from local Docker, the environment variables listed in `docs/environment.md`, and a restore procedure in `docs/operations.md` |
+| 2.2 | 2026-12-31 | ISFAK | The SRS now describes `develop` at `44a2076` (PR #83), released as v2.0.0. FR-ATT-001 gained one sentence: the trainee page ERP opens the part named in `?tab=` (`leave`, `erp` or `reconciliation`; the leave part when there is none), added in PR #79, and its test `erp-page.test.tsx` is named in "Verified by"; ATT-01 is traced to FR-ATT-001 as well in the traceability matrix. Every test file named in "Verified by" and in the matrix was checked against the repository after the tests moved into `apps/api/test` and `apps/web/test` (PR #83): all 145 different file names exist, and a name is a file name, so the move changed no row. No other requirement changed |
 
 ## 1. Introduction
 
@@ -212,7 +213,7 @@ The assessment module cites SRS INIT-01 to INIT-06, AI-01 to AI-05 and EXAM-01 t
 
 | ID | Requirement | Priority | Old ID | Verified by |
 | --- | --- | --- | --- | --- |
-| FR-ATT-001 | The system shall let a trainee request leave and see their own requests, and let a PM approve or decline each one (PENDING, APPROVED, DECLINED); a request sends “Leave requested” to every PM of the workspace, and a decision sends “Leave decided” with the PM’s note to the trainee, each in the same transaction. | Should |  | `leave-reconciliation.e2e-spec.ts` |
+| FR-ATT-001 | The system shall let a trainee request leave and see their own requests, and let a PM approve or decline each one (PENDING, APPROVED, DECLINED); a request sends “Leave requested” to every PM of the workspace, and a decision sends “Leave decided” with the PM’s note to the trainee, each in the same transaction. The trainee page ERP shall open the part named in the address, `?tab=leave`, `?tab=erp` or `?tab=reconciliation` (the “Leave decided” notice links to `?tab=leave`), and the leave part when the address names none or another value. | Should |  | `leave-reconciliation.e2e-spec.ts`, `erp-page.test.tsx` |
 | FR-ATT-002 | When leave of any type is approved, the system shall count its days as frozen for the streak; pending and declined leave freeze nothing. | Should | FR-GRW-35 | `prisma-calendar-source.e2e-spec.ts` |
 | FR-ATT-003 | The system shall let a trainee ask for an attendance correction and let a PM resolve it. | Should |  | `leave-reconciliation.e2e-spec.ts` |
 | FR-ATT-004 | The system shall let a PM record attendance by hand, marked as PM-entered. | Should |  | `manual-attendance.e2e-spec.ts` |
@@ -434,6 +435,7 @@ Each row names story IDs of [docs/user-story-flows.md](user-story-flows.md) and 
 | SPR-08 to SPR-10 DS sheet and export | FR-SPR-007 to FR-SPR-010 |
 | SPR-11, SPR-12 sprint reports | FR-SPR-011 |
 | ATT-01, ATT-02, ATT-12 attendance from the ERP | FR-ATT-007 |
+| ATT-01 the tab that the trainee page ERP opens | FR-ATT-001 |
 | ATT-03 day status rule | FR-ATT-006 |
 | ATT-04 attendance by hand | FR-ATT-004 |
 | ATT-05 to ATT-08 leave | FR-ATT-001, FR-ATT-002 |

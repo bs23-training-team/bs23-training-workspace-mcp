@@ -21,3 +21,7 @@ The repository is public and its own license is not chosen yet. A copyleft depen
 
 - A new dependency with another license fails CI until it is added to the list on purpose.
 - The repository itself still has no LICENSE file; choosing one is an open item.
+
+## Update (2026-12-31)
+
+The Context ("its own license is not chosen yet") and the last Consequence ("still has no LICENSE file") were true when this was recorded. They are not true any more: PR #81 added a `LICENSE` file at the root of the repository, which says that the software and its documentation are the property of Brain Station 23 PLC and all rights are reserved. The decision (production dependencies must use an allowed license) is unchanged.
