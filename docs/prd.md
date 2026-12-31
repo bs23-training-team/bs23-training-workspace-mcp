@@ -1,6 +1,6 @@
 # BS23 MCP pilot: Product Requirements Document (PRD)
 
-Dec 26, 2026 · @ISFAK
+Dec 31, 2026 · @ISFAK
 
 ## 1. Document control
 
@@ -9,11 +9,11 @@ This PRD describes the MCP pilot as it runs today: `develop` at commit `7fda055`
 | Field | Value |
 | --- | --- |
 | Product | BS23 Training Workspace, MCP pilot (repository `bs23-training-team/bs23-training-workspace-mcp`) |
-| Version | 1.2 |
+| Version | 1.3 |
 | Status | In review |
 | Author | ISFAK (E11, DevOps and team lead) |
 | Approvers | Owner |
-| Target release | Pilot running on demo data since December 2026; real-data use after the entry criteria in section 12 |
+| Target release | Hosted pilot running since December 2026 and holding real staff data since December 2026; the entry criteria for real data in section 12 are not all met (status there) |
 | Related links | [SRS](srs.md) · [User stories and flows](user-story-flows.md) · [Architecture decisions](adr/README.md) · [Architecture](architecture.md) · [Setup](setup.md) |
 
 | Version | Date | Author | Change |
@@ -21,6 +21,7 @@ This PRD describes the MCP pilot as it runs today: `develop` at commit `7fda055`
 | 1.0 | 2026-12-26 | ISFAK | First complete version, written from the code after PR #67 |
 | 1.1 | 2026-12-26 | ISFAK | PR #68 and #69: leave, retake and report notices, four XP rules, published reports for trainees; meeting banner and dashboard exam counts removed; US-036 and US-037 added |
 | 1.2 | 2026-12-28 | ISFAK | PR #70: sign-in rate-limit counters kept in the database. Moved into the repository as `docs/prd.md`; the story list US-001 to US-037 moved to `docs/user-story-flows.md`, whose story IDs the SRS now traces |
+| 1.3 | 2026-12-31 | ISFAK | The hosted pilot holds real staff data (since December 2026), so every "demo data only" statement about hosted environments is replaced by that fact and by the status of each entry criterion for real data (section 12); Sentry error reports added to the API; the LICENSE decided; Redis removed from local Docker. Demo data now means only the local seed |
 
 ## 2. Summary
 
@@ -45,7 +46,7 @@ The main BS23 Training Workspace calls a paid LLM API (OpenRouter) from the serv
 
 **Non-goals** *(things a reader might expect this pilot to do, but it will not)*
 
-- Hold real trainee data: the pilot runs on demo data only.
+- Be a demo: the hosted pilot has held real staff data since December 2026, so the entry criteria in section 12 are owed, not optional. Their status is in section 12.
 - Read attendance from the ERP or from Microsoft Teams: both integrations are not connected.
 - Replace PM judgement: PMs still confirm course finals, decide kudos XP and approve leave.
 - Run more than one API instance or serve large organisations.
@@ -90,12 +91,11 @@ The app has two sign-in roles, `USER` (trainee) and `PM`. The AI agent acts thro
 - **Out of scope:**
   - ERP attendance: the ERP client is an empty stub (v2 handover in `apps/api/src/modules/attendance/docs/erp-v2-handover.md`).
   - Microsoft Teams attendance: no Teams API; meetings come from the sprint blockers text.
-  - Real personal data: demo data only until the entry criteria in section 12 are met.
-  - Error tracking, a consent screen and a mobile app.
+  - A consent screen and a mobile app. Alerting on error reports.
 - **Later / future:**
   - Connect the ERP and Teams integrations.
-  - Review the privacy notice and add consent before real data.
-  - Error tracking and alerts, a tested database restore.
+  - Get the privacy notice reviewed by Brain Station 23 and decide consent (requested, pending).
+  - Alerts on error reports, a tested database restore (pending), the pilot's own Brevo key (pending).
   - Backfill of XP for modules and finals completed before 26 December 2026.
 
 ## 7. User stories and requirements
@@ -117,8 +117,8 @@ The 37 summary stories US-001 to US-037 that this section held until version 1.1
 Product-level expectations; the SRS states the measurable NFRs.
 
 - **Performance:** trainee and PM pages answer quickly at pilot scale. Baseline: in the local k6 run of 7 December 2026 every endpoint threshold (p99 under 500 ms) held up to 100 concurrent users; latency, not errors, failed first at 250 users. The hosted stack was not load tested.
-- **Security and privacy:** demo data only. Identity comes only from the signed-in session (HttpOnly cookies, 15-minute access token, refresh rotation with reuse detection). Sign-in, refresh and password routes are rate limited, with the counters in the database so a restart does not clear them; there is no account lockout. No LLM key on the server; MCP tokens are per PM, shown once and revocable. A draft privacy notice exists; consent and legal review are still to do.
-- **Reliability:** a free single Render instance that sleeps when idle; cron-job.org pings it to keep it awake. Render and Vercel can roll back a deploy; database migrations are one-way, so a Neon snapshot is taken before each migration. No error tracking or alerting yet.
+- **Security and privacy:** the hosted pilot has held real staff data since December 2026 (demo data is only the local seed). Identity comes only from the signed-in session (HttpOnly cookies, 15-minute access token, refresh rotation with reuse detection). Sign-in, refresh and password routes are rate limited, with the counters in the database so a restart does not clear them; there is no account lockout. No LLM key on the server; MCP tokens are per PM, shown once and revocable. A draft privacy notice exists; its review by Brain Station 23 and the decision on consent are requested and pending.
+- **Reliability:** a free single Render instance that sleeps when idle; cron-job.org pings it to keep it awake. Render and Vercel can roll back a deploy; database migrations are one-way, so a Neon snapshot is taken before each migration. Sentry error reports were added to the API (on when `SENTRY_DSN` is set on Render; no personal data is sent). There is no alerting yet, and a database restore has not been tested (see [operations](operations.md)).
 - **Scale:** pilot size, one PM workspace with a small trainee batch (exact numbers are an open question). One API instance, so in-memory MCP and AI request limits and in-process jobs are acceptable.
 - **Platforms:** web only, current desktop and mobile browsers; no page scrolls sideways at 375 px width. No native app.
 
@@ -148,17 +148,27 @@ Whether to add product analytics (screen views, funnels) is an open question.
   - PMs will run their agent often enough that AI tasks finish within one 30-minute lease. Check: the AI tasks metric in section 4.
   - The free Render instance stays awake through cron-job.org, so scheduled jobs run on time. Check: the 00:05 and 00:10 job lines in the Render logs each day.
   - The 10-minute deadline sweep keeps Neon compute within the free plan. Check: Neon Usage one day after PR #67.
-  - Demo data stands in well enough for real batches. Check: a pilot review with the Owner.
-- **Constraints:** free hosting tiers and one API instance; demo data only; one migration per PR, taken with a Neon snapshot first; the team’s 11 roles (E01 to E11) own their modules; merges only after green CI with required checks.
+  - The pilot works well enough on real staff data. Check: a pilot review with the Owner.
+- **Constraints:** free hosting tiers and one API instance; real staff data in the hosted pilot, so every migration follows ADR-0007; one migration per PR, taken with a Neon snapshot first; the team’s 11 roles (E01 to E11) own their modules; merges only after green CI with required checks.
 
 ## 12. Release plan
 
 | Phase | Audience | Entry criteria | Exit criteria | Date |
 | --- | --- | --- | --- | --- |
 | Internal build | The 11-member team, local machines | Main project copied into the pilot repository | Core flows work locally, CI green | Done, before December 2026 |
-| Hosted pilot (now) | Chosen PMs and trainees, demo data | Deploy on Render, Vercel and Neon; smoke checklist passed | Section 4 metrics measured over the pilot; no open P0 or P1 bug | Running since December 2026; end date open |
-| Real-data use | A real trainee batch | Privacy notice reviewed and consent added; production Brevo key rotated; error tracking live; a database restore tested; reset mails reach inboxes | Owner sign-off after one batch | Open |
+| Hosted pilot (now) | Chosen PMs and trainees; real staff data since December 2026 | Deploy on Render, Vercel and Neon; smoke checklist passed | Section 4 metrics measured over the pilot; no open P0 or P1 bug | Running since December 2026; end date open |
+| Real-data use | A real trainee batch | The entry criteria listed below: privacy notice reviewed by Brain Station 23 and consent decided; the pilot's own Brevo key; error tracking; a database restore tested; reset and account mails reach Microsoft 365 inboxes | Owner sign-off after one batch | Real staff data has been in the hosted pilot since December 2026, before all criteria were met; status below |
 | Adoption in the main workspace | All BS23 L&D programmes | Real-data phase exit met; decision on MCP versus the server LLM | Main workspace runs AI work over MCP | Open |
+
+**Status of the entry criteria for real data (as of 2026-12-31).** Real staff data has been in the hosted pilot since December 2026. Pending items are not done.
+
+| Entry criterion | Status |
+| --- | --- |
+| Privacy notice reviewed by Brain Station 23 and consent decided | Requested, pending. The draft notice is at `/privacy`. |
+| The pilot's own Brevo key | Pending. The pilot still shares a key with production. |
+| Error tracking | Sentry error reports added to the API (on when `SENTRY_DSN` is set on Render). Alerting is not set up. |
+| A tested database restore | Pending. The procedure is in [operations](operations.md); the last restore test is "not done yet". |
+| Reset and account mails reach Microsoft 365 inboxes | Pending. Microsoft 365 still quarantines the Brevo mails; a request to the IT admin is drafted. |
 
 - **Rollout control:** `SCHEDULED_JOBS=off` on Render stops the three background jobs; Render and Vercel can roll back a deploy; a Neon snapshot (`before-pr-67`, kept without expiry) and the 6-hour history cover the database, because migrations are one-way.
 - **Launch checklist:** the delivery pack’s runbook, smoke checklist and demo script; required CI checks green; the production readiness checklist reviewed.
@@ -173,9 +183,10 @@ Likelihood and impact are the author’s estimates.
 | The free Render instance sleeps or restarts, so scheduled jobs are missed | Medium | Medium | cron-job.org pings the API; the sweep and nightly jobs catch up on their next run | E11 |
 | Reset emails go to quarantine in Microsoft 365 | High | High | Request to the IT admin to allow the sender or fix the sender domain | E11 |
 | A one-way migration damages data | Low | High | Neon snapshot before each migration, pre-merge check SQL, one migration per PR | E11 |
-| Real personal data enters before privacy and consent are ready | Low | High | Demo data only; real-data entry criteria in section 12 | Owner |
-| Errors in production go unnoticed | Medium | Medium | Health checks and Render logs today; error tracking planned | E11 |
-| The production Brevo key is shared with the pilot | Medium | Medium | Rotate it on both APIs | E11 |
+| Real staff data is in the hosted pilot while the privacy review and the consent decision are pending | Happened (December 2026) | High | The draft privacy notice is public; its review by Brain Station 23 and the consent decision are requested and pending; entry criteria and their status in section 12; Sentry sends no personal data | Owner |
+| Errors in production go unnoticed | Medium | Medium | Health checks, Render logs and Sentry error reports (on when `SENTRY_DSN` is set on Render); no alerting yet | E11 |
+| The production Brevo key is shared with the pilot | Medium | Medium | The pilot's own Brevo key is pending; until then rotate the shared key on both APIs | E11 |
+| The hosted database cannot be restored, because no restore was ever tested | Medium | High | A Neon snapshot before each migration; the restore procedure in [operations](operations.md); the last restore test is "not done yet" | E11 |
 | An AI result is wrong or unfair | Medium | Medium | Server rules check every result; PMs confirm course finals and can Reverse XP | PM |
 
 ## 14. Open questions
@@ -189,7 +200,7 @@ Owners are proposed; “needed by” dates are for the Owner to set.
 - [ ] Who owns the product copy, and is Bangla needed? owner: Owner
 - [ ] Should the product add analytics (screen views, funnels)? owner: Owner
 - [ ] Should XP be backfilled for modules and finals finished before 26 December 2026? owner: Owner
-- [ ] Which LICENSE should the public repository use? owner: Owner
+- [x] Which LICENSE should the public repository use? Decided on 2026-12-31: all rights reserved by Brain Station 23 PLC, see `LICENSE`.
 - [ ] Who reviews the privacy notice at Brain Station 23? owner: Owner
 - [ ] When will the ERP and Teams integrations be connected, if at all? owner: Owner
 

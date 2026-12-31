@@ -94,7 +94,7 @@ bs23-training-workspace/
 │   └── contracts/                 ← @bs23/contracts: shared TypeScript types, one folder per module
 │
 ├── infra/
-│   └── docker-compose.yml         ← local Postgres 18 (port 5433) + Redis 8 (port 6379)
+│   └── docker-compose.yml         ← local Postgres 18 (port 5433)
 │
 ├── scripts/                       ← helper scripts (E11)
 │   ├── setup-local.sh             ← `pnpm setup:local`: whole local setup in one command
@@ -158,7 +158,7 @@ Facts about the tree today (checked 2026-12-22), where it differs from the rules
 | Command | What it does |
 |---|---|
 | `pnpm setup:local` | install, start Docker, apply migrations, generate the client, seed (safe to repeat) |
-| `pnpm infra:up` / `pnpm infra:down` / `pnpm infra:logs` | start / stop / watch local Postgres and Redis |
+| `pnpm infra:up` / `pnpm infra:down` / `pnpm infra:logs` | start / stop / watch local Postgres |
 | `pnpm dev` | run web + API with auto-reload |
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm build` | the same checks CI runs |
 | `pnpm --filter api test:e2e` | API tests that need the local database |

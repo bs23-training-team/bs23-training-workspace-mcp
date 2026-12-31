@@ -9,7 +9,7 @@ This SRS states, as testable requirements, how the MCP pilot behaves today: `dev
 | Field | Value |
 | --- | --- |
 | System | BS23 Training Workspace, MCP pilot (repository `bs23-training-team/bs23-training-workspace-mcp`) |
-| Version | 2.0 |
+| Version | 2.1 |
 | Status | In review |
 | Author | ISFAK (E11, DevOps and team lead) |
 | Approvers | Owner |
@@ -28,6 +28,7 @@ This SRS states, as testable requirements, how the MCP pilot behaves today: `dev
 | 1.8 | 2026-12-30 | ISFAK | The user upload becomes a monthly sync of one user type (the API; the screen comes in the next PR): FR-DIR-015 (an optional `userType` next to the file), FR-DIR-016 (checking: only an Employee ID, a name, an email and, for a new user who is not Central R&D, a departure date block a new row; everything else is a warning, a default or a skipped row) and FR-DIR-017 (saving: `userType`, `decision`, `archive`, and the answer with `skipped` and `archived`) changed; FR-DIR-018 (the missing users and archiving them in the same save) and FR-DIR-019 (the defaults, `autoFilledFields` and the incomplete mark that Edit user clears) added; FR-DIR-003 notes that Edit user empties the mark; DIR-18 and DIR-19 changed and DIR-20 added to the traceability matrix; the 173 user stories became 174; ADR-0018 records the decisions |
 | 1.9 | 2026-12-30 | ISFAK | The screen of the monthly user upload and the Incomplete mark (web only: no API, contract or schema change). Sentences about the screen were added to FR-DIR-015 (the user type is chosen before the file and sent with it), FR-DIR-016 (the four sections, red and yellow cells, Add or Skip, 50 rows at a time), FR-DIR-017 (what the screen sends, when Save is disabled, how a 400 and the result are shown), FR-DIR-018 (Keep or Archive, the reason and the prefilled note) and FR-DIR-019 (the Incomplete badge, the profile note and the amber fields of Edit user); the web tests were added to the "Verified by" of FR-DIR-018 and FR-DIR-019 and to DIR-01 to DIR-03 and DIR-18 to DIR-20 in the traceability matrix; no requirement of the API changed |
 | 2.0 | 2026-12-31 | ISFAK | Error reports of the API (Sentry): NFR-OBS-001 added (on only when `SENTRY_DSN` is set; only unexpected 5xx errors; no request body, cookies, headers, query string, user or real address). The privacy page lists Sentry. Also in this release, with no requirement text changed: the user upload names an archive refusal with a code (FR-DIR-017), refuses an .xlsx that unpacks to more than 50 MB or 1,000 entries (FR-DIR-015) and the trainee's leave notice opens the leave part of the page |
+| 2.1 | 2026-12-31 | ISFAK | The hosted pilot holds real staff data (since December 2026): every statement that hosted environments hold demo data only is replaced (sections 1.2, 3.6, 5.1 and 5.2), and the open issues list the status of each entry criterion for real data. No requirement text changed. Also: the LICENSE decided, Redis removed from local Docker, the environment variables listed in `docs/environment.md`, and a restore procedure in `docs/operations.md` |
 
 ## 1. Introduction
 
@@ -39,7 +40,7 @@ This SRS lets developers build and change the pilot, lets QA test it, and lets t
 
 The system is a web application for BS23 L&D trainee programmes: accounts and directory, skill assessment, AI-generated courses and a learning roadmap, course finals and progress checks, the daily sprint and DS sheet, attendance and leave, growth and engagement (XP, levels, badges, streaks, kudos, leaderboard, quests), notifications, the training policy, reports and dashboards. All AI work is queued as AI tasks and done by the PM’s own AI agent over the Model Context Protocol (MCP). The server holds no LLM key.
 
-Out of scope: ERP and Microsoft Teams attendance (not connected), real personal data, a consent screen, error tracking and a mobile app.
+Out of scope: ERP and Microsoft Teams attendance (not connected), a consent screen, alerting on error reports and a mobile app. The hosted pilot has held real staff data since December 2026; the entry criteria for real data are in the PRD (section 12) and their status is in 5.2.
 
 ### 1.3 Product overview
 
@@ -329,7 +330,7 @@ Targets marked “proposed” need the Owner’s approval; the measured value to
 - Identity comes only from the signed-in session (`req.user`), never from request headers or bodies.
 - One API instance: the MCP endpoint and AI question rate limits are kept in memory (the sign-in limits are in the database since PR #70) and background jobs run in the API process.
 - Hosting on free tiers: Render, Vercel and Neon.
-- Demo data only in hosted environments; no key or value copied from the main project.
+- The hosted pilot holds real staff data (since December 2026); demo data is only the local seed (`pnpm db:seed`). No key or value is copied from the main project.
 
 ### 3.7 Standards compliance
 
@@ -488,18 +489,19 @@ Each row names story IDs of [docs/user-story-flows.md](user-story-flows.md) and 
 
 - Each PM runs an MCP client (for example Claude) with their own token, often enough that tasks finish within one 30-minute lease.
 - One API instance on Render’s free plan, kept awake by cron-job.org; the web app on Vercel; PostgreSQL on Neon’s free plan (6-hour history, one snapshot).
-- Brevo sends email, Supabase stores lesson files, and Microsoft 365 must let the Brevo mails through (currently quarantined; a request to the IT admin is drafted).
-- Hosted environments hold demo data only.
+- Brevo sends email, Supabase stores lesson files, and Microsoft 365 must let the Brevo mails through (currently quarantined; a request to the IT admin is drafted). The pilot's own Brevo key is pending (it shares a key with production).
+- The hosted pilot holds real staff data (since December 2026). Demo data is only the local seed.
 
 ### 5.2 Open issues (TBD list)
 
 - [ ] Approve or change the proposed targets in 3.3 and 3.4 (NFR-USE-001, NFR-PERF-001) and WCAG 2.2 AA as the accessibility standard, owner: Owner
 - [ ] Decide when ERP (FR-ATT-007, IF-008) and Teams attendance will be connected, owner: Owner
-- [ ] Add error tracking and alerting, and a tested database restore, before real data, owner: E11
-- [ ] Review the privacy notice (FR-PRV-001) and add a consent step, owner: Owner
+- [ ] Alerting on error reports, owner: E11. Error tracking itself: Sentry error reports were added in 2.0 and are on when `SENTRY_DSN` is set on Render (NFR-OBS-001)
+- [ ] A tested database restore, owner: E11. Pending: the procedure is in `docs/operations.md` and the last restore test is "not done yet"
+- [ ] Review the privacy notice (FR-PRV-001) and decide consent, owner: Owner. Review by Brain Station 23 and the consent decision: requested, pending
 - [ ] Decide on a retention rule for archived users’ personal data, owner: Owner
 - [ ] Decide whether XP is backfilled for modules and finals finished before 26 December 2026, owner: Owner
-- [ ] Choose a LICENSE for the public repository, owner: Owner
+- [x] Choose a LICENSE for the public repository. Decided on 2026-12-31: all rights reserved by Brain Station 23 PLC, see `LICENSE`.
 
 ### 5.3 Change control
 

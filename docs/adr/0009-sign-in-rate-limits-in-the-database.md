@@ -19,7 +19,7 @@ The counters for login, refresh, password reset and account creation were kept i
 
 ## Alternatives considered
 
-- **Redis:** fast, but another service to run (the local Docker Compose starts one; no code uses it).
+- **Redis:** fast, but another service to run (the local Docker Compose started one; no code used it). Update 2026-12-31: the Redis container was removed from the local Docker Compose.
 - **HMAC with a server secret instead of a plain hash:** truly hides the IP, but E11 chose to keep the plain hash.
 - **Lock the account after repeated failures:** stronger, but anyone could lock another person out.
 
