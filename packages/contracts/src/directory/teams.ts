@@ -1,4 +1,4 @@
-// Owner: E02. Types of the Teams tab (GET/POST /directory/teams).
+// Types of the Teams tab (GET/POST /directory/teams).
 
 import type { Position } from './index.js';
 

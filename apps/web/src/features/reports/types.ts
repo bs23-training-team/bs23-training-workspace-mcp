@@ -1,5 +1,5 @@
 /**
- * Frontend types for E08 (Reports) feature.
+ * Frontend types for the reports feature.
  * Re-exports the canonical shared contracts from @bs23/contracts.
  */
 

@@ -1,5 +1,5 @@
 /**
- * Small environment helpers shared by the identity services (E01).
+ * Small environment helpers shared by the identity services.
  * Pure: they only read what they are given.
  */
 

@@ -25,9 +25,9 @@ import type { LearnerActor } from './learning.actor.js';
  * The learning roadmap of one learner: the courses they are assigned, the topics of each course
  * with their state, and the lessons of each topic with their progress.
  *
- * E05 owns `LearnerTopicState`, `LessonProgress` and `CompletionEvent`. It reads the E04 catalog
+ * Learning owns `LearnerTopicState`, `LessonProgress` and `CompletionEvent`. It reads the course catalog
  * tables (`Course`, `CourseModule`, `LessonContent`, `CourseAssignment`, `ModulePrerequisite`)
- * but never writes them: the assignment of a course is E04's job, not ours.
+ * but never writes them: the assignment of a course is the course module's job, not ours.
  */
 @Injectable()
 export class LearningService {

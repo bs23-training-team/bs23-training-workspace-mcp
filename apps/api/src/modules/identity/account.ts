@@ -1,5 +1,5 @@
 /**
- * Accounts and roles under the final v1 schema (E01).
+ * Accounts and roles under the final v1 schema.
  *
  * The schema has two login tables (ADR 0003, docs/adr/0003-login-ids-as-primary-keys.md):
  *   - `Pm`   primary key `pmId`   (e.g. "PM002")   -> login role PM
@@ -142,7 +142,7 @@ export function isUserInactive(
 
 /**
  * Why an existing account may not sign in (null = it may). Only a User can be
- * blocked. A PM is never blocked: E01 v1 has no email verification.
+ * blocked. A PM is never blocked: identity v1 has no email verification.
  */
 export type SignInBlock = 'INACTIVE' | null;
 

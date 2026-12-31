@@ -1,6 +1,6 @@
 # API module: `ai-assessment`
 
-**Owner:** E11 (Isfak) · **Web:** [apps/web/src/features/ai-assessment](../../../../web/src/features/ai-assessment)
+**Web:** [apps/web/src/features/ai-assessment](../../../../web/src/features/ai-assessment)
 
 The **Progress Check**. The AI suggests questions on what a user did in the last week or month (sprint tasks
 and assigned courses). The PM keeps the ones they want and **assigns** them. The user takes the assessment with a
@@ -63,8 +63,9 @@ ai-assessment/
 ├── final-assessment.service.ts            # the life of one assessment: assign, start, save, events, submit, close
 ├── ai-assessment.validation.ts            # request checks
 ├── ai-assessment.prompts.ts               # the AI prompts
-├── ai-use-signals.ts                      # measured signals of AI use in the answers
-└── *.spec.ts                              # unit tests
+└── ai-use-signals.ts                      # measured signals of AI use in the answers
 ```
+
+The unit tests are in `apps/api/test/unit/modules/ai-assessment/` and the report fixture in `apps/api/test/support/modules/ai-assessment/`.
 
 Shared types: `packages/contracts/src/ai-assessment`. Tables: `FinalAssessment`, `FinalAssessmentEvent`.

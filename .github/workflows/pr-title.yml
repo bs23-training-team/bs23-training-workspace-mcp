@@ -26,7 +26,7 @@ jobs:
             echo "PR title OK: $PR_TITLE"
           else
             echo "::error::PR title must look like: type(scope): short description"
-            echo "::error::Examples: feat(catalog): add course request endpoint | fix(attendance): treat missing checkout as Unknown | chore(e11): cache pnpm store"
+            echo "::error::Examples: feat(catalog): add course request endpoint | fix(attendance): treat missing checkout as Unknown | chore(ci): cache pnpm store"
             echo "::error::Allowed types: feat, fix, chore, docs, test, refactor. Edit the PR title (no new commit needed)."
             echo "Your title was: $PR_TITLE"
             exit 1

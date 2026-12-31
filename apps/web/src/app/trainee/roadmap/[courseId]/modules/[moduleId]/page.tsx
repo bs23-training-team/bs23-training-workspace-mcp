@@ -28,8 +28,8 @@ export default function TraineeModulePage() {
     );
   }
 
-  // The topic and its lessons are E04's (the roadmap renders them and the recommended videos).
-  // The learner's progress through the topic is E05's, and it lives in E05's own feature folder:
+  // The topic and its lessons are the course module's (the roadmap renders them and the recommended videos).
+  // The learner's progress through the topic is the learning module's, and it lives in the learning module's own feature folder:
   // this route only mounts it under the topic.
   return (
     <>

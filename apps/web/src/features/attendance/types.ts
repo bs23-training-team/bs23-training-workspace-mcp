@@ -1,4 +1,4 @@
-// Types of the attendance API routes (E07). They live in packages/contracts/src/attendance (shared with the API);
+// Types of the attendance API routes. They live in packages/contracts/src/attendance (shared with the API);
 // this file only re-exports them under the names the screens use, and keeps the types that are only the web's.
 
 export type {

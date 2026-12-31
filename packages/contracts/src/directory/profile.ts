@@ -1,4 +1,4 @@
-// Owner: E02. Types of the user profile (GET /directory/users/:userId).
+// Types of the user profile (GET /directory/users/:userId).
 
 import type { AutoFilledField } from './auto-filled.js';
 import type { CentralRndDetailsResponse } from './central-rnd.js';

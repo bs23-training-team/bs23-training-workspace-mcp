@@ -5,7 +5,7 @@ import type { GrowthTriggerPort } from './growth-trigger.port.js';
 import type { XpAwardInput, XpLedgerPort } from './xp-ledger.port.js';
 
 /**
- * The sprint module's ports, implemented with growth-core (E09).
+ * The sprint module's ports, implemented with growth-core.
  *
  * Growth-core's public surface is the only thing imported here (architecture.md section 3.3,
  * rule 5): this module never writes `XpEvent` itself.

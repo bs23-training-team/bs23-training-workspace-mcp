@@ -1,6 +1,6 @@
 /**
  * Account provisioning rules shared by the Add PM integration and the
- * operator script that creates the very first PM (E01).
+ * operator script that creates the very first PM.
  *
  * Plain functions with no Nest dependency, so the command-line script can use
  * them without starting the API. NOTHING here is reachable over HTTP.

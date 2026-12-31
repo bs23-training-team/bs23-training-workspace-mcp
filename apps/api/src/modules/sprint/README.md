@@ -1,8 +1,8 @@
 # API module: `sprint`
 
-**Owner:** E06 · **Requirements:** SRS SPRINT-01–03, MEET-01, QUALITY-01 · PRD US19–US21
+**Requirements:** SRS SPRINT-01–03, MEET-01, QUALITY-01 · PRD US19–US21
 
-Daily tasks, team-first sheet with seven-day week tabs, cell versions and conflicts, SonarQube/code quality. The meeting banner (`GET /sprint/meeting`) and the `DsMeeting` table were removed (E11): nothing ever wrote a meeting, so the banner never showed one. The meetings a trainee attended are still listed by `GET /attendance/meetings` (attendance module). A submitted sprint recomputes the streak through growth-core, which adds the streak milestone XP when a new milestone is reached.
+Daily tasks, team-first sheet with seven-day week tabs, cell versions and conflicts. The meeting banner (`GET /sprint/meeting`) and the `DsMeeting` table were removed: nothing ever wrote a meeting, so the banner never showed one. The meetings a trainee attended are still listed by `GET /attendance/meetings` (attendance module). A submitted sprint recomputes the streak through growth-core, which adds the streak milestone XP when a new milestone is reached.
 
 ## Suggested layout
 

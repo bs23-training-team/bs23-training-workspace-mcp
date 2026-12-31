@@ -11,7 +11,7 @@ This SRS states, as testable requirements, how the MCP pilot behaves today: `dev
 | System | BS23 Training Workspace, MCP pilot (repository `bs23-training-team/bs23-training-workspace-mcp`) |
 | Version | 2.1 |
 | Status | In review |
-| Author | ISFAK (E11, DevOps and team lead) |
+| Author | ISFAK (DevOps and team lead) |
 | Approvers | Owner |
 | Source of truth | The code at `b5ca6e7` (PR #77) with the monthly upload screen PR; where code and an older document differ, this SRS follows the code |
 
@@ -75,9 +75,9 @@ Out of scope: ERP and Microsoft Teams attendance (not connected), a consent scre
 | [PRD](prd.md) | The problem, goals, scope and success metrics |
 | [User stories and flows](user-story-flows.md) | The 174 user stories these requirements come from, with a flow diagram per module |
 | [Architecture decisions](adr/README.md) | Why the main design choices were made |
-| Delivery pack (kept by E11 as a Claude Doc, not in the repository) | Handover, runbook, smoke checklist, demo script and known limitations |
-| Production readiness checklist (kept by E11 as a Claude Doc) | The status of 62 common production problems |
-| Diff report (kept by E11 as a Claude Doc) | What changed from the main project (OpenRouter) to the pilot |
+| Delivery pack (kept by the maintainers as a Claude Doc, not in the repository) | Handover, runbook, smoke checklist, demo script and known limitations |
+| Production readiness checklist (kept by the maintainers as a Claude Doc) | The status of 62 common production problems |
+| Diff report (kept by the maintainers as a Claude Doc) | What changed from the main project (OpenRouter) to the pilot |
 | `docs/architecture.md`, `docs/setup.md`, `docs/web-api-integration.md` | Architecture rules, setup and deploy checklist, how the web calls the API |
 | `apps/api/prisma/schema/` and its README | The data model and its constraints |
 | [Model Context Protocol](https://modelcontextprotocol.io) | The protocol of the `/mcp` endpoint |
@@ -100,7 +100,7 @@ Out of scope: ERP and Microsoft Teams attendance (not connected), a consent scre
 
 ### 3.2 Functional requirements
 
-IDs use `FR-<MODULE>-001` with three digits. The “Old ID” column gives the earlier PRD or SRS ID that the code still cites, where one exists. Priority uses MoSCoW. “Verified by” names the automated test that checks the behaviour today; “Demo” means a manual check in the smoke checklist.
+IDs use `FR-<MODULE>-001` with three digits. The “Old ID” column gives the earlier PRD or SRS ID that the code still cites, where one exists. Priority uses MoSCoW. “Verified by” names the automated test that checks the behaviour today, by file name without the folder (API unit tests are in `apps/api/test/unit/modules/<module>/`, tests that need the database in `apps/api/test/e2e/`, web tests in `apps/web/test/features/<feature>/`, where the folder follows the path of the file under `src/`); “Demo” means a manual check in the smoke checklist.
 
 #### 3.2.1 Identity and access (FR-AUTH)
 
@@ -496,8 +496,8 @@ Each row names story IDs of [docs/user-story-flows.md](user-story-flows.md) and 
 
 - [ ] Approve or change the proposed targets in 3.3 and 3.4 (NFR-USE-001, NFR-PERF-001) and WCAG 2.2 AA as the accessibility standard, owner: Owner
 - [ ] Decide when ERP (FR-ATT-007, IF-008) and Teams attendance will be connected, owner: Owner
-- [ ] Alerting on error reports, owner: E11. Error tracking itself: Sentry error reports were added in 2.0 and are on when `SENTRY_DSN` is set on Render (NFR-OBS-001)
-- [ ] A tested database restore, owner: E11. Pending: the procedure is in `docs/operations.md` and the last restore test is "not done yet"
+- [ ] Alerting on error reports, owner: the maintainers. Error tracking itself: Sentry error reports were added in 2.0 and are on when `SENTRY_DSN` is set on Render (NFR-OBS-001)
+- [ ] A tested database restore, owner: the maintainers. Pending: the procedure is in `docs/operations.md` and the last restore test is "not done yet"
 - [ ] Review the privacy notice (FR-PRV-001) and decide consent, owner: Owner. Review by Brain Station 23 and the consent decision: requested, pending
 - [ ] Decide on a retention rule for archived users’ personal data, owner: Owner
 - [ ] Decide whether XP is backfilled for modules and finals finished before 26 December 2026, owner: Owner

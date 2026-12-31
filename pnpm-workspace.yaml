@@ -27,3 +27,7 @@ overrides:
   # Remove them when a prisma 7.x release ships effect >=3.22.1 and mysql2 >=3.25.0.
   effect: "^3.22.1"
   mysql2: "^3.25.0"
+  # @nestjs/cli 12.1.0 (the newest release) pins minimatch to the exact version 11.0.10, which has advisories (fixed from 11.0.25).
+  # The override stays inside the same major version and only the Nest CLI (a build tool, not in production) uses it.
+  # Remove it when a @nestjs/cli release pins minimatch >=11.0.25.
+  "@nestjs/cli>minimatch": "^11.0.31"

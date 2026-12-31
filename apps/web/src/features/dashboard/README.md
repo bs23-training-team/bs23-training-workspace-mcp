@@ -1,8 +1,6 @@
 # Web feature: `dashboard`
 
-**Owner:** E01
-
-PM and trainee dashboards. No exam figures (removed with the unused quiz tables, E11): the trainee's Assessments panel lists the final assessments and Progress Checks only.
+PM and trainee dashboards. No exam figures (removed with the unused quiz tables): the trainee's Assessments panel lists the final assessments and Progress Checks only.
 
 ## Suggested layout
 
@@ -16,9 +14,9 @@ dashboard/
 
 ## Rules
 
-- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with E01
+- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with the maintainers
   (shell owner).
 - No business rules here (permissions, scores, XP, approvals): the API decides, the UI shows.
 - Shared types come from `@bs23/contracts`; shared building blocks (buttons, tables, dialogs) from
-  `src/components/ui` (E10).
+  `src/components/ui`.
 - Never put a secret in a `NEXT_PUBLIC_*` variable.

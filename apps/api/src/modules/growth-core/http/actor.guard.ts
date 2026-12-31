@@ -20,7 +20,7 @@ const ROLES_KEY = 'gamification:roles';
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
 
 /**
- * Reads the caller from `req.user` (set by E01's JwtAuthGuard) and nothing else (architecture.md
+ * Reads the caller from `req.user` (set by the JwtAuthGuard) and nothing else (architecture.md
  * section 3.3, rule 7): 401 when there is no usable `req.user`, 403 when the route's role does not match.
  * Headers, query and body are never looked at.
  */
@@ -53,7 +53,7 @@ export const CurrentActor = createParamDecorator((_data: unknown, context: Execu
 });
 
 /**
- * Put on a controller. E01's JwtAuthGuard checks the access token and the live session and sets
+ * Put on a controller. The JwtAuthGuard checks the access token and the live session and sets
  * req.user (401 without a valid token); then ActorGuard turns req.user into the caller and checks the
  * route's role; GrowthError becomes the right HTTP status. The module that declares the controller
  * must import IdentityModule (growth-core does, and re-exports it for engagement).

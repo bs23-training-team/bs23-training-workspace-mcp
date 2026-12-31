@@ -1,6 +1,6 @@
 "use client";
 
-// Send kudos and read the kudos received, through the API (E10). Nothing here decides a rule: the API checks the
+// Send kudos and read the kudos received, through the API. Nothing here decides a rule: the API checks the
 // message, the category, the weekly limit, the cooldown and who may receive (only a user of the same type), and the panel
 // shows the API's own message when it refuses. The sender only learns that the kudos was sent: whether the exchange is
 // suspicious or the weekly cap cut the XP is not theirs to know, so this panel never says anything about XP.

@@ -16,7 +16,7 @@ export { levelFor } from './levels/level-set.js';
 // The reward core other squads CALL (sprint, learning, assessment report a fact; growth-core decides
 // the amount, the day and the key) and the streak refresh.
 export { RewardService } from './xp/reward.service.js';
-// Re-checks streaks and automatic badges. Sprint (E06) calls afterSprint once its sprint is saved;
+// Re-checks streaks and automatic badges. Sprint calls afterSprint once its sprint is saved;
 // the API scheduler calls nightly at the day change.
 export { GrowthTriggersService } from './triggers/growth-triggers.service.js';
 // The read side for screens (a user's growth, a PM's review queue): the snapshot facade (IF-07) composes it.

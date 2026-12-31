@@ -1,5 +1,5 @@
 /**
- * In-memory stand-in for PrismaService, used only by the E01 identity specs.
+ * In-memory stand-in for PrismaService, used only by the identity specs.
  *
  * It mimics the parts of the FINAL v1 schema (apps/api/prisma/schema/schema.prisma,
  * ADR 0003) that the identity module touches: Workspace, Pm, User, Credential,
@@ -107,7 +107,7 @@ const TABLES: Record<TableName, TableDef> = {
         defaults: { link: null, retakeRequestId: null, readAt: null },
         oneOwner: true,
     },
-    // E02 tables the Add Trainee workflow writes to (Membership) and reads (Team).
+    // Directory tables the Add Trainee workflow writes to (Membership) and reads (Team).
     team: {
         primaryKey: 'id',
         uuid: true,
@@ -271,7 +271,7 @@ export class FakePrisma {
         }
     }
 
-    // ----- test helpers: insert rows the way E02 / the seed would -----------
+    // ----- test helpers: insert rows the way directory / the seed would -----------
 
     addWorkspace(overrides: Row = {}): Row {
         return this.insert('workspace', { name: 'BS23 Training', slug: 'bs23', ...overrides });

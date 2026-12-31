@@ -1,6 +1,6 @@
 "use client";
 
-// Real API client for the learning feature (E05). Types come from the contract; the routes are listed in
+// Real API client for the learning feature. Types come from the contract; the routes are listed in
 // apps/api/src/modules/learning/learning.controller.ts.
 //
 // - A read throws the shared client's ApiError (see ./hooks for the loading and error states).

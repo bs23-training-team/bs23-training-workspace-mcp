@@ -1,5 +1,5 @@
 /**
- * Public export for features/reports (E08).
+ * Public export for features/reports.
  * Thin pages in src/app can import views or helpers from here.
  */
 

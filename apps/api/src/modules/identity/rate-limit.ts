@@ -5,7 +5,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 /**
- * Rate-limit policies and the counter store for the authentication routes (E01).
+ * Rate-limit policies and the counter store for the authentication routes.
  *
  * SRS SEC-06 requires throttling on login, password reset and similar routes.
  * The thresholds are NOT agreed yet (SRS OQ-09), so the numbers below are
@@ -24,7 +24,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
  *   - a row holds only an unsalted SHA-256 hash of the counter key, never a
  *     readable IP address, email or Trainee ID. The hash is not anonymous: IPv4
  *     addresses are few enough to try them all, so someone with database access
- *     could recover the IP of an IP-based counter (accepted by E11; IP addresses
+ *     could recover the IP of an IP-based counter (accepted by the maintainers; IP addresses
  *     are also in the Render logs);
  *   - a scheduled job deletes the rows whose window is over every night
  *     (RATE_LIMIT_CLEANUP_CRON, default 00:20 Asia/Dhaka).

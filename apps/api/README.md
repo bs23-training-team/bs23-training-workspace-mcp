@@ -95,7 +95,7 @@ Root commands: `pnpm db:validate`, `pnpm db:migrate --name <change>`, `pnpm db:s
 ### Prisma version
 
 Pinned to **7.10.1** (latest stable). npm's `latest` tag currently points to an 8.0 release
-candidate, so **never run `pnpm add prisma` without a version.** Prisma upgrades are done by E11
+candidate, so **never run `pnpm add prisma` without a version.** Prisma upgrades are done by a maintainer
 in a separate PR.
 
 ## Code layout
@@ -107,9 +107,13 @@ src/
   config/                 environment validation
   prisma/                 PrismaService (shared DB client)
   scheduler/              the background jobs (deadline sweep, departed user archive, nightly streak and badge check)
-  health/                 /health/live and /health/ready (E11)
-  modules/<module>/       your module: controller, service, DTOs, tests
+  health/                 /health/live and /health/ready
+  modules/<module>/       your module: controller, service, DTOs
   generated/              Prisma client (generated, not committed)
+test/
+  unit/                   unit tests (Vitest): the same path as the file under src/, e.g. test/unit/modules/<module>/x.service.spec.ts
+  e2e/                    tests that need the local database, named *.e2e-spec.ts (see docs/setup.md)
+  support/                fakes, fixtures and helpers of the tests (support/modules/<module>/..., support/fixtures/latency)
 ```
 
 Imports between our own files end in `.js` (ESM): `import { X } from './x.js';`
@@ -117,6 +121,7 @@ Imports between our own files end in `.js` (ESM): `import { X } from './x.js';`
 ## Tests
 
 ```bash
-pnpm --filter api test        # unit tests (Vitest)
+pnpm --filter api test        # unit tests (Vitest), apps/api/test/unit
 pnpm --filter api test:watch
+pnpm --filter api test:e2e    # tests that need the local database, apps/api/test/e2e (docs/setup.md, "Running the e2e tests")
 ```

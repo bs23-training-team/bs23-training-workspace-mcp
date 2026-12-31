@@ -1,8 +1,6 @@
 # Web feature: `sprint`
 
-**Owner:** E06
-
-Trainee Daily Sprint, PM team sheet with week tabs, code quality view. There is no meeting banner any more (E11).
+Trainee Daily Sprint, PM team sheet with week tabs, code quality view. There is no meeting banner any more.
 
 ## Suggested layout
 
@@ -16,9 +14,9 @@ sprint/
 
 ## Rules
 
-- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with E01
+- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with the maintainers
   (shell owner).
 - No business rules here (permissions, scores, XP, approvals): the API decides, the UI shows.
 - Shared types come from `@bs23/contracts`; shared building blocks (buttons, tables, dialogs) from
-  `src/components/ui` (E10).
+  `src/components/ui`.
 - Never put a secret in a `NEXT_PUBLIC_*` variable.

@@ -1,13 +1,13 @@
 "use client";
 
-// The E05 actions of a lesson inside the learning roadmap: "Mark as done", and the progress of a topic.
+// The learning actions of a lesson inside the learning roadmap: "Mark as done", and the progress of a topic.
 //
 // ## Why this is a separate component
 //
-// The lesson *content* is E04's: the roadmap renders the markdown of the lesson, its references and
-// the links to the neighbouring lessons. The *progress* of a lesson is E05's: only E05 knows which
+// The lesson *content* is the course module's: the roadmap renders the markdown of the lesson, its references and
+// the links to the neighbouring lessons. The *progress* of a lesson is the learning module's: only learning knows which
 // lessons a learner has done, and the API that records it (`POST /learning/lessons/:id/complete`)
-// belongs to E05. So the screen that reads the lesson stays E04's, and E05 mounts its own controls
+// belongs to learning. So the screen that reads the lesson stays the course module's, and learning mounts its own controls
 // next to it.
 //
 // ## What the API decides, and what this screen decides
@@ -87,10 +87,10 @@ export function LearnerLessonDone({
 }
 
 /**
- * Everything E05 adds to one lesson of the learning roadmap: "Mark as done".
+ * Everything learning adds to one lesson of the learning roadmap: "Mark as done".
  *
- * The lesson is read through E05's own endpoint, because only that read knows whether the learner
- * has done the lesson: E04's lesson read carries the content, not the progress. The content itself
+ * The lesson is read through the learning module's own endpoint, because only that read knows whether the learner
+ * has done the lesson: the course module's lesson read carries the content, not the progress. The content itself
  * is left to the roadmap that already renders it — this component only adds the actions.
  */
 export function LearnerLessonActions({
@@ -119,9 +119,9 @@ export function LearnerLessonActions({
 }
 
 /**
- * Everything E05 adds to one topic of the learning roadmap: how far the learner has come through it.
+ * Everything learning adds to one topic of the learning roadmap: how far the learner has come through it.
  *
- * The topic's own screen — its lessons and their recommended videos — is E04's.
+ * The topic's own screen — its lessons and their recommended videos — is the course module's.
  */
 export function LearnerTopicActions({
   courseId,

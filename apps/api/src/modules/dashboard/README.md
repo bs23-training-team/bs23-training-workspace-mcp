@@ -1,8 +1,8 @@
 # API module: `dashboard`
 
-**Owner:** E01 · **Requirements:** SRS UI-01, UI-03 · PRD US03
+**Requirements:** SRS UI-01, UI-03 · PRD US03
 
-PM dashboard (All Users, Skill reports, Course requests, Leave requests work cards + Needs your attention) and the personal trainee dashboard. Neither shows exam figures any more (PM: submitted, in progress, overdue; trainee: assessment count and next assessment): they read the `QuestionSet` and `Attempt` tables, which nothing wrote, and the tables were dropped (E11). The trainee's final assessments block reads `FinalAssessment` and stays.
+PM dashboard (All Users, Skill reports, Course requests, Leave requests work cards + Needs your attention) and the personal trainee dashboard. Neither shows exam figures any more (PM: submitted, in progress, overdue; trainee: assessment count and next assessment): they read the `QuestionSet` and `Attempt` tables, which nothing wrote, and the tables were dropped. The trainee's final assessments block reads `FinalAssessment` and stays.
 
 ## Routes
 

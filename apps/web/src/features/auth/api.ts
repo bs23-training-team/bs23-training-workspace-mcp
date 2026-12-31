@@ -1,6 +1,6 @@
 "use client";
 
-// Real API client for the auth feature (E01): sign-in, sign-out, who is signed in, and passwords.
+// Real API client for the auth feature: sign-in, sign-out, who is signed in, and passwords.
 // Every call returns a `Result`. Routes: apps/api/src/modules/identity/identity.controller.ts.
 //
 // WHO IS SIGNED IN is decided here, by the API: `restoreSession()` asks `GET /auth/me` through the HttpOnly cookies,

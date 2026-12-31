@@ -9,7 +9,7 @@ import { errorText, getNotificationPreferences, getUnreadCount, listNotification
 import { cn, timeAgo } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 
-/** The Settings check box that also covers E03's retake notices (they are computed by E03, not saved as notices). */
+/** The Settings check box that also covers the assessment module's retake notices (they are computed by assessment, not saved as notices). */
 const ASSESSMENT_GROUP = "Skill analysis assessment";
 
 function storedNoticeIds(key: string): string[] {
@@ -22,14 +22,14 @@ function storedNoticeIds(key: string): string[] {
   return [];
 }
 
-/** One line of the bell: a saved notice, or an assessment notice that E03 computes (a retake request or its decision). */
+/** One line of the bell: a saved notice, or an assessment notice that assessment computes (a retake request or its decision). */
 type Line =
   | { kind: "saved"; id: string; title: string; message: string; link: string | null; createdAt: string; unread: boolean }
   | { kind: "computed"; id: string; title: string; message: string; link: string; createdAt: string; unread: boolean; waits: boolean };
 
 /**
  * The bell of the signed-in account. The notices, the unread count and "mark as read" come from the notifications API: a PM sees the
- * notices of the check boxes it left on, a user sees every notice. The retake notices of E03 are not saved as notices (E03 computes them),
+ * notices of the check boxes it left on, a user sees every notice. The retake notices of assessment are not saved as notices (assessment computes them),
  * so they are added here: for a PM they follow the "Skill analysis assessment" check box, and a request that waits for a decision always counts
  * as unread until it is decided.
  */
@@ -117,7 +117,7 @@ export function NotificationBell({ userId, showAssessment = false }: { userId: s
     setSeen(next);
   }
 
-  // E03's notices that are already saved notices (the same id) are shown once, as saved notices. A PM that switched the assessment
+  // The assessment module's notices that are already saved notices (the same id) are shown once, as saved notices. A PM that switched the assessment
   // check box off does not get the computed ones.
   const savedIds = new Set(saved.map((n) => n.id));
   const extra = computed.filter((n) => !savedIds.has(n.id) && (!showAssessment || assessmentOn));

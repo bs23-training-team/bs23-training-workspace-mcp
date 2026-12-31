@@ -18,7 +18,7 @@ export interface BellOwner {
 }
 
 /**
- * The bell of one account (E01): its list of notices, the unread count and "mark as read". The `Notification` table holds the notices
+ * The bell of one account: its list of notices, the unread count and "mark as read". The `Notification` table holds the notices
  * of PMs and users; an account only ever reads and changes its own rows (`pmId` for a PM, `userId` for a user, in its own workspace).
  * Nobody creates, edits or deletes a notice here: notices come from the other modules through `NotificationsService`.
  *

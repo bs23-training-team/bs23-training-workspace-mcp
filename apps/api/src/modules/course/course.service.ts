@@ -81,7 +81,7 @@ export class CourseService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly youtube: YoutubeService,
-    /** Sends the bell notice a user gets when a course is assigned to them (E01's one way to notify). */
+    /** Sends the bell notice a user gets when a course is assigned to them (the notifications module's one way to notify). */
     private readonly notifications: NotificationsService,
   ) {}
 

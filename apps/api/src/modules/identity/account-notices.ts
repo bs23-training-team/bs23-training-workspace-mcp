@@ -2,7 +2,7 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import { ownerData, type AuthRole } from './account.js';
 
 /**
- * The bell notice that goes with an account change (E01 SRS FR-14): the account was created, the password was
+ * The bell notice that goes with an account change (identity SRS FR-14): the account was created, the password was
  * changed or reset.
  *
  * The row is written inside the SAME database transaction as the change it describes, so a notice exists if and only

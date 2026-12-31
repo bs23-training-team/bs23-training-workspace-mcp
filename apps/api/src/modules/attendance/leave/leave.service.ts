@@ -156,7 +156,7 @@ export class LeaveService {
     });
 
     // Approved leave freezes days of the user's streak. growth-core reads the saved leave, so this runs after the
-    // transaction. It never throws and is safe to call twice (E09). A decline changes no streak.
+    // transaction. It never throws and is safe to call twice (growth-core). A decline changes no streak.
     if (outcome === 'APPROVED') {
       await this.growthTriggers.afterStreakChange(workspaceId, request.userId);
     }

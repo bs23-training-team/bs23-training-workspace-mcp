@@ -1,6 +1,6 @@
 # Web feature: `policy`
 
-**Owner:** E11 · **API:** [apps/api/src/modules/policy/README.md](../../../../api/src/modules/policy/README.md)
+**API:** [apps/api/src/modules/policy/README.md](../../../../api/src/modules/policy/README.md)
 
 The company policy. Every signed-in user reads the published policy; a PM uploads a PDF, fixes the text the
 API read from it, and publishes.

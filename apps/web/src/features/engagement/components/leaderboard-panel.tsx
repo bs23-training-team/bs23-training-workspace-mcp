@@ -1,6 +1,6 @@
 "use client";
 
-// The leaderboard (FR-GAM-08), read through the API (E10). The API ranks AWARDED XP only, inside the viewer's PM group,
+// The leaderboard (FR-GAM-08), read through the API. The API ranks AWARDED XP only, inside the viewer's PM group,
 // and applies the privacy rules (a hidden user is "Hidden user" to peers; the viewer's own row is "You"). Nothing here
 // sorts, ranks or hides: the panel shows the rows in the order the API sends them.
 //

@@ -239,8 +239,8 @@ export class SprintRepository {
   /**
    * The sprint rules of the caller's own workspace.
    *
-   * `XpRule` belongs to E09, so this is a **read** — allowed by architecture.md section 3.3,
-   * rule 5. The row is missing until E09 seeds it, so the caller has to cope with `null`.
+   * `XpRule` belongs to growth-core, so this is a **read** — allowed by architecture.md section 3.3,
+   * rule 5. The row is missing until growth-core seeds it, so the caller has to cope with `null`.
    */
   findXpRule(workspaceId: string) {
     return this.db.xpRule.findUnique({

@@ -1,4 +1,4 @@
-// Owner: E02. The "Incomplete" mark of a user, shared by apps/api and apps/web.
+// The "Incomplete" mark of a user, shared by apps/api and apps/web.
 //
 // A user upload may fill these three fields of a NEW user with a default when the cell is empty or cannot be read: the position
 // (Other), the attendance mode (Physical) and the onboarding date (the upload day). The user then carries the names of those fields

@@ -1,7 +1,5 @@
 # Web feature: `directory`
 
-**Owner:** E02
-
 All Users table, Add/Edit trainee, teams, full evaluation profile with ten cards, RND feedback.
 
 ## Connected to the API
@@ -50,7 +48,7 @@ written as text, not only coloured; Add or Skip and Keep or Archive are radio bu
 
 Rules that need no browser live in `user-import.ts` (which row is in which section, what is red or yellow, what Add or Skip and Keep or Archive change, when
 Save is blocked, the words of the Save button, the exact body Save sends, how a 400 goes back onto the rows) and the two calls in `user-import-flow.ts`, tested
-in `user-import.test.ts`, `user-import-api.test.ts`; the dialog steps are rendered in `upload-users-dialog.test.tsx` and the button in
+in `user-import.test.ts`, `user-import-api.test.ts` (the web tests are in `apps/web/test/features/directory/`); the dialog steps are rendered in `upload-users-dialog.test.tsx` and the button in
 `users-page-upload.test.tsx`. The 400 of the save carries a `rows` list at the top level of its body; `request()` keeps it only for a call that asks
 (`keepRows` in `lib/api-client.ts`), so no other call changes. The archive reasons are shared with Archive user (`archive-reasons.ts`).
 
@@ -100,9 +98,9 @@ directory/
 
 ## Rules
 
-- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with E01
+- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with the maintainers
   (shell owner).
 - No business rules here (permissions, scores, XP, approvals): the API decides, the UI shows.
 - Shared types come from `@bs23/contracts`; shared building blocks (buttons, tables, dialogs) from
-  `src/components/ui` (E10).
+  `src/components/ui`.
 - Never put a secret in a `NEXT_PUBLIC_*` variable.

@@ -1,4 +1,4 @@
-// Owner: E01. Types shared by apps/api and apps/web for the notifications module.
+// Types shared by apps/api and apps/web for the notifications module.
 // Already re-exported from src/index.ts: do not edit that file.
 
 /**
@@ -10,43 +10,43 @@ export type NotificationAudience = 'PM' | 'USER' | 'BOTH';
 /**
  * The one list of notification types. Every module uses these names (`Notification.category`), so the Settings screen,
  * the bell and the sending modules agree. `group` is the check box of Settings > Notifications that covers the type. Most types are
- * their own group (one check box each). Only the skill analysis and assessment types of E03 share one group, so they are shown
+ * their own group (one check box each). Only the skill analysis and assessment types of assessment share one group, so they are shown
  * or hidden together. A group is on by default (no saved choice = on).
  * Only `alwaysShown` types ignore the check box of their group.
  *
  * A PM's saved choice is one `NotificationPreference` row per group: its `category` column holds the GROUP name (for example
  * "Skill analysis assessment" or "Course request"), `enabled` is the check box. No row means on. A user has no rows.
  * Switching off a group keeps its notices out of the bell only; the notices are still saved, and a retake request that waits
- * for a decision stays in the "Retake requests" list of the PM Assessment page (E03: `GET /assessment/retakes`).
+ * for a decision stays in the "Retake requests" list of the PM Assessment page (assessment: `GET /assessment/retakes`).
  */
 export const NOTIFICATION_TYPES = [
-  // E01 identity: account created, password changed or reset (security: never hidden)
+  // identity: account created, password changed or reset (security: never hidden)
   { category: 'Account security', audience: 'BOTH', group: 'Account security', alwaysShown: true },
-  // E03: skill analysis and assessment (one check box). A retake request has no type here: it is worked out when the bell or the
+  // Assessment: skill analysis and assessment (one check box). A retake request has no type here: it is worked out when the bell or the
   // PM Assessment page is read, and only its decision ("Retake decided") is saved.
   { category: 'Assessment', audience: 'PM', group: 'Skill analysis assessment' },
   { category: 'Skill report submitted', audience: 'PM', group: 'Skill analysis assessment' },
   { category: 'Assessment result', audience: 'USER', group: 'Skill analysis assessment' },
   { category: 'Retake decided', audience: 'USER', group: 'Skill analysis assessment' },
-  // E04 / E05 courses
+  // course and learning
   { category: 'Course assigned', audience: 'USER', group: 'Course assigned' },
   { category: 'Course request', audience: 'PM', group: 'Course request' },
-  // E07 attendance and leave
+  // attendance and leave
   { category: 'Leave requested', audience: 'PM', group: 'Leave requested' },
   { category: 'Leave decided', audience: 'USER', group: 'Leave decided' },
-  // E10 engagement
+  // engagement
   { category: 'Kudos received', audience: 'USER', group: 'Kudos received' },
   { category: 'Suspicious kudos', audience: 'PM', group: 'Suspicious kudos' },
-  // E09 gamification-core
+  // growth-core
   { category: 'Level up', audience: 'USER', group: 'Level up' },
   { category: 'XP decisions', audience: 'USER', group: 'XP decisions' },
   { category: 'New badge', audience: 'USER', group: 'New badge' },
   { category: 'Badge revoked', audience: 'USER', group: 'Badge revoked' },
   // A trainee's XP of last week fell by the alert percentage or more (checked every Monday): sent to every PM of the workspace
   { category: 'Engagement drop', audience: 'PM', group: 'Engagement drop' },
-  // E08 reports: a PM published a version of the user's report
+  // reports: a PM published a version of the user's report
   { category: 'Report published', audience: 'USER', group: 'Report published' },
-  // E12 Progress Check: assigned to the user, handed in to the PM
+  // ai-assessment, Progress Check: assigned to the user, handed in to the PM
   { category: 'Progress Check assigned', audience: 'USER', group: 'Progress Check' },
   { category: 'Progress Check submitted', audience: 'PM', group: 'Progress Check' },
   { category: 'Final assessment', audience: 'PM', group: 'Progress Check' },

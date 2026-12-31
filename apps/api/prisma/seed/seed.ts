@@ -47,10 +47,10 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) })
 // Same password for every seeded account. Local/test data only.
 const SEED_PASSWORD = process.env['SEED_PASSWORD'] ?? DEFAULT_SEED_PASSWORD;
 
-// Same format as E01's NestJS password service:
+// Same format as the identity module's NestJS password service:
 //   scrypt (N=16384, r=8, p=1), 64-byte key, 16 random salt bytes as hex,
 //   stored as "<32-char hex salt>:<128-char hex hash>", verified with timingSafeEqual().
-// The hex salt STRING is the scrypt salt. If E01's code passes the raw salt bytes
+// The hex salt STRING is the scrypt salt. If the identity module's code passes the raw salt bytes
 // instead, change `salt` below to `Buffer.from(salt, 'hex')`.
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex');

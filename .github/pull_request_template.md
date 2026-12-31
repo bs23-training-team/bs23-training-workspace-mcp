@@ -2,9 +2,9 @@
 
 <!-- 1–3 sentences. What changed and why. -->
 
-## Module / owner
+## Module
 
-<!-- e.g. E04 – catalog -->
+<!-- e.g. identity, attendance, or All -->
 
 ## Related requirements
 
@@ -22,7 +22,7 @@
 
 - [ ] This PR includes a Prisma migration
 - [ ] The migration was regenerated after rebasing on the latest `develop`
-- [ ] No column/table is dropped or renamed (otherwise E11 agreed on the plan beforehand)
+- [ ] No column/table is dropped or renamed (otherwise a maintainer agreed on the plan beforehand)
 
 ## Environment variables
 

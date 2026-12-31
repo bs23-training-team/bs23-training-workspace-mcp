@@ -115,7 +115,7 @@ export type CreatedTrainee = {
 
 /**
  * Account provisioning for the PM Dashboard's "Add PM" and "Add Trainee"
- * workflows. The product team decided that E01 owns the backend of both.
+ * workflows. The product team decided that identity owns the backend of both.
  *
  * Authorization is checked here against the database, not trusted from the
  * caller: only a PM of the same workspace may create accounts. The
@@ -212,9 +212,9 @@ export class AccountProvisioningService {
     }
 
     /**
-     * Add PM (PRD FR-DIR-09, E01 SRS FR-16: there is no public PM sign-up).
+     * Add PM (PRD FR-DIR-09, identity SRS FR-16: there is no public PM sign-up).
      * Creates a PM in the actor's workspace with the password the acting PM
-     * typed. There is no email verification (an E01 v1 decision): the new PM
+     * typed. There is no email verification (an identity v1 decision): the new PM
      * can sign in at once and must change the password at first sign-in. The
      * PM, credential and notification are ONE transaction. The
      * credentials are mailed afterwards, best effort (`emailSent`).

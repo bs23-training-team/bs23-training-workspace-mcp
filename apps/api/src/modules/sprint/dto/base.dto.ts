@@ -6,7 +6,7 @@ import { ValidateBy, type ValidationOptions } from 'class-validator';
  *
  * `expectedType` in the validation pipe makes validation independent of the emitted decorator
  * metadata (a test runner such as Vitest does not emit it), so the same DTO rules apply in the
- * real build and in the route-level tests. This is the pattern E01 uses.
+ * real build and in the route-level tests. This is the pattern identity uses.
  */
 export const sprintValidation = (expectedType: new () => object) =>
   new ValidationPipe({

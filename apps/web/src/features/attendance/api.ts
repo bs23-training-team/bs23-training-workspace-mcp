@@ -1,6 +1,6 @@
 "use client";
 
-// Real API client for the attendance feature (E07). Every call goes through the shared client
+// Real API client for the attendance feature. Every call goes through the shared client
 // (lib/api-client.ts: Bearer token, one refresh on 401, the API's own error message).
 // The API decides everything (scope, rules, the day status): nothing here calculates or checks a rule.
 // Routes: apps/api/src/modules/attendance. Mapping and v2 notes: apps/api/src/modules/attendance/docs/web-alignment.md.

@@ -8,7 +8,7 @@ There is no Teams API. The PM already writes notes about the Daily Sprint (DS) i
 
 Only the `BLOCKERS` column of the DS sheet is read (`DsSheetCell`, written by the PM). The `blocker` field of a sprint task (written by the trainee) is **not** read.
 
-This is a cross-module read: `DsSheetCell` belongs to the sprint module (E06), which exports no read service for it yet. The attendance service reads the table directly with Prisma, read only, with an explicit `select` and `workspaceId` in the query. See "Note for the E06 owner" at the end of this file. When E06 exports a read service, switch to it. The sprint owner should know about it. If the sprint module changes that table, this query must change too.
+This is a cross-module read: `DsSheetCell` belongs to the sprint module, which exports no read service for it yet. The attendance service reads the table directly with Prisma, read only, with an explicit `select` and `workspaceId` in the query. See "Note for the sprint owner" at the end of this file. When sprint exports a read service, switch to it. The sprint owner should know about it. If the sprint module changes that table, this query must change too.
 
 ## 2. Route
 
@@ -128,12 +128,12 @@ Traps for the future developer:
 - `meetings/blocker-parser.ts`, `meetings/blocker-parser.spec.ts`: the phrase table and the pure parser .
 - `meetings/meetings.service.ts`, `meetings/meetings.controller.ts`, `meetings/meetings.dto.ts`: the route.
 - `meetings/meetings.e2e-spec.ts`: shapes, scope, roles, 401, 400, workspace isolation, empty result, and that a trainee never gets the PM's own words.
-- `attendance.module.ts` (registers the controller and service) and `sync/fake-prisma.ts` (adds the `dsSheetCell` collection for tests): the only existing files touched.
+- `attendance.module.ts` (registers the controller and service) and `apps/api/test/support/modules/attendance/sync/fake-prisma.ts` (adds the `dsSheetCell` collection for tests): the only existing files touched.
 
 ## 9. Future option
 
 If the team wants history, store the records with a migration: add `NOT_ATTENDED` and `NOT_ON_TIME` to `MeetingAttendanceStatus` and a note column (or a separate table), and write them from a PM action instead of a text match. That changes `schema.prisma` and needs the team's agreement.
 
-## Note for the E06 owner
+## Note for the sprint owner
 
-The attendance module (E07) reads the sprint module's `DsSheetCell` table, read only: only the column `BLOCKERS`, with an explicit `select` of `userId`, `date`, `column` and `value`, scoped by workspace and by the PM's users (`apps/api/src/modules/attendance/meetings/meetings.service.ts`). It is used by `GET /attendance/meetings`. The sprint module exports no read service for this yet. If you change the names or the meaning of those four fields, or if you export a read service, tell E07: the attendance read would move to it.
+The attendance module reads the sprint module's `DsSheetCell` table, read only: only the column `BLOCKERS`, with an explicit `select` of `userId`, `date`, `column` and `value`, scoped by workspace and by the PM's users (`apps/api/src/modules/attendance/meetings/meetings.service.ts`). It is used by `GET /attendance/meetings`. The sprint module exports no read service for this yet. If you change the names or the meaning of those four fields, or if you export a read service, tell attendance: the attendance read would move to it.

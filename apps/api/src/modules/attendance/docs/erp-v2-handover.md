@@ -122,7 +122,7 @@ Absent is not stored. It is worked out when the page is read: a working day with
 
 A gap in the real ERP data would show as Absent. Be careful:
 - The "covered" part uses this rule (`calc/day-status.ts`, `syncCoverage`): from the first day of the previous month (counted from the last successful run) up to the day before that run. It is a guess, because `SyncRun` stores no date window.
-- Ask the team (E11 owns migrations) to add `rangeFrom` and `rangeTo` (nullable `@db.Date`) to `SyncRun`: the first and last day the run asked the source for. Then `syncCoverage()` in `calc/day-status.ts` reads the window of the latest `SUCCEEDED` run and the guess can be removed.
+- Ask the maintainers to add `rangeFrom` and `rangeTo` (nullable `@db.Date`) to `SyncRun`: the first and last day the run asked the source for. Then `syncCoverage()` in `calc/day-status.ts` reads the window of the latest `SUCCEEDED` run and the guess can be removed.
 - Check that your real sync really covers the window above. If it covers less, change the rule or the window.
 - A user with no ERP `IdentityMapping` never shows Absent (shows "Not synced yet"). Map every user.
 

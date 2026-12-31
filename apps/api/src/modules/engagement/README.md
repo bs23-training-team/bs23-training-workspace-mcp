@@ -1,6 +1,6 @@
 # API module: `engagement`
 
-**Owner:** E10 · **Requirements:** gamification SRS (Engagement) · PRD US-92, US-93
+**Requirements:** gamification SRS (Engagement) · PRD US-92, US-93
 
 Kudos, weekly quests and the leaderboard with opt-out. Asks growth-core for XP and levels; never
 writes XP, levels or rules itself.
@@ -25,7 +25,7 @@ engagement/
 ├── kudos/                          # kudos.service.ts, kudos-rules.ts (pure), kudos-query.service.ts + .module.ts (IF-04)
 ├── leaderboard/                    # leaderboard.service.ts, leaderboard-rank.ts (pure), preference service
 ├── quests/                         # quests.service.ts, quest-input.ts (pure)
-├── ports/                          # notification port (implemented by E01's NotificationsService)
+├── ports/                          # notification port (implemented by the NotificationsService)
 ├── testing/                        # fakes used only by tests
 ├── paging.ts                       # shared cursor paging (re-exported from growth-core)
 └── engagement-boundaries.spec.ts   # guard: no direct XpEvent / Level / XpRule access
@@ -54,7 +54,7 @@ engagement/
   PM scope on every route.
 - Use growth-core only through its public index (`../growth-core/index.js`): the ledger (IF-01), levels
   (IF-02), rules (IF-03). Do not write `XpEvent`, `Level` or `XpRule` directly (a test enforces this).
-- Every route runs E01's `JwtAuthGuard` (through growth-core's `GamificationHttp`) and then growth-core's `ActorGuard`: no valid
+- Every route runs the `JwtAuthGuard` (through growth-core's `GamificationHttp`) and then growth-core's `ActorGuard`: no valid
   token is 401. The caller is read from `req.user` only (`{ sub, sid, workspaceId, role }`, role `PM` or `USER`), never from a
   header, query or body (architecture.md section 3.3, rule 7). Tests set `req.user` themselves or log in for real.
 - Imports between our own files end in `.js` (ESM).

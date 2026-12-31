@@ -23,7 +23,7 @@ export class DirectoryService {
 
   /**
    * The All Users list: every active (not archived) user of the PM's workspace.
-   * Decision (architecture owner, relayed by E11 in the PR #31 review): every PM sees every active
+   * Decision (architecture owner, relayed in the PR #31 review): every PM sees every active
    * user of the workspace in this list. This deviates from PRD FR-ROLE-02 and FR-DIR-01; the PRD
    * update is with the team lead. Every PM also writes any user of the workspace (`managedByYou` is always true); reading is open:
    * `latestFeedback` is shown to every PM (every PM sees the same things).
@@ -42,7 +42,7 @@ export class DirectoryService {
       // "Non_billed" matches only itself.
       ...(billType && { billType: { equals: escapeLikeText(billType), mode: 'insensitive' } }),
       ...(sbu && { sbu: { equals: escapeLikeText(sbu), mode: 'insensitive' } }),
-      // TODO(E03): reads E03's Skill table through the UserSkill relation; move to an E03 service when it exports one.
+      // TODO(assessment): reads the assessment module's Skill table through the UserSkill relation; move to an assessment service when it exports one.
       ...(query.skill && { userSkills: { some: { skill: { name: query.skill } } } }),
       // PRD FR-DIR-02: search by name or User ID only. Not by email: every PM sees every user, so
       // an email search would let a PM look up another PM's users by address.

@@ -1,4 +1,4 @@
-// Owner: E06. Types shared by apps/api and apps/web for the sprint module.
+// Types shared by apps/api and apps/web for the sprint module.
 // Already re-exported from src/index.ts: do not edit that file.
 //
 // Every type here is the **shared** vocabulary of the daily sprint module. The API's own

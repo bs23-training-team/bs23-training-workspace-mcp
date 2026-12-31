@@ -8,18 +8,18 @@ Shared **types only**: request/response DTOs, enums, ID types and event payload 
 ```
 src/
   index.ts          ← re-exports every module folder
-  health/           ← E11
-  identity/         ← E01  (create your folder when you start)
-  directory/        ← E02
+  health/
+  identity/         (create your folder when you start)
+  directory/
   ...
 ```
 
 ## Rules
 
-- One folder per module, owned by that module's developer.
+- One folder per module.
 - Every relative import ends in `.js` (ESM): `export * from './catalog/index.js';`
-- Changing an existing type can break other modules. Announce it in the team group first, and
-  E11 reviews (see CODEOWNERS).
+- Changing an existing type can break other modules. Say what you change and why in the PR, and a
+  maintainer reviews it.
 - Never put private fields here (password hashes, answer keys, leave reasons).
 
 ## Use it

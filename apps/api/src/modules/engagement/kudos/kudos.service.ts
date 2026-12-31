@@ -88,7 +88,7 @@ export class KudosService {
         throw new GrowthError('USER_ARCHIVED', 'Kudos cannot involve an archived user');
       }
       // Kudos go only between users of the same type (FR-ENG-54): TRAINEE to TRAINEE, SBU to SBU, and so on. The
-      // peers list of the picker (E02) follows the same rule, but the server decides, so a direct call is refused too.
+      // peers list of the picker (directory) follows the same rule, but the server decides, so a direct call is refused too.
       // Checked before any lock, so a refused kudos costs nothing and counts toward no limit.
       if (sender.resource !== receiver.resource) {
         throw new GrowthError('FORBIDDEN_SCOPE', 'You can send kudos only to someone of your own type');

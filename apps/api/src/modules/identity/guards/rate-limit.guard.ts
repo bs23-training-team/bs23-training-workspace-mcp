@@ -33,7 +33,7 @@ const hashShort = (value: string) =>
  * failing database fails the request like any other database call.
  *
  * The client IP is `request.ip`. Behind a reverse proxy Express only reports
- * the real client when "trust proxy" is configured (main.ts, owned by E11); the
+ * the real client when "trust proxy" is configured (main.ts); the
  * X-Forwarded-For header is never read here because a client can forge it.
  */
 @Injectable()

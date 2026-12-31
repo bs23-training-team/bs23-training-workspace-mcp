@@ -1,6 +1,6 @@
 "use client";
 
-// Real API client for the engagement feature (E10). Types come from the contract; the routes are listed in
+// Real API client for the engagement feature. Types come from the contract; the routes are listed in
 // apps/api/src/modules/engagement/README.md.
 //
 // - A read throws the shared client's ApiError (see ./hooks for the loading and error states).
@@ -88,7 +88,7 @@ export const getPmQuestProgress = () => request<PmQuestProgressView[]>("/pm/ques
 
 /**
  * The users a PM can record progress for: every active user, with `managedByYou`. This reads the growth summary
- * of growth-core (E09), the same list its PM page uses.
+ * of growth-core, the same list its PM page uses.
  */
 export const getQuestUsers = (): Promise<PmGrowthSummaryRow[]> =>
   allPages(
@@ -149,7 +149,7 @@ export const getMyKudos = (): Promise<KudosView[]> =>
     5,
   );
 
-/** The people the user can pick for a kudos (E02, GET /directory/peers). The API also checks who may receive. */
+/** The people the user can pick for a kudos (directory, GET /directory/peers). The API also checks who may receive. */
 export const getPeers = (): Promise<PeerItem[]> =>
   allPages(
     (cursor) => request<PeerListResponse>(withQuery("/directory/peers", { cursor, limit: "100" })),

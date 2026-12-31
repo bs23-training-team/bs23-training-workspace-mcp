@@ -38,7 +38,7 @@ export class UserProfileService {
         autoFilledFields: true,
         ...CENTRAL_RND_SELECT,
         userSkills: { select: { skill: { select: { name: true } } } },
-        // The skills the user chose in the first-login Skill Assessment (E03's form), used when no skill was saved on the user.
+        // The skills the user chose in the first-login Skill Assessment (the assessment module's form), used when no skill was saved on the user.
         expertiseVersions: { orderBy: { version: 'desc' }, take: 1, select: { intake: true } },
         memberships: {
           where: { leftAt: null, team: { archivedAt: null } },
@@ -96,7 +96,7 @@ function toDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** The skills picked in the Skill Assessment form, read by E03's own parser. A form of another shape (a retake) gives no skills. */
+/** The skills picked in the Skill Assessment form, read by the assessment module's own parser. A form of another shape (a retake) gives no skills. */
 function chosenSkills(intake: unknown): string[] {
   if (!intake) return [];
   try {

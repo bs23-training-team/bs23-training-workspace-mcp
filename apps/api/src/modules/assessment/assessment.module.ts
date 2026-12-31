@@ -28,7 +28,7 @@ import { CourseModule } from '../course/course.module.js';
 import { AssessmentOverviewController } from './assessment-overview.controller.js';
 import { AssessmentOverviewService } from './assessment-overview.service.js';
 
-// Owner: E03. Already registered in src/app.module.ts: do not edit app.module.ts.
+// Already registered in src/app.module.ts: do not edit app.module.ts.
 @Module({
   imports: [IdentityModule, NotificationsModule, AiTasksModule, CourseModule],
   controllers: [AssessmentController, AssessmentOverviewController, SuggestedCoursesController, ExpertiseSkillProfileController],

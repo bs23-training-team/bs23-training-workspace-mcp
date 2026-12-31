@@ -15,8 +15,8 @@ const PRIORITY_TONE: Record<string, "red" | "amber" | "gray"> = { HIGH: "red", M
 
 /**
  * The Learning & course results part of one user's profile, for a PM. Read only. It shows:
- * - the courses suggested to the user after the Skill Assessment (E03),
- * - the full roadmap: every assigned course with its topics and lessons, what is done and the progress (E05 roadmap),
+ * - the courses suggested to the user after the Skill Assessment,
+ * - the full roadmap: every assigned course with its topics and lessons, what is done and the progress (learning roadmap),
  * - the results: per course the content progress and the modules mastered.
  * The API decides what a PM may read; the numbers are the same the user sees on their own roadmap.
  */

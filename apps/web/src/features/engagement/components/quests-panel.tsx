@@ -1,6 +1,6 @@
 "use client";
 
-// Weekly quests, read and changed through the API (E10). Nothing here decides a rule: the API checks the dates, the
+// Weekly quests, read and changed through the API. Nothing here decides a rule: the API checks the dates, the
 // target, who may record or verify, and pays the XP once. A panel shows the API's own message when it refuses.
 //
 //   variant "user": the user's own quests and progress.

@@ -1,7 +1,5 @@
 # Web feature: `reports`
 
-**Owner:** E08
-
 Evaluation report views for PMs (`/pm/reports`) and trainees (`/trainee/reports`) covering the 7 report areas, `VisualSummaryCard` metrics & daily late charts, draft/published versioning, and the trainee's published versions (read only, with the browser's print dialog). `Make PDF` and `Print / Save PDF` only open the browser print dialog: the API stores no PDF.
 
 ## Layout

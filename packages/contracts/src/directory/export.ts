@@ -1,4 +1,4 @@
-// Owner: E02. Types of "Export all user info" (GET /directory/export/users).
+// Types of "Export all user info" (GET /directory/export/users).
 // The API sends the rows as JSON; the web page builds the XLSX file from them.
 
 import type { CentralRndDetailsResponse } from './central-rnd.js';

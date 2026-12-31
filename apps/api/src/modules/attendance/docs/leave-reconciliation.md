@@ -58,7 +58,7 @@ Resolve: only the PM of the trainee; only while `OPEN` (else 409); sets `status`
 
 ## Limits that were removed
 
-An earlier version had limits that the PRD and the web do not have. They were **removed**, to be confirmed by the project owner (E11 has not confirmed this yet): leave of at most 60 days; leave start not older than 30 days; at most 31 reconciliation dates; reconciliation dates not older than 62 days. The text length of 1000 characters for a reason (500 for a note) stays as input hygiene only; it is not a business rule.
+An earlier version had limits that the PRD and the web do not have. They were **removed**, to be confirmed by the project owner (not confirmed yet): leave of at most 60 days; leave start not older than 30 days; at most 31 reconciliation dates; reconciliation dates not older than 62 days. The text length of 1000 characters for a reason (500 for a note) stays as input hygiene only; it is not a business rule.
 
 ## Notes for the web and for later
 
