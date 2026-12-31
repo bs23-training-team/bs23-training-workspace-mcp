@@ -22,6 +22,7 @@ src/
 ├── app/                    # routes (pages and layouts), App Router. Route folders are agreed with the maintainers
 └── features/<module>/      # one folder per module (see its README)
 public/                     # static files (images, icons)
+test/                       # all tests (Vitest), the same path as the file under src/: test/features/<module>/x.test.ts
 ```
 
 Pages in `src/app` stay thin and import from `src/features/<module>`. Shared components come from
@@ -37,4 +38,5 @@ pnpm --filter web dev
 pnpm --filter web lint
 pnpm --filter web typecheck
 pnpm --filter web build
+pnpm --filter web test
 ```
