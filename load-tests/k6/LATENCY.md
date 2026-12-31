@@ -102,8 +102,8 @@ are thin and the p99 values are noisy.
 
 ## After PR4 (plans for the other four endpoints: no index needed)
 
-Plans: `plans/before.txt` (the SQL of the four endpoints, as the API sends it) and `plans/after-analyze.txt`
-(same SQL after `ANALYZE`; no index was added, so this is the only "after"). Every statement runs in
+Plans: the SQL of the four endpoints as the API sends it, before and after `ANALYZE` (no index was added, so this is the
+only "after"; the plan dumps themselves were removed from the repository in the final cleanup, the findings stay here). Every statement runs in
 0.03-0.23 ms. The large tables (`SprintTask` 37,800 rows, `SprintSubmission` 11,454, `LessonProgress` 11,574)
 are all read through an existing index (`SprintTask_userId_date_idx`, `SprintSubmission_userId_date_key`,
 `LessonProgress_userId_lessonId_key`). The only sequential scans are on tiny tables (`User` 288 rows,
@@ -112,8 +112,8 @@ index would not make any of these four endpoints faster, and the rule was to add
 shows a scan or sort on a large table.
 
 One real finding: the bulk seed left the tables without planner statistics, so the PM-dashboard progress query
-(`plans/before-pm-progress.txt`) got a nested loop over `LessonProgress` (11 ms). After `ANALYZE` it uses one
-sequential scan (6 ms, `plans/after-analyze-pm-progress.txt`). A trial composite index
+(before) got a nested loop over `LessonProgress` (11 ms). After `ANALYZE` it uses one
+sequential scan (6 ms). A trial composite index
 `("workspaceId","userId","lessonId")` on `LessonProgress` was not chosen by the planner either way (tested inside
 a rolled-back transaction). The seed now runs `ANALYZE` at the end.
 

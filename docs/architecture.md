@@ -486,7 +486,7 @@ Checklist (every item must be done or consciously decided; some items need E01's
 | 8 | Staging migrations / smoke | Deploy to staging → `migrate deploy` → health + smoke | Planned (Phase 3) |
 | 9 | Controlled release + recovery checks | Manual-approval production deploy; rollback + restore drill | Planned (Phase 4–6) |
 
-Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQube Cloud analysis.
+Recommended extras (not in the SRS): secret scanning and dependency audit. Both run in CI now (the `Secret scan` and `Dependency audit` jobs).
 
 ---
 

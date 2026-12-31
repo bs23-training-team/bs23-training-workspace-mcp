@@ -142,7 +142,7 @@ Whether to add product analytics (screen views, funnels) is an open question.
   - Hosting: Render (API, free single instance), Vercel (web, with an `/api` rewrite to the API), Neon (Postgres, free plan: 6-hour history and one snapshot).
   - Services: Brevo for email, Supabase storage for lesson files, cron-job.org to keep the API awake.
   - AI: an MCP client run by each PM (for example Claude) with that PM’s token.
-  - Engineering: GitHub with Actions CI, SonarCloud, Dependabot.
+  - Engineering: GitHub with Actions CI and Dependabot.
   - Corporate mail: Microsoft 365 currently quarantines the Brevo reset mails; a request to the IT admin is drafted.
 - **Assumptions** (each with how it will be checked):
   - PMs will run their agent often enough that AI tasks finish within one 30-minute lease. Check: the AI tasks metric in section 4.

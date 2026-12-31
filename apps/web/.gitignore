@@ -24,6 +24,9 @@
 .DS_Store
 *.pem
 
+# notes for AI coding tools: `next dev` writes this file again, and it is not kept in the repository
+/AGENTS.md
+
 # debug
 npm-debug.log*
 yarn-debug.log*

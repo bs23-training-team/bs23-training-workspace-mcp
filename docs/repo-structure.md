@@ -64,7 +64,6 @@ bs23-training-workspace/
 │   │   ├── .env.example           ← web settings to copy into .env.local
 │   │   ├── next.config.ts         ← Next.js settings
 │   │   ├── eslint.config.mjs      ← lint rules for the web
-│   │   ├── AGENTS.md              ← notes for AI coding tools (re-written by `next dev`, leave it)
 │   │   └── package.json           ← web dependencies and scripts
 │   │
 │   └── api/                       ← BACKEND: NestJS API (port 4000), the only place for business rules
@@ -87,7 +86,6 @@ bs23-training-workspace/
 │       ├── .oxlintrc.json         ← lint rules for the API
 │       ├── vitest.config.ts       ← unit tests (*.spec.ts)
 │       ├── vitest.config.e2e.ts   ← tests that need the database (*.e2e-spec.ts)
-│       ├── AGENTS.md              ← notes for AI coding tools
 │       └── package.json           ← API dependencies and scripts
 │
 ├── packages/                      ← code shared by web and API (not run on its own)
@@ -105,8 +103,7 @@ bs23-training-workspace/
 │   ├── architecture.md            ← architecture decisions and why they were made
 │   ├── repo-structure.md          ← this file
 │   ├── setup.md                   ← first-time setup on Mac / Windows (Git Bash) / Linux
-│   ├── web-api-integration.md     ← how the web talks to the API and how to add a screen
-│   └── E01_AUTH_WORKSPACE_INTEGRATION_DELIVERABLES.md ← E01's auth and workspace deliverables
+│   └── web-api-integration.md     ← how the web talks to the API and how to add a screen
 │
 ├── .github/
 │   ├── workflows/ci.yml           ← CI + `Migration guard`: must be green to merge
