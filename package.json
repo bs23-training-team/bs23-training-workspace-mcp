@@ -26,7 +26,7 @@
     "licenses": "node scripts/check-licenses.mjs"
   },
   "devDependencies": {
-    "knip": "6.58.0",
+    "knip": "6.59.0",
     "turbo": "^2.11.17"
   }
 }
