@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { REPORT_SECTION_NAMES, type ReportSectionData } from '@bs23/contracts';
 import type { PmActor, UserActor } from '../../../../src/modules/reports/reports.actor.js';

@@ -37,19 +37,18 @@ function build(now: Date, options: { duplicate?: boolean; ledgerFails?: boolean 
     }),
   } as unknown as SprintRepository;
 
-  const xpLedger: XpLedgerPort = {
-    awardOnTimeSprint: vi.fn(async () => {
-      calls.push('xp');
-      if (options.ledgerFails) {
-        throw new Error('ledger down');
-      }
-    }),
-  };
-  const growth: GrowthTriggerPort = {
-    afterSprint: vi.fn(async () => {
-      calls.push('afterSprint');
-    }),
-  };
+  // The two mocks are kept as plain variables, so a test can read their calls without reaching for a method of the port.
+  const awardOnTimeSprint = vi.fn(async () => {
+    calls.push('xp');
+    if (options.ledgerFails) {
+      throw new Error('ledger down');
+    }
+  });
+  const afterSprint = vi.fn(async () => {
+    calls.push('afterSprint');
+  });
+  const xpLedger: XpLedgerPort = { awardOnTimeSprint };
+  const growth: GrowthTriggerPort = { afterSprint };
 
   const service = new SprintService(
     repository,
@@ -58,49 +57,49 @@ function build(now: Date, options: { duplicate?: boolean; ledgerFails?: boolean 
     xpLedger,
     growth,
   );
-  return { service, xpLedger, growth, tx, calls };
+  return { service, awardOnTimeSprint, afterSprint, tx, calls };
 }
 
 describe('SprintService.submitSprint and growth-core', () => {
   it('reports an on-time sprint inside the transaction and re-checks growth after it commits', async () => {
-    const { service, xpLedger, growth, tx, calls } = build(BEFORE_CUTOFF);
+    const { service, awardOnTimeSprint, afterSprint, tx, calls } = build(BEFORE_CUTOFF);
 
     const result = await service.submitSprint(actor);
 
     expect(result.onTime).toBe(true);
-    expect(xpLedger.awardOnTimeSprint).toHaveBeenCalledWith(
+    expect(awardOnTimeSprint).toHaveBeenCalledWith(
       tx,
       expect.objectContaining({ workspaceId: 'w1', userId: 'BS23001', submittedAt: BEFORE_CUTOFF, submissionId: 'sub-1' }),
     );
-    expect(growth.afterSprint).toHaveBeenCalledWith('w1', 'BS23001');
+    expect(afterSprint).toHaveBeenCalledWith('w1', 'BS23001');
     // The XP is written on the submission's transaction; the re-check waits for the commit.
     expect(calls).toEqual(['transaction:start', 'xp', 'transaction:commit', 'afterSprint']);
   });
 
   it('gives a late sprint no XP but still re-checks the streak, because a late day counts for it', async () => {
-    const { service, xpLedger, growth, calls } = build(AFTER_CUTOFF);
+    const { service, awardOnTimeSprint, afterSprint, calls } = build(AFTER_CUTOFF);
 
     const result = await service.submitSprint(actor);
 
     expect(result.onTime).toBe(false);
-    expect(xpLedger.awardOnTimeSprint).not.toHaveBeenCalled();
-    expect(growth.afterSprint).toHaveBeenCalledWith('w1', 'BS23001');
+    expect(awardOnTimeSprint).not.toHaveBeenCalled();
+    expect(afterSprint).toHaveBeenCalledWith('w1', 'BS23001');
     expect(calls).toEqual(['transaction:start', 'transaction:commit', 'afterSprint']);
   });
 
   it('does not re-check growth when the submission is refused as a second one', async () => {
-    const { service, growth } = build(BEFORE_CUTOFF, { duplicate: true });
+    const { service, afterSprint } = build(BEFORE_CUTOFF, { duplicate: true });
 
     await expect(service.submitSprint(actor)).rejects.toMatchObject({ code: 'ALREADY_SUBMITTED' });
 
-    expect(growth.afterSprint).not.toHaveBeenCalled();
+    expect(afterSprint).not.toHaveBeenCalled();
   });
 
   it('does not re-check growth when the XP could not be recorded and the submission rolled back', async () => {
-    const { service, growth } = build(BEFORE_CUTOFF, { ledgerFails: true });
+    const { service, afterSprint } = build(BEFORE_CUTOFF, { ledgerFails: true });
 
     await expect(service.submitSprint(actor)).rejects.toThrow('ledger down');
 
-    expect(growth.afterSprint).not.toHaveBeenCalled();
+    expect(afterSprint).not.toHaveBeenCalled();
   });
 });

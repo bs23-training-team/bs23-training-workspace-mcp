@@ -506,19 +506,27 @@ describe('R11: two resets of the same trainee do not run at once', () => {
 
         let release!: () => void;
         const gate = new Promise<void>((resolve) => { release = resolve; });
+        // Resolved when the first reset holds its lock: the lock is taken before the credential is written, so the first write is the signal.
+        let holdsLock!: () => void;
+        const firstHoldsLock = new Promise<void>((resolve) => { holdsLock = resolve; });
         const credential = h.db.credential as unknown as { upsert: (...args: unknown[]) => Promise<unknown> };
         const original = credential.upsert.bind(credential);
         let first = true;
         credential.upsert = async (...args: unknown[]) => {
             if (first) {
                 first = false;
+                holdsLock();
                 await gate;
             }
             return original(...args);
         };
 
         const one = h.provisioning.resetTraineePassword(actor(pm), 'BS23001');
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        // Wait until the first reset holds its lock (no fixed delay). If it ends first, the test fails at once instead of waiting for a timeout.
+        await Promise.race([
+            firstHoldsLock,
+            one.then(() => { throw new Error('The first reset ended before it held its lock.'); }),
+        ]);
 
         await expect(h.provisioning.resetTraineePassword(actor(pm), 'BS23001')).rejects.toMatchObject({
             status: 409,

@@ -12,13 +12,16 @@ describe('DashboardController', () => {
   const userSummaries = { summaries: vi.fn() };
   const controller = new DashboardController(dashboard as never, userSummaries as never);
 
+  // The route handler as a plain function: the roles are stored on it, not on the class.
+  const handler = (name: 'pm' | 'me' | 'summaries'): object => Object.getOwnPropertyDescriptor(DashboardController.prototype, name)?.value as object;
+
   beforeEach(() => vi.clearAllMocks());
 
   it('is behind the login guard, one role per route', () => {
     expect(Reflect.getMetadata('__guards__', DashboardController)).toEqual([JwtAuthGuard, RolesGuard]);
-    expect(Reflect.getMetadata(ROLES_KEY, DashboardController.prototype.pm)).toEqual(['PM']);
-    expect(Reflect.getMetadata(ROLES_KEY, DashboardController.prototype.me)).toEqual(['USER']);
-    expect(Reflect.getMetadata(ROLES_KEY, DashboardController.prototype.summaries)).toEqual(['PM']);
+    expect(Reflect.getMetadata(ROLES_KEY, handler('pm'))).toEqual(['PM']);
+    expect(Reflect.getMetadata(ROLES_KEY, handler('me'))).toEqual(['USER']);
+    expect(Reflect.getMetadata(ROLES_KEY, handler('summaries'))).toEqual(['PM']);
   });
 
   it('takes the caller only from req.user', async () => {
