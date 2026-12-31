@@ -114,4 +114,4 @@ instance in the Render dashboard before the files get larger or several PMs uplo
 
 Unit: `file-reader.spec.ts` (also the unpacked-size and part limits and a corrupt zip), `zip-directory.spec.ts` (the central directory reader), `values.spec.ts`, `row-checker.spec.ts` (errors, warnings, skips, defaults, the incomplete mark), `user-import.service.spec.ts` (rollback, nothing written on a problem, mail failure,
 no password in any answer, log, error or notice; the user type, the missing list, `skip`, the archive in the same transaction, and the request and answer shapes of PR #76), `directory/user-archive-write.spec.ts` (the archive write). Controller: `user-import.controller.spec.ts` (401, 403, PM answers, limits). HTTP end to end on a real
-PostgreSQL: `apps/api/test/user-import.e2e-spec.ts`.
+PostgreSQL: `apps/api/test/e2e/user-import.e2e-spec.ts`.

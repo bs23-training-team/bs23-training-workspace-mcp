@@ -21,7 +21,7 @@ reports/
 └── reports.validation.spec.ts  # Validation & jsonb equality tests
 ```
 
-PostgreSQL end-to-end coverage lives in `apps/api/test/reports.e2e-spec.ts`.
+PostgreSQL end-to-end coverage lives in `apps/api/test/e2e/reports.e2e-spec.ts`.
 
 ## Rules
 

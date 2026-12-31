@@ -13,9 +13,9 @@ Goal: p99 below 50 ms on `GET /dashboard/pm`, `/dashboard/me`, `/sprint/history`
   the six endpoints per iteration (the PM and the member tokens are created once in `setup()`).
   Each number below is the **median of 3 runs** of each percentile.
 - Queries per request: Prisma `query` events counted in test code only
-  (`apps/api/test/latency.e2e-spec.ts`). A Prisma query event is one SQL statement sent by the client.
-- Response check: `apps/api/test/latency.e2e-spec.ts` compares the full JSON of each
-  endpoint with fixtures in `apps/api/test/fixtures/latency/`, captured from the code before any change.
+  (`apps/api/test/e2e/latency.e2e-spec.ts`). A Prisma query event is one SQL statement sent by the client.
+- Response check: `apps/api/test/e2e/latency.e2e-spec.ts` compares the full JSON of each
+  endpoint with fixtures in `apps/api/test/support/fixtures/latency/`, captured from the code before any change.
   It calls the services directly with the clock frozen at the seed date (the controllers only pass the caller on).
 
 Run it (placeholders, choose your own local-only values; they are never stored in the repository):
@@ -85,7 +85,7 @@ Changes: `getRoadmap` reads all assigned courses, modules, lessons, prerequisite
 progress in a fixed set of queries (it ran about 6 per course); `traineeDashboard` starts the user, roadmap,
 lesson-quiz, question-set and attempt reads together (`Promise.all`) instead of in two sequential rounds.
 `/learning/roadmap` gets the same speed-up because it uses `getRoadmap`. Response bodies unchanged (fixtures pass).
-The two perf e2e specs were merged into `apps/api/test/latency.e2e-spec.ts`: the query-count test creates
+The two perf e2e specs were merged into `apps/api/test/e2e/latency.e2e-spec.ts`: the query-count test creates
 temporary users, and two files running in parallel changed the directory list under the snapshot test.
 
 | Endpoint | p50 ms | p90 ms | p99 ms | queries/request | p99 < 50 ms |

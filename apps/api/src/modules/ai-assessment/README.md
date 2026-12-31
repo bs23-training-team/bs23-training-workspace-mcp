@@ -63,8 +63,9 @@ ai-assessment/
 ├── final-assessment.service.ts            # the life of one assessment: assign, start, save, events, submit, close
 ├── ai-assessment.validation.ts            # request checks
 ├── ai-assessment.prompts.ts               # the AI prompts
-├── ai-use-signals.ts                      # measured signals of AI use in the answers
-└── *.spec.ts                              # unit tests
+└── ai-use-signals.ts                      # measured signals of AI use in the answers
 ```
+
+The unit tests are in `apps/api/test/unit/modules/ai-assessment/` and the report fixture in `apps/api/test/support/modules/ai-assessment/`.
 
 Shared types: `packages/contracts/src/ai-assessment`. Tables: `FinalAssessment`, `FinalAssessmentEvent`.

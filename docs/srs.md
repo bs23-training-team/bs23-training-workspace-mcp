@@ -100,7 +100,7 @@ Out of scope: ERP and Microsoft Teams attendance (not connected), a consent scre
 
 ### 3.2 Functional requirements
 
-IDs use `FR-<MODULE>-001` with three digits. The “Old ID” column gives the earlier PRD or SRS ID that the code still cites, where one exists. Priority uses MoSCoW. “Verified by” names the automated test that checks the behaviour today; “Demo” means a manual check in the smoke checklist.
+IDs use `FR-<MODULE>-001` with three digits. The “Old ID” column gives the earlier PRD or SRS ID that the code still cites, where one exists. Priority uses MoSCoW. “Verified by” names the automated test that checks the behaviour today, by file name without the folder (API unit tests are in `apps/api/test/unit/modules/<module>/`, tests that need the database in `apps/api/test/e2e/`, web tests in `apps/web/test/features/<feature>/`, where the folder follows the path of the file under `src/`); “Demo” means a manual check in the smoke checklist.
 
 #### 3.2.1 Identity and access (FR-AUTH)
 

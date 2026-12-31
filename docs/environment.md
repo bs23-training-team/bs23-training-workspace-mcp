@@ -95,14 +95,14 @@ None of these belongs in an `.env` file or in the examples. Set them in front of
 
 | Variable | What it does | Required | Default | Secret | Read in |
 | --- | --- | --- | --- | --- | --- |
-| `TEST_DATABASE_URL` | The database the e2e specs that write rows use. The name must contain `test` and the host must be this computer. Without it those specs are skipped. | For those specs | unset (skipped) | Yes (a connection string) | `src/modules/growth-core/testing/test-db.ts:63` and the `test/*.e2e-spec.ts` files |
-| `E2E_CONFIRM_TEST_DB` | Must be `yes` next to `TEST_DATABASE_URL`: a second confirmation that the database is a throwaway one. | With `TEST_DATABASE_URL` | unset | No | `src/modules/growth-core/testing/test-db.ts:67` and the `test/*.e2e-spec.ts` files |
+| `TEST_DATABASE_URL` | The database the e2e specs that write rows use. The name must contain `test` and the host must be this computer. Without it those specs are skipped. | For those specs | unset (skipped) | Yes (a connection string) | `test/support/modules/growth-core/testing/test-db.ts:63` and the `test/*.e2e-spec.ts` files |
+| `E2E_CONFIRM_TEST_DB` | Must be `yes` next to `TEST_DATABASE_URL`: a second confirmation that the database is a throwaway one. | With `TEST_DATABASE_URL` | unset | No | `test/support/modules/growth-core/testing/test-db.ts:67` and the `test/*.e2e-spec.ts` files |
 | `PERF_DATABASE_URL` | The database of the performance and latency tests. It must be the local `bs23_perf` on port 5433. | For `latency.e2e-spec.ts` | unset | Yes | `test/support/perf-harness.ts:25` |
 | `PERF_BASE_DATE` | The base date of the performance seed (`prisma/seed/seed-perf.ts`) and the harness. | No | `2026-12-07` | No | `prisma/seed/seed-perf.ts:39`, `test/support/perf-harness.ts:19` |
-| `QUERY_COUNTS_OUT` | A file path: the latency spec writes the query counts it measured there as JSON (used for `load-tests/k6/LATENCY.md`). | No | not written | No | `test/latency.e2e-spec.ts:113` |
-| `UPDATE_LATENCY_FIXTURES` | `1` rewrites the latency fixtures from the current run (only on code you trust). | No | off | No | `test/latency.e2e-spec.ts:28` |
+| `QUERY_COUNTS_OUT` | A file path: the latency spec writes the query counts it measured there as JSON (used for `load-tests/k6/LATENCY.md`). | No | not written | No | `test/e2e/latency.e2e-spec.ts:113` |
+| `UPDATE_LATENCY_FIXTURES` | `1` rewrites the latency fixtures from the current run (only on code you trust). | No | off | No | `test/e2e/latency.e2e-spec.ts:28` |
 
-The test helpers `src/modules/growth-core/testing/test-env.ts` and `src/modules/learning/testing/test-env.ts` set `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` to random values for a test run when they are unset, so a spec does not need them on the command line. The k6 load tests (`load-tests/k6`) take `BASE_URL`, `PM_EMAIL`, `TRAINEE_ID`, `VUS`, `DURATION`, `SEED_PASSWORD`, `PERF_PM_PASSWORD` and `PERF_MEMBER_PASSWORD` through `k6 run -e NAME=value`; see `load-tests/k6/README.md`.
+The test helpers `test/support/modules/growth-core/testing/test-env.ts` and `test/support/modules/learning/testing/test-env.ts` set `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` to random values for a test run when they are unset, so a spec does not need them on the command line. The k6 load tests (`load-tests/k6`) take `BASE_URL`, `PM_EMAIL`, `TRAINEE_ID`, `VUS`, `DURATION`, `SEED_PASSWORD`, `PERF_PM_PASSWORD` and `PERF_MEMBER_PASSWORD` through `k6 run -e NAME=value`; see `load-tests/k6/README.md`.
 
 ## CI (`.github/workflows/ci.yml`)
 

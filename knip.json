@@ -15,16 +15,15 @@
     },
     "apps/api": {
       // The two programs that run in production: the API (src/main.ts, `node dist/main`) and the one-off script that creates the first PM.
-      "entry": ["src/main.ts!", "src/modules/identity/cli/provision-initial-pm.ts!", "src/**/*.{spec,e2e-spec}.ts", "test/**/*.ts"],
-      // Test helpers (fakes, fixtures, the shared test setup) are not part of the production code.
-      "project": [
-        "src/**/*.ts!",
-        "!src/**/testing/**!",
-        "!src/**/*.fixture.ts!",
-        "!src/modules/attendance/sync/fake-prisma.ts!",
-        "test/**/*.ts",
-        "prisma/**/*.{ts,prisma}"
+      // All tests are in test/ (unit, e2e) and their helpers in test/support. Only the specs are entry points, so a helper that no test uses is reported.
+      "entry": [
+        "src/main.ts!",
+        "src/modules/identity/cli/provision-initial-pm.ts!",
+        "test/unit/**/*.spec.ts",
+        "test/e2e/**/*.e2e-spec.ts"
       ],
+      // src/ holds production code only. `--production` leaves test/ out because it has no "!" mark.
+      "project": ["src/**/*.ts!", "test/**/*.ts", "prisma/**/*.{ts,prisma}"],
       // `nest start` is a script of the API; the Nest CLI is a devDependency, which `--production` leaves out.
       "ignoreBinaries": ["nest"]
     },

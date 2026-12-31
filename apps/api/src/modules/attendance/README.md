@@ -27,7 +27,7 @@ attendance/
 ## The day rule (FR-ATT-08)
 
 One pure function decides the status of every day: `calc/day-status.ts` (`computeDayStatuses`). It has no clock and no database;
-the golden cases in `docs/day-status-golden-cases.json` and the tests in `calc/day-status.spec.ts` define it. The first step that matches wins.
+the golden cases in `docs/day-status-golden-cases.json` and the tests in `apps/api/test/unit/modules/attendance/calc/day-status.spec.ts` define it. The first step that matches wins.
 Absent is worked out and never stored. The web shows what the API returns; it does not repeat these rules.
 
 | # | Day | Status | Note |

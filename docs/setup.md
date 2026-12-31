@@ -304,12 +304,12 @@ E2E_CONFIRM_TEST_DB=yes \
 pnpm --filter api test:e2e
 ```
 
-The two real-login specs (`apps/api/src/modules/growth-core/http/real-login.e2e-spec.ts` and
-`apps/api/src/modules/engagement/real-login.e2e-spec.ts`) follow the same rule: they read
+The two real-login specs (`apps/api/test/e2e/modules/growth-core/http/real-login.e2e-spec.ts` and
+`apps/api/test/e2e/modules/engagement/real-login.e2e-spec.ts`) follow the same rule: they read
 `TEST_DATABASE_URL`, refuse a database without `test` in its name or without `E2E_CONFIRM_TEST_DB=yes`,
 check `current_database()` once more, and skip themselves when the variables are not set. They need no seed.
 
-The other older specs under `apps/api/src/modules` (growth-core, engagement, learning, attendance: they use
+The other older specs under `apps/api/test/e2e/modules` (growth-core, engagement, learning, attendance: they use
 `createTestPrisma()` or start a Nest module themselves) still read `DATABASE_URL`, and most of them need the
 seeded `bs23` workspace (`pnpm db:seed`). For a full run, set `DATABASE_URL` and `DIRECT_URL` to the same
 local test database as well, in the same command:

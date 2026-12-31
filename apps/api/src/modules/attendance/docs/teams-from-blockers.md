@@ -128,7 +128,7 @@ Traps for the future developer:
 - `meetings/blocker-parser.ts`, `meetings/blocker-parser.spec.ts`: the phrase table and the pure parser .
 - `meetings/meetings.service.ts`, `meetings/meetings.controller.ts`, `meetings/meetings.dto.ts`: the route.
 - `meetings/meetings.e2e-spec.ts`: shapes, scope, roles, 401, 400, workspace isolation, empty result, and that a trainee never gets the PM's own words.
-- `attendance.module.ts` (registers the controller and service) and `sync/fake-prisma.ts` (adds the `dsSheetCell` collection for tests): the only existing files touched.
+- `attendance.module.ts` (registers the controller and service) and `apps/api/test/support/modules/attendance/sync/fake-prisma.ts` (adds the `dsSheetCell` collection for tests): the only existing files touched.
 
 ## 9. Future option
 

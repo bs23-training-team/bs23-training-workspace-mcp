@@ -74,8 +74,9 @@ policy/
 ├── pdf-reader.ts               # pdfjs: bytes check, limits, text with size and position
 ├── sectionize.ts               # the heuristic: lines → headings, paragraphs, lists
 ├── policy-file-storage.ts      # storage interface + database implementation
-├── dto/update-draft.dto.ts
-└── *.spec.ts                   # unit + HTTP tests (in-memory database)
-test/policy.e2e-spec.ts         # real PostgreSQL: the index, the CHECK, racing publishes
+└── dto/update-draft.dto.ts
+
+test/unit/modules/policy/*.spec.ts   # unit + HTTP tests (in-memory database)
+test/e2e/policy.e2e-spec.ts          # real PostgreSQL: the index, the CHECK, racing publishes
 test/support/{make-pdf,policy-fake-prisma}.ts
 ```

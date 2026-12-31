@@ -38,7 +38,7 @@ and `managedByYou` is always `true`. A user or team of another workspace is "not
 - Business rules live here, not in `apps/web` (SRS: NestJS owns authority).
 - Check role, workspace and record access on every route.
 - The search text (`q`, header search) finds by name or User ID only, never by email (PRD FR-DIR-02). `%` and `_` are ordinary
-  characters in it, not SQL wildcards (real-database test `apps/api/test/directory-search-wildcards.e2e-spec.ts`).
+  characters in it, not SQL wildcards (real-database test `apps/api/test/e2e/directory-search-wildcards.e2e-spec.ts`).
 - A user is archived in two ways. The departure-date job of identity (`identity/lifecycle.ts` and its CLI) archives users whose
   departure date has passed. A PM archives a user by hand with `POST /directory/users/:userId/archive` (a reason and a note
   are required; an archived user cannot sign in, by the `isUserInactive`). Both set `archivedAt`; nothing is deleted. A PM brings a user back

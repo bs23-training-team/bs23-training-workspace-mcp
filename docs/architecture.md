@@ -197,8 +197,11 @@ apps/api/src/modules/<m>/
 ├── <m>.controller.ts
 ├── <m>.service.ts
 ├── <m>.repository.ts      # optional: only when queries get long or reused
-├── <m>.service.spec.ts    # unit tests next to the service; mock PrismaService and other modules' services
 └── dto/                   # request classes; shared response types go to contracts
+
+apps/api/test/unit/modules/<m>/<m>.service.spec.ts   # unit tests: the same path as the file under src/; mock PrismaService and other modules' services
+apps/api/test/e2e/modules/<m>/                       # tests that need the database
+apps/api/test/support/modules/<m>/                   # fakes, fixtures and helpers of this module's tests
 
 apps/web/src/features/<f>/
 ├── components/            # UI
