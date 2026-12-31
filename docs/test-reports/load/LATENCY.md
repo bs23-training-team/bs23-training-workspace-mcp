@@ -24,7 +24,7 @@ Run it (placeholders, choose your own local-only values; they are never stored i
 export PERF_PM_PASSWORD=<value> PERF_MEMBER_PASSWORD=<value>
 # seed (refuses any database but localhost:5433/bs23_perf; stops if a password variable is missing)
 DATABASE_URL=<local bs23_perf url> DIRECT_URL=<local bs23_perf url> pnpm --filter api db:seed:perf
-# k6: pass the same two values with  -e PERF_PM_PASSWORD=<value> -e PERF_MEMBER_PASSWORD=<value>  (see README.md)
+# k6: pass the same two values with  -e PERF_PM_PASSWORD=<value> -e PERF_MEMBER_PASSWORD=<value>  (see load-tests/k6/README.md)
 ```
 
 Machine: Apple M2 (8 cores), 8 GB RAM, Node v26.13.0, Postgres 18 (Docker), k6 in Docker (arm64).
@@ -135,8 +135,8 @@ Recommendations, not done (they change the API or need an extension):
 
 ## Phase 5: what the guard costs (no change made)
 
-`/dashboard/pm` is the only endpoint still above 50 ms. `latency.js` runs it next to five other requests, so
-its p99 includes waiting for the single Node thread. `floor.js` (5 VUs, 20 s each, one after the other, alone):
+`/dashboard/pm` is the only endpoint still above 50 ms. `load-tests/k6/latency.js` runs it next to five other requests, so
+its p99 includes waiting for the single Node thread. `load-tests/k6/floor.js` (5 VUs, 20 s each, one after the other, alone):
 
 | Request | p50 | p90 | p99 |
 |---|---|---|---|

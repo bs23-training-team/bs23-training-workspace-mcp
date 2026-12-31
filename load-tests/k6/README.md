@@ -63,7 +63,7 @@ A light steady run (5 VUs, 60 s) of the five endpoints of the latency work. It n
 database, seeded with `pnpm --filter api db:seed:perf` (refuses any other database), and the API started on it
 (port 4100, `ATTENDANCE_DUMMY_BOOT=false`). The seed needs `PERF_PM_PASSWORD` and `PERF_MEMBER_PASSWORD` (any local-only
 values you choose; the seed stops without them). Use the same two values for k6.
-Numbers and method: `LATENCY.md`.
+Numbers and method: [docs/test-reports/load/LATENCY.md](../../docs/test-reports/load/LATENCY.md). The first load test results are in [docs/test-reports/load/RESULTS.md](../../docs/test-reports/load/RESULTS.md).
 
 ```bash
 docker run --rm -i -v "$PWD/load-tests/k6:/scripts" \

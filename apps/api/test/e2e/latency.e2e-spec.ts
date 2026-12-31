@@ -86,7 +86,7 @@ suite('latency endpoints keep their response body', () => {
   });
 });
 
-// Query counts. Set QUERY_COUNTS_OUT=<file> to write the counts as JSON (used for load-tests/k6/LATENCY.md).
+// Query counts. Set QUERY_COUNTS_OUT=<file> to write the counts as JSON (used for docs/test-reports/load/LATENCY.md).
 suite('queries per request', () => {
   let h: Awaited<ReturnType<typeof bootPerf>>;
 
