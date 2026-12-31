@@ -5,7 +5,7 @@
 import type { RawVideo, RawVideos, Video } from "./types";
 
 /** The YouTube id out of a watch?v=..., a youtu.be/... link or a bare id. */
-export function extractVideoId(url: string): string {
+function extractVideoId(url: string): string {
   const value = url.trim();
   if (!value) return "";
 
@@ -34,7 +34,7 @@ export function thumbnailFor(videoId: string): string {
 }
 
 /** Turns one entry of `module.videos` into a video the UI can show. */
-export function normalizeVideo(raw: RawVideo | string): Video | null {
+function normalizeVideo(raw: RawVideo | string): Video | null {
   if (typeof raw === "string") {
     const videoId = extractVideoId(raw);
     if (!videoId) return null;

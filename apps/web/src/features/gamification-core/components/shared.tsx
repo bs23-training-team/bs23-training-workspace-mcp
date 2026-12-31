@@ -8,15 +8,16 @@ import type { Loaded } from "../hooks";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { Alert, Button, ErrorState, Loading } from "@/components/ui/ui";
-import type { Result } from "@/lib/mock/core";
+import type { Result } from "@/lib/result";
 
 export const SOURCE_LABEL: Record<XpSource, string> = {
   ON_TIME_SPRINT: "On-time sprint",
-  VERIFIED_MODULE: "Verified module",
+  VERIFIED_MODULE: "Module completed",
   FINAL_ASSESSMENT: "Progress Check",
   KUDOS: "Kudos",
   QUEST: "Quest",
   MANUAL_ADJUSTMENT: "Manual adjustment",
+  STREAK_MILESTONE: "Streak milestone",
 };
 
 /** Loading, the API's error message, then the data. The last data stays on screen when a reload fails. */
@@ -31,7 +32,6 @@ export function Answer<T>({ read, children }: { read: Loaded<T>; children: (data
 }
 
 /** In place of the buttons on a row the signed-in PM may read but not change. */
-export const otherPm = <span className="text-xs text-muted">Managed by another PM</span>;
 
 export type ChangeDialogProps<T> = {
   title: string;

@@ -1,4 +1,4 @@
-// Owner: E08. Types shared by apps/api and apps/web for the reports module.
+// Types shared by apps/api and apps/web for the reports module.
 // Already re-exported from src/index.ts: do not edit that file.
 
 export const REPORT_SECTION_NAMES = [
@@ -11,15 +11,11 @@ export const REPORT_SECTION_NAMES = [
   'LND feedback',
 ] as const;
 
-export type ReportSectionName = (typeof REPORT_SECTION_NAMES)[number];
+type ReportSectionName = (typeof REPORT_SECTION_NAMES)[number];
 
 export type ReportPeriodTypeDto = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'FULL';
 
 export type ReportSourceStatus = 'connected' | 'sample' | 'PM-entered' | 'unavailable';
-
-export type MailStatusDto = 'QUEUED' | 'ACCEPTED' | 'FAILED';
-
-export type MailPurposeDto = 'REPORT' | 'TASK_OWNER_APPROVAL';
 
 export interface ReportEvidenceLine {
   label: string;
@@ -41,9 +37,8 @@ export interface ReportDailyLatePoint {
 
 export interface ReportVisualSummary {
   contentCompletionPct: number;
-  verifiedMasteryPct: number;
-  assessmentAveragePct: number | null;
-  finalResultsCount: number;
+  /** The share of the assigned modules the learner has completed (every lesson done), 0-100. */
+  modulesMasteredPct: number;
   sprintOnTimeRatePct: number | null;
   officeLateMinutes: ReportDailyLatePoint[];
   meetingLateMinutes: ReportDailyLatePoint[];
@@ -65,37 +60,7 @@ export interface ReportVersionDetail extends ReportVersionSummary {
   sections: ReportSectionData[];
 }
 
-export interface ReportFileDto {
-  id: string;
-  versionId: string;
-  filePath: string;
-  generatedById: string;
-  generatedAt: string;
-}
-
-export interface MailAttemptDto {
-  id: string;
-  attemptNo: number;
-  status: MailStatusDto;
-  error: string | null;
-  attemptedAt: string;
-}
-
-export interface MailDeliveryDto {
-  id: string;
-  purpose: MailPurposeDto;
-  reportId: string | null;
-  reportVersionId: string | null;
-  recipient: string;
-  subject: string;
-  status: MailStatusDto;
-  attempts: number;
-  createdAt: string;
-  updatedAt: string;
-  mailAttempts: MailAttemptDto[];
-}
-
-export interface ReportUserSummary {
+interface ReportUserSummary {
   userId: string;
   name: string;
   onboardDate: string;
@@ -103,7 +68,7 @@ export interface ReportUserSummary {
   archivedAt: string | null;
 }
 
-export interface ReportPeriodInfo {
+interface ReportPeriodInfo {
   periodType: ReportPeriodTypeDto;
   periodStart: string;
   periodEnd: string;
@@ -128,30 +93,33 @@ export interface PmReportResponse {
   visualSummary: ReportVisualSummary;
   liveSections: ReportSectionData[];
   versions: ReportVersionSummary[];
-  mailDeliveries: MailDeliveryDto[];
-}
-
-export interface TraineePublishedReportItem {
-  versionId: string;
-  reportId: string;
-  version: string;
-  periodType: ReportPeriodTypeDto;
-  periodStart: string;
-  periodEnd: string;
-  publishedById: string;
-  publishedByName: string;
-  publishedAt: string;
-}
-
-export interface TraineePublishedReportDetail extends TraineePublishedReportItem {
-  sections: ReportSectionData[];
-  visualSummary: ReportVisualSummary;
 }
 
 /** The user's own live report: their skill result, course and assessment results and XP, from the start of training until today. */
 export interface MyLiveReport {
   periodStart: string;
   periodEnd: string;
+  sections: ReportSectionData[];
+}
+
+/** One published version of the user's own report, as the list shows it (the newest first). Never a draft. */
+export interface MyPublishedReportSummary {
+  versionId: string;
+  reportId: string;
+  version: string;
+  periodType: ReportPeriodTypeDto;
+  periodStart: string;
+  periodEnd: string;
+  publishedAt: string;
+  publishedByName: string | null;
+}
+
+export interface MyPublishedReportList {
+  items: MyPublishedReportSummary[];
+}
+
+/** One published version of the user's own report, opened (read only). */
+export interface MyPublishedReport extends MyPublishedReportSummary {
   sections: ReportSectionData[];
 }
 
@@ -170,11 +138,4 @@ export interface SaveReportVersionInput {
 export interface PublishReportInput {
   sections?: ReportSectionData[];
   note?: string;
-}
-
-export interface SendReportEmailInput {
-  reportVersionId?: string;
-  recipient: string;
-  subject: string;
-  message: string;
 }

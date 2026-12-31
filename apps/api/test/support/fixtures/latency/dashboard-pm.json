@@ -1,0 +1,79 @@
+{
+  "today": "2026-12-07",
+  "isHoliday": false,
+  "users": {
+    "total": 300,
+    "active": 288,
+    "inactive": 12
+  },
+  "sectors": [
+    {
+      "sector": "frontend",
+      "count": 48
+    },
+    {
+      "sector": "backend",
+      "count": 60
+    },
+    {
+      "sector": "fullstack",
+      "count": 60
+    },
+    {
+      "sector": "sqa",
+      "count": 60
+    },
+    {
+      "sector": "other",
+      "count": 60
+    }
+  ],
+  "suggestedCourses": 24,
+  "attendance": {
+    "present": 0,
+    "late": 0,
+    "wfh": 144,
+    "absent": 0,
+    "leave": 0,
+    "notSynced": 144,
+    "workdays": 288,
+    "rate": 100
+  },
+  "topPerformers": [
+    {
+      "userId": "PERF0004",
+      "name": "Perf User 0004",
+      "sector": "other",
+      "marks": 9,
+      "total": 10
+    },
+    {
+      "userId": "PERF0010",
+      "name": "Perf User 0010",
+      "sector": "frontend",
+      "marks": 9,
+      "total": 10
+    },
+    {
+      "userId": "PERF0016",
+      "name": "Perf User 0016",
+      "sector": "backend",
+      "marks": 9,
+      "total": 10
+    }
+  ],
+  "courses": {
+    "active": 1104,
+    "completed": 48
+  },
+  "exams": {
+    "submitted": 384,
+    "inProgress": 1559,
+    "overdue": 240
+  },
+  "sprint": {
+    "done": 262,
+    "notDone": 26,
+    "eligible": 288
+  }
+}

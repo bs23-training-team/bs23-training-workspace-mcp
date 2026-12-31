@@ -1,14 +1,15 @@
 "use client";
 
-// Real API client for this module. Connected so far: Add PM and Add user (E01's identity routes) and the teams of
-// the signed-in PM (GET and POST /directory/teams). Screens that are not connected yet still use ./mock-api.
+// Real API client for this module. Connected so far: Add PM and Add user (the identity routes) and the teams of
+// the signed-in PM (GET and POST /directory/teams).
 // See docs/web-api-integration.md.
 
-import type { ActivateUserRequest, ArchiveUserRequest, ArchivedUserListResponse, FeedbackVersionItem, MyDirectoryResponse, MyPmProfileResponse, SkillListResponse, TeamListItem, TeamListResponse, UpdateUserRequest, UserExportResponse, UserListQuery, UserListResponse, UserProfileResponse, UserSearchItem, UserSearchResponse } from "@bs23/contracts";
+import type { UserImportError, UserImportMonthlyPreviewResponse, UserImportSaveRequest, UserImportSaveResponse, UserResource } from "@bs23/contracts";
+import type { ActivateUserRequest, ArchiveUserRequest, ArchivedUserListResponse, CentralRndDetailsInput, CentralRndValuesResponse, ChangeBillingRequest, FeedbackVersionItem, MyDirectoryResponse, MyPmProfileResponse, SkillListResponse, TeamListItem, TeamListResponse, UpdateUserRequest, UserExportResponse, UserListQuery, UserListResponse, UserProfileResponse, UserSearchItem, UserSearchResponse } from "@bs23/contracts";
 import type { UserProgressSummaryResponse } from "@bs23/contracts";
 import { ApiError, request } from "@/lib/api-client";
-import { fail, ok, type Result } from "@/lib/mock/core";
-import type { TraineeInput } from "./mock-api";
+import { fail, ok, type Result } from "@/lib/result";
+import type { AttendanceMode, Position, Resource } from "@/lib/types";
 
 export type ApiTeam = TeamListItem;
 
@@ -43,7 +44,23 @@ export function createPM(input: { name: string; email: string; pmCode: string; p
   });
 }
 
-/** Add user (FR-DIR-03). `input.teamIds` must be team IDs of the API (see `listMyTeams`). */
+export interface TraineeInput {
+  traineeId: string;
+  name: string;
+  email: string;
+  tempPassword?: string;
+  position: Position;
+  attendanceMode: AttendanceMode;
+  resource: Resource;
+  onboardDate: string;
+  /** Departure date (ISO). Empty is allowed only for a Central R&D user: the API then keeps no date and never archives the user by itself. */
+  periodEnd: string;
+  teamIds: string[];
+  /** The Central R&D details (FR-DIR-010). The form sends them only for a Central R&D user; the API stores them as written. */
+  centralRnd?: CentralRndDetailsInput;
+}
+
+/** Add user (FR-DIR-03). `input.teamIds` must be team IDs of the API (see `listWorkspaceTeams`). */
 export function createTrainee(input: TraineeInput & { customPosition?: string }): Promise<Result<AccountCredentials>> {
   return run(async () => {
     const tempPassword = input.tempPassword ?? "";
@@ -59,19 +76,20 @@ export function createTrainee(input: TraineeInput & { customPosition?: string })
         attendanceMode: input.attendanceMode,
         resource: input.resource,
         onboardDate: input.onboardDate,
-        departureDate: input.periodEnd,
+        ...(input.periodEnd ? { departureDate: input.periodEnd } : {}),
         teamIds: input.teamIds,
+        ...input.centralRnd,
       },
     });
     return { name: r.name, accountId: r.userId, email: r.email, tempPassword, emailSent: r.emailSent };
   });
 }
 
-/** The teams the signed-in PM manages. A new user can only be added to one of these. */
-export function listMyTeams(): Promise<Result<ApiTeam[]>> {
+/** Every active team of the signed-in PM's workspace. Any PM may add a user to, rename or remove any of them. */
+export function listWorkspaceTeams(): Promise<Result<ApiTeam[]>> {
   return run(async () => {
     const r = await request<TeamListResponse>("/directory/teams");
-    return r.items.filter((t) => t.managedByYou);
+    return r.items;
   });
 }
 
@@ -103,12 +121,17 @@ export function listUsers(query: UserListQuery): Promise<Result<UserListResponse
   return run(() => request<UserListResponse>(`/directory/users${queryString(query)}`));
 }
 
+/** What the Bill Type and SBU filters of the Central R&D view offer: the distinct values of the active Central R&D users (PM only). */
+export function getCentralRndValues(): Promise<Result<CentralRndValuesResponse>> {
+  return run(() => request<CentralRndValuesResponse>("/directory/users/central-rnd-values"));
+}
+
 /** Names for the "All skills" filter. */
 export function listSkills(): Promise<Result<string[]>> {
   return run(async () => (await request<SkillListResponse>("/directory/skills")).items);
 }
 
-/** Personal information and feedback history of one user. The API says `managedByYou` and hides feedback of other PMs' users. */
+/** Personal information and feedback history of one user. The API always says `managedByYou: true`. */
 export function getUserProfile(userId: string): Promise<Result<UserProfileResponse>> {
   return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}`));
 }
@@ -123,6 +146,22 @@ export function updateUser(userId: string, input: UpdateUserRequest): Promise<Re
   return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}`, { method: "PUT", body: input }));
 }
 
+/** Change billing (FR-DIR-012): only Bill Type and Non-Billed Date change. The answer is the updated profile. */
+export function changeBilling(userId: string, input: ChangeBillingRequest): Promise<Result<UserProfileResponse>> {
+  return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}/billing`, { method: "PATCH", body: input }));
+}
+
+/**
+ * A PM sets a temporary password for a trainee (POST /auth/accounts/trainees/:userId/reset-password). The server makes the password
+ * and answers it ONCE; the caller must not keep it anywhere but the dialog that shows it.
+ */
+export function resetTraineePassword(userId: string): Promise<Result<{ temporaryPassword: string }>> {
+  return run(async () => {
+    const r = await request<{ temporaryPassword: string }>(`/auth/accounts/trainees/${encodeURIComponent(userId)}/reset-password`, { method: "POST" });
+    return { temporaryPassword: r.temporaryPassword };
+  });
+}
+
 /** Archive a user by hand with a reason and a note. Only the PM who manages the user may do it. */
 export function archiveUser(userId: string, input: ArchiveUserRequest): Promise<Result<UserProfileResponse>> {
   return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}/archive`, { method: "POST", body: input }));
@@ -133,7 +172,7 @@ export function activateUser(userId: string, input: ActivateUserRequest): Promis
   return run(() => request<UserProfileResponse>(`/directory/users/${encodeURIComponent(userId)}/activate`, { method: "POST", body: input }));
 }
 
-/** The Archive: users whose departure date has passed. The API says `managedByYou` for each one. */
+/** The Archive: users whose departure date has passed. The API says `managedByYou` (always true) for each one. */
 export function listArchivedUsers(): Promise<Result<ArchivedUserListResponse["items"]>> {
   return run(async () => (await request<ArchivedUserListResponse>("/directory/archive")).items);
 }
@@ -192,4 +231,57 @@ export function exportUsers(): Promise<Result<UserExportResponse["rows"]>> {
  */
 export function listUserSummaries(userIds: string[]): Promise<Result<UserProgressSummaryResponse>> {
   return run(() => request<UserProgressSummaryResponse>(`/dashboard/pm/user-summaries?ids=${userIds.map(encodeURIComponent).join(",")}`));
+}
+
+/** What the 400 of the user upload carries: the rows that still have a problem. Nothing was saved. */
+export interface RejectedImportRow {
+  rowNumber: number;
+  errors: UserImportError[];
+}
+
+/**
+ * A failed result. A 400 of the save also carries the rows the API refused (`rows`); any failure of the API carries its `status`
+ * and, when the API names it, its `code` (the 400 that refuses an archive target has the code IMPORT_ARCHIVE_TARGET and no rows;
+ * a network failure has no status).
+ */
+export type ImportResult<T> = { ok: true; data?: T } | { ok: false; error: string; status?: number; code?: string; rows?: RejectedImportRow[] };
+
+/** The `rows` of an error answer, kept only when every entry has the shape the screen reads. */
+function rejectedRows(value: unknown): RejectedImportRow[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const rows: RejectedImportRow[] = [];
+  for (const entry of value) {
+    const row = entry as Partial<RejectedImportRow> | null;
+    if (!row || typeof row.rowNumber !== "number" || !Array.isArray(row.errors)) return undefined;
+    rows.push({ rowNumber: row.rowNumber, errors: row.errors.filter((e): e is UserImportError => typeof e?.field === "string" && typeof e?.message === "string") });
+  }
+  return rows;
+}
+
+/**
+ * Step 1 of the user upload (POST /auth/accounts/imports/preview): sends the file as multipart, field "file", and the user type of the
+ * file, field "userType" (the API then also lists the users of that type who are missing from the file). The answer has every row and
+ * every problem; nothing is saved. The API checks the type and the size (5 MB) again and answers with its own message.
+ */
+export function previewUserImport(file: File, userType: UserResource): Promise<Result<UserImportMonthlyPreviewResponse>> {
+  const form = new FormData();
+  form.append("userType", userType);
+  form.append("file", file);
+  return run(() => request<UserImportMonthlyPreviewResponse>("/auth/accounts/imports/preview", { method: "POST", form }));
+}
+
+/**
+ * Step 2 of the user upload (POST /auth/accounts/imports): sends ALL rows (each new user with its decision), the user type of the file
+ * and the users to archive. The API checks them again and saves all or none. A 400 comes back with `rows`, the rows that still have a
+ * problem, so the screen can mark them again; a 400 with the code IMPORT_ARCHIVE_TARGET refuses an archive target. There is no password in the answer.
+ */
+export async function saveUserImport(body: UserImportSaveRequest): Promise<ImportResult<UserImportSaveResponse>> {
+  try {
+    return ok(await request<UserImportSaveResponse>("/auth/accounts/imports", { method: "POST", body, keepRows: true }));
+  } catch (e) {
+    if (!(e instanceof ApiError)) return fail("Something went wrong. Try again.");
+    const refused = e.status === 400 ? rejectedRows(e.rows) : undefined;
+    const failure = { ok: false as const, error: e.message, status: e.status, ...(e.code ? { code: e.code } : {}) };
+    return refused ? { ...failure, rows: refused } : failure;
+  }
 }

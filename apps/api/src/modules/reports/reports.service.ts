@@ -5,46 +5,44 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type {
-  MailDeliveryDto,
   PmReportRecord,
   PmReportResponse,
   PrepareReportInput,
   PublishReportInput,
-  ReportFileDto,
   ReportPeriodTypeDto,
   ReportSectionData,
   ReportVersionDetail,
   ReportVersionSummary,
   SaveReportVersionInput,
-  SendReportEmailInput,
-  TraineePublishedReportDetail,
   MyLiveReport,
-  TraineePublishedReportItem,
+  MyPublishedReport,
+  MyPublishedReportList,
+  MyPublishedReportSummary,
 } from '@bs23/contracts';
-import { MailService } from './mail.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type { PmActor, UserActor } from './reports.actor.js';
 import { ReportsAggregator } from './reports.aggregator.js';
-import { ReportsRepository } from './reports.repository.js';
+import { ReportsRepository, type OnPublished } from './reports.repository.js';
 import {
-  buildReportPdfFilePath,
   evaluateTrainingPeriod,
   canonicalSections,
   nextVersionString,
   parseIsoDate,
   sectionsEqual,
   toIsoDate,
-  validateEmailAddress,
   validateNonEmptyString,
   validatePeriodType,
   validateSectionsInput,
 } from './reports.validation.js';
+
+const PERIOD_WORDS: Record<string, string> = { WEEKLY: 'weekly', BIWEEKLY: 'bi-weekly', MONTHLY: 'monthly', FULL: 'full-period' };
 
 @Injectable()
 export class ReportsService {
   constructor(
     private readonly repo: ReportsRepository,
     private readonly aggregator: ReportsAggregator,
-    private readonly mail: MailService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async getPmReport(
@@ -59,7 +57,7 @@ export class ReportsService {
     const userId = validateNonEmptyString(query.userId, 'userId');
     const periodType = validatePeriodType(query.periodType);
 
-    const user = await this.repo.findScopedUser(actor.workspaceId, actor.pmId, userId);
+    const user = await this.repo.findScopedUser(actor.workspaceId, userId);
     if (!user) {
       throw new ForbiddenException('This user is not in your scope');
     }
@@ -126,7 +124,6 @@ export class ReportsService {
       visualSummary: evidence.visualSummary,
       liveSections: evidence.sections,
       versions: existing ? existing.reportVersions.map((v) => this.toVersionSummary(v)) : [],
-      mailDeliveries: existing ? existing.mailDeliveries.map((d) => this.mail.toDto(d)) : [],
     };
   }
 
@@ -134,7 +131,7 @@ export class ReportsService {
     const userId = validateNonEmptyString(input.userId, 'userId');
     const periodType = validatePeriodType(input.periodType);
 
-    const user = await this.repo.findScopedUser(actor.workspaceId, actor.pmId, userId);
+    const user = await this.repo.findScopedUser(actor.workspaceId, userId);
     if (!user) {
       throw new ForbiddenException('This user is not in your scope');
     }
@@ -212,7 +209,7 @@ export class ReportsService {
     reportId: string,
     input: SaveReportVersionInput,
   ): Promise<ReportVersionDetail> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
+    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
     if (!report) {
       throw new NotFoundException('Report not found in your scope.');
     }
@@ -239,7 +236,7 @@ export class ReportsService {
     reportId: string,
     versionId: string,
   ): Promise<ReportVersionDetail> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
+    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
     if (!report) {
       throw new NotFoundException('Report not found in your scope.');
     }
@@ -263,7 +260,7 @@ export class ReportsService {
     reportId: string,
     input: PublishReportInput = {},
   ): Promise<ReportVersionDetail> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
+    const report = await this.repo.findScopedReportById(actor.workspaceId, reportId);
     if (!report) {
       throw new NotFoundException('Report not found in your scope.');
     }
@@ -289,6 +286,7 @@ export class ReportsService {
         note,
         savedById: actor.pmId,
         publishNow: true,
+        onPublished: this.tellTraineeItIsPublished(actor.workspaceId, report),
       });
       return this.toVersionDetail(created);
     }
@@ -297,144 +295,27 @@ export class ReportsService {
       return this.toVersionDetail(latestVersion);
     }
 
-    const published = await this.repo.markVersionPublished(latestVersion.id, actor.pmId);
+    const published = await this.repo.markVersionPublished(latestVersion.id, actor.pmId, this.tellTraineeItIsPublished(actor.workspaceId, report));
     return this.toVersionDetail(published);
   }
 
-  async generatePdfRecord(
-    actor: PmActor,
-    reportId: string,
-    versionId: string,
-  ): Promise<ReportFileDto> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
-    if (!report) {
-      throw new NotFoundException('Report not found in your scope.');
-    }
-
-    const version = await this.repo.findVersionForReport(actor.workspaceId, report.id, versionId);
-    if (!version) {
-      throw new NotFoundException('Report version not found.');
-    }
-
-    const filePath = buildReportPdfFilePath(
-      report.userId,
-      report.periodType as ReportPeriodTypeDto,
-      toIsoDate(report.periodStart),
-      toIsoDate(report.periodEnd),
-    );
-
-    const record = await this.repo.createReportFile({
-      workspaceId: actor.workspaceId,
-      versionId: version.id,
-      filePath,
-      generatedById: actor.pmId,
-    });
-
-    return {
-      id: record.id,
-      versionId: record.versionId,
-      filePath: record.filePath,
-      generatedById: record.generatedById,
-      generatedAt: record.generatedAt.toISOString(),
-    };
-  }
-
-  async emailReport(
-    actor: PmActor,
-    reportId: string,
-    input: SendReportEmailInput,
-  ): Promise<MailDeliveryDto> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
-    if (!report) {
-      throw new NotFoundException('Report not found in your scope.');
-    }
-
-    const recipient = validateEmailAddress(input.recipient);
-    const subject = validateNonEmptyString(input.subject, 'subject');
-    const message = validateNonEmptyString(input.message, 'message');
-
-    let reportVersionId: string | undefined;
-    if (input.reportVersionId) {
-      const version = await this.repo.findVersionForReport(
-        actor.workspaceId,
-        report.id,
-        input.reportVersionId,
-      );
-      if (!version) {
-        throw new NotFoundException('Report version not found.');
-      }
-      reportVersionId = version.id;
-    } else if (report.reportVersions[0]) {
-      reportVersionId = report.reportVersions[0].id;
-    }
-
-    return this.mail.send({
-      workspaceId: actor.workspaceId,
-      purpose: 'REPORT',
-      recipient,
-      subject,
-      body: message,
-      reportId: report.id,
-      reportVersionId,
-    });
-  }
-
-  async listReportEmails(actor: PmActor, reportId: string): Promise<MailDeliveryDto[]> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
-    if (!report) {
-      throw new NotFoundException('Report not found in your scope.');
-    }
-
-    const deliveries = await this.repo.listMailDeliveriesForReport(actor.workspaceId, report.id);
-    return deliveries.map((d) => this.mail.toDto(d));
-  }
-
-  async retryReportEmail(
-    actor: PmActor,
-    reportId: string,
-    deliveryId: string,
-  ): Promise<MailDeliveryDto> {
-    const report = await this.repo.findScopedReportById(actor.workspaceId, actor.pmId, reportId);
-    if (!report) {
-      throw new NotFoundException('Report not found in your scope.');
-    }
-
-    const existing = await this.repo.findMailDeliveryForReport(
-      actor.workspaceId,
-      report.id,
-      deliveryId,
-    );
-    if (!existing) {
-      throw new NotFoundException('Mail delivery not found.');
-    }
-    if (existing.status === 'ACCEPTED') {
-      throw new BadRequestException('Accepted email deliveries cannot be retried.');
-    }
-
-    const retried = await this.mail.retryDelivery(actor.workspaceId, existing.id);
-    if (!retried) {
-      throw new NotFoundException('Mail delivery not found.');
-    }
-    return retried;
-  }
-
   /**
-   * PRD FR-RPT-07 / US-85:
-   * Users see ONLY published versions (publishedAt != null), sorted newest first.
+   * The "Report published" notice to the trainee, written in the transaction that publishes the version. Publishing a version
+   * that is already published sends nothing (publishReport returns it before this runs).
    */
-  async listMyPublishedReports(actor: UserActor): Promise<TraineePublishedReportItem[]> {
-    const rows = await this.repo.listPublishedVersionsForUser(actor.workspaceId, actor.userId);
-    return rows.map((row) => ({
-      versionId: row.id,
-      reportId: row.report.id,
-      version: row.version,
-      periodType: row.report.periodType as ReportPeriodTypeDto,
-      periodStart: toIsoDate(row.report.periodStart),
-      periodEnd: toIsoDate(row.report.periodEnd),
-      publishedById: row.publishedById ?? row.savedById,
-      publishedByName: row.publishedBy?.name ?? row.publishedById ?? '',
-      publishedAt: row.publishedAt!.toISOString(),
-    }));
+  private tellTraineeItIsPublished(
+    workspaceId: string,
+    report: { userId: string; periodType: string; periodStart: Date; periodEnd: Date },
+  ): OnPublished {
+    return (tx, version) =>
+      this.notifications.notifyUser(tx, {
+        workspaceId,
+        userId: report.userId,
+        category: 'Report published',
+        title: 'Report published',
+        message: `Your ${PERIOD_WORDS[report.periodType] ?? 'training'} report for ${toIsoDate(report.periodStart)} to ${toIsoDate(report.periodEnd)} (version ${version.version}) was published.`,
+        link: `/trainee/reports?version=${encodeURIComponent(version.id)}`,
+      });
   }
 
   /**
@@ -463,38 +344,40 @@ export class ReportsService {
     };
   }
 
-  async getMyPublishedReport(
-    actor: UserActor,
-    versionId: string,
-  ): Promise<TraineePublishedReportDetail> {
-    const row = await this.repo.findPublishedVersionForUser(
+  /** The user's own published report versions, newest first. A draft, another user's report and another workspace's are never listed. */
+  async listMyPublishedReports(actor: UserActor): Promise<MyPublishedReportList> {
+    const versions = await this.repo.findPublishedVersionsOf(actor.workspaceId, actor.userId);
+    return { items: versions.map((v) => this.toPublishedSummary(v)) };
+  }
+
+  /** One published version of the user's own report, read only. Anything else is "not found", so another user's id tells nothing. */
+  async getMyPublishedReport(actor: UserActor, versionId: string): Promise<MyPublishedReport> {
+    const version = await this.repo.findPublishedVersionOf(
       actor.workspaceId,
       actor.userId,
-      versionId,
+      validateNonEmptyString(versionId, 'versionId'),
     );
-    if (!row || !row.publishedAt) {
-      throw new NotFoundException('Published report not found.');
-    }
+    if (!version) throw new NotFoundException('Published report not found.');
+    return { ...this.toPublishedSummary(version), sections: canonicalSections(version.sections as unknown as ReportSectionData[]) };
+  }
 
-    const evidence = await this.aggregator.buildEvidence({
-      workspaceId: actor.workspaceId,
-      userId: actor.userId,
-      periodStart: row.report.periodStart,
-      periodEnd: row.report.periodEnd,
-    });
-
+  private toPublishedSummary(v: {
+    id: string;
+    reportId: string;
+    version: string;
+    publishedAt: Date | null;
+    publishedBy: { name: string } | null;
+    report: { periodType: string; periodStart: Date; periodEnd: Date };
+  }): MyPublishedReportSummary {
     return {
-      versionId: row.id,
-      reportId: row.report.id,
-      version: row.version,
-      periodType: row.report.periodType as ReportPeriodTypeDto,
-      periodStart: toIsoDate(row.report.periodStart),
-      periodEnd: toIsoDate(row.report.periodEnd),
-      publishedById: row.publishedById ?? row.savedById,
-      publishedByName: row.publishedBy?.name ?? row.publishedById ?? '',
-      publishedAt: row.publishedAt.toISOString(),
-      sections: canonicalSections(row.sections as unknown as ReportSectionData[]),
-      visualSummary: evidence.visualSummary,
+      versionId: v.id,
+      reportId: v.reportId,
+      version: v.version,
+      periodType: v.report.periodType as ReportPeriodTypeDto,
+      periodStart: toIsoDate(v.report.periodStart),
+      periodEnd: toIsoDate(v.report.periodEnd),
+      publishedAt: (v.publishedAt as Date).toISOString(),
+      publishedByName: v.publishedBy?.name ?? null,
     };
   }
 

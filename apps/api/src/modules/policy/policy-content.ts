@@ -1,10 +1,10 @@
 import { POLICY_CONTENT_SCHEMA_VERSION, type PolicyBlock, type PolicyContent } from '@bs23/contracts';
 
 // Plain text only. No HTML is stored or rendered; the web shows text as React text nodes.
-export const MAX_SECTIONS = 500;
-export const MAX_BLOCKS_PER_SECTION = 500;
-export const MAX_ITEMS_PER_LIST = 500;
-export const MAX_TEXT_LENGTH = 20_000;
+const MAX_SECTIONS = 500;
+const MAX_BLOCKS_PER_SECTION = 500;
+const MAX_ITEMS_PER_LIST = 500;
+const MAX_TEXT_LENGTH = 20_000;
 export const MAX_HEADING_LENGTH = 300;
 export const MAX_TITLE_LENGTH = 200;
 

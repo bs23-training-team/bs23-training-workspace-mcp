@@ -1,4 +1,4 @@
-// Owner: E05. Types shared by apps/api and apps/web for the learning module.
+// Types shared by apps/api and apps/web for the learning module.
 // Already re-exported from src/index.ts: do not edit that file.
 //
 // These describe the learning roadmap routes that are built on develop. Timestamps are ISO strings.
@@ -10,18 +10,14 @@
 /**
  * The state of one topic for one learner.
  *
- * MASTERED is the fourth value: it is set by the PM when an assessment is finalised (FR-ASM-06),
- * never by the learner. The learner may set the other three.
+ * MASTERED is set by the learning module when the learner completes the last lesson of the topic. A PM reversing the topic's
+ * XP does not change it. SELF_DONE and SKIPPED stay in the data, but nothing sets them any more.
  */
-export const TOPIC_STATES = ['NOT_STARTED', 'SELF_DONE', 'SKIPPED', 'MASTERED'] as const;
-export type TopicState = (typeof TOPIC_STATES)[number];
-
-/** The states a learner may set on a topic through the learner endpoints. */
-export const LEARNER_SETTABLE_TOPIC_STATES = ['NOT_STARTED', 'SELF_DONE', 'SKIPPED'] as const;
-export type LearnerSettableTopicState = (typeof LEARNER_SETTABLE_TOPIC_STATES)[number];
+const TOPIC_STATES = ['NOT_STARTED', 'SELF_DONE', 'SKIPPED', 'MASTERED'] as const;
+type TopicState = (typeof TOPIC_STATES)[number];
 
 /** The kinds of completion the roadmap records. */
-export const COMPLETION_EVENT_TYPES = [
+const COMPLETION_EVENT_TYPES = [
     'LESSON_COMPLETED',
     'TOPIC_SELF_DONE',
     'TOPIC_SKIPPED',
@@ -60,13 +56,18 @@ export interface RoadmapTopic {
     prerequisiteIds: string[];
     /** true when every lesson of this topic is completed. */
     completed: boolean;
+    /**
+     * true while the learner may not open this topic. The first topic is always open; topic N opens when every lesson of topic N-1
+     * is complete. The API refuses a locked topic with 403 ("Finish the previous module to unlock this one.").
+     */
+    locked: boolean;
 }
 
 /** The progress of one course for one learner. */
 export interface CourseProgress {
     /** How much of the course content is done, 0-100. */
     contentPct: number;
-    /** How much of the course is verified as mastered, 0-100. Content completion is a different number. */
+    /** How much of the course is mastered, 0-100: the share of its modules with every lesson completed. */
     masteryPct: number;
     /** The number of lessons that are done. */
     done: number;
@@ -76,6 +77,36 @@ export interface CourseProgress {
     mastered: number;
     /** The number of topics in the course. */
     topics: number;
+}
+
+/**
+ * Where the one final assessment of a course stands for a learner. LOCKED: lessons are still open. PREPARING: every lesson is done and
+ * an agent is still writing the questions. READY: it can be taken. IN_PROGRESS: started. SUBMITTED: handed in, the report is not
+ * written yet. REPORTED: the score is in.
+ */
+export type CourseFinalAssessmentState = 'LOCKED' | 'PREPARING' | 'READY' | 'IN_PROGRESS' | 'SUBMITTED' | 'REPORTED';
+
+export interface CourseFinalAssessmentView {
+    state: CourseFinalAssessmentState;
+    /** The FinalAssessment to open (Progress Check pages). null while it does not exist. */
+    assessmentId: string | null;
+    /** The score, 0-100. Only when REPORTED. A score only: the PM decides what it means. */
+    score: number | null;
+}
+
+/** For the PM's course page: how the course's final assessment is coming. Counts only, never a question or an answer. */
+/** GET /courses/:id/delete-impact: what deleting the course removes, in numbers (PM only). */
+export interface CourseDeleteImpact {
+  assignees: number;
+  traineesStarted: number;
+  finalAssessmentAttempts: number;
+}
+
+export interface PmCourseFinalAssessment {
+    /** WRITING: an agent has the task. READY: the set is saved. FAILED: the last task failed or was cancelled. NONE: nothing was requested. */
+    state: 'WRITING' | 'READY' | 'FAILED' | 'NONE';
+    questionCount: number | null;
+    durationMin: number | null;
 }
 
 /** One assigned course of the learner, with its topics. */
@@ -91,9 +122,10 @@ export interface RoadmapCourse {
     dueDate: string | null;
     topics: RoadmapTopic[];
     progress: CourseProgress;
+    finalAssessment: CourseFinalAssessmentView;
 }
 
-/** Answer of GET /learning/roadmap. */
+/** Every course a learner is assigned, with the progress of each. Read by the trainee dashboard, the user summary and the PM learner roadmap. */
 export interface LearnerRoadmap {
     courses: RoadmapCourse[];
     /** The progress over every assigned course. */
@@ -101,17 +133,6 @@ export interface LearnerRoadmap {
         contentPct: number;
         masteryPct: number;
     };
-}
-
-// ---------- Topic state ----------
-
-/** Answer of PUT /learning/topics/:moduleId/state. */
-export interface TopicStateResult {
-    moduleId: string;
-    /** The state after the change. */
-    state: TopicState;
-    /** When the state was last changed, as an ISO string. */
-    updatedAt: string;
 }
 
 // ---------- Lesson progress ----------
@@ -128,19 +149,3 @@ export interface LessonCompletionResult {
     /** When the video of the lesson was finished, as an ISO string. null when it was not part of this call. */
     videoCompletedAt: string | null;
 }
-
-// ---------- Assignment and generation (PR #133) ----------
-//
-// The assignment lifecycle of the learning module: the generation job that produces an
-// assignment, the assignment itself, its rubric, the submissions and the evaluations.
-// See ./generation.ts and ./assignment.ts.
-
-export * from './generation.js';
-export * from './assignment.js';
-
-// ---------- Lesson quiz ----------
-//
-// The quiz of one lesson: its questions, the attempts a learner makes of it and the graded
-// result. See ./quiz.ts.
-
-export * from './quiz.js';

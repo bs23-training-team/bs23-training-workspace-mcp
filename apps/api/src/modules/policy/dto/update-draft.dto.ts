@@ -7,6 +7,9 @@ import { MAX_TITLE_LENGTH } from '../policy-content.js';
  * `validatePolicyContent` in the service, which also copies only known fields.
  */
 export class UpdateDraftDto {
+  /** The global pipe refuses a field this DTO does not declare, instead of dropping it (see AppValidationPipe). */
+  static readonly forbidUnknownFields = true;
+
   @IsOptional()
   @IsString()
   @MaxLength(MAX_TITLE_LENGTH * 2)

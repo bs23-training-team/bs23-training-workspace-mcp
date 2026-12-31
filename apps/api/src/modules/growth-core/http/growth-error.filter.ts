@@ -1,5 +1,6 @@
 import { Catch, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 import type { Response } from 'express';
+import { reportUnexpectedError, requestOfHost } from '../../../observability/error-reporting.js';
 import { GrowthError } from '../errors.js';
 
 /** HTTP status per error code (the codes of the gamification SRS, section 7.1). */
@@ -50,13 +51,14 @@ const STATUS: Record<string, number> = {
 /**
  * Turns a GrowthError into `{ error: { code, message } }` with the right status. Any other
  * error is not caught here, so Nest answers 500 without leaking its message. (The shared error
- * format belongs to E01; this keeps the same envelope shape so it can be swapped later.)
+ * format belongs to identity; this keeps the same envelope shape so it can be swapped later.)
  */
 @Catch(GrowthError)
 export class GrowthErrorFilter implements ExceptionFilter {
   catch(error: GrowthError, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
     const status = STATUS[error.code] ?? 500;
+    if (status === 500) reportUnexpectedError(error, requestOfHost(host));
     response.status(status).json({
       error: { code: STATUS[error.code] ? error.code : 'INTERNAL', message: status === 500 ? 'Something went wrong' : error.message },
     });

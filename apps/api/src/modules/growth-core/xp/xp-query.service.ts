@@ -5,14 +5,14 @@ import { GrowthError } from '../errors.js';
 import { levelFor } from '../levels/level-set.js';
 import { pageSize, parseCursor } from '../paging.js';
 import { LEVELS, type LevelsPort } from '../ports/levels.port.js';
-import { pmMayRead, pmReadableUsers } from '../visibility/pm-visible-users.js';
+import { pmReadableUsers } from '../visibility/pm-visible-users.js';
 
 /** An XP event as a PM sees it (review queue and history): with the user's name, the flag and whose user it is. */
 export interface XpEventView {
   id: string;
   userId: string;
   userName: string;
-  /** true when this PM manages the user. Only then may the PM decide the event (FR-GRW-59). */
+  /** Always true: any PM of the workspace may decide the event (FR-GRW-59). */
   managedByYou: boolean;
   source: XpSource;
   amount: number;
@@ -48,7 +48,7 @@ export interface MyGrowth {
 type XpRow = {
   id: string;
   userId: string;
-  user: { name: string; pmId: string | null };
+  user: { name: string };
   source: XpSource;
   amount: number;
   status: XpStatus;
@@ -59,11 +59,11 @@ type XpRow = {
   createdAt: Date;
 };
 
-const toView = (e: XpRow, pmId: string): XpEventView => ({
+const toView = (e: XpRow): XpEventView => ({
   id: e.id,
   userId: e.userId,
   userName: e.user.name,
-  managedByYou: e.user.pmId === pmId,
+  managedByYou: true,
   source: e.source,
   amount: e.amount,
   status: e.status,
@@ -101,7 +101,6 @@ export class XpQueryService {
   /** The review queue and history as a PM reads it, newest first. `statuses` is any of the five (none = all). */
   async queue(input: {
     workspaceId: string;
-    pmId: string;
     statuses?: XpStatus[];
     userId?: string;
     cursor?: string | null;
@@ -110,21 +109,20 @@ export class XpQueryService {
     if (input.userId) {
       const user = await this.prisma.user.findFirst({
         where: { userId: input.userId, workspaceId: input.workspaceId },
-        select: { pmId: true, archivedAt: true },
+        select: { userId: true },
       });
       if (!user) throw new GrowthError('NOT_FOUND', 'User not found');
-      if (!pmMayRead(user, input.pmId)) throw new GrowthError('FORBIDDEN_SCOPE', 'This user is archived and not managed by you');
     }
     return this.page(
       {
         workspaceId: input.workspaceId,
-        user: pmReadableUsers(input.workspaceId, input.pmId),
+        user: pmReadableUsers(input.workspaceId),
         ...(input.statuses?.length ? { status: { in: input.statuses } } : {}),
         ...(input.userId ? { userId: input.userId } : {}),
       },
       input.cursor,
       input.limit,
-      (row) => toView(row, input.pmId),
+      (row) => toView(row),
     );
   }
 
@@ -139,15 +137,12 @@ export class XpQueryService {
 
   /**
    * One user's summary as a PM reads it (for a profile screen): the same numbers the user sees. A PM reads every
-   * active user, and their own users even when archived (FR-GRW-59).
+   * user of the workspace, archived ones too (FR-GRW-59).
    */
-  async userGrowth(workspaceId: string, pmId: string, userId: string): Promise<MyGrowth> {
-    const user = await this.prisma.user.findFirst({ where: { userId, workspaceId }, select: { pmId: true, archivedAt: true } });
+  async userGrowth(workspaceId: string, userId: string): Promise<MyGrowth> {
+    const user = await this.prisma.user.findFirst({ where: { userId, workspaceId }, select: { userId: true } });
     if (!user) {
       throw new GrowthError('NOT_FOUND', 'User not found');
-    }
-    if (!pmMayRead(user, pmId)) {
-      throw new GrowthError('FORBIDDEN_SCOPE', 'This user is archived and not managed by you');
     }
     return this.myGrowth(workspaceId, userId);
   }
@@ -190,7 +185,7 @@ export class XpQueryService {
     const take = pageSize(limit);
     const rows = await this.prisma.xpEvent.findMany({
       where,
-      include: { user: { select: { name: true, pmId: true } } },
+      include: { user: { select: { name: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip,
       take: take + 1,

@@ -6,7 +6,7 @@ import { NotificationPreferencesController } from './notification-preferences.co
 import { NotificationsController } from './notifications.controller.js';
 import { NotificationsService } from './notifications.service.js';
 
-// Owner: E01. Already registered in src/app.module.ts: do not edit app.module.ts.
+// Already registered in src/app.module.ts: do not edit app.module.ts.
 @Module({
   // IdentityModule exports JwtAuthGuard and RolesGuard, which protect the bell and the preference routes.
   imports: [IdentityModule],

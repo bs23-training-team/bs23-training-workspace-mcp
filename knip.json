@@ -1,0 +1,46 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // `pnpm knip` runs in its normal mode: spec and e2e files are entry points, so code that only tests use is not reported.
+  // `pnpm knip --production` leaves the tests out and keeps only the entries and files marked with "!", so it reports code that
+  // only a test uses. CI runs both.
+  // An export that its own file also uses is live code, even when only a unit test imports it from outside: it is not reported.
+  // What is reported is a symbol nothing in production uses, in its own file or any other.
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs", "load-tests/k6/*.js"],
+      "project": ["scripts/**/*.mjs", "load-tests/**/*.js"],
+      // k6 is a separate program, not an npm package; its scripts import "k6/http" and "k6/metrics".
+      "ignoreDependencies": ["k6"]
+    },
+    "apps/api": {
+      // The two programs that run in production: the API (src/main.ts, `node dist/main`) and the one-off script that creates the first PM.
+      // All tests are in test/ (unit, e2e) and their helpers in test/support. Only the specs are entry points, so a helper that no test uses is reported.
+      "entry": [
+        "src/modules/identity/cli/provision-initial-pm.ts!",
+        "test/unit/**/*.spec.ts",
+        "test/e2e/**/*.e2e-spec.ts"
+      ],
+      // src/ holds production code only. `--production` leaves test/ out because it has no "!" mark.
+      "project": ["src/**/*.ts!", "test/**/*.ts", "prisma/**/*.{ts,prisma}"],
+      // `nest build` and `nest start` are scripts of the API; the Nest CLI is a devDependency, which `--production` leaves out, so that run
+      // would report `nest` as an unlisted binary. `pnpm knip` (the normal run) therefore shows one hint that this entry is not needed
+      // there: removing the entry makes `pnpm knip --production` fail, which is worse than the hint.
+      "ignoreBinaries": ["nest"]
+    },
+    "apps/web": {
+      "project": ["src/**/*.{ts,tsx,css}!"]
+    },
+    "packages/contracts": {
+      // The contracts are the public face of the API for the web app. Every export of src/index.ts must be used outside its own file,
+      // so here an export that only its own file uses is reported too.
+      "includeEntryExports": true,
+      "ignoreExportsUsedInFile": false,
+      "project": ["src/**/*.ts"]
+    }
+  },
+  "ignoreIssues": {
+    // The badge controller returns these types without naming them; TypeScript needs them exported to write the declaration files.
+    "apps/api/src/modules/growth-core/badges/badges-query.service.ts": ["types"]
+  }
+}

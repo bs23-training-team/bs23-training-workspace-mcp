@@ -70,9 +70,3 @@ export function cachedUsers(): AssignableUser[] | null {
   return cachedPeople;
 }
 
-/** Forgets the shared list, so the next caller reads it again. Used by the tests. */
-export function resetAssignableUsers(): void {
-  cachedPeople = null;
-  inFlight = null;
-  cachedError = null;
-}

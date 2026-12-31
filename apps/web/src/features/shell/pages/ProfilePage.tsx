@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PROFILE_BIO_MAX, PROFILE_NAME_MAX, type MyDirectoryResponse } from "@bs23/contracts";
-import { PasswordCard } from "@/features/auth";
-import { announceOwnProfileChanged, PhotoPicker } from "@/features/directory";
+import { PasswordCard, useSessionUser } from "@/features/auth";
+import { announceOwnProfileChanged, CentralRndCard, PhotoPicker } from "@/features/directory";
 import { getMyProfile, removeMyPhoto, saveMyPhoto, saveMyProfile } from "@/features/directory/api";
 import { Button, Card, Field, Input, KeyValue, PageHeader, Textarea } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
@@ -12,6 +12,8 @@ import { formatDate, MODE_LABEL, POSITION_LABEL } from "@/lib/utils";
 
 export default function TraineeProfilePage() {
   const toast = useToast();
+  // The own-profile answer carries no resource: the signed-in session says whether the user is Central R&D.
+  const isCentralRnd = useSessionUser()?.resource === "CENTRAL_RND";
   // null until the first answer
   const [profile, setProfile] = useState<MyDirectoryResponse | null>(null);
   const [name, setName] = useState("");
@@ -110,6 +112,7 @@ export default function TraineeProfilePage() {
             </Link>
           </div>
         </Card>
+        {profile && isCentralRnd && <CentralRndCard details={profile} description="These details are read-only. Your PM keeps them up to date." />}
         <PasswordCard />
       </div>
     </div>

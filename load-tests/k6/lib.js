@@ -74,7 +74,6 @@ function traineeReads(data) {
       get('/sprint/history?limit=20', data.traineeToken, 'GET /sprint/history');
       get('/notifications', data.traineeToken, 'GET /notifications');
       get('/notifications/unread-count', data.traineeToken, 'GET /notifications/unread-count');
-      get('/learning/roadmap', data.traineeToken, 'GET /learning/roadmap');
     });
 }
 
@@ -112,7 +111,6 @@ export const ENDPOINTS = [
   'GET /sprint/history',
   'GET /notifications',
   'GET /notifications/unread-count',
-  'GET /learning/roadmap',
   'GET /dashboard/pm',
   'GET /directory/users',
   'GET /notifications/unread-count (pm)',

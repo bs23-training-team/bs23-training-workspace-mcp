@@ -20,6 +20,7 @@ import { SPRINT_SOURCE } from './ports/sprint-source.port.js';
 import { PrismaCalendarSource } from './streak/prisma-calendar-source.js';
 import { PrismaSprintSource } from './streak/prisma-sprint-source.js';
 import { StreakService } from './streak/streak.service.js';
+import { EngagementDropAlertService } from './alerts/engagement-drop-alert.service.js';
 import { GrowthTriggersService } from './triggers/growth-triggers.service.js';
 import { USER_DIRECTORY } from './ports/user-directory.port.js';
 import { CLOCK, systemClock } from './time/clock.port.js';
@@ -31,15 +32,15 @@ import { XpLedgerService } from './xp/xp-ledger.service.js';
 import { XpReviewService } from './xp/xp-review.service.js';
 import { XpRulesService } from './xp/xp-rules.service.js';
 
-// Owner: E09. Already registered in src/app.module.ts: do not edit app.module.ts.
+// Already registered in src/app.module.ts: do not edit app.module.ts.
 // Add this module's controllers, providers (services) and exports here.
 // Reference shape: src/health/ (docs/architecture.md §3).
 @Module({
-  // E01's module: the routes run its JwtAuthGuard (it sets req.user). It is re-exported below so a module
+  // The identity module: the routes run its JwtAuthGuard (it sets req.user). It is re-exported below so a module
   // that imports this one (engagement) can use the same guard.
   // KudosQueryModule is engagement's IF-04 reader. It has no dependency on this module, so the
   // two modules do not form a cycle.
-  // NotificationsModule is E01's bell: it depends only on IdentityModule, so there is no cycle either.
+  // NotificationsModule is the notifications module's bell: it depends only on IdentityModule, so there is no cycle either.
   imports: [IdentityModule, KudosQueryModule, NotificationsModule],
   controllers: [XpController, SettingsController, StreakBadgesController],
   providers: [
@@ -53,9 +54,11 @@ import { XpRulesService } from './xp/xp-rules.service.js';
     LevelsService,
     { provide: LEVELS, useExisting: LevelsService },
     StreakService,
+    // Every Monday (inside the nightly run): tells the PMs about a trainee whose weekly XP fell.
+    EngagementDropAlertService,
     // Re-checks streaks and automatic badges after sprints, kudos decisions, freezes and nightly.
     GrowthTriggersService,
-    // Read only: sprint days from E06's table; approved leave and public holidays from E07's tables.
+    // Read only: sprint days from the sprint module's table; approved leave and public holidays from the attendance module's tables.
     { provide: SPRINT_SOURCE, useClass: PrismaSprintSource },
     { provide: CALENDAR_SOURCE, useClass: PrismaCalendarSource },
     BadgesService,
@@ -66,7 +69,7 @@ import { XpRulesService } from './xp/xp-rules.service.js';
     { provide: KUDOS, useExisting: KudosQueryService },
     { provide: CLOCK, useValue: systemClock },
     { provide: USER_DIRECTORY, useClass: PrismaUserDirectory },
-    // E01's service: it has the shape of this port, and every notice is written on the caller's transaction.
+    // The identity module's service: it has the shape of this port, and every notice is written on the caller's transaction.
     { provide: NOTIFICATIONS, useExisting: NotificationsService },
   ],
   // The ledger and reward core are what other modules (engagement, sprint, assessment) call.

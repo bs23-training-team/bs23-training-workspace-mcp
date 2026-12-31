@@ -1,4 +1,4 @@
-// Owners: E01 + E11. Shared generator and datasource only. Do not put models here.
+// Shared generator and datasource only. Do not put models here.
 
 generator client {
   provider            = "prisma-client"

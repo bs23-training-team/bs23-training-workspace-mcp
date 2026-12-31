@@ -16,7 +16,6 @@ import {
   CarryForwardDto,
   CreateTaskDto,
   HistoryQueryDto,
-  TaskOwnerQueryDto,
   UpdateTaskDto,
 } from './dto/sprint.dto.js';
 import { CurrentActor } from './http/actor.guard.js';
@@ -26,19 +25,17 @@ import type { SprintActor } from './http/actor.js';
 import type {
   SprintBoardView,
   SprintHistoryView,
-  SprintMeetingBannerView,
   SprintSubmissionView,
   SprintSummaryView,
   SprintTaskView,
-  TaskOwnerView,
 } from './dto/sprint-response.dto.js';
 
 /**
  * The user-side sprint API (SRS 5.3).
  *
- * Every route runs `SprintHttp()`, which is E01's `JwtAuthGuard` (it checks the token and sets
+ * Every route runs `SprintHttp()`, which is the `JwtAuthGuard` (it checks the token and sets
  * `req.user`), then the sprint actor guard (it turns `req.user` into the caller, 401 when
- * there is nobody), then E01's `RolesGuard` (403 for the wrong role).
+ * there is nobody), then the `RolesGuard` (403 for the wrong role).
  *
  * The controller is thin: it validates the input, takes the caller off the request, and calls
  * the service. It never reads a header, and it never takes a `userId` from the client — the
@@ -49,15 +46,6 @@ import type {
 @Roles('USER')
 export class SprintController {
   constructor(private readonly sprint: SprintService) {}
-
-  /** U1 — the owners a task can be sent to. */
-  @Get('task-owners')
-  listTaskOwners(
-    @CurrentActor() actor: SprintActor,
-    @Query(sprintValidation(TaskOwnerQueryDto)) query: TaskOwnerQueryDto,
-  ): Promise<TaskOwnerView[]> {
-    return this.sprint.listTaskOwners(actor, query.kind);
-  }
 
   /** U2 — the board of one day, with the tasks that could be carried forward. */
   @Get('board')
@@ -124,11 +112,5 @@ export class SprintController {
     @Query(sprintValidation(HistoryQueryDto)) query: HistoryQueryDto,
   ): Promise<SprintHistoryView> {
     return this.sprint.getHistory(actor, { cursor: query.cursor, limit: query.limit });
-  }
-
-  /** U10 — the next meeting, for the banner. `meeting` is null when there is none. */
-  @Get('meeting')
-  getMeeting(@CurrentActor() actor: SprintActor): Promise<SprintMeetingBannerView> {
-    return this.sprint.getMeetingBanner(actor);
   }
 }

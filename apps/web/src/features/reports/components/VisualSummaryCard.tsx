@@ -70,7 +70,7 @@ export function VisualSummaryCard({ summary }: VisualSummaryCardProps) {
         <span className="text-xs text-gray-400">Live Calculated Metrics</span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Content Completion */}
         <div className="bg-blue-50 border border-blue-100 rounded-lg p-3">
           <p className="text-xs font-medium text-blue-700">Content Completion</p>
@@ -87,34 +87,20 @@ export function VisualSummaryCard({ summary }: VisualSummaryCardProps) {
           </div>
         </div>
 
-        {/* Verified Mastery */}
+        {/* Modules mastered */}
         <div className="bg-emerald-50 border border-emerald-100 rounded-lg p-3">
-          <p className="text-xs font-medium text-emerald-700">Verified Mastery</p>
+          <p className="text-xs font-medium text-emerald-700">Modules mastered %</p>
           <div className="mt-1 flex items-baseline gap-1">
             <span className="text-2xl font-bold text-emerald-900">
-              {summary.verifiedMasteryPct}%
+              {summary.modulesMasteredPct}%
             </span>
           </div>
           <div className="w-full bg-emerald-200 h-1.5 rounded-full mt-2 overflow-hidden">
             <div
               className="bg-emerald-600 h-1.5 rounded-full"
-              style={{ width: `${Math.min(100, Math.max(0, summary.verifiedMasteryPct))}%` }}
+              style={{ width: `${Math.min(100, Math.max(0, summary.modulesMasteredPct))}%` }}
             />
           </div>
-        </div>
-
-        {/* Assessment Average */}
-        <div className="bg-purple-50 border border-purple-100 rounded-lg p-3">
-          <p className="text-xs font-medium text-purple-700">Assessment Average</p>
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-2xl font-bold text-purple-900">
-              {summary.assessmentAveragePct !== null ? `${summary.assessmentAveragePct}%` : 'N/A'}
-            </span>
-            <span className="text-xs text-purple-500">
-              ({summary.finalResultsCount} final exam{summary.finalResultsCount === 1 ? '' : 's'})
-            </span>
-          </div>
-          <p className="text-[10px] text-purple-600 mt-2">Finalised results only</p>
         </div>
 
         {/* Sprint On-Time Rate */}

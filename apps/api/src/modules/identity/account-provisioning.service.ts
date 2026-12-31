@@ -1,9 +1,11 @@
+import { ASSESSMENT_MINUTES_MESSAGE, isAssessmentMinutes, type CentralRndDetailsInput } from '@bs23/contracts';
 import {
     BadRequestException,
     ConflictException,
     ForbiddenException,
     Injectable,
     Logger,
+    NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -13,41 +15,30 @@ import type {
     UserResource,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { sendAccountCreatedMail } from './account-created-mail.js';
-import { orgToday, type AuthRole } from './account.js';
-import { recordAuthEvent, SECURITY_CATEGORY } from './auth-events.js';
-import { normalizeEmail } from './email.js';
+import { newUserMailDetails, sendAccountCreatedMail } from './account-created-mail.js';
+import { orgToday, userSignInBlock, type AuthRole } from './account.js';
+import { recordAccountNotice, SECURITY_CATEGORY } from './account-notices.js';
+import { centralRndColumns, readCentralRndDetails } from './central-rnd-details.js';
+import { isEmailFormat, normalizeEmail } from './email.js';
 import { webAppUrl } from './identity-env.js';
+import { logMailAttempt } from './mail-log.js';
 import { MailService } from './mail.service.js';
 import { hashPassword } from './password.js';
 import {
     ATTENDANCE_MODES,
-    EMAIL_FORMAT,
     NEW_ACCOUNT_ID_FORMAT,
     POSITIONS,
     USER_RESOURCE_VALUES,
     emailInUse,
     isEmailTriggerError,
+    generateTemporaryPassword,
     isUniqueViolation,
     parseDateOnly,
     passwordProblem,
 } from './provisioning.js';
 
-/** Names used in the account email. */
-const POSITION_LABEL: Record<Position, string> = {
-    FRONTEND: 'Frontend Developer',
-    BACKEND: 'Backend Developer',
-    FULLSTACK: 'Full-Stack Developer',
-    QA: 'Quality Assurance',
-    OTHER: 'Other',
-};
-
-const RESOURCE_LABEL: Record<UserResource, string> = {
-    TRAINEE: 'Trainee',
-    CENTRAL_RND: 'Central RND',
-    INDUSTRIAL_ATTACHMENT: 'Industrial Attachment',
-    SBU: 'SBU',
-};
+/** Advisory-lock key that serializes PM resets of one trainee (also used by the e2e test). */
+export const resetLockKey = (userId: string) => `pm-password-reset:${userId}`;
 
 /** `request.user` as JwtAuthGuard sets it. Re-checked against the database. */
 export type ProvisioningActor = {
@@ -66,9 +57,10 @@ export type CreatePmInput = {
 
 /**
  * Add Trainee (PRD FR-DIR-04). Every field is required except `resource`,
- * which defaults to TRAINEE (the PRD names it the default type).
+ * which defaults to TRAINEE (the PRD names it the default type), the Central R&D details (all optional) and, for a
+ * CENTRAL_RND user only, the departure date.
  */
-export type CreateTraineeInput = {
+export type CreateTraineeInput = CentralRndDetailsInput & {
     userId: string;
     name: string;
     email: string;
@@ -78,12 +70,12 @@ export type CreateTraineeInput = {
     attendanceMode: string;
     /** YYYY-MM-DD */
     onboardDate: string;
-    /** YYYY-MM-DD, after the onboarding date and in the future. */
-    departureDate: string;
+    /** YYYY-MM-DD, after the onboarding date and in the future. Only a CENTRAL_RND user may leave it out (null or empty). */
+    departureDate?: string | null;
     resource?: string;
     /** Zero or more teams owned by the acting PM. */
     teamIds?: string[];
-    /** 1-180 */
+    /** Whole minutes, 1 or more */
     skillAssessmentMinutes?: number;
     /** 1-1000 */
     skillAssessmentMarks?: number;
@@ -109,7 +101,8 @@ export type CreatedTrainee = {
     position: string;
     attendanceMode: string;
     onboardDate: string;
-    departureDate: string;
+    /** null only for a CENTRAL_RND user created without one. */
+    departureDate: string | null;
     skillAssessmentMinutes: number | null;
     skillAssessmentMarks: number | null;
     teamIds: string[];
@@ -122,11 +115,11 @@ export type CreatedTrainee = {
 
 /**
  * Account provisioning for the PM Dashboard's "Add PM" and "Add Trainee"
- * workflows. The product team decided that E01 owns the backend of both.
+ * workflows. The product team decided that identity owns the backend of both.
  *
  * Authorization is checked here against the database, not trusted from the
  * caller: only a PM of the same workspace may create accounts. The
- * workspace, the managing PM (`pmId`) and the role of a new account come from
+ * workspace, the creating PM (`pmId`) and the role of a new account come from
  * the verified actor, never from the request body. The controller adds the JWT
  * + role guards on top; this check is the second, independent line of defence.
  *
@@ -147,7 +140,7 @@ export class AccountProvisioningService {
 
     // The actor must be a PM that still exists in the workspace the caller
     // claims. A trainee, a stale token or another workspace fails here.
-    private async requireActorPm(actor: ProvisioningActor) {
+    async requireActorPm(actor: ProvisioningActor, denied = 'Only a PM of this workspace can create accounts.') {
         const pm =
             actor?.role === 'PM' && typeof actor.sub === 'string'
                 ? await this.prisma.pm.findUnique({
@@ -160,9 +153,7 @@ export class AccountProvisioningService {
             this.logger.warn(
                 `security_event=provisioning_denied actor=${String(actor?.sub)} role=${String(actor?.role)}`,
             );
-            throw new ForbiddenException(
-                'Only a PM of this workspace can create accounts.',
-            );
+            throw new ForbiddenException(denied);
         }
 
         return pm;
@@ -183,11 +174,19 @@ export class AccountProvisioningService {
     private requiredEmail(value: unknown): string {
         const email = normalizeEmail(typeof value === 'string' ? value : '');
 
-        if (!EMAIL_FORMAT.test(email) || email.length > 254) {
+        if (!isEmailFormat(email) || email.length > 254) {
             throw new BadRequestException('A valid email is required.');
         }
 
         return email;
+    }
+
+    private requiredMinutes(value: unknown): number {
+        if (!isAssessmentMinutes(value)) {
+            throw new BadRequestException(`Skill assessment time: ${ASSESSMENT_MINUTES_MESSAGE}`);
+        }
+
+        return value;
     }
 
     private requiredInt(value: unknown, label: string, min: number, max: number): number {
@@ -213,11 +212,11 @@ export class AccountProvisioningService {
     }
 
     /**
-     * Add PM (PRD FR-DIR-09, E01 SRS FR-16: there is no public PM sign-up).
+     * Add PM (PRD FR-DIR-09, identity SRS FR-16: there is no public PM sign-up).
      * Creates a PM in the actor's workspace with the password the acting PM
-     * typed. There is no email verification (an E01 v1 decision): the new PM
+     * typed. There is no email verification (an identity v1 decision): the new PM
      * can sign in at once and must change the password at first sign-in. The
-     * PM, credential, notification and outbox event are ONE transaction. The
+     * PM, credential and notification are ONE transaction. The
      * credentials are mailed afterwards, best effort (`emailSent`).
      */
     async createPm(actor: ProvisioningActor, input: CreatePmInput): Promise<CreatedPm> {
@@ -270,11 +269,9 @@ export class AccountProvisioningService {
                     data: { workspaceId, pmId, passwordHash },
                 });
 
-                await recordAuthEvent(tx, {
-                    type: 'auth.account_created',
+                await recordAccountNotice(tx, {
                     workspaceId,
                     account: { role: 'PM', id: pmId },
-                    actorPmId: actorPm.pmId,
                     notification: {
                         category: SECURITY_CATEGORY,
                         title: 'Your PM account was created',
@@ -317,11 +314,10 @@ export class AccountProvisioningService {
      * sign-in link) are mailed best effort; nothing depends on delivery and
      * `emailSent` says whether it went out.
      *
-     * Scope: the trainee is managed by the ACTING PM (`User.pmId`), and every
-     * team must be one of that PM's own teams in the same workspace and not
-     * archived. A team of another PM, of another workspace or an unknown team
-     * all give the same "not found" answer. The user, memberships, credential,
-     * notification and outbox event are ONE transaction: a failure leaves
+     * Scope: `User.pmId` records the ACTING PM as the creator of the trainee,
+     * and every team must be an active team of the same workspace. A team of
+     * another workspace or an unknown team gives the same "not found" answer. The user, memberships, credential
+     * and notification are ONE transaction: a failure leaves
      * nothing behind.
      */
     async createTrainee(actor: ProvisioningActor, input: CreateTraineeInput): Promise<CreatedTrainee> {
@@ -366,22 +362,30 @@ export class AccountProvisioningService {
             throw new BadRequestException('Onboarding date must be a valid YYYY-MM-DD date.');
         }
 
-        const departureDate = parseDateOnly(input.departureDate);
+        // A Central R&D user may have no departure date (the nightly job never archives such a user). Every other resource needs one.
+        const noDeparture = input.departureDate === undefined || input.departureDate === null || input.departureDate === '';
+        let departureDate: Date | null = null;
 
-        if (!departureDate) {
-            throw new BadRequestException('Departure date is required (YYYY-MM-DD).');
+        if (!(noDeparture && resource === 'CENTRAL_RND')) {
+            departureDate = parseDateOnly(input.departureDate);
+
+            if (!departureDate) {
+                throw new BadRequestException('Departure date is required (YYYY-MM-DD).');
+            }
+
+            if (departureDate.getTime() <= onboardDate.getTime()) {
+                throw new BadRequestException('Departure date must be after the onboarding date.');
+            }
+
+            // An account whose departure date has already passed could never sign in.
+            if (departureDate.getTime() <= orgToday().getTime()) {
+                throw new BadRequestException('Departure date must be in the future.');
+            }
         }
 
-        if (departureDate.getTime() <= onboardDate.getTime()) {
-            throw new BadRequestException('Departure date must be after the onboarding date.');
-        }
+        const details = readCentralRndDetails(input);
 
-        // An account whose departure date has already passed could never sign in.
-        if (departureDate.getTime() <= orgToday().getTime()) {
-            throw new BadRequestException('Departure date must be in the future.');
-        }
-
-        const minutes = input.skillAssessmentMinutes === undefined ? null : this.requiredInt(input.skillAssessmentMinutes, 'Skill assessment time', 1, 180);
+        const minutes = input.skillAssessmentMinutes === undefined ? null : this.requiredMinutes(input.skillAssessmentMinutes);
         const marks = input.skillAssessmentMarks === undefined ? null : this.requiredInt(input.skillAssessmentMarks, 'Skill assessment marks', 1, 1000);
 
         const teamIds = Array.isArray(input.teamIds)
@@ -392,10 +396,10 @@ export class AccountProvisioningService {
             throw new BadRequestException('Choose at most 50 teams.');
         }
 
-        // PM scope (PRD FR-ROLE-02 / FR-DIR): only the acting PM's own teams.
+        // Any active team of the acting PM's workspace (every PM manages every team in the workspace).
         const teams = teamIds.length
             ? await this.prisma.team.findMany({
-                where: { id: { in: teamIds }, workspaceId, pmId: actorPm.pmId, archivedAt: null },
+                where: { id: { in: teamIds }, workspaceId, archivedAt: null },
                 select: { id: true, name: true },
             })
             : [];
@@ -435,6 +439,7 @@ export class AccountProvisioningService {
                         departureDate,
                         skillAssessmentMinutes: minutes,
                         skillAssessmentMarks: marks,
+                        ...centralRndColumns(details),
                         mustChangePassword: true,
                         emailVerified: true,
                     },
@@ -450,11 +455,9 @@ export class AccountProvisioningService {
                     data: { workspaceId, userId, passwordHash },
                 });
 
-                await recordAuthEvent(tx, {
-                    type: 'auth.account_created',
+                await recordAccountNotice(tx, {
                     workspaceId,
                     account: { role: 'USER', id: userId },
-                    actorPmId: actorPm.pmId,
                     notification: {
                         category: SECURITY_CATEGORY,
                         title: 'Your account was created',
@@ -477,14 +480,15 @@ export class AccountProvisioningService {
             accountId: userId,
             createdByPmId: actorPm.pmId,
             temporaryPassword: input.temporaryPassword,
-            details: [
-                ['Team', teams.length ? teams.map((team) => team.name).sort().join(', ') : 'Not assigned yet'],
-                ['Position', customPosition ?? POSITION_LABEL[input.position as Position]],
-                ['Resource', RESOURCE_LABEL[resource as UserResource]],
-                ['Attendance mode', input.attendanceMode === 'ONLINE' ? 'Online' : 'Physical'],
-                ['Onboarding date', input.onboardDate],
-                ['Departure date', input.departureDate],
-            ],
+            details: newUserMailDetails({
+                teamNames: teams.map((team) => team.name),
+                position: input.position as Position,
+                customPosition,
+                resource: resource as UserResource,
+                attendanceMode: input.attendanceMode as AttendanceMode,
+                onboardDate: input.onboardDate,
+                departureDate: departureDate ? (input.departureDate as string) : null,
+            }),
         });
 
         return {
@@ -497,7 +501,7 @@ export class AccountProvisioningService {
             position: input.position,
             attendanceMode: input.attendanceMode,
             onboardDate: input.onboardDate,
-            departureDate: input.departureDate,
+            departureDate: departureDate ? (input.departureDate as string) : null,
             skillAssessmentMinutes: minutes,
             skillAssessmentMarks: marks,
             teamIds,
@@ -505,5 +509,105 @@ export class AccountProvisioningService {
             mustChangePassword: true,
             emailSent,
         };
+    }
+
+    /**
+     * A PM sets a temporary password for a trainee of the same workspace (for a trainee who is locked out, for example when mail is
+     * disabled). Any PM of the workspace may do it. The server generates the password and returns it ONCE in this result: it is never
+     * logged and never written to an event, a notification, a mail or an error. One transaction: the credential, `mustChangePassword`,
+     * the ended sessions, the spent reset links, the event and the notice for the trainee.
+     *
+     * The target must be a User of the PM's workspace. A PM id, an unknown id and a user of another workspace all give the same 404.
+     */
+    async resetTraineePassword(actor: ProvisioningActor, userId: string): Promise<{ temporaryPassword: string }> {
+        const actorPm = await this.requireActorPm(actor, 'Only a PM of this workspace can reset a password.');
+        const workspaceId = actorPm.workspaceId;
+        const id = typeof userId === 'string' ? userId.trim() : '';
+
+        const user =
+            id && id.length <= 64
+                ? await this.prisma.user.findFirst({
+                    where: { userId: id, workspaceId },
+                    select: { userId: true, name: true, email: true, archivedAt: true, departureDate: true },
+                })
+                : null;
+
+        if (!user) {
+            throw new NotFoundException('Trainee not found.');
+        }
+
+        if (userSignInBlock(user)) {
+            throw new ConflictException('This account is inactive. Activate it before you reset its password.');
+        }
+
+        const temporaryPassword = generateTemporaryPassword();
+        const passwordHash = await hashPassword(temporaryPassword);
+        const now = new Date();
+
+        const outcome = await this.prisma.$transaction(async (tx) => {
+            // One reset per trainee at a time. A second PM (or a double click)
+            // that arrives while one is running is told so instead of silently
+            // replacing the password the first PM was just shown.
+            const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext(${resetLockKey(user.userId)})) AS locked`;
+
+            if (!locked) {
+                return 'busy' as const;
+            }
+
+            await tx.credential.upsert({
+                where: { userId: user.userId },
+                create: { workspaceId, userId: user.userId, passwordHash, passwordChangedAt: now },
+                update: { passwordHash, passwordChangedAt: now },
+            });
+            await tx.user.update({ where: { userId: user.userId }, data: { mustChangePassword: true } });
+            await tx.session.updateMany({ where: { userId: user.userId, endedAt: null }, data: { endedAt: now } });
+            await tx.authToken.updateMany({
+                where: { userId: user.userId, type: 'PASSWORD_RESET', usedAt: null },
+                data: { usedAt: now },
+            });
+            await recordAccountNotice(tx, {
+                workspaceId,
+                account: { role: 'USER', id: user.userId },
+                notification: {
+                    category: SECURITY_CATEGORY,
+                    title: 'Your PM reset your password',
+                    message: 'Your PM reset your password. Sign in with the temporary password and choose a new one.',
+                    link: '/change-password',
+                },
+            });
+
+            return 'done' as const;
+        });
+
+        if (outcome === 'busy') {
+            throw new ConflictException('A reset for this trainee is already in progress.');
+        }
+
+        this.logger.log(`security_event=password_reset_by_pm user=${user.userId} by=${actorPm.pmId} workspace=${workspaceId}`);
+
+        // A notice for the trainee, so a reset they did not expect does not go unseen. It never holds the
+        // password or a link. Sent after the answer, with its own catch; nothing when mail is disabled.
+        if (this.mail.isEnabled()) {
+            void this.sendResetNotice(user, now);
+        }
+
+        return { temporaryPassword };
+    }
+
+    private async sendResetNotice(user: { userId: string; name: string; email: string }, when: Date) {
+        try {
+            const result = await this.mail.send({
+                to: user.email,
+                subject: 'Your BS23 Training Workspace password was reset',
+                text:
+                    `Hello ${user.name},\n\n` +
+                    `Your PM reset your password on ${when.toISOString().slice(0, 10)}. ` +
+                    'If you did not expect this, contact your PM.',
+            });
+
+            logMailAttempt(this.logger, user.userId, result, 'pm_reset_notice');
+        } catch {
+            logMailAttempt(this.logger, user.userId, 'exception', 'pm_reset_notice');
+        }
     }
 }

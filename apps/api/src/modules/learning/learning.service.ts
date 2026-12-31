@@ -1,6 +1,7 @@
 import {
     ForbiddenException,
     Injectable,
+    Logger,
     NotFoundException,
 } from '@nestjs/common';
 
@@ -8,30 +9,35 @@ import type {
     CompletionEventType,
     CourseProgress,
     LearnerRoadmap,
-    LearnerSettableTopicState,
     LessonCompletionResult,
     RoadmapCourse,
     RoadmapLesson,
     RoadmapTopic,
-    TopicState,
-    TopicStateResult,
 } from '@bs23/contracts';
 
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { lockUser, type Tx } from '../growth-core/index.js';
+import { CourseAssessmentService } from '../course/course-assessment.service.js';
+import { assertModuleUnlocked, unlockedModuleIds } from '../course/module-unlock.js';
+import { lockUser, RewardService, type Tx } from '../growth-core/index.js';
 import type { LearnerActor } from './learning.actor.js';
 
 /**
  * The learning roadmap of one learner: the courses they are assigned, the topics of each course
  * with their state, and the lessons of each topic with their progress.
  *
- * E05 owns `LearnerTopicState`, `LessonProgress` and `CompletionEvent`. It reads the E04 catalog
+ * Learning owns `LearnerTopicState`, `LessonProgress` and `CompletionEvent`. It reads the course catalog
  * tables (`Course`, `CourseModule`, `LessonContent`, `CourseAssignment`, `ModulePrerequisite`)
- * but never writes them: the assignment of a course is E04's job, not ours.
+ * but never writes them: the assignment of a course is the course module's job, not ours.
  */
 @Injectable()
 export class LearningService {
-    constructor(private readonly prisma: PrismaService) {}
+    private readonly logger = new Logger(LearningService.name);
+
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly assessments: CourseAssessmentService,
+        private readonly rewards: RewardService,
+    ) {}
 
     // ------------------------------------------------------------------
     // Reading
@@ -68,6 +74,12 @@ export class LearningService {
             topicsByCourse.set(module.courseId, list);
         });
 
+        const finalAssessments = await this.assessments.viewsFor(
+            actor.workspaceId,
+            actor.userId,
+            courseRows.map((course) => course.id),
+        );
+
         const courses: RoadmapCourse[] = [];
 
         for (const assignment of assignments) {
@@ -90,6 +102,7 @@ export class LearningService {
                 dueDate: assignment.dueDate ? this.toDay(assignment.dueDate) : null,
                 topics,
                 progress: this.progressOf(topics),
+                finalAssessment: finalAssessments.get(course.id)!,
             });
         }
 
@@ -183,6 +196,7 @@ export class LearningService {
         }
 
         const topics = await this.getCourseTopics(actor, course.id);
+        const finalAssessments = await this.assessments.viewsFor(actor.workspaceId, actor.userId, [course.id]);
 
         return {
             id: course.id,
@@ -194,6 +208,7 @@ export class LearningService {
             dueDate: assignment.dueDate ? this.toDay(assignment.dueDate) : null,
             topics,
             progress: this.progressOf(topics),
+            finalAssessment: finalAssessments.get(course.id)!,
         };
     }
 
@@ -210,6 +225,8 @@ export class LearningService {
         if (!topic) {
             throw new NotFoundException('Topic not found.');
         }
+
+        await assertModuleUnlocked(this.prisma, actor.workspaceId, actor.userId, moduleId);
 
         const [lessons, prerequisites, state] = await Promise.all([
             this.prisma.lessonContent.findMany({
@@ -258,6 +275,7 @@ export class LearningService {
             lessons: roadmapLessons,
             prerequisiteIds: prerequisites.map((row) => row.prerequisiteId),
             completed: roadmapLessons.length > 0 && roadmapLessons.every((lesson) => lesson.completed),
+            locked: false,
         };
     }
 
@@ -286,6 +304,8 @@ export class LearningService {
             throw new NotFoundException('Lesson not found.');
         }
 
+        await assertModuleUnlocked(this.prisma, actor.workspaceId, actor.userId, module.id);
+
         const progress = await this.prisma.lessonProgress.findUnique({
             where: { userId_lessonId: { userId: actor.userId, lessonId } },
         });
@@ -309,154 +329,6 @@ export class LearningService {
     // ------------------------------------------------------------------
 
     /**
-     * Put one topic of an assigned course in the state the learner chose.
-     *
-     * Only NOT_STARTED, SELF_DONE and SKIPPED are accepted. MASTERED belongs to the PM who
-     * finalises an assessment (FR-ASM-06), so it can neither be set nor undone from here.
-     *
-     * The state is stored as one row per learner and topic (`@@unique([userId, moduleId])`), so a
-     * second change updates the same row.
-     *
-     * The write runs in a transaction under the per-user advisory lock, so two requests of the
-     * same learner are **serialised**: the second one reads what the first one wrote. The
-     * completion event is written in that same transaction, so the state and its event always
-     * commit together (architecture.md section 3.4: "domain state and its outbox event are
-     * committed together").
-     *
-     * A topic that is already MASTERED is protected by the **database**, not by a check that
-     * ran a moment earlier: the write carries `state <> 'MASTERED'` in its `where`, so a PM who
-     * masters the topic between our read and our write wins. The row is not overwritten and the
-     * learner is refused.
-     */
-    async setTopicState(
-        actor: LearnerActor,
-        moduleId: string,
-        state: LearnerSettableTopicState,
-    ): Promise<TopicStateResult> {
-        await this.requireAssignedModule(actor, moduleId);
-
-        return this.prisma.$transaction(async (tx) => {
-            // Serialises the writes of this learner: the read below sees the previous write.
-            await lockUser(tx, actor.userId);
-
-            const existing = await tx.learnerTopicState.findUnique({
-                where: { userId_moduleId: { userId: actor.userId, moduleId } },
-                select: { id: true, state: true },
-            });
-
-            // A topic that the PM has mastered cannot be moved by the learner.
-            if (existing?.state === 'MASTERED') {
-                throw new ForbiddenException(
-                    'This topic is already mastered and cannot be changed.',
-                );
-            }
-
-            const saved = await this.writeTopicState(tx, actor, moduleId, state, existing);
-
-            // The event belongs to a **change** of state: putting a topic in the state it is
-            // already in records nothing, and putting it back to NOT_STARTED is a reset, not a
-            // completion. Two different states that arrive together are two real transitions, so
-            // each of them records its own event.
-            const eventType = this.eventTypeOf(state);
-
-            if (eventType && existing?.state !== state) {
-                await this.recordCompletionEvent(tx, actor, {
-                    type: eventType,
-                    moduleId,
-                });
-            }
-
-            return {
-                moduleId: saved.moduleId,
-                state: saved.state,
-                updatedAt: saved.updatedAt.toISOString(),
-            };
-        });
-    }
-
-    /**
-     * Writes the state of a topic without ever overwriting a MASTERED row.
-     *
-     * The update carries `state <> 'MASTERED'` in its `where`, so the database itself refuses a
-     * write that would downgrade a topic the PM has mastered. The sprint module uses the same
-     * shape (`updateMany` with the condition in the `where`) for its "decide once" rule: a plain
-     * `update` cannot express "only while it is still in this state".
-     *
-     * A row that does not exist yet is created. The unique index on `[userId, moduleId]` is the
-     * one that decides who creates it, so a second creator gets a unique violation and retries
-     * as an update. That insert runs in a **savepoint**: a unique violation aborts the whole
-     * transaction in PostgreSQL, so without the savepoint the retry would fail as well. The
-     * sprint module does the same for its carry-forward copy.
-     */
-    private async writeTopicState(
-        tx: Tx,
-        actor: LearnerActor,
-        moduleId: string,
-        state: LearnerSettableTopicState,
-        existing: { id: string; state: string } | null,
-    ): Promise<{ moduleId: string; state: TopicState; updatedAt: Date }> {
-        if (!existing) {
-            try {
-                return await tx.$transaction(
-                    async (savepoint) =>
-                        savepoint.learnerTopicState.create({
-                            data: {
-                                workspaceId: actor.workspaceId,
-                                userId: actor.userId,
-                                moduleId,
-                                state,
-                            },
-                            select: { moduleId: true, state: true, updatedAt: true },
-                        }),
-                    { isolationLevel: 'ReadCommitted' },
-                );
-            } catch (error) {
-                // Somebody created the row in the meantime: the index refused the second one.
-                // Fall through to the conditional update below.
-                if (!isUniqueViolation(error)) {
-                    throw error;
-                }
-            }
-        }
-
-        const { count } = await tx.learnerTopicState.updateMany({
-            where: {
-                userId: actor.userId,
-                moduleId,
-                state: { not: 'MASTERED' },
-            },
-            data: { state },
-        });
-
-        if (count === 0) {
-            // The row is MASTERED (the PM mastered it while we were working) or it is gone.
-            const current = await tx.learnerTopicState.findUnique({
-                where: { userId_moduleId: { userId: actor.userId, moduleId } },
-                select: { state: true },
-            });
-
-            if (current?.state === 'MASTERED') {
-                throw new ForbiddenException(
-                    'This topic is already mastered and cannot be changed.',
-                );
-            }
-
-            throw new NotFoundException('Topic not found.');
-        }
-
-        const saved = await tx.learnerTopicState.findUnique({
-            where: { userId_moduleId: { userId: actor.userId, moduleId } },
-            select: { moduleId: true, state: true, updatedAt: true },
-        });
-
-        if (!saved) {
-            throw new NotFoundException('Topic not found.');
-        }
-
-        return saved;
-    }
-
-    /**
      * Mark one lesson of an assigned course as done.
      *
      * The progress is one row per learner and lesson (`@@unique([userId, lessonId])`), so a
@@ -472,6 +344,11 @@ export class LearningService {
      * The event is written in the same transaction as the progress, so a failure cannot leave a
      * completed lesson without its event (which could never be repaired: every later call would
      * take the "already done" path).
+     *
+     * The call that completes the last open lesson of a module (in any order) also makes the topic MASTERED and writes one
+     * TOPIC_MASTERED event, in the same transaction. After that transaction has committed, the learner gets the module XP, added at
+     * once: it is growth-core's job (`RewardService`), it is paid once per learner and module (the key is used even after a PM
+     * reversed it), and a failure is logged and never fails the completion. A PM reversing that XP does not touch the topic.
      */
     async completeLesson(
         actor: LearnerActor,
@@ -487,9 +364,10 @@ export class LearningService {
         }
 
         // The learner must be assigned the course the lesson belongs to.
-        await this.requireAssignedModule(actor, lesson.moduleId);
+        const module = await this.requireAssignedModule(actor, lesson.moduleId);
+        await assertModuleUnlocked(this.prisma, actor.workspaceId, actor.userId, lesson.moduleId);
 
-        return this.prisma.$transaction(async (tx) => {
+        const { result, moduleMastered } = await this.prisma.$transaction(async (tx) => {
             // Serialises the writes of this learner: the read below sees the previous write.
             await lockUser(tx, actor.userId);
 
@@ -509,7 +387,11 @@ export class LearningService {
             const saved = await this.writeLessonProgress(tx, actor, lessonId, {
                 completedAt,
                 videoCompletedAt,
+                exists: existing !== null,
+                videoStored: existing?.videoCompletedAt != null,
             });
+
+            let moduleMastered = false;
 
             // Only the call that completed the lesson records the event.
             if (!existing) {
@@ -518,18 +400,101 @@ export class LearningService {
                     moduleId: lesson.moduleId,
                     lessonId,
                 });
+                // The last lesson of the course gives the final assessment, in the same transaction as the completion.
+                await this.assessments.ensureForLearner(tx, actor.workspaceId, actor.userId, module.courseId);
+                moduleMastered = await this.masterModuleIfDone(tx, actor, lesson.moduleId);
             }
 
             return {
-                lessonId: saved.lessonId,
-                moduleId: lesson.moduleId,
-                completed: existing === null,
-                completedAt: saved.completedAt.toISOString(),
-                videoCompletedAt: saved.videoCompletedAt
-                    ? saved.videoCompletedAt.toISOString()
-                    : null,
+                moduleMastered,
+                result: {
+                    lessonId: saved.lessonId,
+                    moduleId: lesson.moduleId,
+                    completed: existing === null,
+                    completedAt: saved.completedAt.toISOString(),
+                    videoCompletedAt: saved.videoCompletedAt
+                        ? saved.videoCompletedAt.toISOString()
+                        : null,
+                },
             };
         });
+
+        if (moduleMastered) {
+            await this.awardModule(actor, lesson.moduleId, module.title);
+        }
+
+        return result;
+    }
+
+    /**
+     * Sets the topic to MASTERED and writes the TOPIC_MASTERED event when the learner has now completed every lesson of the module.
+     * It runs inside the transaction of `completeLesson`, after the lesson row is written, so the count includes this lesson. A module
+     * with no lessons is never mastered. Returns true only for the call that made the topic MASTERED: a topic that already is MASTERED
+     * (set before, or by a request that ran first) returns false and writes nothing.
+     */
+    private async masterModuleIfDone(tx: Tx, actor: LearnerActor, moduleId: string): Promise<boolean> {
+        const lessonIds = (
+            await tx.lessonContent.findMany({
+                where: { moduleId, workspaceId: actor.workspaceId },
+                select: { id: true },
+            })
+        ).map((row) => row.id);
+
+        if (lessonIds.length === 0) {
+            return false;
+        }
+
+        const done = await tx.lessonProgress.count({
+            where: { userId: actor.userId, lessonId: { in: lessonIds } },
+        });
+
+        if (done < lessonIds.length) {
+            return false;
+        }
+
+        const state = await tx.learnerTopicState.findUnique({
+            where: { userId_moduleId: { userId: actor.userId, moduleId } },
+            select: { state: true },
+        });
+
+        if (state?.state === 'MASTERED') {
+            return false;
+        }
+
+        await tx.learnerTopicState.upsert({
+            where: { userId_moduleId: { userId: actor.userId, moduleId } },
+            create: {
+                workspaceId: actor.workspaceId,
+                userId: actor.userId,
+                moduleId,
+                state: 'MASTERED',
+            },
+            update: { state: 'MASTERED' },
+        });
+        await this.recordCompletionEvent(tx, actor, { type: 'TOPIC_MASTERED', moduleId });
+
+        return true;
+    }
+
+    /**
+     * The module XP, added at once. It runs after the lesson has been saved and never fails it: a failure is logged and the
+     * learner keeps the completed lesson and the MASTERED topic.
+     */
+    private async awardModule(actor: LearnerActor, moduleId: string, moduleTitle: string): Promise<void> {
+        try {
+            await this.rewards.recordVerifiedModule({
+                workspaceId: actor.workspaceId,
+                userId: actor.userId,
+                moduleId,
+                moduleTitle,
+                mastered: true,
+                occurredAt: new Date(),
+            });
+        } catch (error) {
+            this.logger.error(
+                `Module XP was not added for module ${moduleId}: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
     }
 
     /**
@@ -552,13 +517,15 @@ export class LearningService {
         tx: Tx,
         actor: LearnerActor,
         lessonId: string,
-        data: { completedAt: Date; videoCompletedAt: Date | null },
+        data: { completedAt: Date; videoCompletedAt: Date | null; exists: boolean; videoStored: boolean },
     ): Promise<{
         lessonId: string;
         completedAt: Date;
         videoCompletedAt: Date | null;
     }> {
-        try {
+        // A row the caller has already read is not inserted again: the refused insert would show as an ERROR in the
+        // PostgreSQL log on every repeated complete. Only a first completion tries the insert (and keeps the race path).
+        if (!data.exists) try {
             return await tx.$transaction(
                 async (savepoint) =>
                     savepoint.lessonProgress.create({
@@ -580,7 +547,7 @@ export class LearningService {
             }
         }
 
-        if (data.videoCompletedAt) {
+        if (data.videoCompletedAt && !data.videoStored) {
             await tx.lessonProgress.updateMany({
                 where: { userId: actor.userId, lessonId },
                 data: { videoCompletedAt: data.videoCompletedAt },
@@ -628,10 +595,10 @@ export class LearningService {
     private async requireAssignedModule(
         actor: LearnerActor,
         moduleId: string,
-    ): Promise<{ id: string; courseId: string }> {
+    ): Promise<{ id: string; courseId: string; title: string }> {
         const module = await this.prisma.courseModule.findFirst({
             where: { id: moduleId, workspaceId: actor.workspaceId },
-            select: { id: true, courseId: true },
+            select: { id: true, courseId: true, title: true },
         });
 
         if (!module) {
@@ -677,7 +644,7 @@ export class LearningService {
      */
     private async buildTopics(
         actor: LearnerActor,
-        modules: { id: string; title: string; description: string | null; order: number }[],
+        modules: { id: string; courseId: string; title: string; description: string | null; order: number }[],
     ): Promise<RoadmapTopic[]> {
         if (modules.length === 0) {
             return [];
@@ -737,6 +704,18 @@ export class LearningService {
             lessonsByModule.set(lesson.moduleId, list);
         }
 
+        // Which modules the learner may open, course by course.
+        const open = new Set<string>();
+        const byCourse = new Map<string, typeof modules>();
+        for (const module of modules) byCourse.set(module.courseId, [...(byCourse.get(module.courseId) ?? []), module]);
+        for (const courseModules of byCourse.values()) {
+            const ids = unlockedModuleIds(
+                courseModules.map((m) => ({ id: m.id, order: m.order, lessonIds: (lessonsByModule.get(m.id) ?? []).map((l) => l.id) })),
+                progresses.map((row) => row.lessonId),
+            );
+            ids.forEach((id) => open.add(id));
+        }
+
         return modules.map((module) => {
             const topicLessons = lessonsByModule.get(module.id) ?? [];
 
@@ -750,6 +729,7 @@ export class LearningService {
                 prerequisiteIds: prerequisiteIdsByModule.get(module.id) ?? [],
                 completed:
                     topicLessons.length > 0 && topicLessons.every((lesson) => lesson.completed),
+                locked: !open.has(module.id),
             };
         });
     }
@@ -780,19 +760,6 @@ export class LearningService {
         });
     }
 
-    /** The event a topic state records, or null when the state is not a completion. */
-    private eventTypeOf(state: TopicState): CompletionEventType | null {
-        if (state === 'SELF_DONE') {
-            return 'TOPIC_SELF_DONE';
-        }
-
-        if (state === 'SKIPPED') {
-            return 'TOPIC_SKIPPED';
-        }
-
-        return null;
-    }
-
     // ------------------------------------------------------------------
     // Progress numbers
     // ------------------------------------------------------------------
@@ -800,8 +767,8 @@ export class LearningService {
     /**
      * The progress of one course.
      *
-     * Content completion and verified mastery are two different numbers (FR-LRN-03): the content
-     * is the lessons that are done, the mastery is the topics a PM has verified.
+     * Content completion and modules mastered are two different numbers (FR-LRN-03): the content
+     * is the lessons that are done, the mastered modules are the topics whose lessons are all done.
      */
     private progressOf(topics: RoadmapTopic[]): CourseProgress {
         const lessons = topics.flatMap((topic) => topic.lessons);

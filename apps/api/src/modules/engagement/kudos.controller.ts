@@ -1,10 +1,9 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 import type { KudosCategory } from '../../generated/prisma/enums.js';
-import { CurrentActor, GamificationHttp, Roles, bodyOf, oneOf, query, str, userIdOf, type Actor } from '../growth-core/index.js';
+import { CurrentActor, GamificationHttp, Roles, bodyOf, oneOf, pmReadableUsers, query, str, userIdOf, type Actor } from '../growth-core/index.js';
 import { KudosLimitsService } from './kudos/kudos-limits.service.js';
 import { KudosQueryService } from './kudos/kudos-query.service.js';
 import { KudosService } from './kudos/kudos.service.js';
-import { pmReadableUsers } from './visibility/pm-readable-users.js';
 
 const CATEGORIES = ['HELPFUL', 'GREAT_EXPLANATION', 'TEAMWORK'] as const;
 
@@ -50,7 +49,7 @@ export class KudosController {
       workspaceId: actor.workspaceId,
       viewer:
         actor.role === 'PM'
-          ? { role: 'PM', pmId: actor.pmId, readable: pmReadableUsers(actor.workspaceId, actor.pmId) }
+          ? { role: 'PM', readable: pmReadableUsers(actor.workspaceId) }
           : { role: 'USER', userId: actor.userId },
       cursor: query(cursor) ?? null,
     });

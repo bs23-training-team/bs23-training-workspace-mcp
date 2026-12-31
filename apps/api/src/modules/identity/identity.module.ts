@@ -2,6 +2,8 @@ import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { IdentityController } from './identity.controller.js';
+import { UserImportController } from './user-import/user-import.controller.js';
+import { UserImportService } from './user-import/user-import.service.js';
 import { IdentityService } from './identity.service.js';
 import { AccountProvisioningService } from './account-provisioning.service.js';
 import { AccountLifecycleService } from './account-lifecycle.service.js';
@@ -11,7 +13,7 @@ import { RateLimitGuard } from './guards/rate-limit.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { checkJwtConfig } from './jwt-config.js';
 import { resolveMailProvider } from './mail-config.js';
-import { resolveRateLimits } from './rate-limit.js';
+import { AuthRateLimitStore, resolveRateLimits } from './rate-limit.js';
 
 /**
  * Runs when the module is created at startup. Stops the API with a clear
@@ -19,7 +21,7 @@ import { resolveRateLimits } from './rate-limit.js';
  * rate-limit environment is unsafe or invalid, instead of failing later at
  * the first login.
  */
-const identityConfigCheck = {
+export const identityConfigCheck = {
     provide: 'IDENTITY_CONFIG_CHECK',
     inject: [ConfigService],
     useFactory: (config: ConfigService) => {
@@ -59,14 +61,16 @@ const identityConfigCheck = {
 
 @Module({
     imports: [JwtModule.register({})],
-    controllers: [IdentityController],
+    controllers: [IdentityController, UserImportController],
     providers: [
         IdentityService,
         AccountProvisioningService,
         AccountLifecycleService,
+        UserImportService,
         MailService,
         JwtAuthGuard,
         RolesGuard,
+        AuthRateLimitStore,
         RateLimitGuard,
         identityConfigCheck,
     ],
@@ -74,11 +78,13 @@ const identityConfigCheck = {
     // `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles('PM' | 'USER')`.
     // JwtModule is re-exported because JwtAuthGuard injects JwtService, so a
     // module that imports IdentityModule can instantiate the guard.
-    // E02 calls AccountProvisioningService to create PM / user logins.
+    // Directory calls AccountProvisioningService to create PM / user logins.
+    // The scheduler deletes the expired rate-limit counters through AuthRateLimitStore.
     exports: [
         IdentityService,
         AccountProvisioningService,
         AccountLifecycleService,
+        AuthRateLimitStore,
         JwtAuthGuard,
         RolesGuard,
         JwtModule,

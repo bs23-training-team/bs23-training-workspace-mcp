@@ -2,11 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { isUniqueViolation } from './errors.js';
 import type { Db } from './ports/db.js';
-import type {
-  Prisma,
-  TaskCategory,
-  TaskVerification,
-} from '../../generated/prisma/client.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 
 /**
  * The database queries of the sprint module.
@@ -17,7 +13,7 @@ import type {
  *
  * Reads and scoped queries are filtered by `workspaceId` (from `req.user`, never from the
  * request body — PRD EP-14). By-id updates/writes (`updateTask`, `softDeleteTask`,
- * `decideOwnerReply`, `markPendingAlertSent`, `saveSheetCellIfVersion`) filter by `id` only
+ * `saveSheetCellIfVersion`) filter by `id` only
  * because callers read/verify the scoped row first.
  */
 @Injectable()
@@ -26,11 +22,6 @@ export class SprintRepository {
 
   /** The handle to use: the client itself, or the transaction a service is inside. */
   get db(): Db {
-    return this.prisma;
-  }
-
-  /** The handle to use inside a transaction. */
-  get tx(): Db {
     return this.prisma;
   }
 
@@ -46,15 +37,9 @@ export class SprintRepository {
     actualHours: true,
     blocker: true,
     done: true,
-    category: true,
-    ownerId: true,
-    verification: true,
     carriedFromId: true,
-    ownerRequestedAt: true,
-    ownerRepliedAt: true,
     createdAt: true,
     updatedAt: true,
-    owner: { select: { name: true } },
   } as const;
 
   /** The user row of the caller, so the service can check the account is not archived. */
@@ -65,35 +50,9 @@ export class SprintRepository {
     });
   }
 
-  /** The active owners of the caller's workspace with the given kind. */
-  findActiveOwners(workspaceId: string, kind: 'LND' | 'SBU') {
-    return this.db.taskOwner.findMany({
-      where: { workspaceId, kind, isActive: true },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, kind: true, email: true },
-    });
-  }
-
-  /** One owner by id, inside the workspace. */
-  findOwner(workspaceId: string, ownerId: string) {
-    return this.db.taskOwner.findFirst({
-      where: { id: ownerId, workspaceId },
-      select: { id: true, name: true, kind: true, email: true, isActive: true },
-    });
-  }
-
   /** The caller's own tasks of one day, oldest first. A deleted task is never returned. */
   findUserTasksForDay(workspaceId: string, userId: string, date: Date) {
     return this.db.sprintTask.findMany({
-      where: { workspaceId, userId, date, deletedAt: null },
-      orderBy: { createdAt: 'asc' },
-      select: SprintRepository.taskSelect,
-    });
-  }
-
-  /** The caller's own tasks of one day, oldest first — inside a transaction. */
-  findUserTasksForDayTx(tx: Db, workspaceId: string, userId: string, date: Date) {
-    return tx.sprintTask.findMany({
       where: { workspaceId, userId, date, deletedAt: null },
       orderBy: { createdAt: 'asc' },
       select: SprintRepository.taskSelect,
@@ -127,42 +86,6 @@ export class SprintRepository {
   findOwnTask(workspaceId: string, userId: string, taskId: string) {
     return this.db.sprintTask.findFirst({
       where: { id: taskId, workspaceId, userId, deletedAt: null },
-      select: SprintRepository.taskSelect,
-    });
-  }
-
-  /** Creates a task. */
-  createTask(data: {
-    workspaceId: string;
-    userId: string;
-    date: Date;
-    title: string;
-    description: string;
-    plannedHours: number;
-    actualHours: number;
-    blocker: string;
-    category: 'LND' | 'SBU' | null;
-    ownerId: string | null;
-    verification: 'PENDING' | null;
-    ownerRequestedAt: Date | null;
-    carriedFromId: string | null;
-  }) {
-    return this.db.sprintTask.create({
-      data: {
-        workspaceId: data.workspaceId,
-        userId: data.userId,
-        date: data.date,
-        title: data.title,
-        description: data.description,
-        plannedHours: data.plannedHours,
-        actualHours: data.actualHours,
-        blocker: data.blocker,
-        category: data.category,
-        ownerId: data.ownerId,
-        verification: data.verification,
-        ownerRequestedAt: data.ownerRequestedAt,
-        carriedFromId: data.carriedFromId,
-      },
       select: SprintRepository.taskSelect,
     });
   }
@@ -224,15 +147,6 @@ export class SprintRepository {
     });
   }
 
-  /** The caller's own tasks of one day, inside a transaction. */
-  findUserTasksOfDayTx(tx: Db, workspaceId: string, userId: string, date: Date) {
-    return tx.sprintTask.findMany({
-      where: { workspaceId, userId, date, deletedAt: null },
-      orderBy: { createdAt: 'asc' },
-      select: SprintRepository.taskSelect,
-    });
-  }
-
   /**
    * The tasks of one day that could still be carried forward, inside a transaction.
    *
@@ -254,7 +168,6 @@ export class SprintRepository {
         deletedAt: null,
         done: false,
         carriedFromId: null,
-        ownerRepliedAt: null,
         // A carried task is not carried again.
         sprintTasksAsCarriedFrom: { none: {} },
       },
@@ -290,10 +203,6 @@ export class SprintRepository {
         description: string;
         plannedHours: Prisma.Decimal | number | string;
         blocker: string;
-        category: TaskCategory | null;
-        ownerId: string | null;
-        verification: TaskVerification | null;
-        ownerRequestedAt: Date | null;
       };
     },
   ): Promise<unknown> {
@@ -311,11 +220,6 @@ export class SprintRepository {
               plannedHours: copy.plannedHours,
               actualHours: 0,
               blocker: copy.blocker,
-              category: copy.category,
-              ownerId: copy.ownerId,
-              // A carried task is not sent to the owner again: it is the same task.
-              verification: copy.verification,
-              ownerRequestedAt: copy.ownerRequestedAt,
               carriedFromId: copy.id,
             },
             select: SprintRepository.taskSelect,
@@ -335,41 +239,13 @@ export class SprintRepository {
   /**
    * The sprint rules of the caller's own workspace.
    *
-   * `XpRule` belongs to E09, so this is a **read** — allowed by architecture.md section 3.3,
-   * rule 5. The row is missing until E09 seeds it, so the caller has to cope with `null`.
+   * `XpRule` belongs to growth-core, so this is a **read** — allowed by architecture.md section 3.3,
+   * rule 5. The row is missing until growth-core seeds it, so the caller has to cope with `null`.
    */
   findXpRule(workspaceId: string) {
     return this.db.xpRule.findUnique({
       where: { workspaceId },
       select: { sprintCutoff: true, onTimeSprint: true },
-    });
-  }
-
-  /** The caller's own submission of one day, if there is one. */
-  findSubmission(workspaceId: string, userId: string, date: Date) {
-    return this.db.sprintSubmission.findUnique({
-      where: { userId_date: { userId, date } },
-      select: { id: true, date: true, submittedAt: true, onTime: true, workspaceId: true },
-    });
-  }
-
-  /** Creates a submission. The `@@unique([userId, date])` index refuses a second one. */
-  createSubmission(data: {
-    workspaceId: string;
-    userId: string;
-    date: Date;
-    submittedAt: Date;
-    onTime: boolean;
-  }) {
-    return this.db.sprintSubmission.create({
-      data: {
-        workspaceId: data.workspaceId,
-        userId: data.userId,
-        date: data.date,
-        submittedAt: data.submittedAt,
-        onTime: data.onTime,
-      },
-      select: { id: true, date: true, submittedAt: true, onTime: true },
     });
   }
 
@@ -397,176 +273,14 @@ export class SprintRepository {
   }
 
   // ---------------------------------------------------------------------------
-  // P7 — the PM records the owner's answer
-  // ---------------------------------------------------------------------------
-
-  /**
-   * One task, with the PM who manages its owner, so the service can check the scope.
-   *
-   * The task is read together with the `pmId` of the user who owns it. The PM may record the
-   * answer **only for their own users** (PRD BR-08, SRS DS-02.5), and that is decided from
-   * this row: `user.pmId === pmId` means the task is the PM's to decide.
-   *
-   * A deleted task is not found: a task the user took back is not there to be decided.
-   */
-  findTaskForOwnerReply(workspaceId: string, taskId: string) {
-    return this.db.sprintTask.findFirst({
-      where: { id: taskId, workspaceId, deletedAt: null },
-      select: {
-        ...SprintRepository.taskSelect,
-        user: { select: { pmId: true, name: true } },
-        owner: { select: { name: true, email: true } },
-      },
-    });
-  }
-
-  /**
-   * The task as it is right now, after the answer was recorded.
-   */
-  findTaskById(workspaceId: string, taskId: string) {
-    return this.db.sprintTask.findFirst({
-      where: { id: taskId, workspaceId },
-      select: SprintRepository.taskSelect,
-    });
-  }
-
-  /**
-   * Records the owner's answer — **atomically, and only once**.
-   *
-   * This is the "decide once" rule (PRD BR-07, SRS F-06). The write is a single
-   * `UPDATE ... WHERE verification = 'PENDING'`: two PMs pressing the button at the same
-   * moment, or one PM pressing it twice, produce exactly one row changed. The second attempt
-   * changes **no** row, and the service turns that into a 409 `ALREADY_DECIDED`.
-   *
-   * The write is not a plain `update`, because a plain update cannot express "only while it
-   * is still pending" — it would overwrite a decision that was already made.
-   *
-   * `ownerRepliedAt` and `ownerReplyById` are set together with the new state, because the
-   * database's own CHECK (`chk_task_reply_state`) requires a decided task to carry both
-   * (F-06).
-   */
-  decideOwnerReply(
-    tx: Db,
-    taskId: string,
-    data: { verification: 'VERIFIED' | 'NOT_CONFIRMED'; ownerRepliedAt: Date; ownerReplyById: string },
-  ) {
-    return tx.sprintTask.updateMany({
-      where: { id: taskId, verification: 'PENDING' },
-      data: {
-        verification: data.verification,
-        ownerRepliedAt: data.ownerRepliedAt,
-        ownerReplyById: data.ownerReplyById,
-      },
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // S1 — the no-reply job
-  // ---------------------------------------------------------------------------
-
-  /**
-   * The workspaces that have at least one task waiting for its owner.
-   *
-   * The job runs for every workspace, because it is not called on behalf of anybody — it is
-   * the system asking on its own. A workspace with nothing to escalate is not read at all.
-   */
-  findWorkspacesWithPendingTasks(askedBefore: Date) {
-    return this.db.workspace.findMany({
-      where: {
-        sprintTasks: {
-          some: {
-            verification: 'PENDING',
-            ownerRequestedAt: { lte: askedBefore },
-            pendingAlertSentAt: null,
-            deletedAt: null,
-          },
-        },
-      },
-      select: { id: true },
-    });
-  }
-
-  /**
-   * The tasks whose owner has not answered for a day, and that have not been escalated yet.
-   *
-   * The three conditions are the ones DS-09.1 names:
-   * - the task is still `PENDING`,
-   * - the owner was asked at least 24 hours ago,
-   * - the PM has not been told yet (`pendingAlertSentAt IS NULL`).
-   *
-   * A deleted task is never escalated: it is gone, so nobody is waiting for it.
-   *
-   * The rows are locked with `FOR UPDATE SKIP LOCKED` so that two runs of the job at the same
-   * time never pick up the same task (DS-09.3). The lock is taken by the raw statement below;
-   * `skipLocked` is what makes the second run skip the rows the first one is holding.
-   */
-  async findStalePendingTasks(workspaceId: string, askedBefore: Date): Promise<
-    Array<{
-      id: string;
-      userId: string;
-      title: string;
-      ownerId: string | null;
-      ownerRequestedAt: Date | null;
-      user: { pmId: string; name: string } | null;
-      owner: { name: string; email: string } | null;
-    }>
-  > {
-    return this.db.$queryRaw<
-      Array<{
-        id: string;
-        userId: string;
-        title: string;
-        ownerId: string | null;
-        ownerRequestedAt: Date | null;
-        user: { pmId: string; name: string } | null;
-        owner: { name: string; email: string } | null;
-      }>
-    >`
-      SELECT t."id",
-             t."userId",
-             t."title",
-             t."ownerId",
-             t."ownerRequestedAt",
-             json_build_object('pmId', u."pmId", 'name', u."name") AS "user",
-             json_build_object('name', o."name", 'email', o."email") AS "owner"
-      FROM "SprintTask" t
-      JOIN "User" u ON u."userId" = t."userId"
-      LEFT JOIN "TaskOwner" o ON o."id" = t."ownerId"
-      WHERE t."workspaceId" = ${workspaceId}
-        AND t."verification" = 'PENDING'
-        AND t."ownerRequestedAt" IS NOT NULL
-        AND t."ownerRequestedAt" <= ${askedBefore}
-        AND t."pendingAlertSentAt" IS NULL
-        AND t."deletedAt" IS NULL
-      ORDER BY t."ownerRequestedAt" ASC
-      FOR UPDATE OF t SKIP LOCKED
-    `;
-  }
-
-  /**
-   * Marks that the PM was told about a task, so the job does not tell them twice.
-   *
-   * The write is `updateMany` with `pendingAlertSentAt IS NULL` in the `where`, so two runs
-   * that picked up the same task still produce **one** alert: the second one changes no row
-   * and the service skips the notice.
-   */
-  markPendingAlertSent(tx: Db, taskId: string, sentAt: Date) {
-    return tx.sprintTask.updateMany({
-      where: { id: taskId, pendingAlertSentAt: null, verification: 'PENDING' },
-      data: { pendingAlertSentAt: sentAt },
-    });
-  }
-
-  // ---------------------------------------------------------------------------
   // P1 / P2 — the sprint weeks
   // ---------------------------------------------------------------------------
 
   /**
-   * A team, together with the PM who manages it.
+   * A team of the workspace, together with the PM who created it.
    *
-   * The PM who owns the team is the scope of every sheet: a PM may only work on the weeks of
-   * their own teams (PRD BR-08, SRS DS-06.5). The scope is decided from the row, never from
-   * anything the client sent.
+   * The workspace is the scope of every sheet: any PM may work on the weeks of any team of it.
+   * The scope is decided from the row, never from anything the client sent.
    */
   findTeam(workspaceId: string, teamId: string) {
     return this.db.team.findFirst({
@@ -699,7 +413,6 @@ export class SprintRepository {
         actualHours: true,
         blocker: true,
         done: true,
-        verification: true,
       },
     });
   }
@@ -856,44 +569,19 @@ export class SprintRepository {
     });
   }
 
-  /** The tasks of the caller's own teams' meetings: the next meeting from today on. */
-  findNextMeeting(workspaceId: string, userId: string, from: Date) {
-    return this.db.dsMeeting.findFirst({
-      where: {
-        workspaceId,
-        scheduledAt: { gte: from },
-        OR: [
-          // A meeting of a team the user is in.
-          { team: { memberships: { some: { userId, leftAt: null } } } },
-          // A meeting with no team is for everybody.
-          { teamId: null },
-        ],
-      },
-      orderBy: { scheduledAt: 'asc' },
-      select: {
-        id: true,
-        title: true,
-        scheduledAt: true,
-        teamsLink: true,
-        source: true,
-      },
-    });
-  }
-
   // ---------------------------------------------------------------------------
   // P6 — the sprint report
   // ---------------------------------------------------------------------------
 
   /**
-   * The users a PM manages, for a report that covers every team of that PM.
+   * Every active user of the workspace, for a report that covers all teams.
    *
-   * The scope is `User.pmId === pmId` (ASSUMPTIONS D8): a PM sees their own people, and
-   * nobody else's. Archived users are left out — an account that is closed is not part of a
-   * report.
+   * The scope is the workspace: any PM sees every user of it, and nobody else's. Archived
+   * users are left out — an account that is closed is not part of a report.
    */
-  findReportUsers(workspaceId: string, pmId: string) {
+  findReportUsers(workspaceId: string) {
     return this.db.user.findMany({
-      where: { workspaceId, pmId, archivedAt: null },
+      where: { workspaceId, archivedAt: null },
       orderBy: { userId: 'asc' },
       select: { userId: true, name: true },
     });
@@ -904,8 +592,7 @@ export class SprintRepository {
    *
    * The membership is **not** filtered by `leftAt` here: only the service knows the period of
    * the report, and a member who left **inside** the window still belongs to it. The member's
-   * own `pmId` and `archivedAt` are selected so the service can apply the scope rule — a
-   * member another PM manages is not in this PM's report (ASSUMPTIONS D8).
+   * own `archivedAt` is selected so the service can leave out a closed account.
    */
   findReportTeamUsers(workspaceId: string, teamId: string) {
     return this.db.membership.findMany({
@@ -914,7 +601,7 @@ export class SprintRepository {
       select: {
         userId: true,
         leftAt: true,
-        user: { select: { userId: true, name: true, pmId: true, archivedAt: true } },
+        user: { select: { userId: true, name: true, archivedAt: true } },
       },
     });
   }

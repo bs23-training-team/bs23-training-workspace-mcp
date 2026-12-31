@@ -77,7 +77,7 @@ export class KudosService {
     return this.prisma.$transaction(async (tx) => {
       const people = await tx.user.findMany({
         where: { workspaceId: input.workspaceId, userId: { in: [input.fromUserId, input.toUserId] } },
-        select: { userId: true, name: true, pmId: true, resource: true, archivedAt: true },
+        select: { userId: true, name: true, resource: true, archivedAt: true },
       });
       const sender = people.find((p) => p.userId === input.fromUserId);
       const receiver = people.find((p) => p.userId === input.toUserId);
@@ -88,7 +88,7 @@ export class KudosService {
         throw new GrowthError('USER_ARCHIVED', 'Kudos cannot involve an archived user');
       }
       // Kudos go only between users of the same type (FR-ENG-54): TRAINEE to TRAINEE, SBU to SBU, and so on. The
-      // peers list of the picker (E02) follows the same rule, but the server decides, so a direct call is refused too.
+      // peers list of the picker (directory) follows the same rule, but the server decides, so a direct call is refused too.
       // Checked before any lock, so a refused kudos costs nothing and counts toward no limit.
       if (sender.resource !== receiver.resource) {
         throw new GrowthError('FORBIDDEN_SCOPE', 'You can send kudos only to someone of your own type');
@@ -185,16 +185,13 @@ export class KudosService {
         message: `${sender.name} sent you kudos: ${message}`,
       });
       if (mutual) {
-        // The PM of each person, but only one notice when both have the same PM.
-        for (const pmId of new Set([sender.pmId, receiver.pmId])) {
-          await this.notifications.notifyPm(tx, {
-            workspaceId: input.workspaceId,
-            pmId,
-            category: 'Suspicious kudos',
-            title: 'Suspicious kudos',
-            message: `Mutual kudos between ${sender.name} and ${receiver.name} this week were held for review.`,
-          });
-        }
+        // Every PM of the workspace is told, one notice each.
+        await this.notifications.notifyAllPms(tx, {
+          workspaceId: input.workspaceId,
+          category: 'Suspicious kudos',
+          title: 'Suspicious kudos',
+          message: `Mutual kudos between ${sender.name} and ${receiver.name} this week were held for review.`,
+        });
       }
 
       return {

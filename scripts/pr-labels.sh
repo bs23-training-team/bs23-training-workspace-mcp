@@ -6,7 +6,11 @@ declare -A labels
 while IFS= read -r f; do
   case "$f" in
     apps/api/src/modules/*/*)        m="${f#apps/api/src/modules/}"; labels["mod:${m%%/*}"]=1 ;;
+    apps/api/test/unit/modules/*/*)    m="${f#apps/api/test/unit/modules/}"; labels["mod:${m%%/*}"]=1 ;;
+    apps/api/test/e2e/modules/*/*)     m="${f#apps/api/test/e2e/modules/}"; labels["mod:${m%%/*}"]=1 ;;
+    apps/api/test/support/modules/*/*) m="${f#apps/api/test/support/modules/}"; labels["mod:${m%%/*}"]=1 ;;
     apps/web/src/features/*/*)       m="${f#apps/web/src/features/}"; labels["mod:${m%%/*}"]=1 ;;
+    apps/web/test/features/*/*)      m="${f#apps/web/test/features/}"; labels["mod:${m%%/*}"]=1 ;;
     packages/contracts/src/*/*)      m="${f#packages/contracts/src/}"; labels["mod:${m%%/*}"]=1 ;;
   esac
   case "$f" in

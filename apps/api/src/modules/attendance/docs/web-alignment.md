@@ -11,14 +11,14 @@ The attendance screens in `apps/web/src/features/attendance/` run on this API th
 | Trainee `/trainee/erp`, Leave request | `POST /leave`, `GET /leave/mine` |
 | Trainee, ERP attendance | `GET /attendance/erp` (no `traineeId`) |
 | Trainee, Reconciliation request | `POST /reconciliation`, `GET /reconciliation/mine` |
-| PM `/pm/attendance`, user pickers | `GET /directory/users` (the users with `managedByYou`) |
+| PM `/pm/attendance`, user pickers | `GET /directory/users` (every user of the workspace; `managedByYou` is always true) |
 | PM, ERP attendance | `GET /attendance/erp?traineeId=` |
 | PM, "Add PM-entered record" | `POST /attendance/manual` |
 | PM, Teams meetings | `GET /attendance/meetings?from=&to=` (`traineeId` optional: without it, all of the PM's users; default range: the previous 30 days up to today) |
 | PM, Leave requests | `GET /leave`, `PATCH /leave/:id/decision` |
 | PM, Reconciliation | `GET /reconciliation`, `PATCH /reconciliation/:id/resolve` |
 
-Still on the old browser mock, by other owners: the user profile attendance tables (E02) and the dashboard numbers (E01), through `day-rule.ts` and `components/attendance.tsx`. They stay until those owners connect their screens. Notifications are not sent.
+The old browser attendance tables and day rule (`day-rule.ts`, `components/attendance.tsx`) were removed on 2026-12-13: nothing used them. Notifications are not sent.
 
 Facts about the screens: the ERP and Teams routes read one user at a time; the ERP tab shows the first managed user until the PM picks another. A missing exit time shows "Unknown", never `00:00`. The month filter never asks for future days. The Teams tab shows the PM's own note text; a trainee gets a fixed label (see `teams-from-blockers.md`).
 
@@ -70,7 +70,9 @@ Statuses the screen must handle: `WEEKEND, HOLIDAY, OUT_OF_PERIOD, MANUAL, OFFIC
 | Office trip | `officeTrip` |  |
 | (not in the mock) | `entryUnknown`, `inProgress` | `entryUnknown` is "row without entry time"; `inProgress` is today for an office user. Add tiles or fold them into the note line |
 
-## 4. The old web day rule (`day-rule.ts`) and the API
+## 4. The old web day rule (`day-rule.ts`, removed 2026-12-13) and the API
+
+Kept as a record of how the old browser rule differed from the API.
 
 | # | Topic | Web mock (`day-rule.ts`) | API (`calc/day-status.ts`) | Status |
 |---|---|---|---|---|
@@ -103,7 +105,7 @@ Legend for "API today": **real** = stored data (dummy rows today), **derived** =
 | Sign-out | `days[].exitTime` | real or blank | ERP check-out | same. A missing exit is `null` and `workStatus = CHECKOUT_UNKNOWN` |
 | Work hours | `days[].workHours` | real or blank | ERP hours **only if the ERP sends it** | The web mock reads `hours` (number) and formats it with `hhmm()`, which turns a missing value into `00:00`. The API field is `workHours` (decimal, e.g. `8.2`) and is `null` when unknown or when the exit is missing. Format `8.2` as `08:12`; show blank or "Unknown" for `null`. The API never calculates hours from entry and exit |
 | Working day status | `days[].kind` + `days[].status` | derived | same rule, real data | `kind` `WORKING` = "Working Day"; `WEEKEND` and `HOLIDAY` = "Holiday". `status` `LEAVE` = "Leave". The web mock names its kinds differently (`off`, `outside`, `present`, `late`, `leave`, `wfh`, `not-synced`, `absent`): map from the API statuses, do not recompute |
-| Remarks: `Late N min` | `days[].lateMinutes` | real value; `0` when the source gave none | ERP late minutes if it sends them | **`null` vs `0`.** The API returns `null` for a day without a record. For a day with a record it returns the stored number. The database column is `Int @default(0)` and cannot hold `null`, so a record whose source gave no late value is stored as `0`: the API cannot tell "on time" from "unknown". Show "Late N min" only for `N > 0`; never write "on time" from a `0`. A real fix needs a nullable column (schema change, E11) |
+| Remarks: `Late N min` | `days[].lateMinutes` | real value; `0` when the source gave none | ERP late minutes if it sends them | **`null` vs `0`.** The API returns `null` for a day without a record. For a day with a record it returns the stored number. The database column is `Int @default(0)` and cannot hold `null`, so a record whose source gave no late value is stored as `0`: the API cannot tell "on time" from "unknown". Show "Late N min" only for `N > 0`; never write "on time" from a `0`. A real fix needs a nullable column (schema change) |
 | Remarks: `Manual (PM-entered)` | `status = MANUAL` / `source = PM_ENTERED` | real: a PM-entered row (`POST /attendance/manual`) | PM-entered dialog on the PM page | the dialog saves through `POST /attendance/manual`; the route refuses a day that already has a row, a weekend, a holiday and a day outside the training period |
 | Remarks: `Sign-out unknown` | `workStatus = CHECKOUT_UNKNOWN` | derived | same | not Absent, not `0` hours |
 | Remarks: Absent / Not synced / WFH | `status` `ABSENT` / `NOT_SYNCED` / `WFH` | derived | same | see 7.2 and 7.5 |
@@ -155,7 +157,7 @@ Legend for "API today": **real** = stored data (dummy rows today), **derived** =
 | Resolved by / at | `resolvedById`, `resolvedByName`, `resolvedAt` | real; `null` while open | same | the web mock stores no resolver |
 | PM note on resolve | none | **blank** | needs a column (schema change) | the web mock has none either |
 | Effect on attendance | none | none | PM-entered dialog (`POST /attendance/manual`, only for a day without a row) | **resolving changes no attendance row.** The ERP stays the source of truth. The web text "The ERP records stay unchanged" is correct |
-| Trainee | `traineeUserId`, `traineeName` | real | same | a PM sees only own trainees; another PM's request gets 404 |
+| Trainee | `traineeUserId`, `traineeName` | real | same | a PM sees every user of the workspace; a PM of another workspace gets 404 |
 | Notifications | none | **blank** | needs a notification service | same as leave |
 
 ### 6.5 Traps in one list

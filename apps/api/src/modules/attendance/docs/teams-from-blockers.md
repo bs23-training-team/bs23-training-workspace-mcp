@@ -8,7 +8,7 @@ There is no Teams API. The PM already writes notes about the Daily Sprint (DS) i
 
 Only the `BLOCKERS` column of the DS sheet is read (`DsSheetCell`, written by the PM). The `blocker` field of a sprint task (written by the trainee) is **not** read.
 
-This is a cross-module read: `DsSheetCell` belongs to the sprint module (E06), which exports no read service for it yet. The attendance service reads the table directly with Prisma, read only, with an explicit `select` and `workspaceId` in the query. See "Note for the E06 owner" at the end of this file. When E06 exports a read service, switch to it. The sprint owner should know about it. If the sprint module changes that table, this query must change too.
+This is a cross-module read: `DsSheetCell` belongs to the sprint module, which exports no read service for it yet. The attendance service reads the table directly with Prisma, read only, with an explicit `select` and `workspaceId` in the query. See "Note for the sprint owner" at the end of this file. When sprint exports a read service, switch to it. The sprint owner should know about it. If the sprint module changes that table, this query must change too.
 
 ## 2. Route
 
@@ -16,7 +16,7 @@ This is a cross-module read: `DsSheetCell` belongs to the sprint module (E06), w
 
 Same rules as `GET /attendance/erp`:
 - A trainee reads only their own data. `traineeId` is ignored.
-- A PM may send `traineeId` (the user must have `pmId = the PM`, else 403). Without `traineeId` a PM gets the notes of all users they manage, and `trainee` in the response is `null`.
+- A PM may send `traineeId` (the user must be in the PM's workspace, else 403). Without `traineeId` a PM gets the notes of all active users of the workspace, and `trainee` in the response is `null`.
 - **What the text field holds.** The DS sheet is a PM-only area. A PM gets the full cell text. A trainee gets only a fixed label of the kind ("Did not attend the DS meeting", "Did not join the DS meeting on time", "DS file not updated on time"), never the PM's own words.
 - `from` and `to` are valid `YYYY-MM-DD` dates, `from <= to`, at most 62 days (else 400).
 - No login gives 401. Another role gives 403.
@@ -52,7 +52,7 @@ Same rules as `GET /attendance/erp`:
 
 Newest date first. No e-mail address is ever returned.
 
-The field names are the ones of the web type `MeetingAttendance` (`apps/web/src/lib/mock/types.ts`): `id`, `traineeUserId`, `teamsIdentity`, `meeting`, `scheduledStart`, `firstJoin`, `intervals`, `durationMinutes`, `lateMinutes`, `status`. The extra fields are `date`, `kind`, `text`, `traineeName` and `recordedBy`.
+The field names are the ones of the web type `MeetingAttendance` of the old browser mock (removed on 2026-12-13; the shape served now is `AttendanceMeetingRecord` in `packages/contracts/src/attendance/index.ts`): `id`, `traineeUserId`, `teamsIdentity`, `meeting`, `scheduledStart`, `firstJoin`, `intervals`, `durationMinutes`, `lateMinutes`, `status`. The extra fields are `date`, `kind`, `text`, `traineeName` and `recordedBy`.
 
 What is filled from the blockers text: `traineeUserId`, `meeting`, `status`, `date`, `text`. Everything that a real Teams API would know is left blank: `teamsIdentity`, `scheduledStart`, `firstJoin`, `durationMinutes`, `lateMinutes` are `null`, and `intervals` is `[]`. Nothing is invented and nothing is `0`.
 
@@ -94,7 +94,7 @@ The weekend is Friday and Saturday on both sides (`WEEKEND_DAYS` in `calc/consta
 
 ## 7. Version 2: when the real Teams API arrives
 
-Replace the derived values with real ones, field by field. The web column names are those of `MeetingAttendanceTable` in `apps/web/src/features/attendance/components/attendance.tsx`.
+Replace the derived values with real ones, field by field. The web column names are those of `MeetingRecordsTable` in `apps/web/src/features/attendance/components/meeting-records-table.tsx`.
 
 | Field | Today | Where the real value comes from in v2 | Web column |
 |---|---|---|---|
@@ -128,12 +128,12 @@ Traps for the future developer:
 - `meetings/blocker-parser.ts`, `meetings/blocker-parser.spec.ts`: the phrase table and the pure parser .
 - `meetings/meetings.service.ts`, `meetings/meetings.controller.ts`, `meetings/meetings.dto.ts`: the route.
 - `meetings/meetings.e2e-spec.ts`: shapes, scope, roles, 401, 400, workspace isolation, empty result, and that a trainee never gets the PM's own words.
-- `attendance.module.ts` (registers the controller and service) and `sync/fake-prisma.ts` (adds the `dsSheetCell` collection for tests): the only existing files touched.
+- `attendance.module.ts` (registers the controller and service) and `apps/api/test/support/modules/attendance/sync/fake-prisma.ts` (adds the `dsSheetCell` collection for tests): the only existing files touched.
 
 ## 9. Future option
 
 If the team wants history, store the records with a migration: add `NOT_ATTENDED` and `NOT_ON_TIME` to `MeetingAttendanceStatus` and a note column (or a separate table), and write them from a PM action instead of a text match. That changes `schema.prisma` and needs the team's agreement.
 
-## Note for the E06 owner
+## Note for the sprint owner
 
-The attendance module (E07) reads the sprint module's `DsSheetCell` table, read only: only the column `BLOCKERS`, with an explicit `select` of `userId`, `date`, `column` and `value`, scoped by workspace and by the PM's users (`apps/api/src/modules/attendance/meetings/meetings.service.ts`). It is used by `GET /attendance/meetings`. The sprint module exports no read service for this yet. If you change the names or the meaning of those four fields, or if you export a read service, tell E07: the attendance read would move to it.
+The attendance module reads the sprint module's `DsSheetCell` table, read only: only the column `BLOCKERS`, with an explicit `select` of `userId`, `date`, `column` and `value`, scoped by workspace and by the PM's users (`apps/api/src/modules/attendance/meetings/meetings.service.ts`). It is used by `GET /attendance/meetings`. The sprint module exports no read service for this yet. If you change the names or the meaning of those four fields, or if you export a read service, tell attendance: the attendance read would move to it.

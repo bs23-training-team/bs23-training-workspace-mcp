@@ -12,7 +12,7 @@ All routes need login (`JwtAuthGuard` + `RolesGuard`). Identity comes only from 
 |---|---|---|
 | `POST /leave` `{start,end,type,reason}` | USER (a trainee) | 201 `LeaveItem` |
 | `GET /leave/mine` | USER (a trainee) | `{items}` newest first |
-| `GET /leave?status=PENDING\|APPROVED\|DECLINED` | PM | `{items}` of own trainees, newest first |
+| `GET /leave?status=PENDING\|APPROVED\|DECLINED` | PM | `{items}` of every user of the workspace, newest first |
 | `PATCH /leave/:id/decision` `{approve,note}` | PM | 200 `LeaveItem` |
 
 `LeaveItem`:
@@ -39,7 +39,7 @@ An approved request counts as Leave in `GET /attendance/erp` (the one day calcul
 |---|---|---|
 | `POST /reconciliation` `{dates,reason}` | USER (a trainee) | 201 `ReconItem` |
 | `GET /reconciliation/mine` | USER (a trainee) | `{items}` newest first |
-| `GET /reconciliation?status=OPEN\|RESOLVED` | PM | `{items}` of own trainees |
+| `GET /reconciliation?status=OPEN\|RESOLVED` | PM | `{items}` of every user of the workspace |
 | `PATCH /reconciliation/:id/resolve` | PM | 200 `ReconItem` |
 
 `ReconItem`:
@@ -58,7 +58,7 @@ Resolve: only the PM of the trainee; only while `OPEN` (else 409); sets `status`
 
 ## Limits that were removed
 
-An earlier version had limits that the PRD and the web do not have. They were **removed**, to be confirmed by the project owner (E11 has not confirmed this yet): leave of at most 60 days; leave start not older than 30 days; at most 31 reconciliation dates; reconciliation dates not older than 62 days. The text length of 1000 characters for a reason (500 for a note) stays as input hygiene only; it is not a business rule.
+An earlier version had limits that the PRD and the web do not have. They were **removed**, to be confirmed by the project owner (not confirmed yet): leave of at most 60 days; leave start not older than 30 days; at most 31 reconciliation dates; reconciliation dates not older than 62 days. The text length of 1000 characters for a reason (500 for a note) stays as input hygiene only; it is not a business rule.
 
 ## Notes for the web and for later
 
@@ -70,7 +70,7 @@ An earlier version had limits that the PRD and the web do not have. They were **
 
 ## Judgment calls
 
-- A PM asking for a request of a trainee of another PM (or another workspace) gets **404**, the same as an unknown id, so ids cannot be probed. A wrong role gets 403 from `@Roles`.
+- A PM asking for a request of a user of another workspace gets **404**, the same as an unknown id, so ids cannot be probed. A wrong role gets 403 from `@Roles`.
 - The schema has no note field on a reconciliation, so resolve takes no body. If a PM note is wanted, the schema needs a column (needs the team).
 - The schema has no cancel status for leave, so a trainee cannot withdraw a request.
 - The response types are in `packages/contracts/src/attendance` (the DTO files re-export them).

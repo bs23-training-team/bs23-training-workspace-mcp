@@ -6,6 +6,7 @@ import {
   LEVELS,
   XpLedgerService,
   addDays,
+  levelFor,
   orgToday,
   parseDay,
   weekStart,
@@ -25,7 +26,7 @@ import {
   type PmRow,
 } from './leaderboard-rank.js';
 
-export type Viewer = { role: 'USER'; userId: string } | { role: 'PM'; pmId: string };
+export type Viewer = { role: 'USER'; userId: string } | { role: 'PM' };
 
 export interface LeaderboardInput {
   workspaceId: string;
@@ -73,9 +74,9 @@ export class LeaderboardService {
     if (!WINDOWS.includes(input.window)) {
       throw new GrowthError('VALIDATION', 'The window must be weekly, monthly or all');
     }
-    const pmId = await this.groupPmId(input.workspaceId, input.viewer);
+    await this.requireActiveViewer(input.workspaceId, input.viewer);
     const people = await this.prisma.user.findMany({
-      where: { workspaceId: input.workspaceId, pmId, archivedAt: null },
+      where: { workspaceId: input.workspaceId, archivedAt: null },
       select: { userId: true, name: true, leaderboardPreference: { select: { hidden: true } } },
     });
     const userIds = people.map((p) => p.userId);
@@ -91,9 +92,11 @@ export class LeaderboardService {
     const allTime =
       input.window === 'all' ? windowed : await this.ledger.awardedTotals({ workspaceId: input.workspaceId, userIds });
 
+    // One read of the workspace's levels for the whole board, not one per person.
+    const levels = await this.levels.active(input.workspaceId);
     const candidates: Candidate[] = [];
     for (const person of people) {
-      const level = await this.levels.levelFor(input.workspaceId, allTime.get(person.userId) ?? 0);
+      const level = levelFor(levels, allTime.get(person.userId) ?? 0);
       candidates.push({
         userId: person.userId,
         name: person.name,
@@ -111,9 +114,9 @@ export class LeaderboardService {
   }
 
   async standing(workspaceId: string, userId: string): Promise<LeaderboardStanding> {
-    const pmId = await this.groupPmId(workspaceId, { role: 'USER', userId });
+    await this.requireActiveViewer(workspaceId, { role: 'USER', userId });
     const people = await this.prisma.user.findMany({
-      where: { workspaceId, pmId, archivedAt: null },
+      where: { workspaceId, archivedAt: null },
       select: { userId: true, name: true },
     });
     const userIds = people.map((p) => p.userId);
@@ -136,18 +139,20 @@ export class LeaderboardService {
     };
   }
 
-  /** A PM sees their own users; a user sees the group of their own PM. */
-  private async groupPmId(workspaceId: string, viewer: Viewer): Promise<string> {
+  /**
+   * One board for the whole workspace, the same for every PM and every user. A user who is asking must still be an
+   * active user of the workspace.
+   */
+  private async requireActiveViewer(workspaceId: string, viewer: Viewer): Promise<void> {
     if (viewer.role === 'PM') {
-      return viewer.pmId;
+      return;
     }
     const me = await this.prisma.user.findFirst({
       where: { userId: viewer.userId, workspaceId, archivedAt: null },
-      select: { pmId: true },
+      select: { userId: true },
     });
     if (!me) {
       throw new GrowthError('NOT_FOUND', 'User not found');
     }
-    return me.pmId;
   }
 }

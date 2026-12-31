@@ -5,6 +5,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Alert, Button, Card, Field, Input, Loading, PageHeader } from "@/components/ui/ui";
 import { api, assessmentError, assessmentNotices, intakePath, pmIntakeUrl, type Assessment, type AssessmentNotice, type Intake, type Retake } from "../api";
 import { PmAssessmentResults } from "./AssessmentResults";
+import { AssessmentTracker } from "../components/AssessmentTracker";
+import { ASSESSMENT_MINUTES_MAX, ASSESSMENT_MINUTES_MIN, assessmentMinutesError } from "../assessment-settings";
 
 export function PmAssessmentInbox() {
   const [notices, setNotices] = useState<AssessmentNotice[]>();
@@ -37,6 +39,7 @@ export function PmAssessmentInbox() {
 
   return <div className="space-y-4">
     <PageHeader title="Assessment inbox" />
+    <AssessmentTracker />
     {error && <Alert tone="red">{error}</Alert>}
     {!notices && !retakes && !error && <Loading label="Loading assessment inbox…" />}
     {notices && <Card title="Assessment notifications">
@@ -71,7 +74,7 @@ function settings(form: FormData) {
 function SettingsFields({ prefix, assessment }: { prefix: string; assessment?: Assessment }) {
   return <div className="grid gap-3 sm:grid-cols-2">
     <Field label="Time in minutes" htmlFor={prefix + "-time"} required>
-      <Input id={prefix + "-time"} name="durationMin" type="number" min={1} max={180} required defaultValue={assessment?.durationMin ?? ""} />
+      <Input id={prefix + "-time"} name="durationMin" type="number" min={ASSESSMENT_MINUTES_MIN} max={ASSESSMENT_MINUTES_MAX} step={1} required defaultValue={assessment?.durationMin ?? ""} />
     </Field>
     <Field label="Total marks" htmlFor={prefix + "-marks"} required>
       <Input id={prefix + "-marks"} name="totalMarks" type="number" min={1} max={1000} required defaultValue={assessment?.totalMarks ?? ""} />
@@ -89,7 +92,7 @@ function IntakeReview({ intake }: { intake: Intake }) {
       "Q5–Q7. " + skill, [answer.q5, answer.q6, answer.q7].join(" / "),
     ]),
     ["Q8. Project experience", intake.q8.join(", ")],
-    ["Q9. Contribution", intake.q9 ?? "Not applicable"],
+    ["Q9. Contribution", intake.q9 ? [intake.q9, intake.q9Other ? `Other skills: ${intake.q9Other}` : ""].filter(Boolean).join("\n") : "Not applicable"],
     ["Q10. Practice areas", typeof intake.q10 === "string"
       ? intake.q10 : [...intake.q10.skills, intake.q10.details].filter(Boolean).join(", ")],
   ];
@@ -114,6 +117,8 @@ export function PmAssessmentPage({ id }: { id: string }) {
   async function configure(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const timeError = assessmentMinutesError(String(form.get("durationMin") ?? ""));
+    if (timeError) { setError(timeError); return; }
     setSaving(true);
     setError("");
     try {

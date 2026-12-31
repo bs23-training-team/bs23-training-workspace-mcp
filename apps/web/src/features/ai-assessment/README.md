@@ -1,6 +1,6 @@
 # Web feature: `ai-assessment`
 
-**Owner:** E11 (Isfak) · **API:** [apps/api/src/modules/ai-assessment/README.md](../../../../api/src/modules/ai-assessment/README.md)
+**API:** [apps/api/src/modules/ai-assessment/README.md](../../../../api/src/modules/ai-assessment/README.md)
 
 The screens of the Progress Check. A PM asks the AI for questions on a user's work, keeps the ones they want,
 assigns them, and later reads the report. The user takes the assessment with a timer.
@@ -36,7 +36,7 @@ API routes used (`api.ts`): `/pm/ai-assessment/questions`, `/pm/ai-assessment/as
 
 ## Environment
 
-None of its own: it uses `NEXT_PUBLIC_API_URL` through `lib/api-client.ts`.
+None of its own: it calls the API through `lib/api-client.ts`, which sends every request to the web app's own `/api` path (a Next.js rewrite to `API_ORIGIN`, a server-side variable).
 
 ## Known limits
 

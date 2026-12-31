@@ -12,6 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { ACCESS_COOKIE, lacksCsrfHeader, readCookie } from '../auth-cookies.js';
 import { ALLOW_MUST_CHANGE_PASSWORD_KEY } from '../decorators/access.decorators.js';
 import {
     PM_FIELDS,
@@ -32,13 +33,26 @@ export class JwtAuthGuard implements CanActivate {
     async canActivate(context: ExecutionContext): Promise<boolean> {
         const request = context.switchToHttp().getRequest();
 
+        // A Bearer header wins (MCP tokens, tests, scripts). Without one the browser's HttpOnly cookie is used.
         const authHeader = request.headers.authorization;
+        let token: string;
 
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
-            throw new UnauthorizedException('Access token is required.');
+        if (authHeader && authHeader.startsWith('Bearer ')) {
+            token = authHeader.substring(7);
+        } else {
+            const cookie = readCookie(request, ACCESS_COOKIE);
+
+            if (!cookie) {
+                throw new UnauthorizedException('Access token is required.');
+            }
+
+            // The browser attaches a cookie by itself, so a cookie request that changes data must prove it comes from our page.
+            if (lacksCsrfHeader(request)) {
+                throw new ForbiddenException('This request is missing the X-Requested-With header.');
+            }
+
+            token = cookie;
         }
-
-        const token = authHeader.substring(7);
 
         let payload: { sub?: string; sid?: string };
 

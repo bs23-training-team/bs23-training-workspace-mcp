@@ -6,6 +6,8 @@ export interface StreakResult {
   current: number;
   /** The longest such run in the whole history. */
   longest: number;
+  /** The counted working days of the current run, oldest first: `current` of them. The first is the day the streak started. */
+  currentRunDays: DayString[];
   /** The latest submission day up to as-of (any day, even one that did not count). */
   lastSubmissionDate: DayString | null;
 }
@@ -30,25 +32,25 @@ export function computeStreak(
 ): StreakResult {
   const upToToday = submissions.filter((s) => s.day <= asOf);
   if (upToToday.length === 0) {
-    return { current: 0, longest: 0, lastSubmissionDate: null };
+    return { current: 0, longest: 0, currentRunDays: [], lastSubmissionDate: null };
   }
   const counted = new Set(upToToday.filter((s) => mode === 'ANY' || s.onTime).map((s) => s.day));
   const days = upToToday.map((s) => s.day);
   const first = days.reduce((a, b) => (a < b ? a : b));
   const last = days.reduce((a, b) => (a > b ? a : b));
 
-  let run = 0;
+  let runDays: DayString[] = [];
   let longest = 0;
   for (let day = first; day <= asOf; day = addDays(day, 1)) {
     if (isWeekend(day) || frozenDays.has(day)) {
       continue; // neither counts nor breaks
     }
     if (counted.has(day)) {
-      run += 1;
-      longest = Math.max(longest, run);
+      runDays.push(day);
+      longest = Math.max(longest, runDays.length);
     } else if (day < asOf) {
-      run = 0;
+      runDays = [];
     }
   }
-  return { current: run, longest, lastSubmissionDate: last };
+  return { current: runDays.length, longest, currentRunDays: runDays, lastSubmissionDate: last };
 }

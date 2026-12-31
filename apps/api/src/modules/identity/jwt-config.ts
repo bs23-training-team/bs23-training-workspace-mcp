@@ -1,5 +1,5 @@
 /**
- * Startup checks for the JWT-related environment variables (E01).
+ * Startup checks for the JWT-related environment variables.
  *
  * Pure function: it reads nothing itself and never returns secret VALUES,
  * only variable NAMES and rule descriptions. IdentityModule runs it when the

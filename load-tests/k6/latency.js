@@ -1,4 +1,4 @@
-// Latency check of the six endpoints that miss the 50 ms p99 goal. Local only, light steady load,
+// Latency check of the five endpoints that miss the 50 ms p99 goal (the sixth, GET /learning/roadmap, was removed). Local only, light steady load,
 // so the numbers are the cost of one request, not of a saturated laptop.
 //
 // Needs the perf database (apps/api/prisma/seed/seed-perf.ts) and the API started on it. Run:
@@ -18,7 +18,6 @@ const NAMES = [
   'GET /dashboard/me',
   'GET /sprint/history',
   'GET /sprint/summary',
-  'GET /learning/roadmap',
   'GET /directory/users',
 ];
 
@@ -53,6 +52,5 @@ export default function (data) {
   read('/dashboard/me', data.memberToken, 'GET /dashboard/me');
   read('/sprint/summary', data.memberToken, 'GET /sprint/summary');
   read('/sprint/history?limit=20', data.memberToken, 'GET /sprint/history');
-  read('/learning/roadmap', data.memberToken, 'GET /learning/roadmap');
   sleep(0.1);
 }

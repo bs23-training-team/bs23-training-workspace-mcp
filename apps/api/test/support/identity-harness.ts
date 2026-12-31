@@ -1,5 +1,5 @@
 /**
- * Shared set-up for the E01 identity specs: the real IdentityService, the real
+ * Shared set-up for the identity specs: the real IdentityService, the real
  * JwtService / ConfigService, an in-memory database that follows the final v1
  * schema (identity-fake-prisma.ts) and a recording mail transport.
  *
@@ -31,6 +31,7 @@ export async function makeHarness(env: Record<string, string> = {}) {
         ...env,
     });
     const mail = {
+        isEnabled: vi.fn(() => true),
         send: vi.fn(async (_message: { to: string; subject: string; text: string }) => ({
             delivered: false,
             transport: 'console' as const,
@@ -71,13 +72,12 @@ export function decodePayload(token: string): Record<string, unknown> {
     return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
 }
 
-/** Reads the link token out of the body of a mail the service "sent". */
-export function tokenFromMail(text: string): string {
-    const match = /token=([0-9a-f]{64})/.exec(text);
 
-    if (!match) {
-        throw new Error('no token in mail text');
+/** Makes every refresh rotation so old that the grace window (REFRESH_GRACE_MS) is over: a previous token is a replay again. */
+export function endRefreshGrace(db: Harness['db'], ageMs = 31_000) {
+    for (const row of db.rows('session')) {
+        if (row.refreshRotatedAt) {
+            row.refreshRotatedAt = new Date(Date.now() - ageMs);
+        }
     }
-
-    return match[1];
 }

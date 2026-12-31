@@ -30,9 +30,9 @@ import type {
 /**
  * The PM's team sheet API (SRS 5.4, FR-DS-06).
  *
- * Every route runs `SprintHttp()`, which is E01's `JwtAuthGuard` (it checks the token and
+ * Every route runs `SprintHttp()`, which is the `JwtAuthGuard` (it checks the token and
  * sets `req.user`), then the sprint actor guard (it turns `req.user` into the caller, 401
- * when there is nobody), then E01's `RolesGuard` (403 for the wrong role).
+ * when there is nobody), then the `RolesGuard` (403 for the wrong role).
  *
  * The controller is thin: it validates the input, takes the caller off the request, and
  * calls the service. It never reads a header, and it never takes a `pmId` from the client —
@@ -50,7 +50,7 @@ export class PmSheetController {
   /**
    * P1 — the sprint weeks of a team.
    *
-   * A team of another PM answers 403 `FORBIDDEN_SCOPE`.
+   * A team of another workspace answers 403 `FORBIDDEN_SCOPE`.
    */
   @Get('weeks')
   listWeeks(

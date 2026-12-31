@@ -2,28 +2,27 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { useDB } from "@/lib/mock/store";
-import { homeFor } from "../mock-api";
-import { changePassword, useApiSession } from "../api";
-import { currentUser } from "@/lib/mock/selectors";
+import { changePassword, retrySession, useApiSession, useSessionRetriesUsedUp, useSessionUser } from "../api";
+import { changePasswordRedirect } from "../change-password-redirect";
+import { ServerStarting } from "../components/server-starting";
 import { Alert, Button, Field, Input, Loading } from "@/components/ui/ui";
 
 /** Forced first-login password change (FR-AUTH-03). */
 export default function ChangePasswordPage() {
-  const db = useDB();
   const session = useApiSession(); // the API decides who is signed in
-  const user = currentUser(db);
+  const user = useSessionUser();
+  const retriesUsedUp = useSessionRetriesUsedUp();
   const router = useRouter();
   const [f, setF] = useState({ current: "", next: "", confirm: "" });
   const [error, setError] = useState("");
 
   const needsChange = session === "signed-in" && !!user && user.mustChangePassword;
   useEffect(() => {
-    if (session === "checking") return;
-    if (session === "signed-out" || !user) router.replace("/login");
-    else if (!user.mustChangePassword) router.replace(homeFor(user.id));
+    const to = changePasswordRedirect(session, user); // the one place that decides, from the current session
+    if (to) router.replace(to);
   }, [session, user, router]);
 
+  if (session === "unavailable") return <ServerStarting usedUp={retriesUsedUp} onRetry={() => void retrySession()} />;
   if (!needsChange) return <Loading label={session === "checking" ? "Checking your session…" : "Redirecting…"} />;
 
   const submit = async (e: FormEvent) => {
@@ -32,7 +31,8 @@ export default function ChangePasswordPage() {
     if (!r.ok) return setError(r.error);
     setError("");
     setF({ current: "", next: "", confirm: "" }); // Next.js keeps this page's state
-    router.replace(homeFor(user.id));
+    // No navigation here: `user` in this closure is the account from before the change (still mustChangePassword), so homeFor(user) is
+    // /change-password again and would undo the redirect below. The effect above sends the person home once the fresh account arrives.
   };
 
   return (

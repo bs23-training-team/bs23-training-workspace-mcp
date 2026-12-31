@@ -22,29 +22,28 @@ export interface KudosView {
 }
 
 /**
- * A kudos as a PM sees it: with the suspicious flag, and `managedByYou`: true when this PM manages the sender or
- * the receiver. Every PM reads the kudos of every active user; only the managing PM acts on them.
+ * A kudos as a PM sees it: with the suspicious flag, and `managedByYou` (always true: every PM of the workspace
+ * reads and acts on the kudos of every user).
  */
 export interface PmKudosView extends KudosView {
   suspicious: boolean;
   managedByYou: boolean;
 }
 
-const DEFAULT_LIMIT = 50;
 type KudosRow = {
   id: string;
   fromUserId: string;
-  fromUser: { name: string; pmId: string | null };
+  fromUser: { name: string };
   toUserId: string;
-  toUser: { name: string; pmId: string | null };
+  toUser: { name: string };
   category: KudosCategory;
   message: string;
   sentOn: Date;
   suspicious: boolean;
 };
 const WITH_NAMES = {
-  fromUser: { select: { name: true, pmId: true } },
-  toUser: { select: { name: true, pmId: true } },
+  fromUser: { select: { name: true } },
+  toUser: { select: { name: true } },
 } as const;
 // Built field by field (no spread of the row), so a new column can never reach a user by accident.
 const toUserView = (k: KudosRow): KudosView => ({
@@ -57,10 +56,10 @@ const toUserView = (k: KudosRow): KudosView => ({
   message: k.message,
   sentOn: k.sentOn.toISOString().slice(0, 10),
 });
-const toPmView = (k: KudosRow, pmId: string): PmKudosView => ({
+const toPmView = (k: KudosRow): PmKudosView => ({
   ...toUserView(k),
   suspicious: k.suspicious,
-  managedByYou: k.fromUser.pmId === pmId || k.toUser.pmId === pmId,
+  managedByYou: true,
 });
 
 /**
@@ -91,7 +90,7 @@ export class KudosQueryService implements KudosPort {
    */
   async page(input: {
     workspaceId: string;
-    viewer: { role: 'USER'; userId: string } | { role: 'PM'; pmId: string; readable: Prisma.UserWhereInput };
+    viewer: { role: 'USER'; userId: string } | { role: 'PM'; readable: Prisma.UserWhereInput };
     cursor?: string | null;
     limit?: number;
   }): Promise<{ kudos: KudosView[] | PmKudosView[]; nextCursor: string | null }> {
@@ -110,34 +109,7 @@ export class KudosQueryService implements KudosPort {
     });
     const shown = rows.slice(0, take);
     const viewer = input.viewer;
-    const kudos = viewer.role === 'PM' ? shown.map((k) => toPmView(k, viewer.pmId)) : shown.map(toUserView);
+    const kudos = viewer.role === 'PM' ? shown.map((k) => toPmView(k)) : shown.map(toUserView);
     return { kudos, nextCursor: rows.length > take ? String(skip + take) : null };
-  }
-
-  /** A user sees the kudos they sent and received, newest first. */
-  async listForUser(workspaceId: string, userId: string, limit = DEFAULT_LIMIT): Promise<KudosView[]> {
-    const rows = await this.prisma.kudos.findMany({
-      where: { workspaceId, OR: [{ fromUserId: userId }, { toUserId: userId }] },
-      include: WITH_NAMES,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit,
-    });
-    return rows.map(toUserView);
-  }
-
-  /** A PM sees the kudos that involve a user they may read (`readable`, sent or received), newest first. */
-  async listForPm(
-    workspaceId: string,
-    pmId: string,
-    readable: Prisma.UserWhereInput,
-    limit = DEFAULT_LIMIT,
-  ): Promise<PmKudosView[]> {
-    const rows = await this.prisma.kudos.findMany({
-      where: { workspaceId, OR: [{ fromUser: readable }, { toUser: readable }] },
-      include: WITH_NAMES,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit,
-    });
-    return rows.map((k) => toPmView(k, pmId));
   }
 }

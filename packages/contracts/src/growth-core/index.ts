@@ -1,4 +1,4 @@
-// Owner: E09. Types shared by apps/api and apps/web for the growth-core module.
+// Types shared by apps/api and apps/web for the growth-core module.
 // Already re-exported from src/index.ts: do not edit that file.
 //
 // These describe the routes that are built on develop. Days are "YYYY-MM-DD" (Dhaka), timestamps are
@@ -7,14 +7,14 @@
 
 // ---------- XP ----------
 
-export const XP_STATUSES = ['PENDING', 'AWARDED', 'HELD', 'REJECTED', 'REVERSED'] as const;
-export type XpStatus = (typeof XP_STATUSES)[number];
+const XP_STATUSES = ['PENDING', 'AWARDED', 'HELD', 'REJECTED', 'REVERSED'] as const;
+type XpStatus = (typeof XP_STATUSES)[number];
 
 /** The statuses a PM can move an XP event to. */
-export const XP_DECISIONS = ['AWARDED', 'HELD', 'REJECTED', 'REVERSED'] as const;
+const XP_DECISIONS = ['AWARDED', 'HELD', 'REJECTED', 'REVERSED'] as const;
 export type XpDecision = (typeof XP_DECISIONS)[number];
 
-export const XP_SOURCES = ['ON_TIME_SPRINT', 'VERIFIED_MODULE', 'FINAL_ASSESSMENT', 'KUDOS', 'QUEST', 'MANUAL_ADJUSTMENT'] as const;
+const XP_SOURCES = ['ON_TIME_SPRINT', 'VERIFIED_MODULE', 'FINAL_ASSESSMENT', 'KUDOS', 'QUEST', 'MANUAL_ADJUSTMENT', 'STREAK_MILESTONE'] as const;
 export type XpSource = (typeof XP_SOURCES)[number];
 
 /** One XP event as a PM sees it (review queue and history). Only AWARDED XP counts toward the total. */
@@ -92,6 +92,12 @@ export interface DecideXpResponse {
   eventId: string;
   fromStatus: XpStatus;
   toStatus: XpStatus;
+  /** The XP amount of the event after the decision (the base amount times the multiplier when pending or held XP was awarded). */
+  amount: number;
+  /** The amount the event was created with. */
+  baseAmount: number;
+  /** The PM review multiplier that was applied (1 when none). */
+  multiplier: number;
 }
 
 /** Body of POST /pm/xp-adjustments. A whole number that is not 0; the total can never go below 0. */
@@ -141,14 +147,9 @@ export interface Level extends LevelInput {
   id: string;
 }
 
-/** Body of PUT /pm/levels. Saved as one set: the first level starts at 0 and the numbers rise. */
-export interface SaveLevelsRequest {
-  levels: LevelInput[];
-}
-
 // ---------- Streak freezes ----------
 
-export const FREEZE_SOURCES = ['LEAVE', 'HOLIDAY'] as const;
+const FREEZE_SOURCES = ['LEAVE', 'HOLIDAY'] as const;
 export type FreezeSource = (typeof FREEZE_SOURCES)[number];
 
 /** Body of POST /pm/streak-freezes. */
@@ -163,29 +164,12 @@ export interface GrantFreezeResponse {
   freezeId: string;
 }
 
-/** A freeze as a PM sees it (GET /pm/streak-freezes?userId=). */
-export interface PmStreakFreeze {
-  id: string;
-  date: string;
-  source: FreezeSource;
-  reason: string;
-  grantedById: string;
-  /** true when the asking PM manages the user. */
-  managedByYou: boolean;
-}
-
-/** A freeze as the user sees it (GET /me/streak-freezes): never the reason. */
-export interface MyStreakFreeze {
-  date: string;
-  source: FreezeSource;
-}
-
 // ---------- Badges ----------
 
-export const BADGE_KINDS = ['BEHAVIORAL', 'SPECIAL'] as const;
-export type BadgeKind = (typeof BADGE_KINDS)[number];
+const BADGE_KINDS = ['BEHAVIORAL', 'SPECIAL'] as const;
+type BadgeKind = (typeof BADGE_KINDS)[number];
 
-export const BADGE_RULE_TYPES = ['ON_TIME_SPRINT_STREAK', 'SPRINT_STREAK', 'KUDOS_DISTINCT_SENDERS', 'MANUAL'] as const;
+const BADGE_RULE_TYPES = ['ON_TIME_SPRINT_STREAK', 'SPRINT_STREAK', 'KUDOS_DISTINCT_SENDERS', 'MANUAL'] as const;
 export type BadgeRuleType = (typeof BADGE_RULE_TYPES)[number];
 
 /**
@@ -231,17 +215,17 @@ export interface RevokeBadgeResponse {
   revoked: true;
 }
 
-export const BADGE_AWARD_SOURCES = ['AUTOMATIC', 'MANUAL'] as const;
-export type BadgeAwardSource = (typeof BADGE_AWARD_SOURCES)[number];
+const BADGE_AWARD_SOURCES = ['AUTOMATIC', 'MANUAL'] as const;
+type BadgeAwardSource = (typeof BADGE_AWARD_SOURCES)[number];
 
 /** The rule of a Behavioral badge. A Special badge has none. */
-export interface BadgeRuleView {
+interface BadgeRuleView {
   type: BadgeRuleType;
   threshold: number;
 }
 
 /** What every badge in GET /badges has, for a user and for a PM. */
-export interface BadgeBase {
+interface BadgeBase {
   badgeId: string;
   name: string;
   icon: string;
@@ -253,7 +237,7 @@ export interface BadgeBase {
 }
 
 /** A user's own award. The revoke reason is not here: the user gets it in the notice. */
-export interface MyBadgeAward {
+interface MyBadgeAward {
   awardId: string;
   source: BadgeAwardSource;
   /** What the badge was awarded for: the PM's words, or the system's for an automatic award. */

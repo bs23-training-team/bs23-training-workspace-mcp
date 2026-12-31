@@ -7,7 +7,7 @@ export interface SprintSubmissionFact {
 }
 
 /**
- * Read-only port to the sprint module (E06): the days a trainee submitted a sprint.
+ * Read-only port to the sprint module: the days a trainee submitted a sprint.
  * Feeds the streak and the sprint badge rules. growth-core never writes sprint data.
  */
 export interface SprintSourcePort {

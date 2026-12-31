@@ -1,4 +1,44 @@
+import type { AttendanceMode, Position, UserResource } from '../../generated/prisma/enums.js';
 import type { MailService } from './mail.service.js';
+
+/** Names used in the account email. */
+export const POSITION_LABEL: Record<Position, string> = {
+    FRONTEND: 'Frontend Developer',
+    BACKEND: 'Backend Developer',
+    FULLSTACK: 'Full-Stack Developer',
+    QA: 'Quality Assurance',
+    OTHER: 'Other',
+};
+
+export const RESOURCE_LABEL: Record<UserResource, string> = {
+    TRAINEE: 'Trainee',
+    CENTRAL_RND: 'Central RND',
+    INDUSTRIAL_ATTACHMENT: 'Industrial Attachment',
+    SBU: 'SBU',
+};
+
+/**
+ * The "Your details" lines of the email to a new user. Add user and the user upload send the same lines, so both call this.
+ * `onboardDate` and `departureDate` are YYYY-MM-DD texts; no departure date gives "Not set".
+ */
+export function newUserMailDetails(user: {
+    teamNames: readonly string[];
+    position: Position;
+    customPosition?: string | null;
+    resource: UserResource;
+    attendanceMode: AttendanceMode;
+    onboardDate: string;
+    departureDate: string | null;
+}): [label: string, value: string][] {
+    return [
+        ['Team', user.teamNames.length ? [...user.teamNames].sort().join(', ') : 'Not assigned yet'],
+        ['Position', user.customPosition ?? POSITION_LABEL[user.position]],
+        ['Resource', RESOURCE_LABEL[user.resource]],
+        ['Attendance mode', user.attendanceMode === 'ONLINE' ? 'Online' : 'Physical'],
+        ['Onboarding date', user.onboardDate],
+        ['Departure date', user.departureDate ?? 'Not set'],
+    ];
+}
 
 /**
  * The credentials email (PRD FR-AUTH-08: the PM learns whether the sign-in

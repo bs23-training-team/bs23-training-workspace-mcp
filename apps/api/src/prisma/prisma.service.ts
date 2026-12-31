@@ -18,6 +18,8 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
   constructor(config: ConfigService) {
     super({
       adapter: new PrismaPg({ connectionString: config.getOrThrow<string>('DATABASE_URL') }),
+      // The final assessment holds the right answers: no query returns it unless it asks for it with `select`.
+      omit: { course: { finalAssessment: true } },
     });
   }
 

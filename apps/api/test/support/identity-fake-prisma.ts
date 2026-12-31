@@ -1,5 +1,5 @@
 /**
- * In-memory stand-in for PrismaService, used only by the E01 identity specs.
+ * In-memory stand-in for PrismaService, used only by the identity specs.
  *
  * It mimics the parts of the FINAL v1 schema (apps/api/prisma/schema/schema.prisma,
  * ADR 0003) that the identity module touches: Workspace, Pm, User, Credential,
@@ -20,7 +20,7 @@ type Row = Record<string, any>;
 
 type TableName =
     | 'workspace' | 'pm' | 'user' | 'credential' | 'authToken' | 'session' | 'team' | 'membership'
-    | 'notification' | 'outboxEvent';
+    | 'notification' | 'xpRule';
 
 type TableDef = {
     primaryKey: string;
@@ -66,6 +66,14 @@ const TABLES: Record<TableName, TableDef> = {
         },
         oneOwner: false,
     },
+    xpRule: {
+        primaryKey: 'id',
+        uuid: true,
+        required: ['workspaceId'],
+        unique: [['workspaceId']],
+        defaults: {},
+        oneOwner: false,
+    },
     credential: {
         primaryKey: 'id',
         uuid: true,
@@ -87,10 +95,10 @@ const TABLES: Record<TableName, TableDef> = {
         uuid: true,
         required: ['workspaceId', 'tokenHash', 'device', 'expiresAt'],
         unique: [['tokenHash']],
-        defaults: { remembered: false, endedAt: null },
+        defaults: { remembered: false, endedAt: null, previousRefreshHash: null, refreshRotatedAt: null },
         oneOwner: true,
     },
-    // FR-14 / FR-15: identity notifications (a row has a pmId OR a userId) and outbox events.
+    // FR-14: identity notifications (a row has a pmId OR a userId).
     notification: {
         primaryKey: 'id',
         uuid: true,
@@ -99,15 +107,7 @@ const TABLES: Record<TableName, TableDef> = {
         defaults: { link: null, retakeRequestId: null, readAt: null },
         oneOwner: true,
     },
-    outboxEvent: {
-        primaryKey: 'id',
-        uuid: true,
-        required: ['workspaceId', 'type', 'payload'],
-        unique: [],
-        defaults: { status: 'PENDING', attempts: 0, lastError: null, processedAt: null, availableAt: new Date() },
-        oneOwner: false,
-    },
-    // E02 tables the Add Trainee workflow writes to (Membership) and reads (Team).
+    // Directory tables the Add Trainee workflow writes to (Membership) and reads (Team).
     team: {
         primaryKey: 'id',
         uuid: true,
@@ -210,19 +210,19 @@ export class FakePrisma {
         team: [],
         membership: [],
         notification: [],
-        outboxEvent: [],
+        xpRule: [],
     };
 
     workspace = this.delegate('workspace');
     pm = this.delegate('pm');
     user = this.delegate('user');
     credential = this.delegate('credential');
+    xpRule = this.delegate('xpRule');
     authToken = this.delegate('authToken');
     session = this.delegate('session');
     team = this.delegate('team');
     membership = this.delegate('membership');
     notification = this.delegate('notification');
-    outboxEvent = this.delegate('outboxEvent');
 
     /** Raw rows, for assertions. */
     rows(table: TableName): Row[] {
@@ -232,18 +232,46 @@ export class FakePrisma {
     // Advisory locking is exercised by the PostgreSQL suite.
     $executeRaw(): Promise<number> { return Promise.resolve(0); }
 
+    /** Advisory lock keys held by a running transaction (released when it ends). */
+    private heldLocks = new Set<string>();
+
+    /**
+     * Only `SELECT pg_try_advisory_xact_lock(hashtext(<key>)) AS locked` is understood: it answers
+     * whether the key was free and keeps it until the transaction that asked ends. A second
+     * transaction that asks while it is held gets `false`, like PostgreSQL.
+     */
+    private lockQuery(held: Set<string>) {
+        return async (_strings: TemplateStringsArray, key: string): Promise<{ locked: boolean }[]> => {
+            if (this.heldLocks.has(key)) {
+                return [{ locked: false }];
+            }
+
+            this.heldLocks.add(key);
+            held.add(key);
+
+            return [{ locked: true }];
+        };
+    }
+
     async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
         const snapshot = structuredClone(this.data);
+        const held = new Set<string>();
+        const tx = Object.create(this) as this;
+        (tx as unknown as { $queryRaw: unknown }).$queryRaw = this.lockQuery(held);
 
         try {
-            return await fn(this);
+            return await fn(tx);
         } catch (error) {
             this.data = snapshot;
             throw error;
+        } finally {
+            for (const key of held) {
+                this.heldLocks.delete(key);
+            }
         }
     }
 
-    // ----- test helpers: insert rows the way E02 / the seed would -----------
+    // ----- test helpers: insert rows the way directory / the seed would -----------
 
     addWorkspace(overrides: Row = {}): Row {
         return this.insert('workspace', { name: 'BS23 Training', slug: 'bs23', ...overrides });

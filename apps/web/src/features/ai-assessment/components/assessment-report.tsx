@@ -43,15 +43,16 @@ export function ProctoringCard({ detail }: { detail: PmFinalAssessmentDetail }) 
 }
 
 /** The report the PM reads: result, every question with the answer, gaps, lesson plan, and the probable use of AI. */
-export function AssessmentReport({ report }: { report: AiAssessmentReport }) {
+export function AssessmentReport({ report, scoreOnly = false }: { report: AiAssessmentReport; scoreOnly?: boolean }) {
   return (
     <>
       <Card title="Result">
         <div className="flex flex-wrap items-center gap-3">
-          <Badge tone={report.verdict === "READY_FOR_INDUSTRY" ? "green" : "amber"}>{report.verdict === "READY_FOR_INDUSTRY" ? "Ready for Industry" : "Need improvement"}</Badge>
+          {!scoreOnly && <Badge tone={report.verdict === "READY_FOR_INDUSTRY" ? "green" : "amber"}>{report.verdict === "READY_FOR_INDUSTRY" ? "Ready for Industry" : "Need improvement"}</Badge>}
           <span className="text-sm">Overall {report.score}%</span>
         </div>
-        <ProgressBar value={report.score} tone={report.verdict === "READY_FOR_INDUSTRY" ? "green" : "amber"} label="Score" />
+        {/* A course final assessment is a score only: the PM decides what it means. */}
+        <ProgressBar value={report.score} tone={scoreOnly || report.verdict === "READY_FOR_INDUSTRY" ? "green" : "amber"} label="Score" />
         {report.summary && <p className="mt-3 text-sm">{report.summary}</p>}
       </Card>
 

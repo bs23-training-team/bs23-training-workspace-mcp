@@ -7,9 +7,9 @@ import { addDays, dayOfWeek, firstDayOfPreviousMonth, todayDhaka } from './dhaka
  * All dates are 'YYYY-MM-DD' Dhaka days; times are 'HH:mm:ss' Dhaka clock times.
  */
 
-export type DayKind = 'WORKING' | 'WEEKEND' | 'HOLIDAY' | 'OUT_OF_PERIOD';
+type DayKind = 'WORKING' | 'WEEKEND' | 'HOLIDAY' | 'OUT_OF_PERIOD';
 
-export type DayStatus =
+type DayStatus =
   | 'WEEKEND'
   | 'HOLIDAY'
   | 'OUT_OF_PERIOD'
@@ -23,9 +23,9 @@ export type DayStatus =
   | 'NOT_SYNCED'
   | 'ABSENT';
 
-export type WorkStatus = 'COMPLETE' | 'CHECKOUT_UNKNOWN';
+type WorkStatus = 'COMPLETE' | 'CHECKOUT_UNKNOWN';
 
-export interface AttendanceRowInput {
+interface AttendanceRowInput {
   date: string;
   source: 'ERP' | 'PM_ENTERED';
   isOfficeTrip: boolean;
@@ -36,9 +36,9 @@ export interface AttendanceRowInput {
   lateMinutes?: number | null;
 }
 
-export type AttendanceMode = 'PHYSICAL' | 'ONLINE';
+type AttendanceMode = 'PHYSICAL' | 'ONLINE';
 
-export interface LeaveInput {
+interface LeaveInput {
   startDate: string;
   endDate: string;
   status: 'PENDING' | 'APPROVED' | 'DECLINED';
@@ -76,7 +76,7 @@ export interface DayResult {
   holidayName?: string | null;
 }
 
-export interface DaySummary {
+interface DaySummary {
   totalDays: number;
   weekendAndHolidayDays: number;
   workingDays: number;

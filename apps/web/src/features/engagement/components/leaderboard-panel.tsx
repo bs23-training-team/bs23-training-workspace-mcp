@@ -1,6 +1,6 @@
 "use client";
 
-// The leaderboard (FR-GAM-08), read through the API (E10). The API ranks AWARDED XP only, inside the viewer's PM group,
+// The leaderboard (FR-GAM-08), read through the API. The API ranks AWARDED XP only, inside the viewer's PM group,
 // and applies the privacy rules (a hidden user is "Hidden user" to peers; the viewer's own row is "You"). Nothing here
 // sorts, ranks or hides: the panel shows the rows in the order the API sends them.
 //
@@ -69,7 +69,7 @@ export function LeaderboardPanel({ variant, refreshKey }: LeaderboardPanelProps)
               empty
             ) : (
               // About five rows show at once (the design's height); the rest scroll.
-              <ol tabIndex={0} aria-label="Ranking" className="max-h-72 divide-y divide-line overflow-y-auto pr-1">
+              <ol aria-label="Leaderboard" tabIndex={0} className="max-h-72 divide-y divide-line overflow-y-auto pr-1">
                 {rows.map((r, i) => {
                   const me = "isYou" in r && r.isYou === true;
                   return (

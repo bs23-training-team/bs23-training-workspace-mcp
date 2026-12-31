@@ -5,25 +5,20 @@ import type {
   PmReportResponse,
   ReportPeriodType,
   ReportSectionData,
-  SendEmailPayload,
   UserListItem,
 } from '../types';
 import {
-  generatePdf,
   getPmReport,
   getReportVersion,
   listManagedUsers,
   prepareReport,
   publishReport,
-  retryReportEmail,
   saveReportVersion,
-  sendReportEmail,
 } from '../api';
 import { ReportHeader } from './ReportHeader';
 import { VisualSummaryCard } from './VisualSummaryCard';
 import { ReportSectionItem } from './ReportSectionItem';
 import { SectionNav } from './SectionNav';
-import { EmailHistoryModal } from './EmailHistoryModal';
 import {
   canRequestReport,
   pickSelectedUser,
@@ -79,14 +74,12 @@ export function PmReportView() {
   const [versionLoading, setVersionLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [pdfGenerating, setPdfGenerating] = useState(false);
   const [versionNote, setVersionNote] = useState('');
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [reportData, setReportData] = useState<PmReportResponse | null>(null);
   const [currentSections, setCurrentSections] = useState<ReportSectionData[]>([]);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
-  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const originalTitleRef = useRef<string | null>(null);
 
   const queryKey = `${userId}|${periodType}|${periodStart}|${periodEnd}`;
@@ -303,57 +296,17 @@ export function PmReportView() {
     }
   };
 
-  const handleMakePdf = async () => {
-    if (!reportData?.report?.id) {
-      setStatusMessage({ type: 'error', text: 'Please save a version first before generating PDF.' });
-      return;
-    }
-    const versionId = selectedVersionId ?? reportData.versions[0]?.id;
-    if (!versionId) {
-      setStatusMessage({ type: 'error', text: 'No saved version available to generate PDF.' });
-      return;
-    }
-    setPdfGenerating(true);
-    setStatusMessage(null);
-    try {
-      const pdf = await generatePdf(reportData.report.id, versionId);
-      setStatusMessage({
-        type: 'success',
-        text: `PDF generated: ${pdf.filePath}. Ready for export.`,
+  /** Make PDF: the browser's own print dialog, with the report's name as the file title. No file is stored. */
+  const handleMakePdf = () => {
+    document.title =
+      reportDocumentTitle ??
+      buildReportPdfDocumentTitle({
+        traineeName: reportData?.user.name || selectedUser?.name || userId,
+        periodType,
+        periodStart: resolvedPeriodStart,
+        periodEnd: resolvedPeriodEnd,
       });
-      document.title =
-        reportDocumentTitle ??
-        buildReportPdfDocumentTitle({
-          traineeName: reportData.user.name || selectedUser?.name || reportData.user.userId,
-          periodType,
-          periodStart: resolvedPeriodStart,
-          periodEnd: resolvedPeriodEnd,
-        });
-      window.print();
-    } catch (err: unknown) {
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'PDF generation failed.',
-      });
-    } finally {
-      setPdfGenerating(false);
-    }
-  };
-
-  const handleSendEmail = async (payload: SendEmailPayload) => {
-    if (!reportData?.report?.id) {
-      throw new Error('Report must be saved before sending via email.');
-    }
-    await sendReportEmail(reportData.report.id, payload);
-    setStatusMessage({ type: 'success', text: 'Email queued for delivery.' });
-    await fetchCurrentReport();
-  };
-
-  const handleRetryEmail = async (deliveryId: string) => {
-    if (!reportData?.report?.id) return;
-    await retryReportEmail(reportData.report.id, deliveryId);
-    setStatusMessage({ type: 'success', text: 'Email delivery retry initiated.' });
-    await fetchCurrentReport();
+    window.print();
   };
 
   const isReadOnly = selectedVersionId !== null;
@@ -442,7 +395,7 @@ export function PmReportView() {
         </div>
       )}
 
-      {/* Actions (email, PDF, save draft, publish), right below the version note */}
+      {/* Actions (PDF, save draft, publish), right below the version note */}
       <div className="no-print bg-white border border-gray-200 rounded-lg p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="text-xs text-gray-500">
@@ -460,20 +413,11 @@ export function PmReportView() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => setIsEmailModalOpen(true)}
+              onClick={handleMakePdf}
               disabled={!hasUser}
               className="border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-semibold px-4 py-2 rounded transition-colors disabled:opacity-50"
             >
-              Email Report ({reportData?.mailDeliveries.length ?? 0})
-            </button>
-
-            <button
-              type="button"
-              onClick={handleMakePdf}
-              disabled={pdfGenerating || !hasUser}
-              className="border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-semibold px-4 py-2 rounded transition-colors disabled:opacity-50"
-            >
-              {pdfGenerating ? 'Generating PDF...' : 'Make PDF'}
+              Make PDF
             </button>
 
             {!isReadOnly && (
@@ -523,21 +467,6 @@ export function PmReportView() {
       </div>
 
       </>
-      )}
-
-      {/* Email History & Composer Modal */}
-      {isEmailModalOpen && (
-        <EmailHistoryModal
-          key={`${userId}-${periodType}-${selectedVersionId ?? 'latest'}`}
-          onClose={() => setIsEmailModalOpen(false)}
-          mailDeliveries={reportData?.mailDeliveries ?? []}
-          versions={reportData?.versions ?? []}
-          selectedVersionId={selectedVersionId}
-          onSendEmail={handleSendEmail}
-          onRetryDelivery={handleRetryEmail}
-          defaultRecipient={selectedUser?.email ?? ''}
-          defaultSubject={`Training Period Report - ${reportData?.user.name ?? userId} (${periodType})`}
-        />
       )}
     </div>
   );

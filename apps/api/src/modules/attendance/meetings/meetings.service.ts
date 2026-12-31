@@ -19,7 +19,7 @@ export class MeetingsService {
     const { workspaceId } = actor;
 
     // A trainee sees only their own notes. A PM sees any user of the workspace when traineeId is given (every PM sees every user),
-    // or all of the users the PM manages when traineeId is left out.
+    // or every active user of the workspace when traineeId is left out.
     let users: { userId: string; name: string }[];
     if (actor.role === 'USER') {
       users = await this.prisma.user.findMany({ where: { userId: actor.sub, workspaceId }, select: { userId: true, name: true } });
@@ -31,13 +31,13 @@ export class MeetingsService {
       if (!users.length) throw new ForbiddenException('You do not have access to this trainee.');
     } else {
       users = await this.prisma.user.findMany({
-        where: { workspaceId, pmId: actor.sub, archivedAt: null },
+        where: { workspaceId, archivedAt: null },
         select: { userId: true, name: true },
       });
     }
     const names = new Map(users.map((u) => [u.userId, u.name]));
 
-    // Cross-module read: DsSheetCell belongs to the sprint module (E06). Read only, explicit select.
+    // Cross-module read: DsSheetCell belongs to the sprint module. Read only, explicit select.
     const cells = await this.prisma.dsSheetCell.findMany({
       where: {
         workspaceId,

@@ -1,7 +1,5 @@
 # Web feature: `engagement`
 
-**Owner:** E10
-
 Quests, leaderboards, hackathons, kudos.
 
 ## Suggested layout
@@ -9,7 +7,7 @@ Quests, leaderboards, hackathons, kudos.
 ```
 engagement/
 ├── components/        # React components of this feature
-├── api.ts             # calls to the NestJS API (http://localhost:4000 locally, from NEXT_PUBLIC_API_URL)
+├── api.ts             # calls to the NestJS API, through the web app's own /api path (a rewrite to API_ORIGIN, server side)
 ├── fixtures.ts        # fake data to build the UI before the API is ready; delete when connected
 └── index.ts           # what pages import from this feature
 ```
@@ -22,7 +20,7 @@ gamification pages use only these panels.
 
 | Panel | Props | What it shows |
 | --- | --- | --- |
-| `QuestsPanel` | `variant: "user" \| "pm"`, `refreshKey?`, `onXpChanged?` | user: own weekly quests and progress. pm: the "Create weekly quest" form and the progress of every active user. A PM records and verifies only for their own users (`managedByYou`); other users are read-only. `onXpChanged` is called after a verify that paid XP. |
+| `QuestsPanel` | `variant: "user" \| "pm"`, `refreshKey?`, `onXpChanged?` | user: own weekly quests and progress. pm: the "Create weekly quest" form and the progress of every active user. A PM records and verifies for any user of the workspace. `onXpChanged` is called after a verify that paid XP. |
 | `SuspiciousKudosAlert` | `refreshKey?` | PM only. The reciprocal kudos exchanges of the week; shows nothing when there are none. |
 | `KudosPanel` | `refreshKey?` | Trainee page. Send kudos (the picker lists the people the API offers; the API checks again that the receiver is of the same type), the weekly count and cooldown, and the kudos received. It never says anything about XP: whether an exchange is suspicious or the cap cut the XP is not the sender's to know. |
 | `LeaderboardPanel` | `variant: "user" \| "pm"`, `refreshKey?` | Weekly, monthly and all-time boards in the order the API ranks them (the UI never sorts or ranks). user: peers by name, "Hidden user" for people who opted out, "You" for the viewer, plus the setting "Hide my name from the leaderboard". pm: every name, with a note for users who hide from their peers. |
@@ -32,9 +30,9 @@ progress) so that they sit in the page's own grid.
 
 ## Rules
 
-- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with E01
+- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with the maintainers
   (shell owner).
 - No business rules here (permissions, scores, XP, approvals): the API decides, the UI shows.
 - Shared types come from `@bs23/contracts`; shared building blocks (buttons, tables, dialogs) from
-  `@bs23/ui` (E10).
+  `src/components/ui`.
 - Never put a secret in a `NEXT_PUBLIC_*` variable.

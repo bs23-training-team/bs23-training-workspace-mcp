@@ -14,6 +14,8 @@ if [[ -f apps/api/.env.example ]] && [[ ! -f apps/api/.env ]]; then
     sed -i.bak "s|^${name}=.*|${name}=$(openssl rand -hex 32)|" apps/api/.env
     rm -f apps/api/.env.bak
   done
+  # Lessons go to the local disk on a developer machine. This is never the default: without the flag the API needs Supabase.
+  printf '\n# Local development only. Never set this in production (the API refuses to start).\nLESSON_STORAGE=local\n' >> apps/api/.env
   echo "==> Created apps/api/.env from .env.example with new random JWT secrets (edit it if needed; never commit it)"
 fi
 

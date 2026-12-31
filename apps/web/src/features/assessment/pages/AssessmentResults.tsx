@@ -3,9 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SubmittedAnswerReview } from "../components/submitted-answer-review";
+import { QuestionText } from "../components/question-text";
 import { useEffect, useRef, useState } from "react";
+import type { ResultStateResponse, SuggestionsReason } from "@bs23/contracts";
 import { Alert, Button, Card, Loading, Select } from "@/components/ui/ui";
 import { api, ApiError, assessmentError, intakePath, type Assessment, type ProctorReport, type Recommendation, type Report, type Retake } from "../api";
+import { RESULTS_POLL_MS, checkResults, resultsNotice, type ResultsWaiting } from "../results-notice";
+import { suggestionsSentence } from "../suggestions-notice";
 
 type ResultVersion = { id: string; version: number };
 
@@ -18,6 +22,8 @@ function courseGenerateHref(title: string | null) {
   if (!trimmed || trimmed.length > MAX_GENERATE_TITLE_LENGTH) return null;
   return `/pm/courses?generate=${encodeURIComponent(trimmed)}`;
 }
+
+type Suggestions = { recommendations: Recommendation[]; suggestionsReason?: SuggestionsReason };
 
 type Grade = {
   marksObtained: number;
@@ -75,7 +81,7 @@ export function UserAssessmentResults({ userId }: { userId: string }) {
       .then(items => { if (active) setAttempts(items); })
       .catch(cause => {
         if (active) setError(cause instanceof ApiError && cause.status === 404
-          ? "Assessment results are available to the assigned PM."
+          ? "This user was not found in your workspace."
           : assessmentError(cause));
       });
     return () => { active = false; };
@@ -128,7 +134,7 @@ function PmProctoringReport({ id }: { id: string }) {
               <span className="font-medium">{proctoringLabels[event.rule as keyof typeof proctoringLabels] ?? event.rule}</span>
               <time dateTime={event.occurredAt} className="text-muted">{new Date(event.occurredAt).toLocaleString()}</time>
             </div>
-            {event.question && <p className="mt-1 text-sm text-muted">{event.question.text}</p>}
+            {event.question && <QuestionText text={event.question.text} className="mt-1 text-sm text-muted" />}
           </li>)}
         </ol>}
     </>}
@@ -140,22 +146,45 @@ function Results({ attempt, current, manager = false, canGenerate = false, guide
   const [grade, setGrade] = useState<Grade>();
   const [report, setReport] = useState<Report>();
   const [suggestions, setSuggestions] = useState<Recommendation[]>();
+  const [suggestionsReason, setSuggestionsReason] = useState<SuggestionsReason>();
   const [retakes, setRetakes] = useState<Retake[]>([]);
   const router = useRouter();
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [waiting, setWaiting] = useState<ResultsWaiting | null>(null);
   const running = useRef(false);
   useEffect(() => {
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // No AI runs in these requests: they only report whether a Claude agent has saved the results yet.
+    const check = async () => {
+      try {
+        const found = await checkResults({
+          grade: () => api<ResultStateResponse<Grade>>(base + "/grade", "POST"),
+          analysis: () => api<ResultStateResponse<{ analysis: Report }>>(base + "/skill-analysis", "POST"),
+          suggestions: () => api<ResultStateResponse<Suggestions> & { suggestionsReason?: SuggestionsReason }>(base + "/recommendations", "POST"),
+        });
+        if (!active) return;
+        if (found.grade) setGrade(found.grade);
+        if (found.analysis) setReport(found.analysis.analysis);
+        if (found.suggestions) { setSuggestions(found.suggestions.recommendations); setSuggestionsReason(found.suggestions.suggestionsReason); }
+        else setSuggestionsReason(found.suggestionsReason);
+        setWaiting(found.state === "READY" ? null : found.state);
+        if (found.state !== "READY") timer = setTimeout(() => void check(), RESULTS_POLL_MS);
+      } catch (cause) {
+        if (active) setError(assessmentError(cause));
+      }
+    };
     void Promise.all([
       readIfReady<Grade>(base + (manager ? "/skill-results" : "/grade")).then(value => { if (active) setGrade(value); }),
       readIfReady<{ analysis: Report }>(base + "/skill-analysis").then(value => { if (active) setReport(value?.analysis); }),
-      readIfReady<{ recommendations: Recommendation[] }>(base + "/recommendations").then(value => { if (active) setSuggestions(value?.recommendations); }),
+      readIfReady<Suggestions>(base + "/recommendations").then(value => { if (active) { setSuggestions(value?.recommendations); setSuggestionsReason(value?.suggestionsReason); } }),
       current && !manager ? api<Retake[]>("assessment/retakes").then(value => { if (active) setRetakes(value); }) : undefined,
     ]).catch(cause => { if (active) setError(assessmentError(cause)); })
+      .then(() => active ? check() : undefined)
       .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    return () => { active = false; clearTimeout(timer); };
   }, [base, current, manager]);
 
   async function run(label: string, work: () => Promise<void>) {
@@ -168,25 +197,15 @@ function Results({ attempt, current, manager = false, canGenerate = false, guide
     finally { running.current = false; setPending(""); }
   }
 
-  function generate() {
-    return run("Preparing results…", async () => {
-      if (!grade && !manager) setGrade(await api<Grade>(base + "/grade", "POST"));
-      if (!report) setReport((await api<{ analysis: Report }>(base + "/skill-analysis", "POST")).analysis);
-      if (!suggestions) {
-        setPending("Preparing course suggestions…");
-        setSuggestions((await api<{ recommendations: Recommendation[] }>(base + "/recommendations", "POST")).recommendations);
-      }
-    });
-  }
-
   const everythingReady = !!grade && !!report && !!suggestions;
   useEffect(() => { if (everythingReady) onReady?.(); }, [everythingReady, onReady]);
 
   const retakePending = retakes.some(item => item.status === "PENDING" || item.status === "APPROVED");
+  const notice = waiting && <Alert tone="blue">{suggestionsReason === "WAITING_FOR_AGENT" || suggestionsReason === "WAITING_FOR_PM" ? suggestionsSentence(suggestionsReason, manager) : resultsNotice(waiting, manager)}</Alert>;
   if (guided && loading) return <Loading label="Checking assessment results…" />;
-  if (guided && (!grade || !report || !suggestions)) return <div className="space-y-3">
+  if (guided && !everythingReady) return <div className="space-y-3">
     {error && <Alert tone="red">{error}</Alert>}
-    <Button loading={!!pending} onClick={() => void generate()}>Generate report and course</Button>
+    {notice}
   </div>;
   return <div className="space-y-4">
     {error && <Alert tone="red">{error}</Alert>}
@@ -200,15 +219,12 @@ function Results({ attempt, current, manager = false, canGenerate = false, guide
             <strong>{skill.name}</strong>{skill.percentage !== null && ` · ${skill.percentage}%`}<p>{skill.comment}</p>
           </li>)}</ul>
         </section>)}
-      {manager && !grade && !report && <p className="text-sm text-muted">Waiting for grading.</p>}
-      {current && (!manager || grade || report) && (!grade || !report || !suggestions) && <Button disabled={!!pending} onClick={() => void generate()}>
-        {pending || (report ? "Generate course suggestions" : "Generate results")}
-      </Button>}
+      {current && !everythingReady && notice}
     </Card>
     {manager && <PmProctoringReport id={attempt.id} />}
     <SubmittedAnswerReview id={attempt.id} manager={manager} graded={!!grade} />
     {suggestions && <Card title="Course suggestions">
-      {suggestions.length === 0 && <p>No course suggestions for the skills assessed in this attempt.</p>}
+      {suggestions.length === 0 && <p>{suggestionsSentence(suggestionsReason, manager)}</p>}
       {suggestions.map(item => {
         // Only a PM can start the generation, and only a course proposal has no course yet.
         const generateHref = canGenerate && item.courseId === null ? courseGenerateHref(item.title) : null;

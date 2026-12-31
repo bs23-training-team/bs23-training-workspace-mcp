@@ -1,12 +1,8 @@
 
-import type { Position, AttendanceMode, Resource } from "@/lib/mock/types";
+import type { Position, AttendanceMode, Resource } from "@/lib/types";
 
 export function cn(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(" ");
-}
-
-export function uid(prefix = "id") {
-  return `${prefix}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-4)}`;
 }
 
 /* ---------- dates (organisation-wide local time; SRS §4 time handling) ---------- */
@@ -51,7 +47,7 @@ export function weekStartOf(iso: string) {
   return toISODate(d);
 }
 
-export function daysBetween(a: string, b: string) {
+function daysBetween(a: string, b: string) {
   return Math.round((parseISODate(b).getTime() - parseISODate(a).getTime()) / 86400000);
 }
 
@@ -88,11 +84,6 @@ export function timeAgo(iso: string) {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-export function nowHHMM() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
 /* ---------- labels ---------- */
 
 export const POSITION_LABEL: Record<Position, string> = {
@@ -124,21 +115,24 @@ export function initials(name: string) {
     .join("");
 }
 
-export function pct(n: number, d: number) {
-  if (!d) return 0;
-  return Math.round((n / d) * 100);
-}
-
-export function isHttpsUrl(u: string) {
-  try {
-    return new URL(u).protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
+/**
+ * True for text shaped like an address: something, one "@", something, a dot with something on both sides, no spaces.
+ * Answers like /^[^\s@]+@[^\s@]+\.[^\s@]+$/ for every input, but reads the text once (that pattern is quadratic on a long text).
+ */
 export function isEmail(e: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+  if (/\s/.test(e)) return false;
+  const at = e.indexOf("@");
+  if (at < 1 || at !== e.lastIndexOf("@")) return false;
+  const domain = e.slice(at + 1);
+  const dot = domain.indexOf(".", 1);
+  return dot !== -1 && dot <= domain.length - 2;
+}
+
+/** `value` without the "/" characters at its end. A loop, because /\/+$/ is quadratic on a long run of slashes. */
+export function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end -= 1;
+  return value.slice(0, end);
 }
 
 /** Tenure in calendar days (FR-DIR-02). */

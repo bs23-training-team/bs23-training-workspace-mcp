@@ -3,8 +3,6 @@
 
 import type { ErpAttendanceResponse as ContractErpAttendanceResponse } from '@bs23/contracts';
 
-export type SyncRunStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
-
 export type ErpAttendanceResponse = ContractErpAttendanceResponse;
 
 export interface ErpAttendanceQuery {

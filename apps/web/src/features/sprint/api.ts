@@ -1,6 +1,6 @@
 "use client";
 
-// The real API client for the sprint module (E06).
+// The real API client for the sprint module.
 // Routes: apps/api/src/modules/sprint/*.controller.ts
 //
 // Every call goes through the one shared client (@/lib/api-client), which adds the
@@ -11,32 +11,11 @@
 // The request and response types come from @bs23/contracts, so the web and the API cannot drift.
 
 import { request, requestBlob } from "@/lib/api-client";
-import type {
-  SprintBoardView,
-  SprintHistoryView,
-  SprintMeetingBannerView,
-  SprintOwnerDecision,
-  SprintReportType,
-  SprintReportView,
-  SprintSavedCellView,
-  SprintSheetColumn,
-  SprintSheetView,
-  SprintSubmissionView,
-  SprintSummaryView,
-  SprintTaskCategory,
-  SprintTaskView,
-  SprintWeekView,
-  TaskOwnerView,
-} from "@bs23/contracts";
+import type { SprintBoardView, SprintHistoryView, SprintReportType, SprintReportView, SprintSavedCellView, SprintSheetColumn, SprintSheetView, SprintSubmissionView, SprintSummaryView, SprintTaskView, SprintWeekView } from "@bs23/contracts";
 
 // -------------------------------------------------------------------------------------------
 // The user side (SRS 5.3)
 // -------------------------------------------------------------------------------------------
-
-/** GET /sprint/task-owners?kind= — the owners a task can be sent to (U1). */
-export function fetchTaskOwners(kind: SprintTaskCategory): Promise<TaskOwnerView[]> {
-  return request<TaskOwnerView[]>(`/sprint/task-owners?kind=${encodeURIComponent(kind)}`);
-}
 
 /** GET /sprint/board?date= — the board of one day (U2). Without a date the API answers today. */
 export function fetchBoard(date?: string): Promise<SprintBoardView> {
@@ -52,8 +31,6 @@ export function createTask(input: {
   plannedHours: number;
   actualHours?: number;
   blocker?: string;
-  category?: SprintTaskCategory;
-  ownerId?: string;
 }): Promise<SprintTaskView> {
   return request<SprintTaskView>("/sprint/tasks", { method: "POST", body: input });
 }
@@ -100,11 +77,6 @@ export function fetchHistory(cursor?: string, limit = 50): Promise<SprintHistory
   return request<SprintHistoryView>(`/sprint/history?${params.toString()}`);
 }
 
-/** GET /sprint/meeting — the next meeting, for the banner (U10). */
-export function fetchMeeting(): Promise<SprintMeetingBannerView> {
-  return request<SprintMeetingBannerView>("/sprint/meeting");
-}
-
 // -------------------------------------------------------------------------------------------
 // The PM side (SRS 5.4)
 // -------------------------------------------------------------------------------------------
@@ -139,21 +111,6 @@ export function saveCell(input: {
   expectedVersion: number;
 }): Promise<SprintSavedCellView> {
   return request<SprintSavedCellView>("/pm/sprint/cells", { method: "PUT", body: input });
-}
-
-/**
- * POST /pm/sprint/tasks/:id/owner-reply — record the owner's answer to a task (P7).
- *
- * The answer is recorded once: a second attempt answers 409 `ALREADY_DECIDED`.
- */
-export function recordOwnerReply(
-  id: string,
-  decision: SprintOwnerDecision,
-): Promise<SprintTaskView> {
-  return request<SprintTaskView>(`/pm/sprint/tasks/${encodeURIComponent(id)}/owner-reply`, {
-    method: "POST",
-    body: { decision },
-  });
 }
 
 /**

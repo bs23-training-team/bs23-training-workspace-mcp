@@ -19,7 +19,6 @@ export interface NewXpEvent {
   reason?: string | null;
   kudosId?: string | null;
   questId?: string | null;
-  attemptId?: string | null;
 }
 
 export interface CreateEventResult {

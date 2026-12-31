@@ -1,12 +1,12 @@
 import { addDays, weekStart, type DayString } from '../../growth-core/index.js';
-import { MAX_PAGE, paginate } from '../paging.js';
+import { paginate } from '../paging.js';
 
 // The leaderboard pages with the shared helper; re-exported so the board's own tests can use it.
-export { MAX_PAGE, paginate };
+export { paginate };
 
 export type LeaderboardWindow = 'weekly' | 'monthly' | 'all';
 
-export const HIDDEN_NAME = 'Hidden user';
+const HIDDEN_NAME = 'Hidden user';
 
 /** One person on the board, before the viewer's privacy rules are applied. */
 export interface Candidate {

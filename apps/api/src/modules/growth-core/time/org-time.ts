@@ -77,6 +77,11 @@ export function sundayWeek(day: DayString): DayString[] {
   return Array.from({ length: 7 }, (_, i) => addDays(sunday, i));
 }
 
+/** True when the day is a Monday, the first day of an org week. */
+export function isMonday(day: DayString): boolean {
+  return weekday(day) === 1;
+}
+
 /** Friday and Saturday are the weekend; Sunday is a working day. */
 export function isWeekend(day: DayString): boolean {
   const d = weekday(day);

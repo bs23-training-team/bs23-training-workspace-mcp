@@ -1,8 +1,8 @@
-// Owner: E02. What the Skills and Learning parts of a user's profile (PM side) read from the routes of E03 and E05.
+// What the Skills and Learning parts of a user's profile (PM side) read from the routes of assessment and learning.
 // The routes belong to those modules; these types describe their answers for the web.
 
 /** One skill result of the first-login Skill Assessment. */
-export interface SkillResultItem {
+interface SkillResultItem {
   skillId: string;
   name: string;
   status: "STRONG" | "DEVELOPING" | "NEEDS_REVISION" | "NOT_ASSESSED";
@@ -15,10 +15,10 @@ export interface SkillResultItem {
 }
 
 /** One line of the saved skill analysis: a skill result and the comment written for it. */
-export type SkillAnalysisItem = SkillResultItem & { comment: string };
+type SkillAnalysisItem = SkillResultItem & { comment: string };
 
 /** A course suggested to the user after the Skill Assessment. */
-export interface CourseSuggestion {
+interface CourseSuggestion {
   id: string;
   courseId: string | null;
   title: string;
@@ -47,23 +47,5 @@ export interface UserSkillProfile {
     analysis: { strengths: SkillAnalysisItem[]; practice: SkillAnalysisItem[]; notAssessed: SkillAnalysisItem[] } | null;
     analysedAt: string | null;
   } | null;
-}
-
-/** The assignment results of one user (E05 progress). */
-export interface UserAssignmentProgress {
-  assignments: {
-    assignmentId: string;
-    lessonId: string;
-    version: number;
-    status: string;
-    dueDate: string | null;
-    submitted: boolean;
-    submissionStatus: "SUBMITTED" | "UNDER_REVIEW" | "GRADED" | "RETURNED" | null;
-    submissionVersion: number | null;
-    grade: number | null;
-    feedback: string | null;
-    gradedAt: string | null;
-  }[];
-  totals: { assigned: number; submitted: number; graded: number; gradedPct: number };
 }
 

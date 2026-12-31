@@ -16,7 +16,7 @@ import { RolesGuard } from '../identity/guards/roles.guard.js';
 import { Roles } from '../identity/decorators/access.decorators.js';
 import { NotificationBellService, type BellOwner } from './notification-bell.service.js';
 
-/** The part of `req.user` that E01's JwtAuthGuard sets: `sub` is the PM id or the User id. */
+/** The part of `req.user` that the JwtAuthGuard sets: `sub` is the PM id or the User id. */
 interface RequestWithUser {
   user?: { sub?: string; workspaceId?: string; role?: string };
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { TeamListItem, TeamListResponse } from '@bs23/contracts';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -21,11 +21,8 @@ export class TeamsService {
 
   async renameTeam(actor: PmActor, id: string, rawName: string): Promise<void> {
     const scope = { id, workspaceId: actor.workspaceId, archivedAt: null };
-    const team = await this.prisma.team.findFirst({ where: scope, select: { pmId: true } });
+    const team = await this.prisma.team.findFirst({ where: scope, select: { id: true } });
     if (!team) throw new NotFoundException('Team not found.');
-    if (team.pmId !== actor.pmId) {
-      throw new ForbiddenException({ code: 'FORBIDDEN_SCOPE', message: 'You can only rename a team you manage.' });
-    }
     const name = validatedTeamName(rawName);
     const existing = await this.prisma.team.findFirst({
       where: { workspaceId: actor.workspaceId, id: { not: id }, name: { equals: name, mode: 'insensitive' } },
@@ -33,7 +30,7 @@ export class TeamsService {
     });
     if (existing) throw new ConflictException('A team with this name already exists.');
     try {
-      const result = await this.prisma.team.updateMany({ where: { ...scope, pmId: actor.pmId }, data: { name } });
+      const result = await this.prisma.team.updateMany({ where: scope, data: { name } });
       if (!result.count) throw new NotFoundException('Team not found.');
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -47,13 +44,10 @@ export class TeamsService {
     const scope = { id, workspaceId: actor.workspaceId };
     try {
       await this.prisma.$transaction(async (tx) => {
-        const team = await tx.team.findFirst({ where: scope, select: { pmId: true } });
+        const team = await tx.team.findFirst({ where: scope, select: { id: true } });
         if (!team) throw new NotFoundException('Team not found.');
-        if (team.pmId !== actor.pmId) {
-          throw new ForbiddenException({ code: 'FORBIDDEN_SCOPE', message: 'You can only remove a team you manage.' });
-        }
         await tx.membership.deleteMany({ where: { teamId: id, workspaceId: actor.workspaceId } });
-        const { count } = await tx.team.deleteMany({ where: { ...scope, pmId: actor.pmId } });
+        const { count } = await tx.team.deleteMany({ where: scope });
         if (!count) throw new NotFoundException('Team not found.');
       });
     } catch (error) {
@@ -94,15 +88,15 @@ export class TeamsService {
       pmName: t.pm.name,
       memberCount: t.memberships.length,
       members: t.memberships.map((m) => m.user),
-      managedByYou: t.pmId === actor.pmId,
+      managedByYou: true,
     }));
     return { items };
   }
 
   /**
    * Creates a team. The PM who creates it is its PM: pmId always comes from the caller (req.user),
-   * never from the request body. Every later write route on a team must check `team.pmId === actor.pmId`
-   * and answer FORBIDDEN_SCOPE otherwise (every PM sees every team, only the owner changes it).
+   * never from the request body. Every PM of the workspace may rename or delete any team of that workspace;
+   * `pmId` only records who created it.
    */
   async createTeam(actor: PmActor, rawName: string): Promise<TeamListItem> {
     const { workspaceId } = actor;

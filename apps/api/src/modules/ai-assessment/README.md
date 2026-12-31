@@ -1,6 +1,6 @@
 # API module: `ai-assessment`
 
-**Owner:** E11 (Isfak) · **Web:** [apps/web/src/features/ai-assessment](../../../../web/src/features/ai-assessment)
+**Web:** [apps/web/src/features/ai-assessment](../../../../web/src/features/ai-assessment)
 
 The **Progress Check**. The AI suggests questions on what a user did in the last week or month (sprint tasks
 and assigned courses). The PM keeps the ones they want and **assigns** them. The user takes the assessment with a
@@ -29,21 +29,20 @@ return `403` to a PM.
 
 ## Rules
 
-- Identity comes only from `req.user`. A user reads only their own assessments. A PM works only with the users
-  they manage (`User.pmId`). Every query filters on the workspace.
+- Identity comes only from `req.user`. A user reads only their own assessments. Every PM works with every user of
+  their own workspace (`User.pmId` only records who created the user). Every query filters on the workspace.
 - The time starts at **Start**, not at assignment. After the deadline nothing more is accepted. The first write
   after the deadline (save, event or submit) hands the answers in. A `GET` never changes anything.
 - If the AI cannot grade, the answers stay saved and the PM asks again (`/report`).
 - The number of questions follows the amount of work found: weekly 3 to 8, monthly 6 to 15 (base 3 weekly or 6 monthly, plus one per 3 work items), at 5 minutes per question (the AI may change the time). A request may carry at most 20 questions. A score of 70
   or more is `READY_FOR_INDUSTRY`, otherwise `NEED_IMPROVEMENT`.
 - Proctoring events are capped at 200 per assessment.
+- When a PM confirms the grades of a **course final** (`POST /pm/ai-assessment/assessments/:id/confirm`) and the verdict is `READY_FOR_INDUSTRY` (70 points or more), `FinalAssessmentService.confirm` reports it to growth-core's exported `RewardService`, which adds the course-final XP at once, once per learner and final assessment. A lower verdict gives no XP. A failure to add the XP is logged and the confirm stands. The Progress Check above gives no XP.
 
 ## Environment
 
-| Variable | Use |
-| --- | --- |
-| `OPENROUTER_API_KEY` | The AI key. Without it the question and grading calls answer `503` ("The AI is not set up"). |
-| `E03_OPENROUTER_API_KEY` | Older alias, used only when `OPENROUTER_API_KEY` is empty. |
+No variable is needed. The question drafts (`PROGRESS_QUESTIONS`) and the reports (`PROGRESS_REPORT`) are written by a Claude agent
+through the MCP task queue, not by OpenRouter.
 
 ## Known limits
 
@@ -64,8 +63,9 @@ ai-assessment/
 ├── final-assessment.service.ts            # the life of one assessment: assign, start, save, events, submit, close
 ├── ai-assessment.validation.ts            # request checks
 ├── ai-assessment.prompts.ts               # the AI prompts
-├── ai-use-signals.ts                      # measured signals of AI use in the answers
-└── *.spec.ts                              # unit tests
+└── ai-use-signals.ts                      # measured signals of AI use in the answers
 ```
+
+The unit tests are in `apps/api/test/unit/modules/ai-assessment/` and the report fixture in `apps/api/test/support/modules/ai-assessment/`.
 
 Shared types: `packages/contracts/src/ai-assessment`. Tables: `FinalAssessment`, `FinalAssessmentEvent`.

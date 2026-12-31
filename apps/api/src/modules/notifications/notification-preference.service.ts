@@ -24,7 +24,7 @@ export function hiddenCategoriesOf(switchedOffGroups: readonly string[]): string
 }
 
 /**
- * A PM's check boxes of Settings > Notifications (E01). One `NotificationPreference` row per switched group: `category` holds the GROUP
+ * A PM's check boxes of Settings > Notifications. One `NotificationPreference` row per switched group: `category` holds the GROUP
  * name, `enabled` the box. No row means on. A user has no check boxes and no rows: a user always gets every notice.
  */
 @Injectable()

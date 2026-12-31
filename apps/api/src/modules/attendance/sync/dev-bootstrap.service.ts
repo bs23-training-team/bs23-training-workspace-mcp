@@ -1,3 +1,4 @@
+import { isLocalDatabaseUrl } from '../../../config/local-database.js';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../../prisma/prisma.service.js';
@@ -45,7 +46,7 @@ export class AttendanceDevBootstrap implements OnApplicationBootstrap {
   enabled(): boolean {
     const env = this.cfg.get<string>('NODE_ENV') ?? process.env['NODE_ENV'];
     return (
-      this.cfg.get<string>('ERP_PROVIDER', 'dummy') === 'dummy' &&
+      (this.cfg.get<string>('ERP_PROVIDER')?.trim() || 'dummy') === 'dummy' &&
       env !== 'production' &&
       String(this.cfg.get<string>('ATTENDANCE_DUMMY_BOOT', 'true')).toLowerCase() !== 'false' &&
       this.databaseIsLocal()
@@ -56,12 +57,7 @@ export class AttendanceDevBootstrap implements OnApplicationBootstrap {
   databaseIsLocal(): boolean {
     const url = this.cfg.get<string>('DATABASE_URL') ?? process.env['DATABASE_URL'];
     if (!url) return true;
-    try {
-      const host = new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase();
-      return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost');
-    } catch {
-      return false; // an unreadable URL is not proven local
-    }
+    return isLocalDatabaseUrl(url);
   }
 
   async bootstrap(): Promise<void> {

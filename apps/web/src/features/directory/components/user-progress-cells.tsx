@@ -67,9 +67,6 @@ export function UserProgressCells({ state }: { state: ProgressCellState }) {
         <span className="block">
           Tasks {sprint.tasksDone} of {sprint.tasks} done
         </span>
-        <span className="block text-muted">
-          {sprint.verified} verified · {sprint.awaiting} awaiting review
-        </span>
       </Td>
     </>
   );

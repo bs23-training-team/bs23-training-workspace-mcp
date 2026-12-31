@@ -1,6 +1,6 @@
 "use client";
 
-// The real API client for the dashboards (E01). Every figure is calculated by the API
+// The real API client for the dashboards. Every figure is calculated by the API
 // (apps/api/src/modules/dashboard): the pages only show what they get.
 
 import { request } from "@/lib/api-client";

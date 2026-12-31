@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
-import { createManualAttendance, decideLeaveRequest, errorText, getManagedTrainees, getMeetingRecords, listLeave, listReconciliations, resolveReconciliationRequest } from "../api";
+import { createManualAttendance, decideLeaveRequest, errorText, getWorkspaceTrainees, getMeetingRecords, listLeave, listReconciliations, resolveReconciliationRequest } from "../api";
 import { useLoad } from "../hooks";
 import type { ManagedTrainee } from "../types";
 import { ErpAttendance, dmy } from "../components/erp-attendance-table";
@@ -22,9 +23,26 @@ const PICKERS: { key: PickKey; id: string; label: string; all: string; resource:
 
 /** PM page "Attendance": ERP attendance and reconciliation, DS meeting notes, and leave requests. Data comes from the API. */
 export default function AttendancePage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <PmAttendance />
+    </Suspense>
+  );
+}
+
+function PmAttendance() {
   const toast = useToast();
   const today = todayISO();
-  const [tab, setTab] = useState<"erp" | "teams" | "leave">("erp");
+  // `?tab=leave` (the "Leave requested" notice in the bell) opens the leave requests tab. The address is read with useSearchParams,
+  // not window.location: after a click in the app the address of the page is not changed yet while the page is first drawn.
+  const wantedTab = useSearchParams().get("tab");
+  const [tab, setTab] = useState<"erp" | "teams" | "leave">(wantedTab === "leave" ? "leave" : "erp");
+  // A notice clicked while this page is already open changes the address only: follow it (set during the render, not in an effect).
+  const [seenTab, setSeenTab] = useState(wantedTab);
+  if (seenTab !== wantedTab) {
+    setSeenTab(wantedTab);
+    if (wantedTab === "leave") setTab("leave");
+  }
   const [pick, setPick] = useState<Record<PickKey, string>>({ trainee: "", central: "", industrial: "", sbu: "" });
   const choose = (key: PickKey, value: string) => setPick({ trainee: "", central: "", industrial: "", sbu: "", [key]: value });
   const who = pick.trainee || pick.central || pick.industrial || pick.sbu;
@@ -36,7 +54,7 @@ export default function AttendancePage() {
   const [ask, setAsk] = useState<{ title: string; message: string; label: string; run: () => void } | null>(null);
 
   // The users this PM manages, from the API. The ERP and Teams routes read one user at a time (the API refuses the rest).
-  const people = useLoad("managed-trainees", getManagedTrainees);
+  const people = useLoad("workspace-trainees", getWorkspaceTrainees);
   const list = people.data ?? [];
   const shownId = who || list[0]?.userId; // ERP and DS notes need one user: the first one until the PM picks another
   const shown = list.find((t) => t.userId === shownId);
@@ -146,8 +164,8 @@ export default function AttendancePage() {
               </Button>
             }
           >
-            {people.loading && <Loading label="Loading your users…" />}
-            {!people.loading && !people.error && !shownId && <EmptyState title="You manage no users yet." />}
+            {people.loading && <Loading label="Loading users…" />}
+            {!people.loading && !people.error && !shownId && <EmptyState title="There are no users in this workspace yet." />}
             {shownId && <ErpAttendance key={`${shownId}|${erpVersion}`} traineeId={shownId} />}
           </Card>
           <Card title="Reconciliation requests" description="Source records are never edited; corrections are reconciled with a reason.">
@@ -190,7 +208,7 @@ export default function AttendancePage() {
 
       {tab === "teams" && (
         <div className="space-y-6">
-          <Card title="DS meeting and DS file notes" description={`Read from the Blockers column of the DS sheet (there is no Teams API yet). ${who && shown ? `Showing ${shown.name} (${shown.userId}).` : "Showing all your users."} Previous month up to today by default.`}>
+          <Card title="DS meeting and DS file notes" description={`Read from the Blockers column of the DS sheet (there is no Teams API yet). ${who && shown ? `Showing ${shown.name} (${shown.userId}).` : "Showing all users of the workspace."} Previous month up to today by default.`}>
             {from > to ? (
               <Alert tone="red">End date cannot precede start date</Alert>
             ) : (

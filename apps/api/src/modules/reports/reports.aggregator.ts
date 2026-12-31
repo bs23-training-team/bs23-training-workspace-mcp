@@ -63,7 +63,6 @@ export class ReportsAggregator {
       assignments,
       lessonProgresses,
       topicStates,
-      attempts,
       feedbackVersions,
       attendances,
       meetingAttendances,
@@ -104,19 +103,6 @@ export class ReportsAggregator {
       this.prisma.learnerTopicState.findMany({
         where: { workspaceId, userId },
         select: { moduleId: true, state: true },
-      }),
-      this.prisma.attempt.findMany({
-        where: {
-          workspaceId,
-          userId,
-          submittedAt: { gte: periodStart, lte: periodEndInclusive },
-        },
-        include: {
-          integrityEvents: true,
-          appeals: true,
-          questionSet: { select: { title: true } },
-        },
-        orderBy: { submittedAt: 'asc' },
       }),
       this.prisma.feedbackVersion.findMany({
         where: {
@@ -240,7 +226,7 @@ export class ReportsAggregator {
           },
         ];
 
-    // 2. Courses result (content completion vs verified mastery kept separate)
+    // 2. Courses result (content completion vs modules mastered, kept separate)
     const completedLessonIds = new Set(lessonProgresses.map((l) => l.lessonId));
     const masteredModuleIds = new Set(
       topicStates.filter((t) => t.state === 'MASTERED').map((t) => t.moduleId),
@@ -261,20 +247,8 @@ export class ReportsAggregator {
     }
     const contentCompletionPct =
       totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
-    const verifiedMasteryPct =
+    const modulesMasteredPct =
       totalModules > 0 ? Math.round((masteredModules / totalModules) * 100) : 0;
-
-    const finalAttempts = attempts.filter((a) => a.status === 'FINAL');
-    const scoredValues = attempts
-      .map((a) => {
-        if (a.finalScore !== null) return a.finalScore;
-        return a.objectiveTotal > 0 ? Math.round((a.objectiveScore / a.objectiveTotal) * 100) : null;
-      })
-      .filter((v): v is number => v !== null);
-    const assessmentAveragePct =
-      scoredValues.length > 0
-        ? Math.round(scoredValues.reduce((sum, v) => sum + v, 0) / scoredValues.length)
-        : null;
 
     const courseLines: ReportEvidenceLine[] =
       assignments.length > 0
@@ -290,29 +264,10 @@ export class ReportsAggregator {
               source: 'connected',
             },
             {
-              label: 'Verified mastery',
-              value: `${verifiedMasteryPct}% (${masteredModules}/${totalModules} topics)`,
-              source: 'PM-entered',
+              label: 'Modules mastered',
+              value: `${modulesMasteredPct}% (${masteredModules}/${totalModules} modules)`,
+              source: 'connected',
             },
-            {
-              label: 'Course assessments in period',
-              value:
-                attempts.length > 0
-                  ? `${attempts.length} attempt(s), ${finalAttempts.length} final${assessmentAveragePct !== null ? `, avg ${assessmentAveragePct}%` : ''}`
-                  : UNAVAILABLE_TEXT,
-              source: attempts.length > 0 ? 'connected' : 'unavailable',
-            },
-            // One line per assessment result: which course assessment, the score and the status.
-            ...attempts.map((a): ReportEvidenceLine => {
-              const pct =
-                a.finalScore ?? (a.objectiveTotal > 0 ? Math.round((a.objectiveScore / a.objectiveTotal) * 100) : null);
-              return {
-                label: `Assessment: ${a.questionSet.title} (attempt ${a.attemptNo})`,
-                value: `${pct !== null ? `${pct}%` : 'grading pending'} · ${a.status.toLowerCase()}${a.mastered ? ' · mastered' : ''}`,
-                source: 'connected',
-                note: `Submitted ${toIsoDate(a.submittedAt)}`,
-              };
-            }),
           ]
         : [
             {
@@ -324,30 +279,13 @@ export class ReportsAggregator {
 
     // 3. Proctoring result
     const skillViolations = latestExpertise?.proctoringViolations.length ?? 0;
-    const attemptIntegrityCount = attempts.reduce((sum, a) => sum + a.integrityEvents.length, 0);
-    const openAppeals = attempts.reduce(
-      (sum, a) => sum + a.appeals.filter((ap) => ap.status === 'OPEN').length,
-      0,
-    );
-    const hasProctoringData = latestExpertise !== null || attempts.length > 0;
-    const proctoringLines: ReportEvidenceLine[] = hasProctoringData
+    const proctoringLines: ReportEvidenceLine[] = latestExpertise !== null
       ? [
           {
             label: 'Skill quiz proctoring warnings',
             value: `${skillViolations}`,
             source: 'connected',
             note: 'Review signals, not proof.',
-          },
-          {
-            label: 'Course assessment integrity events',
-            value: `${attemptIntegrityCount}`,
-            source: 'connected',
-            note: 'Review signals, not proof.',
-          },
-          {
-            label: 'Open assessment appeals',
-            value: `${openAppeals}`,
-            source: 'connected',
           },
         ]
       : [
@@ -506,9 +444,7 @@ export class ReportsAggregator {
       sections,
       visualSummary: {
         contentCompletionPct,
-        verifiedMasteryPct,
-        assessmentAveragePct,
-        finalResultsCount: finalAttempts.length,
+        modulesMasteredPct,
         sprintOnTimeRatePct,
         officeLateMinutes,
         meetingLateMinutes,

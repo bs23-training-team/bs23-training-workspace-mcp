@@ -30,8 +30,9 @@ export function parseWebOrigins(value: string | undefined): string[] {
 }
 
 /**
- * CORS for the web app. The API reads the token from the Authorization header (Bearer), not from a cookie,
- * so credentials are not enabled.
+ * CORS for a direct caller on another origin. The web app does not need it any more: its browser calls the API through
+ * the web app's own /api rewrite (same site). Credentials stay disabled on purpose, so the login cookies can never be
+ * used by a page of another origin.
  */
 export function corsOptions(webOrigin: string | undefined) {
   return {

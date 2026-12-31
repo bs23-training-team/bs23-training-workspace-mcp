@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { GrowthTriggersService } from '../../growth-core/index.js';
+import { NotificationsService } from '../../notifications/notifications.service.js';
 import { daysInclusive, isValidYmd } from '../calc/dhaka-date.js';
 import type { AttendanceActor } from '../dto/erp-attendance.dto.js';
 import { bodyObject, cleanText, ymd, ymdToDate } from '../request-actor.js';
@@ -33,6 +34,15 @@ interface DecisionRow {
 }
 
 const LEAVE_SELECT = { id: true, userId: true, startDate: true, endDate: true, type: true, reason: true, status: true, createdAt: true } as const;
+/** The PM page opens on its "Leave requests" tab, the trainee page on its "Leave" tab. */
+const PM_LEAVE_LIST_LINK = '/pm/attendance?tab=leave';
+const TRAINEE_LEAVE_LINK = '/trainee/erp?tab=leave';
+
+/** "on 2026-11-25" for one day, "from 2026-11-25 to 2026-11-26" for a longer leave. */
+function period(start: string, end: string): string {
+  return start === end ? `on ${start}` : `from ${start} to ${end}`;
+}
+
 const DECISION_SELECT = { leaveRequestId: true, decidedById: true, outcome: true, note: true, decidedAt: true } as const;
 
 @Injectable()
@@ -40,6 +50,7 @@ export class LeaveService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(GrowthTriggersService) private readonly growthTriggers: GrowthTriggersService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   /** POST /leave. A trainee asks for leave for the own user only. */
@@ -70,10 +81,23 @@ export class LeaveService {
     });
     if (overlap) throw new ConflictException('You already have a pending or approved leave request in these dates.');
 
-    const row = (await this.prisma.leaveRequest.create({
-      data: { workspaceId, userId, startDate: ymdToDate(start), endDate: ymdToDate(end), type: LEAVE_TYPE_FROM_LABEL[typeLabel as LeaveTypeLabel], reason },
-      select: LEAVE_SELECT,
-    })) as LeaveRow;
+    // The request and the notice to every PM of the workspace are ONE transaction: no notice for a request that was refused, and
+    // no request the PMs are never told about.
+    const row = await this.prisma.$transaction(async (tx) => {
+      const created = (await tx.leaveRequest.create({
+        data: { workspaceId, userId, startDate: ymdToDate(start), endDate: ymdToDate(end), type: LEAVE_TYPE_FROM_LABEL[typeLabel as LeaveTypeLabel], reason },
+        select: LEAVE_SELECT,
+      })) as LeaveRow;
+      const trainee = await tx.user.findFirst({ where: { userId, workspaceId }, select: { name: true } });
+      await this.notifications.notifyAllPms(tx, {
+        workspaceId,
+        category: 'Leave requested',
+        title: 'Leave requested',
+        message: `${trainee?.name ?? userId} asked for ${LEAVE_TYPE_LABELS[created.type]} leave ${period(start, end)}.`,
+        link: PM_LEAVE_LIST_LINK,
+      });
+      return created;
+    });
     return (await this.toItems(workspaceId, [row]))[0]!;
   }
 
@@ -87,16 +111,14 @@ export class LeaveService {
     return { items: await this.toItems(actor.workspaceId, rows) };
   }
 
-  /** GET /leave. A PM sees the requests of the own trainees only. */
+  /** GET /leave. A PM sees the requests of every user of the workspace. */
   async listForPm(actor: AttendanceActor, status?: string): Promise<{ items: LeaveItem[] }> {
     if (status !== undefined && !LEAVE_STATUSES.includes(status as LeaveStatus)) {
       throw new BadRequestException('status must be PENDING, APPROVED or DECLINED.');
     }
     const { workspaceId } = actor;
-    const trainees = await this.prisma.user.findMany({ where: { workspaceId, pmId: actor.sub }, select: { userId: true } });
-    if (trainees.length === 0) return { items: [] };
     const rows = (await this.prisma.leaveRequest.findMany({
-      where: { workspaceId, userId: { in: trainees.map((t: { userId: string }) => t.userId) }, ...(status ? { status: status as LeaveStatus } : {}) },
+      where: { workspaceId, ...(status ? { status: status as LeaveStatus } : {}) },
       orderBy: { createdAt: 'desc' },
       select: LEAVE_SELECT,
     })) as LeaveRow[];
@@ -114,9 +136,7 @@ export class LeaveService {
     const { workspaceId } = actor;
     const request = (await this.prisma.leaveRequest.findFirst({ where: { id, workspaceId }, select: LEAVE_SELECT })) as LeaveRow | null;
     if (!request) throw new NotFoundException('Leave request not found.');
-    // Scope: only the PM of the trainee. Out-of-scope looks the same as "not found".
-    const owner = await this.prisma.user.findFirst({ where: { userId: request.userId, workspaceId, pmId: actor.sub }, select: { userId: true } });
-    if (!owner) throw new NotFoundException('Leave request not found.');
+    // Scope: the workspace (the lookup above). Any PM of the workspace may decide; another workspace's request is "not found".
     if (request.status !== 'PENDING') throw new ConflictException('This leave request has already been decided.');
 
     await this.prisma.$transaction(async (tx) => {
@@ -124,10 +144,19 @@ export class LeaveService {
       const changed = await tx.leaveRequest.updateMany({ where: { id, workspaceId, status: 'PENDING' }, data: { status: outcome } });
       if (changed.count !== 1) throw new ConflictException('This leave request has already been decided.');
       await tx.leaveDecision.create({ data: { workspaceId, leaveRequestId: id, decidedById: actor.sub, outcome, note } });
+      // The decision and the trainee's notice are ONE transaction. The note is required, so the notice always carries it.
+      await this.notifications.notifyUser(tx, {
+        workspaceId,
+        userId: request.userId,
+        category: 'Leave decided',
+        title: 'Leave decided',
+        message: `Your ${LEAVE_TYPE_LABELS[request.type]} leave ${period(ymd(request.startDate), ymd(request.endDate))} was ${outcome === 'APPROVED' ? 'approved' : 'declined'}. Note from your PM: ${note}`,
+        link: TRAINEE_LEAVE_LINK,
+      });
     });
 
     // Approved leave freezes days of the user's streak. growth-core reads the saved leave, so this runs after the
-    // transaction. It never throws and is safe to call twice (E09). A decline changes no streak.
+    // transaction. It never throws and is safe to call twice (growth-core). A decline changes no streak.
     if (outcome === 'APPROVED') {
       await this.growthTriggers.afterStreakChange(workspaceId, request.userId);
     }

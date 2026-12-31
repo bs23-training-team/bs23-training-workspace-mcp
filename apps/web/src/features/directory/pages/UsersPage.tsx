@@ -1,16 +1,24 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type { Position, UserListResponse, UserProgressSummary, UserResource } from "@bs23/contracts";
-import { Download, Plus, Search } from "lucide-react";
+import type { CentralRndValuesResponse, Position, UserListItem, UserListResponse, UserProfileResponse, UserProgressSummary, UserResource } from "@bs23/contracts";
+import { Search } from "lucide-react";
 import { TeamsTab } from "../components/teams-tab";
-import { PROGRESS_HEAD, UserProgressCells, type ProgressCellState } from "../components/user-progress-cells";
-import { createTeam, exportUsers, listMyTeams, listSkills, listUserSummaries, listUsers, type ApiTeam } from "../api";
-import { Avatar, Badge, Button, EmptyState, Field, Input, PageHeader, Pagination, Select, Table, Tabs, Td } from "@/components/ui/ui";
+import { type ProgressCellState } from "../components/user-progress-cells";
+import { ArchiveUserDialog } from "../components/archive-user-dialog";
+import { BillingDialog } from "../components/billing-dialog";
+import { EditUserDialog } from "../components/edit-user-dialog";
+import { type RowAction } from "../components/row-actions-menu";
+import { UploadUsersDialog } from "../components/upload-users-dialog";
+import { UsersPageActions } from "../components/users-page-actions";
+import { UsersTable } from "../components/users-table";
+import { createTeam, exportUsers, getCentralRndValues, getUserProfile, listWorkspaceTeams, listSkills, listUserSummaries, listUsers, type ApiTeam } from "../api";
+import { CENTRAL_RND_FILTER, DEFAULT_SORT, type SortState } from "../central-rnd";
+import { EXPORT_WIDTHS, exportSheet } from "../export-sheet";
+import { Button, EmptyState, Field, Input, PageHeader, Pagination, Select, Tabs } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
-import { formatDate, POSITION_LABEL, RESOURCE_LABEL, tenureLabel, todayISO } from "@/lib/utils";
+import { POSITION_LABEL, RESOURCE_LABEL, todayISO } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
 
@@ -26,12 +34,19 @@ export default function AllUsersPage() {
   const [pos, setPos] = useState("");
   const [resource, setResource] = useState("");
   const [skill, setSkill] = useState("");
+  // The Central R&D view: shown while the Resources filter is Central RND. Its filters, order and menu live only there.
+  const [billType, setBillType] = useState("");
+  const [sbu, setSbu] = useState("");
+  const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
+  const [values, setValues] = useState<CentralRndValuesResponse>({ billTypes: [], sbus: [] });
+  const [action, setAction] = useState<{ kind: "edit"; profile: UserProfileResponse } | { kind: "archive"; user: UserListItem } | { kind: "billing"; user: UserListItem } | null>(null);
+  const central = resource === CENTRAL_RND_FILTER;
   const [page, setPage] = useState(1);
 
   // The last answer of the API. It stays while the next one is loading, and `key` says which read it belongs to.
   const [answer, setAnswer] = useState<{ key: string; users: UserListResponse | null; error: string }>({ key: "", users: null, error: "" });
   const [reloadKey, setReloadKey] = useState(0);
-  const readKey = `${search}|${pos}|${resource}|${skill}|${page}|${reloadKey}`;
+  const readKey = `${search}|${pos}|${resource}|${skill}|${billType}|${sbu}|${sort.sort}|${sort.dir}|${page}|${reloadKey}`;
   const loadingUsers = answer.key !== readKey;
   const users = answer.users;
   const usersError = loadingUsers ? "" : answer.error;
@@ -41,6 +56,7 @@ export default function AllUsersPage() {
   const [progress, setProgress] = useState<{ ids: string; byUser: Record<string, UserProgressSummary>; error: boolean }>({ ids: "", byUser: {}, error: false });
   const [progressRetry, setProgressRetry] = useState(0);
 
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [teamName, setTeamName] = useState("");
   const [teamError, setTeamError] = useState("");
@@ -62,6 +78,18 @@ export default function AllUsersPage() {
     });
   }, []);
 
+  // What the Bill Type and SBU filters offer. Read again after every change, since a new bill type may have appeared.
+  useEffect(() => {
+    if (!central) return;
+    let outdated = false;
+    void getCentralRndValues().then((r) => {
+      if (!outdated && r.ok) setValues(r.data!);
+    });
+    return () => {
+      outdated = true;
+    };
+  }, [central, reloadKey]);
+
   useEffect(() => {
     let outdated = false; // a newer search, or leaving the page, wins over this answer
     void listUsers({
@@ -69,6 +97,7 @@ export default function AllUsersPage() {
       position: (pos || undefined) as Position | undefined,
       resource: (resource || undefined) as UserResource | undefined,
       skill,
+      ...(central ? { billType, sbu, sort: sort.sort, dir: sort.dir } : {}),
       page,
       pageSize: PAGE_SIZE,
     }).then((r) => {
@@ -78,7 +107,7 @@ export default function AllUsersPage() {
     return () => {
       outdated = true;
     };
-  }, [search, pos, resource, skill, page, readKey]);
+  }, [search, pos, resource, skill, central, billType, sbu, sort, page, readKey]);
 
   const pageIds = (users?.items ?? []).map((u) => u.userId).join(",");
   useEffect(() => {
@@ -99,7 +128,7 @@ export default function AllUsersPage() {
   };
 
   const loadTeams = useCallback(() => {
-    void listMyTeams().then((r) => {
+    void listWorkspaceTeams().then((r) => {
       setTeamsError(r.ok ? "" : r.error);
       if (r.ok) setTeams(r.data!);
     });
@@ -114,48 +143,56 @@ export default function AllUsersPage() {
     const r = await exportUsers();
     if (!r.ok) return toast(r.error);
     const { default: writeXlsxFile } = await import("write-excel-file/browser");
-    const head = ["Name", "User ID", "Email", "Position", "Resources", "Skills", "Teams", "Onboarding date", "Departure date", "Tenure"].map((value) => ({ value, fontWeight: "bold" as const, backgroundColor: "#e8eefc" }));
-    const body = (r.data ?? []).map((u) => [
-      { value: u.name },
-      { value: u.userId },
-      { value: u.email },
-      { value: u.customPosition ?? POSITION_LABEL[u.position] },
-      { value: RESOURCE_LABEL[u.resource] },
-      { value: u.skills.join(", ") },
-      { value: u.teams.join(", ") },
-      { value: formatDate(u.onboardDate) },
-      { value: u.departureDate ? formatDate(u.departureDate) : "Not set" },
-      { value: tenureLabel(u.onboardDate) },
-    ]);
-    const columns = [24, 12, 30, 14, 14, 30, 20, 16, 16, 14].map((width) => ({ width }));
-    await writeXlsxFile([head, ...body], { columns, sheet: "All users" }).toFile(`all_users_${todayISO()}.xlsx`);
+    const columns = EXPORT_WIDTHS.map((width) => ({ width }));
+    await writeXlsxFile(exportSheet(r.data ?? []), { columns, sheet: "All users" }).toFile(`all_users_${todayISO()}.xlsx`);
     toast("Exported all user info.");
   };
 
   const rows = users?.items ?? [];
+
+  // Leaving the Central R&D view drops its filters and order, so they never apply to another list unseen.
+  const chooseResource = (value: string) => {
+    setResource(value);
+    if (value !== CENTRAL_RND_FILTER) {
+      setBillType("");
+      setSbu("");
+      setSort(DEFAULT_SORT);
+    }
+    setPage(1);
+  };
+
+  const openAction = async (what: RowAction, user: UserListItem) => {
+    if (what !== "edit") return setAction({ kind: what, user });
+    const r = await getUserProfile(user.userId);
+    if (!r.ok) return toast(r.error, "error");
+    setAction({ kind: "edit", profile: r.data! });
+  };
+  const done = (message: string) => {
+    setAction(null);
+    setReloadKey((k) => k + 1);
+    toast(message);
+  };
+  // After an upload: the list and the Central R&D filter values are read again (the same key that reloads them after Edit and Archive).
+  const uploadFinished = (message: string) => {
+    setUploadOpen(false);
+    setReloadKey((k) => k + 1);
+    if (message) toast(message);
+  };
+  // A chosen value that no active user has any more stays in the list, so the select never shows a blank.
+  const withChosen = (list: string[], chosen: string) => (chosen && !list.includes(chosen) ? [chosen, ...list] : list);
 
   return (
     <div>
       <PageHeader
         title="All Users"
         description="Every active user of the workspace. You can change only the users you manage. Users whose training period ends move to the Archive."
-        actions={
-          tab === "trainees" ? (
-            <Button onClick={exportAll}>
-              <Download className="h-4 w-4" /> Export all user info
-            </Button>
-          ) : (
-            <Button onClick={() => { setTeamError(""); setTeamOpen(true); }}>
-              <Plus className="h-4 w-4" /> Create team
-            </Button>
-          )
-        }
+        actions={<UsersPageActions tab={tab} onUpload={() => setUploadOpen(true)} onExport={exportAll} onCreateTeam={() => { setTeamError(""); setTeamOpen(true); }} />}
       />
       <Tabs label="Directory" value={tab} onChange={setTab} tabs={[{ id: "trainees", label: users ? `Users (${users.total})` : "Users" }, { id: "teams", label: teams ? `Teams (${teams.length})` : "Teams" }]} />
 
       {tab === "trainees" && (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className={central ? "mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-7" : "mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"}>
             <div className="relative lg:col-span-2">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
               <Input aria-label="Search by ID or name" placeholder="Search by ID or name" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
@@ -168,7 +205,7 @@ export default function AllUsersPage() {
                 </option>
               ))}
             </Select>
-            <Select aria-label="Resources" value={resource} onChange={(e) => { setResource(e.target.value); setPage(1); }}>
+            <Select aria-label="Resources" value={resource} onChange={(e) => chooseResource(e.target.value)}>
               <option value="">All resources</option>
               {Object.entries(RESOURCE_LABEL).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -182,6 +219,22 @@ export default function AllUsersPage() {
                 <option key={s}>{s}</option>
               ))}
             </Select>
+            {central && (
+              <>
+                <Select aria-label="Bill Type" value={billType} onChange={(e) => { setBillType(e.target.value); setPage(1); }}>
+                  <option value="">All bill types</option>
+                  {withChosen(values.billTypes, billType).map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </Select>
+                <Select aria-label="SBU" value={sbu} onChange={(e) => { setSbu(e.target.value); setPage(1); }}>
+                  <option value="">All SBUs</option>
+                  {withChosen(values.sbus, sbu).map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </Select>
+              </>
+            )}
           </div>
 
           {usersError ? (
@@ -191,38 +244,7 @@ export default function AllUsersPage() {
           ) : rows.length === 0 ? (
             <EmptyState title="No users match these filters." />
           ) : (
-            <Table head={["Users", "Position", "Skills", "Resources", "Onboarded", "Departure date", "Tenure", ...PROGRESS_HEAD, "Latest feedback"]}>
-              {rows.map((u) => (
-                <tr key={u.userId} className={loadingUsers ? "opacity-60" : undefined}>
-                  <Td>
-                    <Link href={`/pm/trainees/${u.userId}`} className="flex items-center gap-2 font-medium hover:text-brand-700">
-                      <Avatar name={u.name} src={u.photoPath ?? undefined} size={28} />
-                      <span>
-                        {u.name}
-                        <span className="block text-xs font-normal text-muted">{u.userId}</span>
-                      </span>
-                    </Link>
-                    {!u.managedByYou && (
-                      <Badge tone="gray">Managed by another PM</Badge>
-                    )}
-                  </Td>
-                  <Td>{u.customPosition ?? POSITION_LABEL[u.position]}</Td>
-                  <Td className="max-w-48">
-                    <span className="line-clamp-2 text-xs" title={u.skills.join(", ")}>
-                      {u.skills.length ? u.skills.join(", ") : "None yet"}
-                    </span>
-                  </Td>
-                  <Td>{RESOURCE_LABEL[u.resource]}</Td>
-                  <Td>{formatDate(u.onboardDate)}</Td>
-                  <Td>{u.departureDate ? formatDate(u.departureDate) : <span className="text-muted">Not set</span>}</Td>
-                  <Td>{tenureLabel(u.onboardDate)}</Td>
-                  <UserProgressCells state={progressOf(u.userId)} />
-                  <Td className="max-w-52">
-                    <span className="line-clamp-2 text-xs text-muted">{u.latestFeedback ?? "—"}</span>
-                  </Td>
-                </tr>
-              ))}
-            </Table>
+            <UsersTable rows={rows} central={central} loading={loadingUsers} sort={sort} onSort={(next) => { setSort(next); setPage(1); }} progressOf={progressOf} onAction={(what, user) => void openAction(what, user)} />
           )}
           {progress.error && progress.ids === pageIds && (
             <p className="mt-2 text-xs text-muted">
@@ -235,6 +257,14 @@ export default function AllUsersPage() {
           <Pagination page={users?.page ?? page} pages={users?.totalPages ?? 1} onChange={setPage} />
         </>
       )}
+
+      {action?.kind === "billing" && (
+        <BillingDialog userId={action.user.userId} name={action.user.name} billType={action.user.billType} nonBilledSince={action.user.nonBilledSince} onClose={() => setAction(null)} onSaved={(p) => done(`Billing updated for ${p.name}.`)} />
+      )}
+      {action?.kind === "archive" && <ArchiveUserDialog userId={action.user.userId} name={action.user.name} onClose={() => setAction(null)} onArchived={() => done(`${action.user.name} was archived.`)} />}
+      {action?.kind === "edit" && <EditUserDialog profile={action.profile} onClose={() => setAction(null)} onSaved={(m) => done(m)} />}
+
+      {uploadOpen && <UploadUsersDialog onClose={() => setUploadOpen(false)} onFinished={uploadFinished} />}
 
       {tab === "teams" && <TeamsTab teams={teams} error={teamsError} onRemoved={loadTeams} onRenamed={loadTeams} />}
 

@@ -1,10 +1,10 @@
 "use client";
 
-// Real API client for the engagement feature (E10). Types come from the contract; the routes are listed in
-// apps/api/src/modules/engagement/README.md. A panel that is not connected yet still uses ./mock-api.
+// Real API client for the engagement feature. Types come from the contract; the routes are listed in
+// apps/api/src/modules/engagement/README.md.
 //
 // - A read throws the shared client's ApiError (see ./hooks for the loading and error states).
-// - A change returns a `Result`, like ./mock-api, so a panel shows the API's own message. The API checks every rule.
+// - A change returns a `Result`, so a panel shows the API's own message. The API checks every rule.
 
 import type {
   CreateQuestRequest,
@@ -33,7 +33,7 @@ import type {
   VerifyQuestResponse,
 } from "@bs23/contracts";
 import { ApiError, request } from "@/lib/api-client";
-import { fail, ok, type Result } from "@/lib/mock/core";
+import { fail, ok, type Result } from "@/lib/result";
 
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
@@ -83,12 +83,12 @@ export const getQuests = (): Promise<QuestView[]> => allPages(getQuestPage, (pag
 /** A user's own progress. */
 export const getMyQuestProgress = () => request<QuestProgressView[]>("/me/quest-progress");
 
-/** A PM reads the progress of every active user; `managedByYou` says whose it is to verify. */
+/** A PM reads the progress of every active user; any PM may verify (`managedByYou` is always true). */
 export const getPmQuestProgress = () => request<PmQuestProgressView[]>("/pm/quest-progress");
 
 /**
  * The users a PM can record progress for: every active user, with `managedByYou`. This reads the growth summary
- * of growth-core (E09), the same list its PM page uses.
+ * of growth-core, the same list its PM page uses.
  */
 export const getQuestUsers = (): Promise<PmGrowthSummaryRow[]> =>
   allPages(
@@ -149,7 +149,7 @@ export const getMyKudos = (): Promise<KudosView[]> =>
     5,
   );
 
-/** The people the user can pick for a kudos (E02, GET /directory/peers). The API also checks who may receive. */
+/** The people the user can pick for a kudos (directory, GET /directory/peers). The API also checks who may receive. */
 export const getPeers = (): Promise<PeerItem[]> =>
   allPages(
     (cursor) => request<PeerListResponse>(withQuery("/directory/peers", { cursor, limit: "100" })),

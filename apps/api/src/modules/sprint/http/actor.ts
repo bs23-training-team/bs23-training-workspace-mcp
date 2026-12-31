@@ -2,7 +2,7 @@
  * Who is calling.
  *
  * **The rule:** the caller comes from `req.user` and from nothing else — not a header, not the
- * query, not the body, not the path. `req.user` is the one E01's `JwtAuthGuard` sets
+ * query, not the body, not the path. `req.user` is the one the `JwtAuthGuard` sets
  * (`apps/api/src/modules/identity/guards/jwt-auth.guard.ts`):
  *
  * ```ts
@@ -14,19 +14,19 @@
  * };
  * ```
  *
- * `role` is the **login role**, not the resource type: E01 uses `'USER'` for non-PM accounts,
+ * `role` is the **login role**, not the resource type: identity uses `'USER'` for non-PM accounts,
  * regardless of resource type (Trainee, Central RND, Industrial Attachment, SBU).
  * They all have the same sprint features (PRD 4), so one user actor covers all four. See
  * ASSUMPTIONS section 3.
  *
  * Without a usable `req.user` the answer is 401. A signed-in person in the wrong role for the
- * route gets 403 (E01's `RolesGuard`).
+ * route gets 403 (the `RolesGuard`).
  */
 
 import { SprintError } from '../errors.js';
 
 /** The signed-in PM. */
-export interface PmActor {
+interface PmActor {
   role: 'PM';
   /** `Pm.pmId`, e.g. "PM001". */
   pmId: string;
@@ -34,7 +34,7 @@ export interface PmActor {
 }
 
 /** The signed-in user, whatever their resource type. */
-export interface UserActor {
+interface UserActor {
   role: 'USER';
   /** `User.userId`, e.g. "BS23001". */
   userId: string;
@@ -44,7 +44,7 @@ export interface UserActor {
 export type SprintActor = PmActor | UserActor;
 
 /**
- * What E01's guard puts on `req.user` (`AuthUserPayload`). Every field is optional here,
+ * What the identity module's guard puts on `req.user` (`AuthUserPayload`). Every field is optional here,
  * because this module trusts nothing it has not checked itself.
  */
 export interface RequestUser {
@@ -57,7 +57,7 @@ export interface RequestUser {
   role?: string;
 }
 
-/** The request as this module sees it: `user` comes from E01's guard, `actor` is set by our guard. */
+/** The request as this module sees it: `user` comes from the identity module's guard, `actor` is set by our guard. */
 export interface RequestWithActor {
   user?: RequestUser;
   actor?: SprintActor;
@@ -86,6 +86,14 @@ export function actorFromRequestUser(user: RequestUser | null | undefined): Spri
 export function pmIdOf(actor: SprintActor): string {
   if (actor.role !== 'PM') throw new SprintError('FORBIDDEN', 'Your role cannot do this');
   return actor.pmId;
+}
+
+/**
+ * Throws FORBIDDEN unless the caller is a PM. For the PM routes that need no PM id (every PM works on the whole
+ * workspace): the same second line of defence as {@link pmIdOf}.
+ */
+export function requirePm(actor: SprintActor): void {
+  if (actor.role !== 'PM') throw new SprintError('FORBIDDEN', 'Your role cannot do this');
 }
 
 /** The user id of a user caller. Throws FORBIDDEN for anyone else. */

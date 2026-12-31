@@ -6,6 +6,9 @@ import { requestPasswordReset } from "../api";
 import { isEmail } from "@/lib/utils";
 import { Alert, Button, Field, Input } from "@/components/ui/ui";
 
+/** Mail may be off on a host, so the page always names the other way. */
+export const NO_EMAIL_HINT = "If you do not receive an email, ask your PM to reset your password.";
+
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
@@ -46,7 +49,8 @@ export default function ForgotPasswordPage() {
           </Button>
         </form>
       )}
-      <p className="mt-6 text-center text-sm">
+      <p className="mt-6 text-center text-sm text-muted">{NO_EMAIL_HINT}</p>
+      <p className="mt-3 text-center text-sm">
         <Link href="/login" className="font-medium text-brand-600 hover:underline">
           Back to sign in
         </Link>

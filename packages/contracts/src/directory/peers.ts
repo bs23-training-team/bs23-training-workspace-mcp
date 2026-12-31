@@ -1,4 +1,4 @@
-// Owner: E02. Types of the trainee peer list (GET /directory/peers), used by the kudos picker (E10).
+// Types of the trainee peer list (GET /directory/peers), used by the kudos picker (engagement).
 
 export const DEFAULT_PEERS_PAGE_SIZE = 50;
 export const MAX_PEERS_PAGE_SIZE = 100;

@@ -12,16 +12,14 @@ export interface UserActor {
   workspaceId: string;
 }
 
-export type ReportActor = PmActor | UserActor;
-
 /**
- * Shape of `req.user` populated by E01's `JwtAuthGuard` (docs/architecture.md §3.3 rule 7).
+ * Shape of `req.user` populated by the `JwtAuthGuard` (docs/architecture.md §3.3 rule 7).
  * - `sub`: authenticated account ID (`Pm.pmId` for PM, `User.userId` for USER)
  * - `sid`: ID of the current Session
  * - `workspaceId`: the account's workspace
  * - `role`: `'PM' | 'USER'`
  */
-export interface AuthUserPayload {
+interface AuthUserPayload {
   sub?: string;
   sid?: string;
   workspaceId?: string;
@@ -33,7 +31,7 @@ export interface RequestWithActor {
 }
 
 /**
- * Extracts a PM actor from `req.user` (populated by E01 auth guard).
+ * Extracts a PM actor from `req.user` (populated by identity auth guard).
  * Rejects requests without an authenticated PM session.
  */
 export function requirePmActor(req: RequestWithActor): PmActor {
@@ -54,7 +52,7 @@ export function requirePmActor(req: RequestWithActor): PmActor {
 }
 
 /**
- * Extracts a Trainee actor from `req.user` (populated by E01 auth guard).
+ * Extracts a Trainee actor from `req.user` (populated by identity auth guard).
  * Rejects requests without an authenticated Trainee session.
  */
 export function requireUserActor(req: RequestWithActor): UserActor {

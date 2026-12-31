@@ -7,6 +7,9 @@ export default defineConfig({
   test: {
     globals: true,
     root: './',
-    include: ['**/*.spec.ts'],
+    // Unit tests live in test/unit, in the same folders as the code they test under src/ (test/unit/modules/<module>/...).
+    include: ['test/unit/**/*.spec.ts'],
+    // No test may start a timer that runs a job: the scheduler reads this variable.
+    env: { SCHEDULED_JOBS: 'off' },
   },
 });

@@ -20,6 +20,7 @@ export type Intake = {
   skillAnswers: Record<string, Record<'q5' | 'q6' | 'q7', string>>;
   q8: string[];
   q9?: string;
+  q9Other?: string;
   q10: string | { skills: string[]; details?: string };
 };
 export type Assessment = {
@@ -40,20 +41,11 @@ export type Question = {
 };
 export type Answer = { selectedOptionId: string | null; text: string | null } | null;
 export type Timer = { remainingMs: number; startedAt: string; expiresAt: string };
-export type Skill = { skillId: string; name: string; percentage: number | null; comment: string };
+type Skill = { skillId: string; name: string; percentage: number | null; comment: string };
 export type Report = { marksObtained: number; totalMarks: number; strengths: Skill[]; practice: Skill[]; notAssessed: Skill[] };
 export type Recommendation = { id: string; title: string | null; skill: string | null; reason: string; courseId: string | null };
 export type Retake = { id: string; status: string; user: { name: string }; expertiseVersion: { id: string } | null };
 export type AssessmentNotice = { id: string; title: string; message: string; link: string; createdAt: string; awaitsDecision?: boolean };
-export type SubmittedAnswer = {
-  questionId: string;
-  position: number;
-  question: string;
-  submittedAnswer: string | null;
-  skipped: boolean;
-  marks: number;
-  marksAwarded: number | null;
-};
 export type ProctorReport = {
   counts: Record<string, number>;
   events: { rule: string; occurredAt: string; questionId: string | null; question: { text: string } | null }[];

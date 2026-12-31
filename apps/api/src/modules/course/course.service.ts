@@ -1,14 +1,15 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
-  Optional,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { titleKey } from './course-title.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { SupabaseStorageService } from './supabase-storage.service.js';
+import { assertModuleUnlocked, learnerModuleLocks } from './module-unlock.js';
 import { YoutubeService } from './youtube.service.js';
 
 const roadmapInclude = {
@@ -80,15 +81,8 @@ export class CourseService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly youtube: YoutubeService,
-    /** Sends the bell notice a user gets when a course is assigned to them (E01's one way to notify). */
+    /** Sends the bell notice a user gets when a course is assigned to them (the notifications module's one way to notify). */
     private readonly notifications: NotificationsService,
-    /**
-     * The lesson markdown lives in E04's private bucket. It is optional so that the
-     * service can be built without storage (as the unit tests do); the method that
-     * needs it refuses to answer when it is missing.
-     */
-    @Optional()
-    private readonly storage?: SupabaseStorageService,
   ) {}
 
   /**
@@ -128,70 +122,46 @@ export class CourseService {
     return this.withVideos(course);
   }
 
+  /**
+   * A trainee reads a course (and its lessons) only when it is assigned to them: 404 otherwise, the same answer as for a course that
+   * does not exist, so the answer does not say which ids are real. PM views never call this. Answers the due date of the assignment
+   * (YYYY-MM-DD or null), so the learner view needs no second read.
+   */
+  async assertAssignedTo(workspaceId: string, userId: string, courseId: string): Promise<{ dueDate: string | null }> {
+    const assignment = await this.prisma.courseAssignment.findFirst({
+      where: { workspaceId, userId, courseId },
+      select: { dueDate: true },
+    });
+    if (!assignment) throw new NotFoundException('Course not found');
+    return { dueDate: assignment.dueDate ? assignment.dueDate.toISOString().slice(0, 10) : null };
+  }
+
+  /** The course a module belongs to, in this workspace; null when there is no such module. */
+  async courseIdOfModule(workspaceId: string, moduleId: string): Promise<string | null> {
+    const module = await this.prisma.courseModule.findFirst({ where: { id: moduleId, workspaceId }, select: { courseId: true } });
+    return module?.courseId ?? null;
+  }
+
+  /** Refuses (403) a learner who asks for a module they have not unlocked yet. PM views never call this. */
+  async assertModuleUnlockedFor(workspaceId: string, userId: string, moduleId: string) {
+    await assertModuleUnlocked(this.prisma, workspaceId, userId, moduleId);
+  }
+
+  /** The course as a learner sees it: every module says whether it is still locked and whether all its lessons are complete. The modules stay in the answer; their content does not. */
+  async withLocks<T extends { id: string; modules: { id: string }[] }>(workspaceId: string, userId: string, course: T) {
+    const { unlocked, complete } = await learnerModuleLocks(this.prisma, workspaceId, userId, course.id);
+    return {
+      ...course,
+      modules: course.modules.map((module) => ({ ...module, locked: !unlocked.has(module.id), completed: complete.has(module.id) })),
+    };
+  }
+
   async findLesson(workspaceId: string, id: string) {
     const lesson = await this.prisma.lessonContent.findFirst({
       where: { id, workspaceId },
     });
     if (!lesson) throw new NotFoundException('Lesson not found');
     return lesson;
-  }
-
-  /**
-   * The markdown of one lesson, for the modules that need the lesson text without
-   * knowing how it is stored.
-   *
-   * The lesson markdown lives in E04's private storage bucket, behind the storage
-   * service. A caller outside E04 does not have the bucket name, the credential or
-   * the path convention, and must not have them: this method is the way in.
-   *
-   * The course the lesson belongs to comes from the module the lesson is in. It is
-   * never taken from the caller, so a caller cannot reach a course of another
-   * workspace.
-   *
-   * `Course.isApproved` is **not** checked here: the lesson of an unapproved course
-   * is returned as well. That is intentional — the PM-side generation in E05 works on
-   * courses that are still in approval. A caller that only wants approved courses
-   * must read `isApproved` on the course itself.
-   *
-   * A `null` means "not there": there is no such lesson in this workspace, or the
-   * lesson has no file yet. It does not throw, because the caller wants to tell
-   * "no such lesson" from "the storage is down" — a storage failure keeps its own
-   * error and is not turned into a `null`.
-   */
-  async getLessonContent(workspaceId: string, lessonId: string) {
-    const lesson = await this.prisma.lessonContent.findFirst({
-      where: { id: lessonId, workspaceId },
-      select: {
-        id: true,
-        title: true,
-        filePath: true,
-        module: { select: { id: true, courseId: true } },
-      },
-    });
-    if (!lesson) return null;
-
-    // A lesson created by hand can have a file path but no file yet.
-    if (!lesson.filePath) return null;
-
-    if (!this.storage) {
-      throw new ServiceUnavailableException('File storage is not configured.');
-    }
-
-    const markdown = await this.storage.downloadLessonMarkdown(
-      lesson.filePath,
-    );
-    // The file is not there yet: the lesson has no content.
-    if (markdown === null) return null;
-
-    // The workspace, the file path and the storage details stay on the server.
-    return {
-      workspaceId,
-      courseId: lesson.module.courseId,
-      moduleId: lesson.module.id,
-      lessonId: lesson.id,
-      title: lesson.title,
-      markdown,
-    };
   }
 
   /**
@@ -209,7 +179,6 @@ export class CourseService {
         slug: input.slug,
         description: input.description,
         targetSkills: input.targetSkills,
-        isApproved: false,
         ...(input.createdById ? { createdById: input.createdById } : {}),
         modules: {
           create: input.modules.map((mod) => ({
@@ -248,20 +217,38 @@ export class CourseService {
     return this.withVideos(created);
   }
 
-  async findBySlug(workspaceId: string, slug: string) {
-    const course = await this.prisma.course.findUnique({
-      where: { workspaceId_slug: { workspaceId, slug } },
-      include: roadmapInclude,
-    });
-    if (!course) throw new NotFoundException('Course not found');
-
-    return this.withVideos(course);
-  }
-
   async findByTitle(workspaceId: string, title: string) {
     return await this.prisma.course.findUnique({
       where: { workspaceId_title: { workspaceId, title } },
     });
+  }
+
+  /** The courses of the workspace whose title has one of these keys (see `titleKey`). One query, matched in memory; the newest course wins a key. */
+  async findByNormalizedTitles(workspaceId: string, keys: string[]) {
+    const wanted = new Set(keys);
+    const courses = await this.prisma.course.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, title: true, finalAssessmentDurationMin: true },
+    });
+    const found = new Map<string, (typeof courses)[number]>();
+    for (const course of courses) {
+      const key = titleKey(course.title);
+      if (wanted.has(key) && !found.has(key)) found.set(key, course);
+    }
+    return found;
+  }
+
+  /** For each of these courses, the User ids it is assigned to. One query. */
+  async assignedUserIds(workspaceId: string, courseIds: string[]) {
+    const byCourse = new Map<string, Set<string>>(courseIds.map((id) => [id, new Set<string>()]));
+    if (courseIds.length === 0) return byCourse;
+    const rows = await this.prisma.courseAssignment.findMany({
+      where: { workspaceId, courseId: { in: courseIds } },
+      select: { courseId: true, userId: true },
+    });
+    for (const row of rows) byCourse.get(row.courseId)?.add(row.userId);
+    return byCourse;
   }
 
   /**
@@ -303,10 +290,12 @@ export class CourseService {
     userId: string,
     assignedById: string,
     dueDate?: string,
+    tx?: Prisma.TransactionClient,
   ) {
+    const db = tx ?? this.prisma;
     const course = await this.requireCourse(workspaceId, courseId);
 
-    const user = await this.prisma.user.findFirst({
+    const user = await db.user.findFirst({
       where: { userId, workspaceId },
       select: { userId: true, archivedAt: true },
     });
@@ -316,37 +305,50 @@ export class CourseService {
 
     const due = dueDate ? parseDueDate(dueDate) : null;
 
-    const existing = await this.prisma.courseAssignment.findUnique({
+    const existing = await db.courseAssignment.findUnique({
       where: { userId_courseId: { userId, courseId } },
       select: assignmentSelect,
     });
     if (existing) return existing;
 
+    // A course is complete only with its final assessment: until the agent has written it, nobody can be assigned.
+    const written = await db.course.findFirst({
+      where: { id: courseId, workspaceId },
+      select: { finalAssessmentDurationMin: true },
+    });
+    if (written?.finalAssessmentDurationMin == null) {
+      throw new ConflictException("This course's final assessment is not written yet.");
+    }
+
+    const create = async (client: Prisma.TransactionClient) => {
+      const created = await client.courseAssignment.create({
+        data: {
+          workspaceId,
+          courseId,
+          userId,
+          assignedById,
+          source: 'DIRECT',
+          ...(due ? { dueDate: due } : {}),
+        },
+        select: assignmentSelect,
+      });
+      await this.notifications.notifyUser(client, {
+        workspaceId,
+        userId,
+        category: 'Course assigned',
+        title: 'New course assigned',
+        message: `You were assigned the course "${course.title}".${dueDate ? ` Due ${dueDate}.` : ''}`,
+        link: `/trainee/roadmap/${courseId}`,
+      });
+      return created;
+    };
+    // Inside the caller's transaction a unique-index race cannot be answered here (the transaction would be aborted): it rolls back.
+    if (tx) return await create(tx);
+
     try {
       // The assignment and the user's notice are ONE transaction: no notice for an assignment that failed, and no
       // assignment the user is never told about. A repeat assign returned above, so it sends no second notice.
-      return await this.prisma.$transaction(async (tx) => {
-        const created = await tx.courseAssignment.create({
-          data: {
-            workspaceId,
-            courseId,
-            userId,
-            assignedById,
-            source: 'DIRECT',
-            ...(due ? { dueDate: due } : {}),
-          },
-          select: assignmentSelect,
-        });
-        await this.notifications.notifyUser(tx, {
-          workspaceId,
-          userId,
-          category: 'Course assigned',
-          title: 'New course assigned',
-          message: `You were assigned the course "${course.title}".${dueDate ? ` Due ${dueDate}.` : ''}`,
-          link: `/trainee/roadmap/${courseId}`,
-        });
-        return created;
-      });
+      return await this.prisma.$transaction(create);
     } catch (e: unknown) {
       // Two PMs assigned the same pair at the same time: the unique index caught the second one.
       // The assignment exists, so the existing row is the right answer.

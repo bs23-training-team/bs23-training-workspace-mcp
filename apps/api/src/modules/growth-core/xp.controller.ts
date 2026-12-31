@@ -61,7 +61,7 @@ export class XpController {
   }
 
   /**
-   * The PM's review queue and history over every active user, each event marked `managedByYou`. `status` is one
+   * The PM's review queue and history over every active user, each event marked `managedByYou` (always true). `status` is one
    * status or several joined by commas ("PENDING,HELD" is the waiting queue); no status means all of them.
    */
   @Get('pm/xp-events')
@@ -77,7 +77,6 @@ export class XpController {
     const statuses = rawStatus ? rawStatus.split(',').map((s) => oneOf(s.trim(), STATUSES, 'status') as XpStatus) : [];
     return this.xp.queue({
       workspaceId: actor.workspaceId,
-      pmId: pmIdOf(actor),
       ...(statuses.length ? { statuses } : {}),
       ...(query(userId) ? { userId: query(userId) as string } : {}),
       cursor: query(cursor) ?? null,
@@ -92,14 +91,14 @@ export class XpController {
   @Get('pm/growth-summary')
   @Roles('PM')
   summary(@CurrentActor() actor: Actor, @Query('cursor') cursor?: unknown) {
-    return this.summaries.page(actor.workspaceId, pmIdOf(actor), { cursor: query(cursor) ?? null });
+    return this.summaries.page(actor.workspaceId, { cursor: query(cursor) ?? null });
   }
 
   /** One user's level, XP, streak and badges, for a PM screen such as the user's profile. */
   @Get('pm/users/:id/growth')
   @Roles('PM')
   userGrowth(@CurrentActor() actor: Actor, @Param('id') id: string) {
-    return this.xp.userGrowth(actor.workspaceId, pmIdOf(actor), id);
+    return this.xp.userGrowth(actor.workspaceId, id);
   }
 
   /** A user's own level, XP, streak and badges. */

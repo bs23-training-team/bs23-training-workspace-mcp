@@ -1,3 +1,5 @@
+import type { CourseFinalAssessmentView } from "@bs23/contracts";
+
 // The shapes the course API returns (apps/api/src/modules/course).
 // Kept here so no page has to guess and no `any` is needed.
 
@@ -10,7 +12,6 @@ export type Course = {
   track: string | null;
   description: string;
   targetSkills: string[];
-  isApproved: boolean;
   createdAt: string;
   updatedAt: string;
   /**
@@ -18,10 +19,12 @@ export type Course = {
    * one by one (`GET /courses/:id`) does not, so it is optional here.
    */
   assigneeCount?: number;
+  /** Minutes of the final assessment once an agent has written it; null until then. A course cannot be assigned before. */
+  finalAssessmentDurationMin?: number | null;
 };
 
 /** A lesson row as `GET /courses/:id` returns it: the title and the order, but no content. */
-export type LessonSummary = {
+type LessonSummary = {
   id: string;
   title: string;
   order: number;
@@ -42,7 +45,7 @@ export type RawVideo = {
 export type RawVideos = (RawVideo | string)[] | null | undefined;
 
 /** A module as `GET /courses/:id` returns it. */
-export type CourseModule = {
+type CourseModule = {
   id: string;
   courseId: string;
   title: string;
@@ -52,11 +55,19 @@ export type CourseModule = {
   lessons: LessonSummary[];
   createdAt: string;
   updatedAt: string;
+  /** Only in a trainee's answer: true while the module is still locked (finish the previous module first). */
+  locked?: boolean;
+  /** Only in a trainee's answer: true when every lesson of the module is complete. */
+  completed?: boolean;
 };
 
 /** A course with its modules, as `GET /courses/:id` returns it. */
 export type CourseWithModules = Course & {
   modules: CourseModule[];
+  /** Only in a trainee's answer: where the course's final assessment stands for this learner. */
+  finalAssessment?: CourseFinalAssessmentView;
+  /** Only in a trainee's answer: the due date of their assignment as YYYY-MM-DD, or null. A PM's answer never has it. */
+  dueDate?: string | null;
 };
 
 /** A lesson with its content, as `GET /courses/lessons/:lessonId` returns it. */

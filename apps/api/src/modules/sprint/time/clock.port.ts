@@ -3,7 +3,7 @@
  *
  * Services take a `ClockPort` instead of calling `new Date()` themselves. The sprint module
  * needs this because the on-time flag is decided at the moment of submission (PRD BR-05) and
- * the no-reply job looks a day back (DS-09.1); both must be testable without waiting.
+ * the carry-forward looks a working day back; both must be testable without waiting.
  */
 export interface ClockPort {
   now(): Date;

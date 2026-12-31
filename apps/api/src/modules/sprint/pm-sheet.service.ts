@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { SprintError, isUniqueViolation } from './errors.js';
 import { SprintRepository } from './sprint.repository.js';
 import { CLOCK, type ClockPort } from './time/clock.port.js';
-import { pmIdOf, workspaceIdOf, type SprintActor } from './http/actor.js';
+import { pmIdOf, requirePm, workspaceIdOf, type SprintActor } from './http/actor.js';
 import { addDays, isMonday, isWeekend, parseDay, toOrgLocal, weekEnd } from './time/org-time.js';
 import { SHEET_COLUMNS, type SheetColumnValue } from './dto/pm-sprint.dto.js';
 import type {
@@ -18,8 +18,7 @@ import type {
  * The PM's sheet rules: the sprint weeks (P1, P2), the team sheet (P3), the cell edit (P4)
  * and the XLSX export (P5).
  *
- * These are the **PM's** rules, so they live beside `PmSprintService` rather than in the
- * user-side `SprintService`.
+ * These are the **PM's** rules, so they live here rather than in the user-side `SprintService`.
  *
  * The rules:
  * - a PM works only on **their own teams** (PRD BR-08, SRS DS-06.5): somebody else's team
@@ -34,7 +33,7 @@ import type {
  */
 
 /** The columns of the sheet, in the order they are shown. */
-export const SHEET_COLUMN_ORDER: readonly SheetColumnValue[] = SHEET_COLUMNS;
+const SHEET_COLUMN_ORDER: readonly SheetColumnValue[] = SHEET_COLUMNS;
 
 /** A task row the derivation works from. */
 type SheetTaskRow = {
@@ -46,7 +45,6 @@ type SheetTaskRow = {
   actualHours: unknown;
   blocker: string;
   done: boolean;
-  verification: string | null;
 };
 
 /** A stored cell row. */
@@ -83,15 +81,15 @@ export class PmSheetService {
   /**
    * The sprint weeks of one of the PM's own teams (P1).
    *
-   * The team is looked up first and its PM is compared with the signed-in PM. A team of
-   * another PM is 403 `FORBIDDEN_SCOPE` — the same answer whether the team exists at all or
-   * not, so the caller cannot probe for the teams of other PMs.
+   * The team is looked up inside the signed-in PM's workspace. A team of another workspace is
+   * 403 `FORBIDDEN_SCOPE` — the same answer whether the team exists at all or not, so the
+   * caller cannot probe for the teams of other workspaces.
    */
   async listWeeks(actor: SprintActor, teamId: string): Promise<SprintWeekView[]> {
-    const pmId = pmIdOf(actor);
+    requirePm(actor);
     const workspaceId = workspaceIdOf(actor);
 
-    await this.assertOwnTeam(workspaceId, pmId, teamId);
+    await this.assertWorkspaceTeam(workspaceId, teamId);
 
     const weeks = await this.repository.findSprintWeeks(workspaceId, teamId);
     return weeks.map((week) => this.toWeekView(week));
@@ -117,10 +115,10 @@ export class PmSheetService {
     teamId: string,
     weekStartDay: string,
   ): Promise<SprintWeekView> {
-    const pmId = pmIdOf(actor);
+    requirePm(actor);
     const workspaceId = workspaceIdOf(actor);
 
-    await this.assertOwnTeam(workspaceId, pmId, teamId);
+    await this.assertWorkspaceTeam(workspaceId, teamId);
 
     // The Monday rule. Checked before anything is read or written.
     if (!isMonday(weekStartDay)) {
@@ -174,10 +172,10 @@ export class PmSheetService {
    * left mid-week is shown for the days before they left.
    */
   async getSheet(actor: SprintActor, weekId: string): Promise<SprintSheetView> {
-    const pmId = pmIdOf(actor);
+    requirePm(actor);
     const workspaceId = workspaceIdOf(actor);
 
-    const week = await this.findOwnWeek(workspaceId, pmId, weekId);
+    const week = await this.findWeekInWorkspace(workspaceId, weekId);
 
     const monday = dayOf(week.weekStart);
     const sunday = weekEnd(monday);
@@ -281,7 +279,7 @@ export class PmSheetService {
     const pmId = pmIdOf(actor);
     const workspaceId = workspaceIdOf(actor);
 
-    const week = await this.findOwnWeek(workspaceId, pmId, input.weekId);
+    const week = await this.findWeekInWorkspace(workspaceId, input.weekId);
 
     // The cell's user must be a member of the week's team.
     const memberships = await this.repository.findTeamMembers(workspaceId, week.teamId);
@@ -439,9 +437,9 @@ export class PmSheetService {
   // ---------------------------------------------------------------------------
 
   /**
-   * Checks that the team is the PM's own, and answers 403 `FORBIDDEN_SCOPE` when it is not.
+   * Checks that the team belongs to the PM's workspace, and answers 403 `FORBIDDEN_SCOPE` when it is not.
    *
-   * A team of another workspace and a team of another PM answer the same way, so the caller
+   * A team of another workspace and a team that does not exist answer the same way, so the caller
    * cannot tell them apart.
    */
   
@@ -464,28 +462,25 @@ export class PmSheetService {
     return true;
   }
 
-  private async assertOwnTeam(
+  /** A team of the PM's workspace. Any PM of the workspace may work on any team of it. */
+  private async assertWorkspaceTeam(
     workspaceId: string,
-    pmId: string,
     teamId: string,
   ): Promise<{ id: string; name: string }> {
     const team = await this.repository.findTeam(workspaceId, teamId);
-    if (!team || team.pmId !== pmId) {
-      throw new SprintError('FORBIDDEN_SCOPE', 'You can only work on your own teams');
+    if (!team) {
+      throw new SprintError('FORBIDDEN_SCOPE', 'Team not found in your workspace');
     }
     return team;
   }
 
   /**
-   * Finds a sprint week that belongs to one of the PM's own teams.
+   * Finds a sprint week of a team of the PM's workspace.
    *
-   * A week of another PM, a week of another workspace and a week that does not exist all
-   * answer 403 `FORBIDDEN_SCOPE` / 404 in the same way, so a PM cannot probe for the weeks
-   * of other PMs.
+   * A week of another workspace and a week that does not exist answer 404 in the same way.
    */
-  private async findOwnWeek(
+  private async findWeekInWorkspace(
     workspaceId: string,
-    pmId: string,
     weekId: string,
   ): Promise<{
     id: string;
@@ -496,9 +491,6 @@ export class PmSheetService {
     const week = await this.repository.findSprintWeek(workspaceId, weekId);
     if (!week) {
       throw new SprintError('NOT_FOUND', 'No such sprint week');
-    }
-    if (week.team.pmId !== pmId) {
-      throw new SprintError('FORBIDDEN_SCOPE', 'You can only work on your own teams');
     }
     return week as unknown as {
       id: string;
@@ -521,15 +513,12 @@ export class PmSheetService {
     tasks: SheetTaskRow[],
     previousDayTasks: SheetTaskRow[],
   ): SheetCellView {
-    const pending = tasks.some((task) => task.verification === 'PENDING');
-
     if (stored) {
       return {
         column,
         value: stored.value,
         source: 'STORED',
         version: stored.version,
-        pending,
         authorPmId: stored.authorPmId,
         authorUserId: stored.authorUserId,
         updatedByPmId: stored.updatedByPmId,
@@ -544,7 +533,6 @@ export class PmSheetService {
       source: derived === '' ? 'EMPTY' : 'DERIVED',
       // No stored row, so the next edit expects version 0 (SRS DS-06.8, E-18).
       version: 0,
-      pending,
       authorPmId: null,
       authorUserId: null,
       updatedByPmId: null,

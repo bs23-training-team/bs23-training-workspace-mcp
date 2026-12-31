@@ -97,7 +97,7 @@ export class BadgesService {
       : new GrowthError('NOT_FOUND', 'Badge not found');
   }
 
-  /** A PM awards a Special badge to a user in their scope, with evidence. Once per user, even after a revoke. */
+  /** Any PM awards a Special badge to a user of the workspace, with evidence. Once per user, even after a revoke. */
   async awardSpecial(input: AwardSpecialInput): Promise<{ awardId: string }> {
     const evidence = input.evidence.trim();
     if (evidence === '') {
@@ -119,13 +119,10 @@ export class BadgesService {
       }
       const user = await tx.user.findFirst({
         where: { userId: input.userId, workspaceId: input.workspaceId },
-        select: { userId: true, pmId: true },
+        select: { userId: true },
       });
       if (!user) {
         throw new GrowthError('NOT_FOUND', 'User not found');
-      }
-      if (user.pmId !== input.pmId) {
-        throw new GrowthError('FORBIDDEN_SCOPE', 'This user is not managed by you');
       }
       await lockUser(tx, user.userId);
 
@@ -175,11 +172,8 @@ export class BadgesService {
       await lockUser(tx, found.userId);
       const award = await tx.badgeAward.findUniqueOrThrow({
         where: { id: input.awardId },
-        select: { id: true, userId: true, revokedAt: true, badge: { select: { name: true } }, user: { select: { pmId: true } } },
+        select: { id: true, userId: true, revokedAt: true, badge: { select: { name: true } } },
       });
-      if (award.user.pmId !== input.pmId) {
-        throw new GrowthError('FORBIDDEN_SCOPE', 'This user is not managed by you');
-      }
       if (award.revokedAt) {
         throw new GrowthError('ALREADY_REVOKED', 'This badge was already revoked');
       }

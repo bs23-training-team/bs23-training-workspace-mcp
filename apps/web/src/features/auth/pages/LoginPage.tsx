@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { login } from "../api";
-import { homeFor } from "../mock-api";
+import { homeFor, login } from "../api";
 import { Button, Checkbox, Field, Input } from "@/components/ui/ui";
 
 export default function LoginPage() {
@@ -29,7 +28,7 @@ export default function LoginPage() {
     setLoading(false);
     if (!r.ok) return setError(r.error);
     setPassword(""); // Next.js keeps this page's state; the password must not stay in the form
-    router.replace(homeFor(r.data!.userId));
+    router.replace(homeFor(r.data!.user));
   };
 
   return (

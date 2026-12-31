@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type {
-  AiAssessmentQuestionsResponse,
+  AiAssessmentDraftResponse,
+  AiAssessmentDraftStart,
   PmFinalAssessmentDetail,
   PmFinalAssessmentItem,
   UserFinalAssessmentItem,
@@ -11,7 +12,7 @@ import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../identity/guards/roles.guard.js';
 import { requirePmActor, requireUserActor, type RequestWithActor } from '../reports/reports.actor.js';
 import { AiAssessmentService } from './ai-assessment.service.js';
-import { validateAssignRequest, validateStart } from './ai-assessment.validation.js';
+import { isDraftAssign, validateAssignFromDraft, validateAssignRequest, validateStart } from './ai-assessment.validation.js';
 import { FinalAssessmentService } from './final-assessment.service.js';
 
 /** PM only. The AI routes keep nothing; the assessments routes are the saved ones. */
@@ -24,22 +25,32 @@ export class AiAssessmentController {
     private readonly finals: FinalAssessmentService,
   ) {}
 
-  /** Questions on the work (sprint tasks and courses) the user did in the last week or month. Not saved. The date is set here. */
+  /** Asks for questions on the work (sprint tasks and courses) the user did in the last week or month. Saved as a draft a Claude agent fills in. */
   @Post('questions')
-  createQuestions(@Req() req: RequestWithActor, @Body() body: unknown): Promise<AiAssessmentQuestionsResponse> {
+  createQuestions(@Req() req: RequestWithActor, @Body() body: unknown): Promise<AiAssessmentDraftStart> {
     const pm = requirePmActor(req);
-    return this.ai.createQuestionsForUser(pm, validateStart(body));
+    return this.ai.createDraft(pm, validateStart(body));
   }
 
-  /** Gives the reviewed questions to the user. The user gets a notice; the time starts when the user presses Start. */
+  /** Where a draft stands, and its questions when the agent has written them. */
+  @Get('drafts/:id')
+  draft(@Req() req: RequestWithActor, @Param('id') id: string): Promise<AiAssessmentDraftResponse> {
+    return this.ai.getDraft(requirePmActor(req), id);
+  }
+
+  /**
+   * Gives the reviewed questions to the user. The user gets a notice; the time starts when the user presses Start.
+   * With a `draftId` the user, the period, the dates and the setup come from the draft, not from the body.
+   */
   @Post('assessments')
   assign(@Req() req: RequestWithActor, @Body() body: unknown): Promise<PmFinalAssessmentItem> {
-    return this.finals.assign(requirePmActor(req), validateAssignRequest(body));
+    const pm = requirePmActor(req);
+    return isDraftAssign(body) ? this.finals.assignFromDraft(pm, validateAssignFromDraft(body)) : this.finals.assign(pm, validateAssignRequest(body));
   }
 
   @Get('assessments')
-  list(@Req() req: RequestWithActor): Promise<PmFinalAssessmentItem[]> {
-    return this.finals.list(requirePmActor(req));
+  list(@Req() req: RequestWithActor, @Query('courseId') courseId?: string): Promise<PmFinalAssessmentItem[]> {
+    return this.finals.list(requirePmActor(req), courseId);
   }
 
   /** The report and what the user did while taking it (left the page, copied a question, pasted). */
@@ -52,6 +63,12 @@ export class AiAssessmentController {
   @Post('assessments/:id/report')
   regrade(@Req() req: RequestWithActor, @Param('id') id: string): Promise<PmFinalAssessmentDetail> {
     return this.finals.regrade(requirePmActor(req), id);
+  }
+
+  /** A PM confirms the grades of a course final, with the marks they changed. The server recomputes the score. */
+  @Post('assessments/:id/confirm')
+  confirm(@Req() req: RequestWithActor, @Param('id') id: string, @Body() body: unknown): Promise<PmFinalAssessmentDetail> {
+    return this.finals.confirm(requirePmActor(req), id, body);
   }
 
   /** The user never handed in and the time is over: hands it in, writes the report. A POST because it changes data. */

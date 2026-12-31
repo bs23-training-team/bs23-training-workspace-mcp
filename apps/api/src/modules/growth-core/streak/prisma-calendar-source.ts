@@ -6,7 +6,7 @@ const dayOf = (date: Date): DayString => date.toISOString().slice(0, 10);
 
 /**
  * The days that neither count toward nor break a user's streak, read from the attendance
- * module's (E07) tables: the workspace's public holidays and every day of the user's approved
+ * module's (attendance) tables: the workspace's public holidays and every day of the user's approved
  * leave, of any leave type (FR-GRW-35). Pending and declined leave freeze nothing. Read only
  * (docs/architecture.md §3.3 rule 5): growth-core never writes attendance data. PM streak
  * freezes are growth-core's own data and are added by the streak service.

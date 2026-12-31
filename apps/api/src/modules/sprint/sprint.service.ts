@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { SprintError, isUniqueViolation } from './errors.js';
 import { SprintRepository } from './sprint.repository.js';
-import { APPROVAL_MAIL, type ApprovalMailPort } from './ports/approval-mail.port.js';
 import { CALENDAR, type CalendarPort } from './ports/calendar.port.js';
 import { GROWTH_TRIGGER, type GrowthTriggerPort } from './ports/growth-trigger.port.js';
 import { XP_LEDGER, type XpLedgerPort } from './ports/xp-ledger.port.js';
@@ -11,7 +10,6 @@ import {
   isBeforeCutoff,
   orgToday,
   parseDay,
-  toOrgLocal,
   type DayString,
 } from './time/org-time.js';
 import { userIdOf, workspaceIdOf, type SprintActor } from './http/actor.js';
@@ -20,24 +18,17 @@ import type {
   SprintFigure,
   SprintHistoryItem,
   SprintHistoryView,
-  SprintMeetingBannerView,
   SprintSubmissionView,
   SprintSummaryView,
   SprintTaskView,
-  TaskOwnerView,
 } from './dto/sprint-response.dto.js';
-import type { TaskCategoryValue } from './dto/sprint.dto.js';
-import type { TaskCategory, TaskVerification } from '../../generated/prisma/client.js';
 
 /**
- * The business rules of the user-side sprint endpoints (U1 to U6, U8 to U10).
+ * The business rules of the user-side sprint endpoints (U1 to U6, U8 and U9).
  *
  * The rules come from the Daily Sprint SRS and the PRD:
  * - a user sees **only their own** tasks; another user's task is not found, not merely hidden
  *   (PRD BR-08),
- * - a task done for oneself has neither a category nor an owner; a task done for an L&D team
- *   or an SBU has both (DS-01.3),
- * - an owner has to be active and has to match the category of the task (DS-01.6),
  * - an archived user creates nothing; their history stays readable (SRS E-25),
  * - a deleted task never appears again, anywhere (PRD BR-09),
  * - a carry forward is idempotent: carrying twice does not create two copies (DS-04.4),
@@ -59,13 +50,9 @@ type TaskRow = {
   actualHours: unknown;
   blocker: string;
   done: boolean;
-  category: TaskCategory | null;
-  ownerId: string | null;
-  verification: TaskVerification | null;
   carriedFromId: string | null;
   createdAt: Date;
   updatedAt: Date;
-  owner: { name: string } | null;
 };
 
 /** A figure that is really there. */
@@ -80,7 +67,7 @@ const toNumber = (value: unknown): number => Number(value ?? 0);
 /**
  * The sprint rules used when the workspace has no `XpRule` row yet.
  *
- * These are the schema's own defaults (`sprintCutoff` "10:00", `onTimeSprint` 20). E09 owns
+ * These are the schema's own defaults (`sprintCutoff` "10:00", `onTimeSprint` 20). Growth-core owns
  * `XpRule` and seeds it, so the row is normally there; the fallback keeps a workspace that
  * has not been set up yet behaving exactly as the schema says it should.
  */
@@ -93,34 +80,9 @@ export class SprintService {
     private readonly repository: SprintRepository,
     @Inject(CLOCK) private readonly clock: ClockPort,
     @Inject(CALENDAR) private readonly calendar: CalendarPort,
-    @Inject(APPROVAL_MAIL) private readonly approvalMail: ApprovalMailPort,
     @Inject(XP_LEDGER) private readonly xpLedger: XpLedgerPort,
     @Inject(GROWTH_TRIGGER) private readonly growth: GrowthTriggerPort,
   ) {}
-
-  // ---------------------------------------------------------------------------
-  // U1 — GET /sprint/task-owners?kind=
-  // ---------------------------------------------------------------------------
-
-  /**
-   * The owners a task can be sent to.
-   *
-   * Only **active** owners of the caller's own workspace are returned: an owner that was
-   * deactivated cannot be asked to verify anything (DS-01.6).
-   */
-  async listTaskOwners(actor: SprintActor, kind: TaskCategoryValue): Promise<TaskOwnerView[]> {
-    // A PM has no tasks of their own, so the owner list is a user-only endpoint. The route
-    // already says so with @Roles('TRAINEE'); this is the second line of defence.
-    userIdOf(actor);
-    const workspaceId = workspaceIdOf(actor);
-    const owners = await this.repository.findActiveOwners(workspaceId, kind);
-    return owners.map((owner) => ({
-      id: owner.id,
-      name: owner.name,
-      kind: owner.kind,
-      email: owner.email,
-    }));
-  }
 
   // ---------------------------------------------------------------------------
   // U2 — GET /sprint/board?date=
@@ -154,12 +116,7 @@ export class SprintService {
   // U3 — POST /sprint/tasks
   // ---------------------------------------------------------------------------
 
-  /**
-   * Creates a task for the caller.
-   *
-   * When the task has an owner, the task and the request for the owner's approval mail are
-   * written in **one transaction** (DS-02.1), so a task never exists without its mail request.
-   */
+  /** Creates a task for the caller. */
   async createTask(
     actor: SprintActor,
     input: {
@@ -169,45 +126,12 @@ export class SprintService {
       plannedHours: number;
       actualHours?: number;
       blocker?: string;
-      category?: TaskCategoryValue;
-      ownerId?: string;
     },
   ): Promise<SprintTaskView> {
     const userId = userIdOf(actor);
     const workspaceId = workspaceIdOf(actor);
 
-    // A category and an owner go together (DS-01.3, E2). The database checks it too.
-    // This is checked before anything is looked up: it is a fact about the request itself.
-    const hasCategory = input.category !== undefined;
-    const hasOwner = input.ownerId !== undefined;
-    if (hasCategory !== hasOwner) {
-      throw new SprintError(
-        'CATEGORY_OWNER_MISMATCH',
-        'A task has either both a category and an owner, or neither',
-      );
-    }
-
     await this.assertUserCanWrite(workspaceId, userId);
-
-    let owner: { id: string; name: string; kind: string; email: string; isActive: boolean } | null = null;
-    if (input.ownerId !== undefined) {
-      owner = await this.repository.findOwner(workspaceId, input.ownerId);
-      if (!owner) {
-        throw new SprintError('NOT_FOUND', 'No such task owner');
-      }
-      if (!owner.isActive) {
-        throw new SprintError('OWNER_INACTIVE', 'That task owner is not active');
-      }
-      if (owner.kind !== input.category) {
-        throw new SprintError(
-          'CATEGORY_OWNER_MISMATCH',
-          'That task owner does not verify tasks of this category',
-        );
-      }
-    }
-
-    const needsVerification = owner !== null;
-    const now = this.clock.now();
 
     const created = await this.repository.transaction(async (tx) => {
       const task = await tx.sprintTask.create({
@@ -220,24 +144,10 @@ export class SprintService {
           plannedHours: input.plannedHours,
           actualHours: input.actualHours ?? 0,
           blocker: input.blocker ?? '',
-          category: input.category ?? null,
-          ownerId: owner?.id ?? null,
-          verification: needsVerification ? 'PENDING' : null,
-          ownerRequestedAt: needsVerification ? now : null,
           carriedFromId: null,
         },
         select: SprintRepository.taskSelect,
       });
-
-      if (owner) {
-        await this.approvalMail.requestOwnerApproval(tx, {
-          workspaceId,
-          sprintTaskId: task.id,
-          recipient: owner.email,
-          subject: 'Please verify a sprint task',
-          body: this.approvalMailBody(task.title),
-        });
-      }
 
       return task;
     });
@@ -276,9 +186,6 @@ export class SprintService {
     }
 
     await this.assertUserCanWrite(workspaceId, userId);
-    if (task.ownerRepliedAt != null) {
-      throw new SprintError('VALIDATION_ERROR', 'Cannot edit a task after the owner has replied');
-    }
 
     const updated = await this.repository.updateTask(taskId, {
       ...(input.title !== undefined ? { title: input.title } : {}),
@@ -355,9 +262,6 @@ export class SprintService {
 
       const carried: TaskRow[] = [];
       for (const task of candidates) {
-        if (task.ownerRepliedAt != null) {
-          continue;
-        }
         // The copy is written in a **savepoint**, so that one refused copy does not undo the
         // copies that already succeeded. The unique index on `carriedFromId` is what refuses
         // the second copy of the same source task: two requests at the same moment (a double
@@ -395,7 +299,7 @@ export class SprintService {
    * 500. A second submit is a conflict the caller can understand, not a crash.
    *
    * **The XP award is inside the submission's transaction** (DS-03.6). The award goes through
-   * the `XpLedgerPort`, never straight to E09's `XpEvent` table (architecture.md section 3.3,
+   * the `XpLedgerPort`, never straight to the growth-core module's `XpEvent` table (architecture.md section 3.3,
    * rule 5). A rolled-back submission therefore awards no XP, and a committed one always does:
    * the two cannot disagree.
    *
@@ -413,7 +317,7 @@ export class SprintService {
     const day = orgToday(now);
 
     // The rules of the workspace: the cutoff decides on-time, the amount decides the XP.
-    // `XpRule` belongs to E09; reading it is allowed, writing it is not (rule 5).
+    // `XpRule` belongs to growth-core; reading it is allowed, writing it is not (rule 5).
     const rule = await this.repository.findXpRule(workspaceId);
     const cutoff = rule?.sprintCutoff ?? DEFAULT_SPRINT_CUTOFF;
     const xpAmount = rule?.onTimeSprint ?? DEFAULT_ON_TIME_SPRINT_XP;
@@ -470,7 +374,7 @@ export class SprintService {
    * act on. Any other database failure is left alone — it is a real error and must not be
    * dressed up as a conflict.
    *
-   * The check is on the error's `code`, the way E01's `isUniqueViolation` does it, so it works
+   * The check is on the error's `code`, the way the `isUniqueViolation` does it, so it works
    * for the error Prisma raises without depending on its class.
    */
   private asSubmissionConflict(error: unknown): unknown {
@@ -612,42 +516,6 @@ export class SprintService {
   }
 
   // ---------------------------------------------------------------------------
-  // U10 — GET /sprint/meeting
-  // ---------------------------------------------------------------------------
-
-  /**
-   * The next meeting of a team the caller is in, for the banner (DS-08).
-   *
-   * "Upcoming" means the next meeting whose time has not passed yet (E7). When there is no
-   * meeting, `meeting` is `null` — the UI simply shows no banner.
-   */
-  async getMeetingBanner(actor: SprintActor): Promise<SprintMeetingBannerView> {
-    const userId = userIdOf(actor);
-    const workspaceId = workspaceIdOf(actor);
-
-    const meeting = await this.repository.findNextMeeting(
-      workspaceId,
-      userId,
-      this.clock.now(),
-    );
-    if (!meeting) {
-      return { meeting: null };
-    }
-
-    const local = toOrgLocal(meeting.scheduledAt);
-    return {
-      meeting: {
-        id: meeting.id,
-        title: meeting.title,
-        date: local.day,
-        time: `${String(local.hour).padStart(2, '0')}:${String(local.minute).padStart(2, '0')}`,
-        teamsLink: meeting.teamsLink,
-        source: meeting.source,
-      },
-    };
-  }
-
-  // ---------------------------------------------------------------------------
   // Shared helpers
   // ---------------------------------------------------------------------------
 
@@ -672,11 +540,6 @@ export class SprintService {
     return date.toISOString().slice(0, 10);
   }
 
-  /** The plain-text body of the owner's approval mail. */
-  private approvalMailBody(title: string): string {
-    return `The task "${title}" is waiting for your answer.`;
-  }
-
   /** Turns a task row into the shape the API answers with. */
   private toView(task: TaskRow): SprintTaskView {
     return {
@@ -688,10 +551,6 @@ export class SprintService {
       actualHours: toNumber(task.actualHours),
       blocker: task.blocker,
       done: task.done,
-      category: (task.category as TaskCategoryValue | null) ?? null,
-      ownerId: task.ownerId,
-      ownerName: task.owner?.name ?? null,
-      verification: (task.verification as SprintTaskView['verification']) ?? null,
       carriedFromId: task.carriedFromId,
       createdAt: task.createdAt.toISOString(),
       updatedAt: task.updatedAt.toISOString(),

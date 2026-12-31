@@ -4,6 +4,8 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 
 /** A Prisma client or transaction client: the notice is written with the same transaction as the change it reports. */
 type Db = Pick<PrismaService, 'notification'>;
+/** Same, and it can also read the PMs of the workspace (for `notifyAllPms`). */
+type DbWithPms = Pick<PrismaService, 'notification' | 'pm'>;
 
 interface NoticeText {
   workspaceId: string;
@@ -13,13 +15,15 @@ interface NoticeText {
   message: string;
   /** The page that opens when the notice is clicked. */
   link?: string;
+  /** The retake request this notice is about (a "Retake decided" notice), so the bell does not also compute the same decision. */
+  retakeRequestId?: string;
 }
 
 export type PmNotice = NoticeText & { pmId: string };
 export type UserNotice = NoticeText & { userId: string };
 
 /**
- * The one way every module sends a bell notice (E01). The `Notification` table holds the notices of PMs and users: each row
+ * The one way every module sends a bell notice. The `Notification` table holds the notices of PMs and users: each row
  * has `pmId` or `userId`, never both. Call it with the transaction client of the change it reports, so a refused change leaves
  * no notice and a failed notice rolls the change back.
  *
@@ -28,7 +32,7 @@ export type UserNotice = NoticeText & { userId: string };
  * caller's transaction rolls back) instead of saving a notice nobody can read. The sender chooses the title, the message and the
  * link, because only the sender knows the dates, the names and the result.
  *
- * The two methods have the shape of the notification ports of the other modules (E06, E09, E10), so a module can use this
+ * The two methods have the shape of the notification ports of the other modules (sprint, growth-core, engagement), so a module can use this
  * service in place of its no-op port.
  */
 @Injectable()
@@ -44,8 +48,31 @@ export class NotificationsService {
         title: notice.title,
         message: notice.message,
         link: notice.link ?? null,
+        ...(notice.retakeRequestId ? { retakeRequestId: notice.retakeRequestId } : {}),
       },
     });
+  }
+
+  /**
+   * The same notice for every PM of the workspace, one `Notification` row per PM. Each row is written by `notifyPm`, so it is that
+   * PM's own row: read and unread state are per PM, and each PM's Settings > Notifications still decides whether the bell shows it.
+   * Another workspace is never touched: the PMs are read with `workspaceId`.
+   *
+   * A PM has no "inactive" or "archived" marker in the schema (`Pm` has no such column, and no code removes or disables a PM), so
+   * every PM of the workspace is a recipient. When such a marker exists, this query is the one place to filter on it.
+   *
+   * Returns how many PMs were notified. A workspace with no PM sends nothing.
+   */
+  async notifyAllPms(db: DbWithPms, notice: NoticeText): Promise<number> {
+    const pms = await db.pm.findMany({
+      where: { workspaceId: notice.workspaceId },
+      select: { pmId: true },
+      orderBy: { pmId: 'asc' },
+    });
+    for (const { pmId } of pms) {
+      await this.notifyPm(db, { ...notice, pmId });
+    }
+    return pms.length;
   }
 
   /** A notice for a user. */
@@ -59,6 +86,7 @@ export class NotificationsService {
         title: notice.title,
         message: notice.message,
         link: notice.link ?? null,
+        ...(notice.retakeRequestId ? { retakeRequestId: notice.retakeRequestId } : {}),
       },
     });
   }

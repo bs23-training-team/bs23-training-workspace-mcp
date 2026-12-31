@@ -7,7 +7,7 @@ import { PolicyController } from './policy.controller.js';
 import { DatabasePolicyFileStorage, POLICY_FILE_STORAGE } from './policy-file-storage.js';
 import { PolicyService } from './policy.service.js';
 
-// Owner: E11. Reads a policy PDF into sections for a PM to review and publish (see README.md).
+// Reads a policy PDF into sections for a PM to review and publish (see README.md).
 @Module({
   imports: [
     IdentityModule,

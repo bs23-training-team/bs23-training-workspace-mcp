@@ -65,7 +65,6 @@ export default function ArchivePage() {
                     <span className="block text-xs font-normal text-muted">{u.userId}</span>
                   </span>
                 </Link>
-                {!u.managedByYou && <Badge tone="gray">Managed by another PM</Badge>}
               </Td>
               <Td>{u.email}</Td>
               <Td>{POSITION_LABEL[u.position]}</Td>
@@ -76,16 +75,14 @@ export default function ArchivePage() {
                 <Badge tone="gray">Inactive</Badge>
               </Td>
               <Td>
-                {u.managedByYou && (
-                  <span className="flex gap-2">
-                    <Button size="sm" variant="success" aria-label={`Make ${u.name} active`} onClick={() => setActivating(u)}>
-                      Active
-                    </Button>
-                    <Button size="sm" variant="secondary" aria-label={`Edit ${u.name}`} disabled={opening === u.userId} onClick={() => void openEdit(u.userId)}>
-                      <Pencil className="h-4 w-4" /> Edit
-                    </Button>
-                  </span>
-                )}
+                <span className="flex gap-2">
+                  <Button size="sm" variant="success" aria-label={`Make ${u.name} active`} onClick={() => setActivating(u)}>
+                    Active
+                  </Button>
+                  <Button size="sm" variant="secondary" aria-label={`Edit ${u.name}`} disabled={opening === u.userId} onClick={() => void openEdit(u.userId)}>
+                    <Pencil className="h-4 w-4" /> Edit
+                  </Button>
+                </span>
               </Td>
             </tr>
           ))}

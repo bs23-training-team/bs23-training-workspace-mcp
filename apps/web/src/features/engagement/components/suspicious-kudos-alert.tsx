@@ -20,8 +20,8 @@ export function SuspiciousKudosAlert({ refreshKey }: SuspiciousKudosAlertProps) 
 
   return (
     <Alert tone="amber" title="Suspicious exchange">
-      Reciprocal kudos in the same week: {suspicious.map((k) => `${k.fromName} → ${k.toName}${k.managedByYou ? "" : " (not your user)"}`).join(", ")}. The related XP is held for
-      review by the managing PM.
+      Reciprocal kudos in the same week: {suspicious.map((k) => `${k.fromName} → ${k.toName}`).join(", ")}. The related XP is held for
+      review by a PM.
     </Alert>
   );
 }

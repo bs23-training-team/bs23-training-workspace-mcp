@@ -3,14 +3,13 @@ import type { Tx } from './db.js';
 /**
  * The XP a sprint earns.
  *
- * `XpEvent` belongs to E09 (the growth-core module), so this module does not write it
+ * `XpEvent` belongs to growth-core, so this module does not write it
  * (architecture.md section 3.3, rule 5). Instead the on-time sprint event is handed over
  * through this port, inside the same transaction as the submission, so a rolled-back
  * submission awards no XP.
  *
  * The provider in `sprint.module.ts` is `GrowthXpLedger` (`growth-ports.ts`), which reports the
- * submission to growth-core's reward core. `OutboxXpLedger` (`local-ports.ts`) was the stand-in
- * before that; nothing reads its event, and it is no longer wired.
+ * submission to growth-core's reward core.
  */
 export interface XpAwardInput {
   workspaceId: string;

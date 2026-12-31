@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/ui";
 import { cn } from "@/lib/utils";
 import { api, assessmentError, intakePath } from "../api";
+import { QuestionText } from "./question-text";
 
 type ReviewedQuestion = {
   questionId: string;
@@ -53,7 +54,7 @@ export function SubmittedAnswerReview({ id, manager = false, graded = false, tit
         <h3 className="font-semibold">Question {question.position}</h3>
         <p className="text-sm">{question.marksAwarded === null ? `Not graded · ${question.marks} marks` : `${question.marksAwarded} / ${question.marks} marks`}</p>
       </div>
-      <p className="mt-2 whitespace-pre-wrap">{question.question}</p>
+      <QuestionText text={question.question} className="mt-2" />
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm font-semibold">
         <span>{manager ? "Submitted answer" : "Your answer"}</span>
         {question.outcome === "correct" && <span className="inline-flex items-center gap-1 text-green-700"><Check size={16} aria-hidden /> Correct</span>}

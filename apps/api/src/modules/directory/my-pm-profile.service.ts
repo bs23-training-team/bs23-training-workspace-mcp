@@ -2,11 +2,10 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { MyPmProfileResponse } from '@bs23/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { MAX_BIO_LENGTH, MAX_NAME_LENGTH } from './my-directory.service.js';
-import { checkPhotoDataUrl, MAX_PHOTO_BYTES } from './photo-data-url.js';
+import { checkPhotoDataUrl } from './photo-data-url.js';
 
 const SELECT = { pmId: true, name: true, bio: true, photoPath: true, email: true } as const;
 
-export { MAX_PHOTO_BYTES };
 
 /** A PM's own profile (Settings > Account). Only the display name, the bio and the picture can change here. */
 @Injectable()

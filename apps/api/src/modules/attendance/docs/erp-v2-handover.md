@@ -122,7 +122,7 @@ Absent is not stored. It is worked out when the page is read: a working day with
 
 A gap in the real ERP data would show as Absent. Be careful:
 - The "covered" part uses this rule (`calc/day-status.ts`, `syncCoverage`): from the first day of the previous month (counted from the last successful run) up to the day before that run. It is a guess, because `SyncRun` stores no date window.
-- Ask the team (E11 owns migrations) to add `rangeFrom` and `rangeTo` (nullable `@db.Date`) to `SyncRun`: the first and last day the run asked the source for. Then `syncCoverage()` in `calc/day-status.ts` reads the window of the latest `SUCCEEDED` run and the guess can be removed.
+- Ask the maintainers to add `rangeFrom` and `rangeTo` (nullable `@db.Date`) to `SyncRun`: the first and last day the run asked the source for. Then `syncCoverage()` in `calc/day-status.ts` reads the window of the latest `SUCCEEDED` run and the guess can be removed.
 - Check that your real sync really covers the window above. If it covers less, change the rule or the window.
 - A user with no ERP `IdentityMapping` never shows Absent (shows "Not synced yet"). Map every user.
 
@@ -145,14 +145,14 @@ A gap in the real ERP data would show as Absent. Be careful:
 4. Check `GET /attendance/erp` with `sourceMode: "LIVE"`:
    - The web badge is green `connected` only when the last sync succeeded.
    - `days[].lateMinutes` is the stored value (`null` on a day without a record).
-   - A trainee cannot read another trainee. A PM cannot read a user of another PM.
+   - A trainee cannot read another trainee. A PM cannot read a user of another workspace.
 5. Run the checklist of the guide (Phase 6) again with live data.
 
 Existing tests to keep green: `pnpm test` (unit) and, for the attendance specs that use the fake database, `pnpm --filter api exec vitest run --config vitest.config.e2e.ts src/modules/attendance`.
 
 ## 10. The web is already connected
 
-The web screens call these routes through the shared client (`apps/web/src/lib/api-client.ts`) with the types from `@bs23/contracts` (`packages/contracts/src/attendance`). Nothing in the web changes when the real ERP replaces the dummy client: the response shape is the same and `sourceMode` becomes `LIVE`. `day-rule.ts` and the office and meeting tables in `features/attendance` remain because the dashboard (E01) and the user profile (E02) still use them; remove them when those screens read the API.
+The web screens call these routes through the shared client (`apps/web/src/lib/api-client.ts`) with the types from `@bs23/contracts` (`packages/contracts/src/attendance`). Nothing in the web changes when the real ERP replaces the dummy client: the response shape is the same and `sourceMode` becomes `LIVE`. The old browser day rule (`day-rule.ts`) was removed on 2026-12-13 as unused.
 
 ## 11. WFH
 

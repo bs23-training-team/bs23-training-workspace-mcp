@@ -2,7 +2,6 @@ import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import type { BadgeKind, BadgeRuleType, FreezeSource } from '../../generated/prisma/enums.js';
 import { BadgesQueryService } from './badges/badges-query.service.js';
 import { BadgesService } from './badges/badges.service.js';
-import { GrowthError } from './errors.js';
 import { CurrentActor, GamificationHttp, Roles } from './http/actor.guard.js';
 import { pmIdOf, userIdOf, type Actor } from './http/actor.js';
 import { bodyOf, oneOf, optNum, optStr, query, str } from './http/parse.js';
@@ -33,7 +32,7 @@ export class StreakBadgesController {
   badgeCatalogue(@CurrentActor() actor: Actor, @Query('cursor') cursor?: unknown, @Query('limit') limit?: unknown) {
     const page = { cursor: query(cursor) ?? null, limit: parseLimit(query(limit)) };
     return actor.role === 'PM'
-      ? this.badgeReader.forPm(actor.workspaceId, pmIdOf(actor), page)
+      ? this.badgeReader.forPm(actor.workspaceId, page)
       : this.badgeReader.forUser(actor.workspaceId, userIdOf(actor), page);
   }
 
@@ -56,24 +55,6 @@ export class StreakBadgesController {
     });
     await this.triggers.afterStreakChange(actor.workspaceId, userId);
     return result;
-  }
-
-  /** The freezes of one user, with their private reasons, marked `managedByYou`. */
-  @Get('pm/streak-freezes')
-  @Roles('PM')
-  freezesForPm(@CurrentActor() actor: Actor, @Query('userId') userId?: unknown) {
-    const id = query(userId);
-    if (!id) {
-      throw new GrowthError('VALIDATION', 'userId is required');
-    }
-    return this.streaks.listFreezesForPm(actor.workspaceId, pmIdOf(actor), id);
-  }
-
-  /** A user's own freezes: the date and source only, never the reason. */
-  @Get('me/streak-freezes')
-  @Roles('USER')
-  ownFreezes(@CurrentActor() actor: Actor) {
-    return this.streaks.listOwnFreezes(userIdOf(actor));
   }
 
   @Post('pm/badges')
@@ -119,10 +100,10 @@ export class StreakBadgesController {
     @Query('limit') limit?: unknown,
   ) {
     const page = { cursor: query(cursor) ?? null, limit: parseLimit(query(limit)) };
-    return this.badgeReader.holders(actor.workspaceId, pmIdOf(actor), id, page);
+    return this.badgeReader.holders(actor.workspaceId, id, page);
   }
 
-  /** A PM awards a Special badge to one of their users, with evidence. */
+  /** Any PM awards a Special badge to a user of the workspace, with evidence. */
   @Post('pm/badges/:id/awards')
   @Roles('PM')
   awardBadge(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() raw: unknown) {

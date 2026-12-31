@@ -1,4 +1,4 @@
-// Owner: E02. Types of the Archive page (GET /directory/archive).
+// Types of the Archive page (GET /directory/archive).
 
 import type { Position, UserResource } from './index.js';
 

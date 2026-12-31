@@ -8,12 +8,6 @@
  */
 
 export type {
-  SprintCellSource,
-  SprintSavedCellView,
-  SprintSheetCellView,
-  SprintSheetColumn,
-  SprintSheetDayView,
-  SprintSheetRowView,
   SprintSheetView,
   SprintWeekView,
 } from '@bs23/contracts';
@@ -28,7 +22,6 @@ export type {
 export type {
   SprintSavedCellView as SavedCellView,
   SprintSheetCellView as SheetCellView,
-  SprintSheetColumn as SheetColumnValue,
   SprintSheetDayView as SheetDayView,
   SprintSheetRowView as SheetRowView,
 } from '@bs23/contracts';

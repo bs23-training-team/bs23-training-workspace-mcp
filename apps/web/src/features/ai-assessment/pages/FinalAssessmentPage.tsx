@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import {
@@ -7,6 +8,7 @@ import {
   type AiAssessmentPeriod,
   type AiAssessmentQuestionsResponse,
   type AiAssessmentType,
+  type ConfirmFinalGradesRequest,
   type PmFinalAssessmentDetail,
   type PmFinalAssessmentItem,
   type UserListItem,
@@ -15,8 +17,12 @@ import { listUsers } from "@/features/directory/api";
 import { Alert, Badge, Button, Card, ErrorState, Field, Input, Loading, PageHeader, Select, Table, Td, Textarea } from "@/components/ui/ui";
 import { useToast } from "@/components/ui/toast";
 import { formatDateTime } from "@/lib/utils";
-import { assignAssessment, cancelAssessment, closeAssessment, getAssessment, listAssessments, regradeAssessment, suggestQuestions } from "../api";
+import { assignAssessment, cancelAssessment, closeAssessment, confirmFinalGrades, getAssessment, getDraft, listAssessments, regradeAssessment, suggestQuestions } from "../api";
+import { DRAFT_POLL_MS, assignBodyFromDraft, draftNotice, readDraftParam, withDraftParam } from "../draft-state";
+import { ReviewGrades } from "../components/review-grades";
 import { AssessmentReport, ProctoringCard, TYPE_LABEL } from "../components/assessment-report";
+import { assessmentTitle } from "../period-label";
+import { canWriteReportAgain, reportStateNotice, reportStateShort } from "../report-state";
 
 const DEPTH: { value: AiAssessmentDepth; label: string }[] = [
   { value: "DEEP", label: "Deep" },
@@ -58,7 +64,10 @@ export function FinalAssessmentPage() {
 
   const [busy, setBusy] = useState<"suggest" | "assign" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [suggested, setSuggested] = useState<AiAssessmentQuestionsResponse | null>(null);
+  const [suggested, setSuggested] = useState<(AiAssessmentQuestionsResponse & { userName?: string }) | null>(null);
+  /** The draft a Claude agent is writing (kept in the address as ?draft= so a reload continues). */
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftTask, setDraftTask] = useState<"WRITING" | "WAITING_FOR_PM">("WRITING");
   /** The time the AI suggested; the PM can raise or lower it before giving the assessment. */
   const [minutes, setMinutes] = useState(30);
 
@@ -94,6 +103,54 @@ export function FinalAssessmentPage() {
     };
   }, []);
 
+  const keepDraft = useCallback((next: string | null) => {
+    setDraftId(next);
+    setDraftTask("WRITING");
+    window.history.replaceState(null, "", withDraftParam(window.location.pathname + window.location.search + window.location.hash, next));
+  }, []);
+
+  // A reload continues the draft in the address.
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      const fromUrl = readDraftParam(window.location.search);
+      if (fromUrl) setDraftId(fromUrl);
+    });
+  }, []);
+
+  // While the agent writes the questions, ask every 15 seconds. READY shows the review page, as before.
+  useEffect(() => {
+    if (!draftId) return;
+    let active = true;
+    const check = () => {
+      if (document.hidden) return;
+      getDraft(draftId).then(
+        (draft) => {
+          if (!active) return;
+          if (draft.status === "READY") {
+            setSuggested(draft);
+            setMinutes(draft.setup.durationMin);
+            setDraftTask("WRITING");
+          } else if (draft.status === "USED") {
+            keepDraft(null);
+          } else {
+            setDraftTask(draft.taskState);
+          }
+        },
+        (e) => {
+          if (!active) return;
+          setError(e instanceof Error ? e.message : "Could not read the draft.");
+          keepDraft(null);
+        },
+      );
+    };
+    check();
+    const timer = window.setInterval(check, DRAFT_POLL_MS);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [draftId, keepDraft]);
+
   const openDetail = useCallback(async (id: string) => {
     setOpenId(id);
     setDetail(null);
@@ -117,9 +174,8 @@ export function FinalAssessmentPage() {
     setBusy("suggest");
     setError(null);
     try {
-      const result = await suggestQuestions({ userId, period, depth, durationMin, types, ...(instruction.trim() ? { instruction: instruction.trim() } : {}) });
-      setSuggested(result);
-      setMinutes(result.setup.durationMin);
+      const started = await suggestQuestions({ userId, period, depth, durationMin, types, ...(instruction.trim() ? { instruction: instruction.trim() } : {}) });
+      keepDraft(started.draftId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not suggest questions.");
     } finally {
@@ -128,21 +184,14 @@ export function FinalAssessmentPage() {
   }
 
   async function assign() {
-    if (!suggested) return;
+    if (!suggested || !draftId) return;
     setBusy("assign");
     setError(null);
     try {
-      const item = await assignAssessment({
-        userId,
-        period,
-        periodStart: suggested.periodStart,
-        periodEnd: suggested.periodEnd,
-        assessmentDate: suggested.assessmentDate,
-        setup: { ...suggested.setup, durationMin: minutes },
-        questions: suggested.questions,
-      });
+      const item = await assignAssessment(assignBodyFromDraft(draftId, suggested.questions, minutes));
       toast(`Given to ${item.userName}. They have a notice and can start when ready.`);
       setSuggested(null);
+      keepDraft(null);
       setUserId("");
       await loadList();
     } catch (e) {
@@ -163,6 +212,20 @@ export function FinalAssessmentPage() {
       await loadList();
     } catch (e) {
       toast(e instanceof Error ? e.message : "The AI could not write the report.", "error");
+    } finally {
+      setDetailBusy(false);
+    }
+  }
+
+  async function confirmGrades(body: ConfirmFinalGradesRequest) {
+    if (!openId) return;
+    setDetailBusy(true);
+    try {
+      setDetail(await confirmFinalGrades(openId, body));
+      toast("Grades confirmed. The trainee has a notice.");
+      await loadList();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not confirm the grades.", "error");
     } finally {
       setDetailBusy(false);
     }
@@ -222,7 +285,15 @@ export function FinalAssessmentPage() {
       />
       {error && <Alert tone="red">{error}</Alert>}
 
-      {!openId && !suggested && (
+      {!openId && !suggested && draftId && (
+        <Alert tone={draftNotice({ taskState: draftTask }).tone}>
+          {draftNotice({ taskState: draftTask }).text}{" "}
+          {draftNotice({ taskState: draftTask }).link && <Link href="/pm/ai-tasks" className="font-medium underline">See AI tasks.</Link>}
+          <span className="ml-2"><Button variant="secondary" size="sm" onClick={() => keepDraft(null)}>Stop waiting</Button></span>
+        </Alert>
+      )}
+
+      {!openId && !suggested && !draftId && (
         <Card title="1. Who and what" description="The topics are taken from the user's sprint tasks and the courses they worked on in the period.">
           {usersError && <ErrorState message={usersError} />}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -270,7 +341,7 @@ export function FinalAssessmentPage() {
           </div>
           <div className="mt-5">
             <Button onClick={suggest} loading={busy === "suggest"} disabled={!userId}>
-              {busy === "suggest" ? "Suggesting questions…" : "Suggest questions"}
+              {busy === "suggest" ? "Asking the AI agent…" : "Suggest questions"}
             </Button>
           </div>
         </Card>
@@ -278,7 +349,7 @@ export function FinalAssessmentPage() {
 
       {!openId && suggested && (
         <Card
-          title={`2. Suggested questions for ${suggested.setup.candidate.fullName}`}
+          title={`2. Suggested questions for ${suggested.userName ?? suggested.setup.candidate.fullName}`}
           description={`${suggested.periodStart} to ${suggested.periodEnd} · from ${suggested.taskCount} sprint task(s) and ${suggested.courseCount} course(s). Remove any you do not want, then give it to the user.`}
         >
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-line p-3 text-sm">
@@ -309,9 +380,9 @@ export function FinalAssessmentPage() {
           </ol>
           <div className="mt-4 flex gap-3">
             <Button onClick={assign} loading={busy === "assign"} disabled={suggested.questions.length === 0 || !Number.isInteger(minutes) || minutes < 5 || minutes > 240}>
-              Give to {suggested.setup.candidate.fullName} ({suggested.questions.length} questions)
+              Give to {suggested.userName ?? suggested.setup.candidate.fullName} ({suggested.questions.length} questions)
             </Button>
-            <Button variant="secondary" onClick={() => setSuggested(null)}>Back</Button>
+            <Button variant="secondary" onClick={() => { setSuggested(null); keepDraft(null); }}>Back</Button>
           </div>
         </Card>
       )}
@@ -331,18 +402,25 @@ export function FinalAssessmentPage() {
                       {i.userName} <span className="text-xs font-normal text-muted">({i.userId})</span>
                     </Td>
                     <Td>
-                      {i.period === "WEEKLY" ? "Weekly" : "Monthly"} <span className="text-xs text-muted">{i.periodStart} to {i.periodEnd}</span>
+                      {assessmentTitle(i)}{i.period !== "COURSE" && <span className="text-xs text-muted"> {i.periodStart} to {i.periodEnd}</span>}
                     </Td>
                     <Td>
                       {i.timeOver ? <Badge tone="amber">Time is over, not handed in</Badge> : <Badge tone={STATUS[i.status]?.tone ?? "gray"}>{STATUS[i.status]?.label ?? i.status}</Badge>}
                     </Td>
                     <Td>
-                      {i.score !== null ? (
+                      {i.reportState === "WAITING_FOR_REVIEW" ? (
+                        <Badge tone="amber">Waiting for review</Badge>
+                      ) : i.score !== null ? (
                         <>
-                          {i.score}% <Badge tone={i.verdict === "READY_FOR_INDUSTRY" ? "green" : "amber"}>{i.verdict === "READY_FOR_INDUSTRY" ? "Ready for Industry" : "Need improvement"}</Badge>
+                          {i.score}%{i.verdict !== null && (
+                            <>
+                              {" "}
+                              <Badge tone={i.verdict === "READY_FOR_INDUSTRY" ? "green" : "amber"}>{i.verdict === "READY_FOR_INDUSTRY" ? "Ready for Industry" : "Need improvement"}</Badge>
+                            </>
+                          )}
                         </>
                       ) : i.status === "SUBMITTED" ? (
-                        <span className="text-xs text-muted">Report not ready</span>
+                        <span className="text-xs text-muted">{reportStateShort(i.reportState)}</span>
                       ) : (
                         "—"
                       )}
@@ -366,8 +444,8 @@ export function FinalAssessmentPage() {
           {detail && (
             <>
               <Card
-                title={`${detail.userName} (${detail.userId}) · ${detail.period === "WEEKLY" ? "Weekly" : "Monthly"} assessment`}
-                description={`${detail.periodStart} to ${detail.periodEnd} · ${detail.questionCount} questions · ${detail.durationMin} minutes · given ${formatDateTime(detail.assignedAt)}`}
+                title={`${detail.userName} (${detail.userId}) · ${detail.period === "COURSE" ? assessmentTitle(detail) : `${assessmentTitle(detail)} assessment`}`}
+                description={`${detail.period === "COURSE" ? "" : `${detail.periodStart} to ${detail.periodEnd} · `}${detail.questionCount} questions · ${detail.durationMin} minutes · given ${formatDateTime(detail.assignedAt)}`}
               >
                 <dl className="mb-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                   {[
@@ -407,15 +485,31 @@ export function FinalAssessmentPage() {
                 )}
                 {detail.status === "SUBMITTED" && !detail.report && (
                   <div className="mt-3">
-                    <Alert tone="amber">The answers are saved, but the AI could not write the report yet.</Alert>
-                    <div className="mt-2">
-                      <Button loading={detailBusy} onClick={regrade}>Write the report again</Button>
-                    </div>
+                    <Alert tone={reportStateNotice(detail.reportState).tone}>
+                      {reportStateNotice(detail.reportState).text}{" "}
+                      {reportStateNotice(detail.reportState).link && <Link href="/pm/ai-tasks" className="font-medium underline">See AI tasks.</Link>}
+                    </Alert>
+                    {canWriteReportAgain(detail.reportState) && (
+                      <div className="mt-2">
+                        <Button loading={detailBusy} onClick={regrade}>Write the report again</Button>
+                      </div>
+                    )}
                   </div>
                 )}
               </Card>
               {detail.status !== "ASSIGNED" && <ProctoringCard detail={detail} />}
-              {detail.report && <AssessmentReport report={detail.report} />}
+              {detail.reviewable && detail.report && (
+                <>
+                  <Alert tone={reportStateNotice("WAITING_FOR_REVIEW").tone}>{reportStateNotice("WAITING_FOR_REVIEW").text}</Alert>
+                  <ReviewGrades key={detail.id} report={detail.report} busy={detailBusy} onConfirm={(body) => void confirmGrades(body)} />
+                </>
+              )}
+              {detail.confirmedAt && (
+                <Alert tone="green">
+                  Grades confirmed by {detail.confirmedByName ?? "a PM"} on {formatDateTime(detail.confirmedAt)}. The page is read-only now.
+                </Alert>
+              )}
+              {detail.report && !detail.reviewable && <AssessmentReport report={detail.report} scoreOnly={detail.period === "COURSE"} />}
             </>
           )}
         </>

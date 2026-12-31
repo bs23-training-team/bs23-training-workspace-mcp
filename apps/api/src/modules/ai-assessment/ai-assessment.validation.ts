@@ -6,12 +6,11 @@ import {
   AI_ASSESSMENT_TYPES,
   FINAL_ASSESSMENT_RULES,
   MCQ_OPTION_COUNT,
-  type AiAssessmentAnswer,
   type AiAssessmentQuestion,
   type AssignFinalAssessmentRequest,
+  type AssignFromDraftRequest,
   type FinalAssessmentSavedAnswer,
   type RecordFinalAssessmentEventRequest,
-  type AiAssessmentReportRequest,
   type AiAssessmentSetup,
   type AiAssessmentStart,
   type AiAssessmentType,
@@ -64,7 +63,7 @@ export function validateStart(input: unknown): AiAssessmentStart {
   };
 }
 
-export function validateSetup(input: unknown): AiAssessmentSetup {
+function validateSetup(input: unknown): AiAssessmentSetup {
   if (!isObject(input)) throw new BadRequestException('The assessment setup is required.');
   const c = input.candidate;
   if (!isObject(c)) throw new BadRequestException('candidate is required.');
@@ -102,7 +101,7 @@ export function validateSetup(input: unknown): AiAssessmentSetup {
 }
 
 /** The questions of a request: 1 to 20, each readable. A multiple choice must have its four options and a right one inside them. */
-export function parseQuestions(raw: unknown): AiAssessmentQuestion[] {
+function parseQuestions(raw: unknown): AiAssessmentQuestion[] {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > AI_ASSESSMENT_LIMITS.questions) {
     throw new BadRequestException('questions are required.');
   }
@@ -154,6 +153,28 @@ export function validateAssignRequest(input: unknown): AssignFinalAssessmentRequ
   };
 }
 
+/** True when the body assigns from a draft (it names a draftId). */
+export const isDraftAssign = (input: unknown): boolean => isObject(input) && input.draftId !== undefined && input.draftId !== null;
+
+/** A request that names a draft: the draft, the questions kept and the time. User and period are optional and checked against the draft. */
+export function validateAssignFromDraft(input: unknown): AssignFromDraftRequest {
+  if (!isObject(input)) throw new BadRequestException('The request is required.');
+  const durationMin = input.durationMin;
+  if (typeof durationMin !== 'number' || !Number.isInteger(durationMin) || durationMin < 5 || durationMin > 240) {
+    throw new BadRequestException('durationMin must be a whole number from 5 to 240.');
+  }
+  if (input.period !== undefined && (typeof input.period !== 'string' || !(AI_ASSESSMENT_PERIODS as readonly string[]).includes(input.period))) {
+    throw new BadRequestException('period must be WEEKLY or MONTHLY.');
+  }
+  return {
+    draftId: text(input.draftId, 'draftId', 64),
+    questions: parseQuestions(input.questions),
+    durationMin,
+    ...(input.userId === undefined ? {} : { userId: text(input.userId, 'userId', AI_ASSESSMENT_LIMITS.name) }),
+    ...(input.period === undefined ? {} : { period: input.period as AssignFromDraftRequest['period'] }),
+  };
+}
+
 export function validateSavedAnswers(input: unknown, questions: AiAssessmentQuestion[]): FinalAssessmentSavedAnswer[] {
   if (!isObject(input) || !Array.isArray(input.answers) || input.answers.length > AI_ASSESSMENT_LIMITS.questions) {
     throw new BadRequestException('answers are required.');
@@ -186,28 +207,4 @@ export function validateEvent(input: unknown): RecordFinalAssessmentEventRequest
   if (!rule) throw new BadRequestException('Unsupported proctoring rule.');
   const questionId = input.questionId === undefined || input.questionId === null ? undefined : count(input.questionId, 'questionId', 1000);
   return { eventId, rule: rule as RecordFinalAssessmentEventRequest['rule'], ...(questionId === undefined ? {} : { questionId }) };
-}
-
-export function validateReportRequest(input: unknown): AiAssessmentReportRequest {
-  if (!isObject(input)) throw new BadRequestException('The report request is required.');
-  const setup = validateSetup(input.setup);
-  const assessmentDate = text(input.assessmentDate, 'assessmentDate', 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(assessmentDate)) throw new BadRequestException('assessmentDate must be YYYY-MM-DD.');
-  const questions = parseQuestions(input.questions);
-  if (!Array.isArray(input.answers)) throw new BadRequestException('answers are required.');
-  const ids = new Set(questions.map((q) => q.id));
-  const answers: AiAssessmentAnswer[] = input.answers.map((a, i) => {
-    if (!isObject(a)) throw new BadRequestException(`Answer ${i + 1} is not valid.`);
-    const questionId = count(a.questionId, 'questionId', 1000);
-    if (!ids.has(questionId)) throw new BadRequestException(`Answer ${i + 1} is for an unknown question.`);
-    return {
-      questionId,
-      answer: text(a.answer, 'answer', AI_ASSESSMENT_LIMITS.answer, false),
-      selectedOption: typeof a.selectedOption === 'number' && Number.isInteger(a.selectedOption) ? a.selectedOption : null,
-      secondsTaken: count(a.secondsTaken, 'secondsTaken', 24 * 3600),
-      pasteCount: count(a.pasteCount, 'pasteCount', 1000),
-      tabLeaveCount: count(a.tabLeaveCount, 'tabLeaveCount', 1000),
-    };
-  });
-  return { setup, assessmentDate, questions, answers };
 }

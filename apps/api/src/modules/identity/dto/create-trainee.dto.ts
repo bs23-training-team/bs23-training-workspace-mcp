@@ -1,3 +1,4 @@
+import { ASSESSMENT_MINUTES_MAX, ASSESSMENT_MINUTES_MIN, CENTRAL_RND_LIMITS } from '@bs23/contracts';
 import { Transform } from 'class-transformer';
 import {
     ArrayMaxSize,
@@ -65,10 +66,18 @@ export class CreateTraineeDto {
     @MaxLength(10)
     onboardDate: string;
 
-    /** YYYY-MM-DD, after the onboarding date. */
+    /**
+     * YYYY-MM-DD, after the onboarding date. Required for every resource except CENTRAL_RND, whose users may have none
+     * (empty or left out). A date that is sent is checked for every resource.
+     */
+    @ValidateIf(
+        (object: CreateTraineeDto) =>
+            object.resource !== 'CENTRAL_RND' ||
+            (object.departureDate !== undefined && object.departureDate !== null && object.departureDate !== ''),
+    )
     @IsString()
     @MaxLength(10)
-    departureDate: string;
+    departureDate?: string | null;
 
     /** Default TRAINEE. */
     @IsOptional()
@@ -85,8 +94,8 @@ export class CreateTraineeDto {
 
     @ValidateIf((_object, value) => value !== undefined)
     @IsInt()
-    @Min(1)
-    @Max(180)
+    @Min(ASSESSMENT_MINUTES_MIN)
+    @Max(ASSESSMENT_MINUTES_MAX)
     skillAssessmentMinutes?: number;
 
     @ValidateIf((_object, value) => value !== undefined)
@@ -94,4 +103,48 @@ export class CreateTraineeDto {
     @Min(1)
     @Max(1000)
     skillAssessmentMarks?: number;
+
+    // Central R&D details: all optional, kept as the PM writes them (the service trims, turns "" into null and checks the date).
+    @IsOptional()
+    @Transform(trim)
+    @IsString()
+    @MaxLength(CENTRAL_RND_LIMITS.expertise)
+    expertise?: string | null;
+
+    @IsOptional()
+    @Transform(trim)
+    @IsString()
+    @MaxLength(CENTRAL_RND_LIMITS.billType)
+    billType?: string | null;
+
+    /** YYYY-MM-DD */
+    @IsOptional()
+    @Transform(trim)
+    @IsString()
+    @MaxLength(10)
+    nonBilledSince?: string | null;
+
+    @IsOptional()
+    @Transform(trim)
+    @IsString()
+    @MaxLength(CENTRAL_RND_LIMITS.sbu)
+    sbu?: string | null;
+
+    @IsOptional()
+    @Transform(trim)
+    @IsString()
+    @MaxLength(CENTRAL_RND_LIMITS.plannedStatus)
+    plannedStatus?: string | null;
+
+    @IsOptional()
+    @Transform(trim)
+    @IsString()
+    @MaxLength(CENTRAL_RND_LIMITS.experience)
+    experience?: string | null;
+
+    @IsOptional()
+    @Transform(trim)
+    @IsString()
+    @MaxLength(CENTRAL_RND_LIMITS.notes)
+    notes?: string | null;
 }

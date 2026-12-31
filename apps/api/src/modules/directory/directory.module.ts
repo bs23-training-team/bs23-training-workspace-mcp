@@ -29,7 +29,7 @@ import { UserEditService } from './user-edit.service.js';
 import { UserProfileController } from './user-profile.controller.js';
 import { UserProfileService } from './user-profile.service.js';
 
-// Owner: E02. Already registered in src/app.module.ts: do not edit app.module.ts.
+// Already registered in src/app.module.ts: do not edit app.module.ts.
 // Add this module's controllers, providers (services) and exports here.
 // Reference shape: src/health/ (docs/architecture.md §3).
 @Module({

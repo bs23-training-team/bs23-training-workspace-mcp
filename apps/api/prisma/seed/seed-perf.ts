@@ -18,7 +18,6 @@ import { createHash, randomBytes, scryptSync } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import type { Position, UserResource } from '../../src/generated/prisma/client.js';
-import { sectorAverages } from '../../src/modules/dashboard/dashboard.rules.js';
 
 const connectionString = process.env['DIRECT_URL'] ?? process.env['DATABASE_URL'];
 if (!connectionString) throw new Error('DATABASE_URL / DIRECT_URL is not set.');
@@ -169,7 +168,7 @@ async function main(): Promise<void> {
     skipDuplicates: true,
   });
 
-  // Courses -> modules -> lessons, plus two approved question sets per course.
+  // Courses -> modules -> lessons.
   const courses = Array.from({ length: COURSES }, (_, c) => c);
   await prisma.course.createMany({
     data: courses.map((c) => ({
@@ -179,7 +178,6 @@ async function main(): Promise<void> {
       slug: `perf-course-${c + 1}`,
       track: POSITIONS[c % POSITIONS.length]!,
       description: `Course ${c + 1} of the performance seed.`,
-      isApproved: true,
       approvedById: PERF_PM.pmId,
       approvedAt: at(-100, 9),
       createdById: PERF_PM.pmId,
@@ -210,25 +208,7 @@ async function main(): Promise<void> {
     })),
     skipDuplicates: true,
   });
-  const sets = courses.flatMap((c) => [0, 1].map((s) => ({ c, s })));
-  await prisma.questionSet.createMany({
-    data: sets.map(({ c, s }) => ({
-      id: id('qset', c, s),
-      workspaceId,
-      courseId: id('course', c),
-      type: 'COURSE_FINAL' as const,
-      title: `Perf Course ${c + 1} Quiz ${s + 1}`,
-      durationMin: 30,
-      attemptLimit: 3,
-      source: 'APPROVED_POOL' as const,
-      contentVersion: 'v1',
-      approvedById: PERF_PM.pmId,
-      approvedAt: at(-90, 9),
-    })),
-    skipDuplicates: true,
-  });
-
-  // Assignments: each user gets ASSIGNED courses; progress and attempts follow a fixed formula.
+  // Assignments: each user gets ASSIGNED courses; progress follows a fixed formula.
   const assignments = ids.flatMap((i) =>
     Array.from({ length: ASSIGNED }, (_, k) => ({ i, c: (i + k) % COURSES, k })),
   );
@@ -262,26 +242,6 @@ async function main(): Promise<void> {
   for (let from = 0; from < progress.length; from += 5000) {
     await prisma.lessonProgress.createMany({ data: progress.slice(from, from + 5000), skipDuplicates: true });
   }
-  await prisma.attempt.createMany({
-    data: assignments
-      .filter(({ i, c }) => (i + c) % 3 === 0)
-      .map(({ i, c }) => ({
-        id: id('attempt', i, c),
-        workspaceId,
-        userId: userId(i),
-        questionSetId: id('qset', c, 0),
-        attemptNo: 1,
-        objectiveScore: 6 + ((i + c) % 5),
-        objectiveTotal: 10,
-        finalScore: 60 + ((i * 3 + c) % 40),
-        status: 'FINAL' as const,
-        submitReason: 'SUBMITTED' as const,
-        startedAt: at(-20, 9),
-        submittedAt: at(-20, 10),
-      })),
-    skipDuplicates: true,
-  });
-
   // Submitted skill evaluations (top performers) and a few suggested recommendations.
   await prisma.expertiseVersion.createMany({
     data: ids
@@ -316,38 +276,6 @@ async function main(): Promise<void> {
       })),
     skipDuplicates: true,
   });
-  await prisma.sectorSnapshot.createMany({
-    data: ['2026-09', '2026-10', '2026-11'].flatMap((month, m) =>
-      (['FRONTEND', 'BACKEND', 'SQA'] as const).map((sector, s) => ({
-        id: id('snapshot', month, sector),
-        workspaceId,
-        month,
-        sector,
-        avgScore: 60 + m * 5 + s,
-      })),
-    ),
-    skipDuplicates: true,
-  });
-
-  // The API writes the CURRENT month's snapshot itself when it starts. Seed it here with the same function, so
-  // the data (and the snapshot tests, which do not start the API) are the same whether or not the API ran.
-  const activeUsers = await prisma.user.findMany({
-    where: { workspaceId, archivedAt: null },
-    select: { userId: true, position: true },
-  });
-  const evaluations = await prisma.expertiseVersion.findMany({
-    where: { workspaceId, status: 'SUBMITTED', userId: { in: activeUsers.map((u) => u.userId) } },
-    orderBy: { version: 'desc' },
-    select: { userId: true, score: true, total: true, marksObtained: true, totalMarks: true },
-  });
-  for (const { sector, avgScore } of sectorAverages(activeUsers, evaluations)) {
-    await prisma.sectorSnapshot.upsert({
-      where: { workspaceId_month_sector: { workspaceId, month: BASE.slice(0, 7), sector } },
-      create: { id: id('snapshot', BASE.slice(0, 7), sector), workspaceId, month: BASE.slice(0, 7), sector, avgScore },
-      update: { avgScore },
-    });
-  }
-
   // Sprint: SPRINT_DAYS days of history per user, three tasks a day. Weekends are left out.
   const sprintDays = Array.from({ length: SPRINT_DAYS }, (_, d) => -d).filter((offset) => {
     const dow = day(offset).getUTCDay();

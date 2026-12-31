@@ -6,10 +6,10 @@
  * is before today (organisation time zone, see `orgToday`), ends their
  * sessions and cancels their unused password-reset links. Their records are
  * kept; a PM reactivates a user later by giving a new departure date after
- * today (FR-DIR-07, E02).
+ * today (FR-DIR-07, directory).
  *
- * Plain functions with no Nest dependency so the command in
- * cli/archive-departed-users.ts and a scheduler can both use them. NOTHING here
+ * Plain functions with no Nest dependency, so the scheduler (src/scheduler, through
+ * AccountLifecycleService) and the tests can both use them. NOTHING here
  * is reachable over HTTP. It is safe to run any number of times (idempotent)
  * and from several instances at once (every write is conditional on
  * `archivedAt IS NULL` / `endedAt IS NULL`).
@@ -30,16 +30,8 @@ const MAX_BATCHES = 500;
 type LifecycleDb = Pick<PrismaService, 'user' | 'session' | 'authToken' | '$transaction'>;
 
 /** Users that are past their departure date and not yet archived. */
-export function departedUsersWhere(now: Date = new Date()) {
+function departedUsersWhere(now: Date = new Date()) {
     return { archivedAt: null, departureDate: { lt: orgToday(now) } };
-}
-
-/** Read-only: how many users the job would archive right now. */
-export async function countDepartedUsers(
-    db: Pick<PrismaService, 'user'>,
-    now: Date = new Date(),
-): Promise<number> {
-    return db.user.count({ where: departedUsersWhere(now) });
 }
 
 /**

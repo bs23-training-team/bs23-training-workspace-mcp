@@ -10,13 +10,13 @@ export interface LearnerActor {
 }
 
 /**
- * Shape of `req.user` populated by E01's `JwtAuthGuard` (docs/architecture.md §3.3 rule 7).
+ * Shape of `req.user` populated by the `JwtAuthGuard` (docs/architecture.md §3.3 rule 7).
  * - `sub`: authenticated account ID (`Pm.pmId` for PM, `User.userId` for USER)
  * - `sid`: ID of the current Session
  * - `workspaceId`: the account's workspace
  * - `role`: `'PM' | 'USER'`
  */
-export interface AuthUserPayload {
+interface AuthUserPayload {
     sub?: string;
     sid?: string;
     workspaceId?: string;
@@ -28,7 +28,7 @@ export interface RequestWithActor {
 }
 
 /**
- * Extracts the learner from `req.user` (populated by E01's auth guard).
+ * Extracts the learner from `req.user` (populated by the identity module's auth guard).
  *
  * The learner is never taken from the request body, the path or a query string: only the
  * session decides who is calling. A missing session is 401, a session of another role is 403.

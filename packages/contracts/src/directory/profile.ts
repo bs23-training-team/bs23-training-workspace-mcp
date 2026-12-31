@@ -1,5 +1,7 @@
-// Owner: E02. Types of the user profile (GET /directory/users/:userId).
+// Types of the user profile (GET /directory/users/:userId).
 
+import type { AutoFilledField } from './auto-filled.js';
+import type { CentralRndDetailsResponse } from './central-rnd.js';
 import type { Position, UserResource } from './index.js';
 
 export const ATTENDANCE_MODES = ['PHYSICAL', 'ONLINE'] as const;
@@ -20,13 +22,11 @@ export interface FeedbackVersionItem {
   createdAt: string;
 }
 
-/** Body of POST /directory/users/:userId/feedback. Saving always adds a new version. */
-export interface SaveFeedbackRequest {
-  text: string;
-}
-
-/** Personal information + RND feedback history of one user. Dates are "YYYY-MM-DD" unless noted. */
-export interface UserProfileResponse {
+/**
+ * Personal information + RND feedback history of one user. Dates are "YYYY-MM-DD" unless noted.
+ * The Central R&D details are null until a PM sets them (they are meant for Central R&D users).
+ */
+export interface UserProfileResponse extends CentralRndDetailsResponse {
   userId: string;
   name: string;
   email: string;
@@ -47,8 +47,10 @@ export interface UserProfileResponse {
   mustChangePassword: boolean;
   /** ISO date-time when the user was archived, or null for an active user. */
   archivedAt: string | null;
-  /** true when the calling PM manages this user: only then may the UI offer feedback and edit. */
+  /** Always true: every PM of the workspace manages every user of it (kept so the contract does not change). */
   managedByYou: boolean;
-  /** Feedback history, newest first. Always empty for a user managed by another PM. */
+  /** Feedback history, newest first. Every PM of the workspace sees it. */
   feedback: FeedbackVersionItem[];
+  /** The fields that got a default in a user upload (the user is "Incomplete" while this is not empty). Always sent by the API. */
+  autoFilledFields?: AutoFilledField[];
 }

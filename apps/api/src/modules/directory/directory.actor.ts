@@ -12,7 +12,7 @@ export interface TraineeActor {
   workspaceId: string;
 }
 
-/** The part of `req.user` that E01's JwtAuthGuard sets: `sub` is the PM id or the User id. */
+/** The part of `req.user` that the JwtAuthGuard sets: `sub` is the PM id or the User id. */
 export interface RequestWithUser {
   user?: { sub?: string; sid?: string; workspaceId?: string; role?: string };
 }
@@ -23,14 +23,6 @@ export function requirePm(req: RequestWithUser): PmActor {
   if (!user?.sub || !user.workspaceId) throw new UnauthorizedException('Authentication is required.');
   if (user.role !== 'PM') throw new ForbiddenException('PM role is required.');
   return { pmId: user.sub, workspaceId: user.workspaceId };
-}
-
-/**
- * 403 for a write on something another PM manages. Every PM sees every user and team, but only the
- * managing PM changes it (decision in the PR #31 review). Same error code as the growth modules.
- */
-export function forbiddenScope(what: string): ForbiddenException {
-  return new ForbiddenException({ code: 'FORBIDDEN_SCOPE', message: `This ${what} is not managed by you.` });
 }
 
 /** The trainee making the request. No `req.user` means 401, a PM means 403. */

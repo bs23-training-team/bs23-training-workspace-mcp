@@ -3,7 +3,7 @@ import { WEEKEND_DAYS } from '../attendance/calc/constants.js';
 import { addDays, dayOfWeek } from '../attendance/calc/dhaka-date.js';
 
 /** The sprint window of the Users table: the last 14 days, today included (the same window as the sprint summary). */
-export const SPRINT_WINDOW_DAYS = 14;
+const SPRINT_WINDOW_DAYS = 14;
 
 export function sprintWindowStart(today: string): string {
   return addDays(today, -(SPRINT_WINDOW_DAYS - 1));
@@ -17,7 +17,7 @@ interface SprintInput {
   holidays: ReadonlySet<string>;
   /** The days the user submitted, 'YYYY-MM-DD'. */
   submittedDates: readonly string[];
-  tasks: readonly { done: boolean; verification: 'PENDING' | 'VERIFIED' | 'NOT_CONFIRMED' | null }[];
+  tasks: readonly { done: boolean }[];
 }
 
 /** The sprint figures of one user for the last two weeks. */
@@ -39,8 +39,6 @@ export function sprintSummary(input: SprintInput): UserProgressSummary['sprint']
     submittedDays: submittedDays.size,
     tasks: input.tasks.length,
     tasksDone: input.tasks.filter((t) => t.done).length,
-    verified: input.tasks.filter((t) => t.verification === 'VERIFIED').length,
-    awaiting: input.tasks.filter((t) => t.verification === 'PENDING').length,
   };
 }
 

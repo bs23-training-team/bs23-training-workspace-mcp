@@ -1,16 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useMe } from "../components/hooks";
 import { PasswordCard } from "@/features/auth";
 import { PmProfileCard } from "@/features/directory";
 import { NotificationPreferencesCard } from "@/features/notifications";
 import { XpRulesForm } from "@/features/gamification-core";
+import { McpTokensCard } from "@/features/mcp";
 import { PageHeader, Tabs } from "@/components/ui/ui";
 
 export default function PMSettingsPage() {
-  const { db, user } = useMe();
-  const [tab, setTab] = useState<"account" | "notifications" | "xp">("account");
+  const [tab, setTab] = useState<"account" | "notifications" | "xp" | "mcp">("account");
 
   return (
     <div>
@@ -23,6 +22,7 @@ export default function PMSettingsPage() {
           { id: "account", label: "Account" },
           { id: "notifications", label: "Notifications" },
           { id: "xp", label: "XP rules & levels" },
+          { id: "mcp", label: "AI agent (MCP)" },
         ]}
       />
 
@@ -39,7 +39,13 @@ export default function PMSettingsPage() {
         </div>
       )}
 
-      {tab === "xp" && <XpRulesForm db={db} pmId={user.id} />}
+      {tab === "xp" && <XpRulesForm />}
+
+      {tab === "mcp" && (
+        <div className="max-w-4xl">
+          <McpTokensCard />
+        </div>
+      )}
     </div>
   );
 }

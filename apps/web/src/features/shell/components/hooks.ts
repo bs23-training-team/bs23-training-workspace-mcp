@@ -1,14 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { useDB } from "@/lib/mock/store";
-import { currentUser } from "@/lib/mock/selectors";
+import { useSessionUser, type SessionUser } from "@/features/auth";
 
-/** Current DB snapshot and signed-in user. Pages render inside AppShell, so `user` is set. */
-export function useMe() {
-  const db = useDB();
-  const user = currentUser(db)!;
-  return { db, user };
+/** The signed-in account, from the API. Pages render inside AppShell, which shows them only once it is known. */
+export function useMe(): { user: SessionUser } {
+  return { user: useSessionUser()! };
 }
 
 /** Browser leave warning while there are unsaved edits (SRS §4 data integrity). */

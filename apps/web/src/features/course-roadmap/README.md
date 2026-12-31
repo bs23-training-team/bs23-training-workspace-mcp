@@ -1,6 +1,6 @@
 # Web feature: `course-roadmap`
 
-**Owner:** E04 (Hridrita) · **API:** `courses` routes of [apps/api/src/modules/course](../../../../api/src/modules/course/README.md)
+**API:** `courses` routes of [apps/api/src/modules/course](../../../../api/src/modules/course/README.md)
 
 The course screens: the list of courses, a course as a roadmap of modules, a module, and a lesson. The same
 components serve the PM (`/pm/courses`) and the user (`/trainee/roadmap`). They take a `basePath` (where links
@@ -28,7 +28,7 @@ course-roadmap/
 ```
 
 API routes used (`api.ts`): `GET /courses`, `GET /courses/:id`, `GET /courses/lessons/:lessonId`,
-`POST /courses/generate` (the AI writes a course from a title), `GET|POST /courses/:id/assignments`,
+`POST /courses/generate` (the AI writes a course from a title), `GET /courses/drafts` (the courses still being written) and `GET /courses/drafts/:id` (how far one is), `GET|POST /courses/:id/assignments`,
 `DELETE /courses/:id/assignments/:userId`, `GET /courses/assigned/ids`.
 
 ## Rules
@@ -38,8 +38,8 @@ API routes used (`api.ts`): `GET /courses`, `GET /courses/:id`, `GET /courses/le
 
 ## Environment
 
-None of its own: it uses `NEXT_PUBLIC_API_URL` through `lib/api-client.ts`. The API side needs the course
-variables listed in `apps/api/.env.example` (`OPENROUTER_API_KEY`, `YOUTUBE_API_KEY`, `SUPABASE_*`).
+None of its own: it calls the API through `lib/api-client.ts`, which sends every request to the web app's own `/api` path (a Next.js rewrite to `API_ORIGIN`, a server-side variable). The API side needs the course
+variables listed in `apps/api/.env.example` (`YOUTUBE_API_KEY`, `SUPABASE_*`).
 
 ## Known limits
 

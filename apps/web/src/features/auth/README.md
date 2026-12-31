@@ -1,7 +1,5 @@
 # Web feature: `auth`
 
-**Owner:** E01
-
 Login, password/recovery screens, first-login redirect to the expertise survey.
 
 ## Connected to the API
@@ -17,16 +15,13 @@ Sign-in, sign-out, the session check and the three password flows call the API (
 | `resetPassword` | `POST /auth/password/reset` |
 | `changePassword` | `POST /auth/password/change` (also finishes the forced first-login change) |
 
+- The forgot-password page tells the person to ask their PM when no email arrives. A PM sets a temporary password from the trainee's profile (directory feature, `reset-password-dialog.tsx`).
 - The API decides who is signed in (`useApiSession`). Tokens are handled only by `lib/api-client.ts`.
-- **Compatibility mirror (temporary).** The mock-backed modules still read "the current user" from the mock
-  store, so `api.ts` copies the signed-in account into it after every sign-in and page load (a user's
-  position, attendance mode and teams come from `GET /directory/me`). The copy is read-only and is
-  overwritten each time. It goes away when the last mock module is connected.
-- **Still mock (`mock-api.ts`):** `homeFor` (the page a user starts on), the sync `logout` the shell calls
-  (it clears the mock sign-in at once, then calls the API logout), `endSession` and the session list,
-  `updateProfile`, `validatePhoto` and `setPhoto` (photo is kept in the mock store only).
-- Run the API (`NEXT_PUBLIC_API_URL`, default `http://localhost:4000`) and sign in with an API account.
-  The mock demo accounts no longer sign in.
+- The signed-in account (`useSessionUser`) is the one `POST /auth/login` and `GET /auth/me` return. It is kept in
+  memory only: nothing about it is written to the browser's storage. `homeFor` (the page an account starts on)
+  and `logout` are in `api.ts` too. Profile and photo are saved by the directory feature (`/directory/me`, `/directory/pm-me`).
+- Run the API (the web app forwards `/api/...` to `API_ORIGIN`, default `http://localhost:4000`) and sign in with an API account at `http://localhost:3000`.
+  Use the accounts of the API seed.
 
 ## Layout
 
@@ -34,18 +29,17 @@ Sign-in, sign-out, the session check and the three password flows call the API (
 auth/
 ├── pages/             # LoginPage, ForgotPasswordPage, ResetPasswordPage, ChangePasswordPage
 ├── components/        # account-settings.tsx: PasswordCard, PhotoUpload (used by the profile and settings pages)
-├── api.ts             # the real client (NestJS API) and the mock mirror
-├── mock-api.ts        # what is still mock (see above); `git grep mock-api` shows what is left
-└── index.ts           # what other features import: mock-api exports, useApiSession, PasswordCard, PhotoUpload
+├── api.ts             # the real client (NestJS API), the session and the signed-in account
+└── index.ts           # what other features import: homeFor, logout, useApiSession, useSessionUser, PasswordCard
 ```
 
-Routes: `/login`, `/forgot-password`, `/reset-password`, `/change-password` (folder `src/app/(auth)/`).
+Routes: `/login`, `/forgot-password`, `/reset-password`, `/change-password` (folder `src/app/(auth)/`). The footer of that layout links to the public `/privacy` page (feature `privacy`).
 
 ## Rules
 
-- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with E01
+- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with the maintainers
   (shell owner).
 - No business rules here (permissions, scores, XP, approvals): the API decides, the UI shows.
 - Shared types come from `@bs23/contracts`; shared building blocks (buttons, tables, dialogs) from
-  `@bs23/ui` (E10).
+  `src/components/ui`.
 - Never put a secret in a `NEXT_PUBLIC_*` variable.

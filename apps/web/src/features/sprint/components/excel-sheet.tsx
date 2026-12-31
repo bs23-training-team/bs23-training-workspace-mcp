@@ -6,7 +6,7 @@ import type { SprintSheetColumn } from "@bs23/contracts";
 import { Button } from "@/components/ui/ui";
 import { cn, formatDate, parseISODate } from "@/lib/utils";
 
-export const DS_DAY_COLS: { col: Exclude<SprintSheetColumn, "PLAN">; label: string }[] = [
+const DS_DAY_COLS: { col: Exclude<SprintSheetColumn, "PLAN">; label: string }[] = [
   { col: "YESTERDAY", label: "What I did Yesterday" },
   { col: "HOURS", label: "Spent Hours" },
   { col: "TODAY", label: "What I will do Today" },
@@ -14,10 +14,10 @@ export const DS_DAY_COLS: { col: Exclude<SprintSheetColumn, "PLAN">; label: stri
 ];
 
 /** A, B, … Z, AA, AB … (spreadsheet column letters). */
-export const columnLetters = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : columnLetters(Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26)));
+const columnLetters = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : columnLetters(Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26)));
 
 /** "02 Nov 2026 (Monday)" — day-header band text and XLSX header. */
-export const dayBandLabel = (iso: string) => `${formatDate(iso)} (${parseISODate(iso).toLocaleDateString("en-GB", { weekday: "long" })})`;
+const dayBandLabel = (iso: string) => `${formatDate(iso)} (${parseISODate(iso).toLocaleDateString("en-GB", { weekday: "long" })})`;
 
 export const weekTabLabel = (weekStart: string, addDays: (iso: string, n: number) => string) => {
   const short = (iso: string) => parseISODate(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
@@ -140,7 +140,7 @@ export function ExcelSheet({
         <table className="border-separate border-spacing-0 text-[12px]" style={{ fontFamily: "Arial, sans-serif" }}>
           <thead className="sticky top-0 z-20">
             <tr>
-              <th className={cn(LETTER, "sticky left-0 z-30 h-5 w-9 min-w-9")} aria-hidden />
+              <td className={cn(LETTER, "sticky left-0 z-30 h-5 w-9 min-w-9")} />
               {Array.from({ length: colCount }, (_, i) => (
                 <th key={i} scope="col" className={cn(LETTER, "h-5", i === 0 && "sticky left-9 z-30 w-44 min-w-44")}>
                   {columnLetters(i)}

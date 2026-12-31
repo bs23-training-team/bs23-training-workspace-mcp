@@ -1,24 +1,19 @@
 "use client";
 
-// Real API client for the auth feature (E01): sign-in, sign-out, who is signed in, and passwords.
-// Same shape as ./mock-api (`Result`), but async. Routes: apps/api/src/modules/identity/identity.controller.ts.
+// Real API client for the auth feature: sign-in, sign-out, who is signed in, and passwords.
+// Every call returns a `Result`. Routes: apps/api/src/modules/identity/identity.controller.ts.
 //
-// WHO IS SIGNED IN is decided here, by the API: `restoreSession()` asks `GET /auth/me` with the saved tokens, and
-// the shell (`useApiSession`) waits for the answer. The mock store is never trusted for that.
-//
-// COMPATIBILITY MIRROR (temporary): the dashboards and every other module that is not connected yet still read
-// "the current user" and their own mock records from the mock store (`currentUser(db)`, `traineeOf(db, id)`). So
-// the API's user is COPIED into that store after every sign-in and every page load. It is a read-only copy: the
-// API is the truth, and it is overwritten each time. Delete it when the last mock module is connected.
+// WHO IS SIGNED IN is decided here, by the API: `restoreSession()` asks `GET /auth/me` through the HttpOnly cookies,
+// and the shell (`useApiSession`) waits for the answer. The account it names is kept in memory (`useSessionUser`);
+// nothing about it is written to the browser's storage.
 
 import { useEffect, useSyncExternalStore } from "react";
-import { ApiError, clearTokens, hasTokens, onSessionEnded, request, setTokens } from "@/lib/api-client";
-import { fail, nowIso, ok, type Result } from "@/lib/mock/core";
-import { mutate } from "@/lib/mock/store";
-import type { AttendanceMode, DB, Position, Resource, Trainee } from "@/lib/mock/types";
+import { ApiError, hasSession, isServerUnavailable, markSignedIn, markSignedOut, onSessionEnded, request, SESSION_CHECK_TIMEOUT_MS } from "@/lib/api-client";
+import { fail, ok, type Result } from "@/lib/result";
+import type { Resource, Role } from "@/lib/types";
 
 /** What `POST /auth/login`, `/auth/refresh` and `GET /auth/me` return as `user`. */
-export type ApiUser = {
+type ApiUser = {
   id: string;
   name: string;
   email: string;
@@ -31,28 +26,49 @@ export type ApiUser = {
   pmId?: string;
 };
 
-/** The part of E02's `GET /directory/me` that the mock screens need (packages/contracts/src/directory/me.ts). */
-type OwnProfile = {
-  bio: string | null;
-  position: Position;
-  attendanceMode: AttendanceMode;
-  onboardDate: string;
-  teams: { id: string; name: string }[];
+/** The signed-in account as the API reported it. The only copy of "who is signed in" the web keeps, in memory. */
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  mustChangePassword: boolean;
+  /** Users only. */
+  resource?: Resource;
 };
 
 type LoginResponse = { accessToken: string; refreshToken: string; user: ApiUser };
 
-export type SessionState = "checking" | "signed-in" | "signed-out";
+/** "unavailable": the API did not answer the session check (slow, starting or down). The person is NOT signed out. */
+export type SessionState = "checking" | "signed-in" | "signed-out" | "unavailable";
+
+/** While the API is unavailable, the session check is repeated this often, at most SESSION_RETRY_LIMIT times (about a minute). */
+export const SESSION_RETRY_MS = 4_000;
+export const SESSION_RETRY_LIMIT = 15;
+
+/** What the person sees (and the sign-in page says) while the server is not answering. */
+export const SERVER_STARTING_TEXT = "The server is starting. This can take up to a minute.";
 
 // The answer to "is someone signed in?" is ONE value for the whole app. It must not live in a component's state:
 // Next.js keeps visited pages (with their state) and shows them again, so a stale "signed-out" would survive.
 let session: SessionState = "checking";
 const watchers = new Set<() => void>();
 
+let me: SessionUser | null = null;
+
+function notifyWatchers() {
+  watchers.forEach((watcher) => watcher());
+}
+
 function setSession(next: SessionState) {
   if (next === session) return;
   session = next;
-  watchers.forEach((watcher) => watcher());
+  notifyWatchers();
+}
+
+function setMe(u: ApiUser | null) {
+  me = u && { id: u.id, name: u.name, email: u.email, role: u.role === "PM" ? "PM" : "TRAINEE", mustChangePassword: u.mustChangePassword, ...(u.resource ? { resource: u.resource } : {}) };
+  notifyWatchers();
 }
 
 function watchSession(watcher: () => void) {
@@ -62,129 +78,104 @@ function watchSession(watcher: () => void) {
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
-// ----- The compatibility mirror -----
-
-/** A user's trainee record in the mock store. The defaults only stand until `GET /directory/me` has answered. */
-function mirrorTrainee(d: DB, u: ApiUser, profile?: OwnProfile) {
-  let t: Trainee | undefined = d.trainees.find((x) => x.userId === u.id);
-  if (!t) {
-    t = { userId: u.id, traineeId: u.id, position: "FULLSTACK", attendanceMode: "PHYSICAL", resource: "TRAINEE", onboardDate: nowIso().slice(0, 10), periodEnd: "", skills: [], teamIds: [], pmId: "", hideFromLeaderboard: false };
-    d.trainees.push(t);
-  }
-  if (u.resource) t.resource = u.resource;
-  if (u.pmId) t.pmId = u.pmId;
-  if (!profile) return;
-  t.position = profile.position;
-  t.attendanceMode = profile.attendanceMode;
-  t.onboardDate = profile.onboardDate;
-  t.teamIds = profile.teams.map((team) => team.id);
-  for (const team of profile.teams) if (!d.teams.some((x) => x.id === team.id)) d.teams.push({ id: team.id, name: team.name, pmId: t.pmId });
+function forgetAccount() {
+  setMe(null);
 }
 
-/** Copy the API's user into the mock store and make it the current user. Overwrites what is there. */
-function syncMockUser(u: ApiUser, profile?: OwnProfile) {
-  mutate((d) => {
-    const role = u.role === "PM" ? ("PM" as const) : ("TRAINEE" as const); // the web's own two-role model
-    const row = { id: u.id, email: u.email, name: u.name, role, mustChangePassword: u.mustChangePassword, emailVerified: true, ...(u.role === "PM" ? { pmCode: u.id } : {}), ...(profile ? { bio: profile.bio ?? "" } : {}) };
-    const i = d.users.findIndex((x) => x.id === u.id);
-    if (i >= 0) d.users[i] = { ...d.users[i], ...row };
-    else d.users.push({ ...row, password: "", createdAt: nowIso() });
-    if (u.role === "USER") mirrorTrainee(d, u, profile);
-    else if (!d.notificationPrefs.some((p) => p.userId === u.id)) {
-      d.notificationPrefs.push(...d.notificationPrefs.filter((p) => p.userId === "pm1").map((p) => ({ ...p, userId: u.id, showInBell: true })));
-    }
-    const sessionId = `api-${u.id}`;
-    if (!d.sessions.some((s) => s.id === sessionId)) d.sessions.push({ id: sessionId, userId: u.id, createdAt: nowIso(), lastSeenAt: nowIso(), device: "This browser" });
-    d.currentUserId = u.id;
-    d.currentSessionId = sessionId;
-  });
-}
-
-function signOutMock() {
-  mutate((d) => {
-    d.sessions = d.sessions.filter((s) => s.id !== d.currentSessionId);
-    d.currentUserId = null;
-    d.currentSessionId = null;
-  });
-}
-
-/**
- * Asks the API for the signed-in account and refreshes the mirror. For a user it also reads their own profile;
- * that read is optional (the API refuses it until a temporary password has been changed).
- */
-async function refreshMirror() {
-  const { user } = await request<{ user: ApiUser }>("/auth/me");
-  let profile: OwnProfile | undefined;
-  if (user.role === "USER" && !user.mustChangePassword) {
-    try {
-      profile = await request<OwnProfile>("/directory/me");
-    } catch {
-      /* the mirror keeps what it already has */
-    }
-  }
-  if (hasTokens()) syncMockUser(user, profile); // not if the person signed out while we waited
+/** Asks the API for the signed-in account and keeps it. A changed name or a forced password change shows at once. */
+async function refreshMe() {
+  const { user } = await request<{ user: ApiUser }>("/auth/me", { timeoutMs: SESSION_CHECK_TIMEOUT_MS });
+  if (hasSession()) setMe(user); // not if the person signed out while we waited
 }
 
 // ----- Sign in and out -----
 
 /** `identifier` is the PM's email or the user's ID (the API decides which table to look in). */
-export async function login(identifier: string, password: string, remember: boolean): Promise<Result<{ userId: string }>> {
+export async function login(identifier: string, password: string, remember: boolean): Promise<Result<{ user: SessionUser }>> {
   try {
     const r = await request<LoginResponse>("/auth/login", { method: "POST", auth: false, body: { identifier: identifier.trim(), password, rememberMe: remember } });
-    setTokens({ accessToken: r.accessToken, refreshToken: r.refreshToken });
-    syncMockUser(r.user);
-    setSession("signed-in"); // the API has just answered for these tokens
-    try {
-      await refreshMirror(); // the login answer has no managing PM or profile
-    } catch {
-      /* signed in all the same: the next page load asks again */
-    }
-    return ok({ userId: r.user.id });
+    markSignedIn(); // the API has put the tokens in HttpOnly cookies: the page never sees them
+    stopRetrying();
+    retries = 0;
+    setMe(r.user);
+    setSession("signed-in");
+    return ok({ user: me! });
   } catch (e) {
-    return fail(errorText(e));
+    return fail(isServerUnavailable(e) ? `${SERVER_STARTING_TEXT} Wait a moment, then press Sign in again.` : errorText(e));
   }
 }
 
-/** Ends the session on the server, then forgets the tokens and the mock sign-in. */
+/** The page a signed-in account starts on. */
+export function homeFor(u: Pick<SessionUser, "role" | "mustChangePassword">) {
+  if (u.role === "PM") return "/pm/dashboard";
+  if (u.mustChangePassword) return "/change-password";
+  return "/trainee/dashboard";
+}
+
+/** Ends the session on the server (it also clears the cookies), then forgets the account. */
 export async function logout() {
   try {
-    if (hasTokens()) await request("/auth/logout", { method: "POST" });
+    await request("/auth/logout", { method: "POST" });
   } catch {
     /* the session may already be over: sign out locally anyway */
   }
-  clearTokens();
-  signOutMock();
+  markSignedOut();
+  forgetAccount();
   setSession("signed-out");
 }
 
 // ----- Who is signed in: the API decides (GET /auth/me), the shell waits for it -----
 
 /**
- * Asks the API who the saved tokens belong to.
- * - "signed-in": the API knows them (the mirror is refreshed, so a changed name or forced password change shows).
- * - "signed-out": no tokens, or the API ended the session (it was revoked or the account was archived).
- * - "unavailable": the API could not answer. The person is NOT signed out for that.
+ * Asks the API who the browser's cookies belong to (the page cannot see the cookies, so it always asks).
+ * - "signed-in": the API knows them (the account is read again, so a changed name or forced password change shows).
+ * - "signed-out": the API CLEARLY refused: 401 or 403 (the cookies are not accepted, the session was revoked or the account archived).
+ * - "unavailable": the API could not answer (network failure, timeout, 5xx, a 502/504 from the proxy), or a 401 whose cookie renewal
+ *   could not be answered. The person is NOT signed out for that.
  */
 async function askApi(): Promise<"signed-in" | "signed-out" | "unavailable"> {
-  if (!hasTokens()) return "signed-out";
   try {
-    await refreshMirror();
-    return hasTokens() ? "signed-in" : "signed-out";
+    await refreshMe();
+    return hasSession() ? "signed-in" : "signed-out";
   } catch (e) {
-    // The API client forgets the tokens only when the API refuses to renew them. A 401 with the tokens still
-    // there means the renewal could not be answered.
-    return e instanceof ApiError && e.status === 401 && !hasTokens() ? "signed-out" : "unavailable";
+    const refused = e instanceof ApiError && (e.status === 401 || e.status === 403) && !e.renewalFailed;
+    return refused ? "signed-out" : "unavailable";
   }
 }
 
 let asking: Promise<void> | null = null;
+let retries = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function stopRetrying() {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+/** One more check after SESSION_RETRY_MS, until SESSION_RETRY_LIMIT is used up. Never an endless loop. */
+function scheduleRetry() {
+  if (retryTimer || retries >= SESSION_RETRY_LIMIT) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    retries += 1;
+    void restoreSession();
+  }, SESSION_RETRY_MS);
+}
 
 /** Asks once, however many components wait. "unavailable" does NOT sign the person out. */
-function restoreSession() {
+export function restoreSession() {
   asking ??= askApi()
     .then((answer) => {
-      if (answer === "signed-out") signOutMock();
-      setSession(answer === "signed-out" ? "signed-out" : "signed-in");
+      if (answer === "signed-out") forgetAccount();
+      // A person this tab already knows keeps the page they are on while the API is away.
+      const keepsAccount = answer === "unavailable" && me !== null && hasSession();
+      if (answer === "unavailable" && !keepsAccount) scheduleRetry();
+      else {
+        stopRetrying();
+        retries = 0;
+      }
+      setSession(answer === "unavailable" && !keepsAccount ? "unavailable" : answer === "signed-out" ? "signed-out" : "signed-in");
+      notifyWatchers(); // the retry count changed
     })
     .finally(() => {
       asking = null;
@@ -192,24 +183,38 @@ function restoreSession() {
   return asking;
 }
 
+/** The "Try again" button: starts a fresh round of checks. */
+export function retrySession() {
+  stopRetrying();
+  retries = 0;
+  notifyWatchers();
+  return restoreSession();
+}
+
+/** True when the automatic checks are used up and the person has to press "Try again". */
+export function useSessionRetriesUsedUp() {
+  return useSyncExternalStore(watchSession, () => session === "unavailable" && retries >= SESSION_RETRY_LIMIT, () => false);
+}
+
 // The API ended the session while the person was on a page.
 if (typeof window !== "undefined") {
   onSessionEnded(() => {
-    signOutMock();
+    forgetAccount();
     setSession("signed-out");
   });
 }
 
 /**
- * The shell's answer to "is someone signed in?". It starts as "checking" (show a loading screen, never the mock's
- * guess), and becomes "signed-out" as soon as the API ends the session. When the API cannot be reached, the person
- * stays on the last mirrored account.
+ * The shell's answer to "is someone signed in?". It starts as "checking" (show a loading screen, never a guess), and becomes "signed-out" only when the API clearly refuses the cookies.
+ * When the API cannot be reached it becomes "unavailable" (the shell says the server is starting and the check repeats); a person this tab already knows keeps the account it has.
  */
 export function useApiSession(): SessionState {
   const state = useSyncExternalStore(watchSession, () => session, () => "checking" as const);
   useEffect(() => {
-    // Ask unless we already know: first load, tokens removed or added by another tab.
-    if (session !== "signed-in" || !hasTokens()) void restoreSession();
+    // Ask unless we already know: the first load, or this tab has not yet seen the API accept the cookies.
+    // While "unavailable" the timer in restoreSession repeats the check, so it is not asked again from here.
+    if (state === "unavailable") return;
+    if (session !== "signed-in" || !hasSession()) void restoreSession();
   }, [state]);
   return state;
 }
@@ -244,14 +249,18 @@ export async function changePassword(current: string, next: string, confirm: str
   } catch (e) {
     return fail(errorText(e));
   }
-  mutate((d) => {
-    const u = d.users.find((x) => x.id === d.currentUserId);
-    if (u) u.mustChangePassword = false;
-  });
   try {
-    await refreshMirror(); // a user's profile can be read from now on
+    await refreshMe(); // the answer says the password no longer has to be changed
   } catch {
-    /* the password is changed all the same */
+    if (me) {
+      me = { ...me, mustChangePassword: false }; // changed all the same
+      notifyWatchers();
+    }
   }
   return ok();
+}
+
+/** The signed-in account, from the API (`null` until it has answered, and after sign-out). */
+export function useSessionUser(): SessionUser | null {
+  return useSyncExternalStore(watchSession, () => me, () => null);
 }

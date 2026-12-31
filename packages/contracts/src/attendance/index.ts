@@ -1,4 +1,4 @@
-// Owner: E07. Types shared by apps/api and apps/web for the attendance module.
+// Types shared by apps/api and apps/web for the attendance module.
 // Already re-exported from src/index.ts: do not edit that file.
 //
 // These describe the routes built in apps/api/src/modules/attendance. Days are "YYYY-MM-DD" (Dhaka),
@@ -7,9 +7,9 @@
 
 // ---------- GET /attendance/erp ----------
 
-export type AttendanceDayKind = 'WORKING' | 'WEEKEND' | 'HOLIDAY' | 'OUT_OF_PERIOD';
+type AttendanceDayKind = 'WORKING' | 'WEEKEND' | 'HOLIDAY' | 'OUT_OF_PERIOD';
 
-export type AttendanceDayStatus =
+type AttendanceDayStatus =
   | 'WEEKEND'
   | 'HOLIDAY'
   | 'OUT_OF_PERIOD'
@@ -38,7 +38,7 @@ export interface ErpDay {
   holidayName?: string | null;
 }
 
-export interface ErpSummary {
+interface ErpSummary {
   totalDays: number;
   weekendAndHolidayDays: number;
   workingDays: number;
@@ -53,7 +53,7 @@ export interface ErpSummary {
   inProgress: number;
 }
 
-export type ErpSyncRunStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+type ErpSyncRunStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
 
 export interface ErpAttendanceResponse {
   /** SAMPLE while the dummy ERP client is active, LIVE for the real ERP. */

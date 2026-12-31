@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Position, AttendanceMode, Resource } from "@/lib/mock/types";
-import type { TraineeInput } from "../mock-api";
-import { createTrainee, listMyTeams, type AccountCredentials, type ApiTeam } from "../api";
+import type { Position, AttendanceMode, Resource } from "@/lib/types";
+import type { TraineeInput } from "../api";
+import { createTrainee, listWorkspaceTeams, type AccountCredentials, type ApiTeam } from "../api";
 import { CredentialsDialog } from "./credentials-dialog";
+import { CentralRndSection } from "./central-rnd-fields";
+import { CENTRAL_RND_FILTER, centralRndPart, departureNote, departureProblem, EMPTY_CENTRAL_RND_FORM, type CentralRndForm } from "../central-rnd";
 import { Button, Checkbox, Field, Input, Select } from "@/components/ui/ui";
 import { Dialog } from "@/components/ui/dialog";
 import { POSITION_LABEL, MODE_LABEL, RESOURCE_LABEL, addDays, addMonths, isEmail, todayISO } from "@/lib/utils";
@@ -21,14 +23,13 @@ function Section({ title, note, children }: { title: string; note?: string; chil
   );
 }
 
-function newUserProblem(f: TraineeInput): string | null {
+/** The first thing wrong with the form, or `null`. The departure date is optional only for a Central R&D user. */
+export function newUserProblem(f: TraineeInput): string | null {
   if (!f.traineeId.trim() || !f.name.trim() || !f.email.trim() || !f.onboardDate) return "Fill in every required field.";
   if (!/^BS[0-9]{4}$/i.test(f.traineeId.trim())) return "User ID must be BS followed by four digits.";
   if (!isEmail(f.email.trim())) return "Enter a valid email address.";
   if (!f.tempPassword || f.tempPassword.length < 8) return "Temporary password must be at least 8 characters.";
-  if (!f.periodEnd) return "Choose a departure date.";
-  if (f.periodEnd <= f.onboardDate) return "The departure date must be after the onboarding date.";
-  return null;
+  return departureProblem(f.resource, f.onboardDate, f.periodEnd);
 }
 
 /** Create a user with a temporary password. */
@@ -38,6 +39,8 @@ export function TraineeFormDialog({ open, onClose, onSaved }: { open: boolean; o
     attendanceMode: "PHYSICAL", resource: "TRAINEE", onboardDate: todayISO(), periodEnd: addMonths(todayISO(), 3),
     teamIds: [],
   }));
+  // The Central R&D details. They are sent only while the Resources choice is Central RND.
+  const [crnd, setCrnd] = useState<CentralRndForm>(EMPTY_CENTRAL_RND_FORM);
   const [customPosition, setCustomPosition] = useState("");
   const [positionDraft, setPositionDraft] = useState("");
   const [positionOpen, setPositionOpen] = useState(false);
@@ -56,7 +59,7 @@ export function TraineeFormDialog({ open, onClose, onSaved }: { open: boolean; o
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void listMyTeams().then((result) => {
+    void listWorkspaceTeams().then((result) => {
       if (!active) return;
       if (result.ok) setApiTeams(result.data!);
       else setTeamError(result.error);
@@ -67,7 +70,7 @@ export function TraineeFormDialog({ open, onClose, onSaved }: { open: boolean; o
       setApiTeams(null);
     };
   }, [open]);
-  const departureNote = "The user moves to the Archive on the departure date.";
+  const periodNote = departureNote(f.resource, f.periodEnd, "The user moves to the Archive on the departure date.");
 
   const save = async () => {
     setError("");
@@ -75,7 +78,7 @@ export function TraineeFormDialog({ open, onClose, onSaved }: { open: boolean; o
     if (problem) return showError(problem);
     if (f.position === "OTHER" && !customPosition) return showError("Enter a position name.");
     setSaving(true);
-    const r = await createTrainee({ ...f, customPosition });
+    const r = await createTrainee({ ...f, customPosition, centralRnd: centralRndPart(f.resource, crnd) });
     setSaving(false);
     if (!r.ok) return showError(r.error);
     setCreds(r.data!);
@@ -220,15 +223,16 @@ export function TraineeFormDialog({ open, onClose, onSaved }: { open: boolean; o
           </Field>
         </Section>
 
-        <Section title="Training period" note={departureNote}>
+        <Section title="Training period" note={periodNote}>
           <Field label="Onboarding date" htmlFor="tod" required>
             <Input id="tod" type="date" value={f.onboardDate} onChange={(e) => setF({ ...f, onboardDate: e.target.value })} />
           </Field>
-          <Field label="Departure date" htmlFor="tper" required>
+          <Field label="Departure date" htmlFor="tper" required={f.resource !== CENTRAL_RND_FILTER}>
             <Input id="tper" type="date" min={f.onboardDate ? addDays(f.onboardDate, 1) : undefined} value={f.periodEnd} onChange={(e) => setF({ ...f, periodEnd: e.target.value })} />
           </Field>
         </Section>
 
+        <CentralRndSection resource={f.resource} form={crnd} onChange={(field, value) => setCrnd((current) => ({ ...current, [field]: value }))} idPrefix="add" />
       </div>
     </Dialog>
   );

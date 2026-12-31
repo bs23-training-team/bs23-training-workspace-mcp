@@ -3,11 +3,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { TraineeDashboardResponse } from "@bs23/contracts";
-import { Award, BookOpen, CalendarCheck, ClipboardCheck, Info, Play } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardCheck, Info, Play } from "lucide-react";
 import { useMe } from "@/features/shell";
-import { traineeOf } from "@/lib/mock/selectors";
 import { fetchTraineeDashboard } from "../api";
-import { MeetingBanner, fetchMeeting, useSprintData } from "@/features/sprint";
+import { MY_PROGRESS_CHECK_HREF, finalAssessmentLine } from "../final-assessment-status";
+import { useSprintData } from "@/features/sprint";
 import { Badge, EmptyState, ErrorState } from "@/components/ui/ui";
 import { cn, parseISODate, RESOURCE_LABEL, todayISO } from "@/lib/utils";
 
@@ -94,16 +94,12 @@ function Donut({ segments, label, center }: { segments: { value: number; color: 
 }
 
 export default function TraineeDashboard() {
-  // `db` and `user` carry the signed-in profile that the sign-in step read from the API.
-  const { db, user } = useMe();
+  // `user` is the signed-in account, as the API reported it.
+  const { user } = useMe();
   const today = todayISO();
-  const profile = traineeOf(db, user.id);
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const dashboard = useSprintData(() => fetchTraineeDashboard(), "Could not load your dashboard.");
-  // The next DS meeting comes from the sprint API (E06). When the call fails the banner is
-  // simply not shown: the rest of the dashboard does not depend on it.
-  const meeting = useSprintData(() => fetchMeeting(), "Could not load the next meeting.");
 
   return (
     <div>
@@ -113,10 +109,9 @@ export default function TraineeDashboard() {
         </h1>
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm text-muted">{parseISODate(today).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
-          {profile && <Badge tone="blue">{RESOURCE_LABEL[profile.resource]}</Badge>}
+          {user.resource && <Badge tone="blue">{RESOURCE_LABEL[user.resource]}</Badge>}
         </div>
       </div>
-      <MeetingBanner meeting={meeting.data?.meeting ?? null} />
       {dashboard.error && <ErrorState message={dashboard.error} onRetry={() => void dashboard.reload()} />}
       {dashboard.loading && <p className="text-sm text-muted">Loading your dashboard…</p>}
       {dashboard.data && <Figures d={dashboard.data} />}
@@ -125,9 +120,8 @@ export default function TraineeDashboard() {
 }
 
 function Figures({ d }: { d: TraineeDashboardResponse }) {
-  const { courses: c, assessments: s, attendance: a, current, lessonQuizzes: q } = d;
+  const { courses: c, attendance: a, current, finalAssessments: f } = d;
   const rate = a.rate == null ? "No data" : `${a.rate}%`;
-  const attPct = s.total ? Math.round((s.completed / s.total) * 100) : 0;
   const month = parseISODate(a.from).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   const currentHref = current ? `/trainee/roadmap/${current.courseId}${current.nextUp ? `/lessons/${current.nextUp.lessonId}` : ""}` : "";
 
@@ -181,78 +175,30 @@ function Figures({ d }: { d: TraineeDashboardResponse }) {
           )}
         </Panel>
 
-        <Panel title="Assessments" subtitle="Your assessment performance" icon={<ClipboardCheck className="h-5 w-5" />}>
-          {s.total === 0 && q.quizzesTaken === 0 ? (
-            <EmptyState title="No assessments yet" description="Assessments and lesson quizzes appear once courses are assigned to you and you take them." />
+        <Panel title="Assessments" subtitle="Final assessments and Progress Checks" icon={<ClipboardCheck className="h-5 w-5" />}>
+          {f.total === 0 ? (
+            <EmptyState title="No assessments yet" description="Final assessments and Progress Checks appear when you get them." />
           ) : (
-            <>
-              {q.quizzesTaken > 0 && (
-                <section aria-label="Lesson quiz results" className="mb-5">
-                  <h3 className="mb-2 text-[15px] font-semibold">Lesson quiz results</h3>
-                  <div className="grid grid-cols-3 gap-3">
-                    <Tile label="Quizzes taken" value={q.quizzesTaken} tone="ink" />
-                    <Tile label="Attempts" value={q.attempts} tone="blue" />
-                    <Tile label="Average best" value={q.averageBestPct == null ? "—" : `${q.averageBestPct}%`} tone="green" />
-                  </div>
-                  <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-white text-sm">
-                    {q.items.slice(0, 5).map((item) => (
-                      <li key={item.lessonId} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium">{item.lessonTitle}</span>
-                          <span className="block truncate text-xs text-muted">
-                            {item.courseTitle} · {item.attempts} {item.attempts === 1 ? "attempt" : "attempts"}
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-right">
-                          <b className="text-[15px]">{item.bestPct}%</b>
-                          <span className="block text-xs text-muted">best · latest {item.latestPct}%</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {q.items.length > 5 && <p className="mt-2 text-xs text-muted">Showing the 5 newest of {q.items.length} quizzes.</p>}
-                </section>
-              )}
-              {s.total > 0 && (
-                <>
-                  <div className="grid grid-cols-3 gap-3">
-                    <Tile label="Total Assessments" value={s.total} tone="ink" />
-                    <Tile label="Completed" value={s.completed} tone="green" />
-                    <Tile label="Upcoming" value={s.upcoming} tone="orange" />
-                  </div>
-                  <div className="mt-3 grid grid-cols-2 gap-3">
-                    <Tile label="Attempts" value={s.attempts} tone="blue" />
-                    <Tile label="Average Score" value={s.average == null ? "—" : `${s.average}%`} tone="green" />
-                  </div>
-                  <div className="mb-2 mt-5 flex items-baseline justify-between gap-3">
-                    <h3 className="text-[15px] font-semibold">Assessment Progress</h3>
-                    <span className="text-[13px] text-muted">
-                      <b className="text-[15px] text-ink">{attPct}%</b> attempted
-                    </span>
-                  </div>
-                  <Bar value={attPct} label="Assessment progress" />
-                  <Legend
-                    items={[
-                      { label: "Completed", value: s.completed, color: "#22c55e" },
-                      { label: "Upcoming", value: s.upcoming, color: "#f59e0b" },
-                    ]}
-                  />
-                  <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-line bg-white px-4 py-3 text-sm">
-                    <Award className="h-5 w-5 shrink-0 text-brand-600" aria-hidden />
-                    <span className="min-w-0">
-                      {s.next ? (
-                        <>
-                          Next: <b className="font-semibold">{s.next.title}</b>
-                        </>
-                      ) : (
-                        "All assessments attempted"
-                      )}
-                    </span>
-                  </div>
-                  <p className="mt-2.5 text-xs text-muted">Upcoming = assessments you haven&apos;t attempted yet. Average Score covers every scored attempt, including provisional results.</p>
-                </>
-              )}
-            </>
+            <section aria-label="Final assessments and Progress Checks">
+              <h3 className="mb-2 text-[15px] font-semibold">Final assessments and Progress Checks</h3>
+              <div className="grid grid-cols-3 gap-3">
+                <Tile label="Total" value={f.total} tone="ink" />
+                <Tile label="Waiting" value={f.waiting} tone="orange" />
+                <Tile label="Results ready" value={f.resultsReady} tone="green" />
+              </div>
+              <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-white text-sm">
+                {f.items.map((item) => {
+                  const line = finalAssessmentLine(item);
+                  return (
+                    <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                      <span className="min-w-0 truncate font-medium" title={item.title}>{item.title}</span>
+                      <Badge tone={line.tone}>{line.text}</Badge>
+                    </li>
+                  );
+                })}
+              </ul>
+              <Link href={MY_PROGRESS_CHECK_HREF} className="mt-2 inline-block text-xs font-medium text-brand-600 hover:underline">Open My Progress Check</Link>
+            </section>
           )}
         </Panel>
       </div>

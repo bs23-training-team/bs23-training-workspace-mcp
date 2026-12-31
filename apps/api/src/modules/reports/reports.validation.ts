@@ -7,9 +7,6 @@ import {
 } from '@bs23/contracts';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-// Same matches as /^[^\s@]+@[^\s@]+\.[^\s@]+$/ (a dot with a character on both sides in the domain), written so a long
-// input without a dot cannot make the engine retry the same text again and again.
-export const EMAIL_RE = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]*[^\s@]$/;
 
 const VALID_PERIOD_TYPES: ReadonlySet<string> = new Set<ReportPeriodTypeDto>([
   'WEEKLY',
@@ -47,13 +44,6 @@ export function validatePeriodType(value: unknown): ReportPeriodTypeDto {
     );
   }
   return value as ReportPeriodTypeDto;
-}
-
-export function validateEmailAddress(value: unknown): string {
-  if (typeof value !== 'string' || !EMAIL_RE.test(value.trim())) {
-    throw new BadRequestException('A valid recipient email address is required.');
-  }
-  return value.trim();
 }
 
 export function validateNonEmptyString(value: unknown, fieldName: string): string {
@@ -204,19 +194,6 @@ export function nextVersionString(existingVersions: string[]): string {
     }
   }
   return `${maxMajor + 1}.0`;
-}
-
-/**
- * PRD FR-RPT-05 & design.md §8.6 PDF filename convention:
- * `<userId>_<periodType>_<start>_<end>.pdf`
- */
-export function buildReportPdfFilePath(
-  userId: string,
-  periodType: ReportPeriodTypeDto,
-  periodStart: string,
-  periodEnd: string,
-): string {
-  return `reports/${userId}_${periodType.toLowerCase()}_${periodStart}_${periodEnd}.pdf`;
 }
 
 export function sectionsEqual(a: ReportSectionData[], b: ReportSectionData[]): boolean {

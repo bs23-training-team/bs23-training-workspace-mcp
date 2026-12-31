@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Owner | E11 (DevOps, architecture owner) |
+| Owner | Brain Station 23 (L&D); see [project-history.md](project-history.md) for the team that built it |
 | Last updated | 2026-11-23 |
 | Replaces | ADR 0001 (monorepo structure), ADR 0002 (module layering), ADR 0003 (login IDs as primary keys) |
 | Status | §2–§9 implemented. ADR 0001's parts were presented at the kickoff (2026-11-06); ADR 0002 and 0003 were accepted (2026-11-20 and 2026-11-19). |
@@ -13,28 +13,29 @@ Folder-by-folder layout: [repo-structure.md](repo-structure.md). Machine setup: 
 Day-to-day team rules: [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 The PRD and SRS are no longer stored in this repository (removed 2026-11-23). References below such
-as "SRS" or user-story IDs (US13, COURSE-02) point to those documents; ask E11 for the current version.
+as "SRS" or user-story IDs (US13, COURSE-02) point to those documents; ask a maintainer for the current version.
 
 ## Decisions at a glance
 
 | # | Decision | Section |
 |---|---|---|
 | 1 | One monorepo with pnpm workspaces + Turborepo | §2 |
-| 2 | Each of E01–E10 owns one module end to end; modules talk only through exported services or outbox events | §3 |
+| 2 | Each module is one folder with its own API, web and schema parts; modules talk only through exported services | §3 |
 | 3 | Inside a module: thin controller → service with the rules → Prisma; web has no business rules | §3 |
 | 4 | Login IDs (`PM002`, `BS23001`) are primary keys and never change or get reused | §4 |
 | 5 | One `schema.prisma`, one migration history, at most one new migration per PR, no cascade deletes | §5 |
 | 6 | Seeds only in local / test / staging, never production | §5 |
 | 7 | Separate environments with separate credentials; secrets never in the repo | §6 |
-| 8 | Short task branches off `develop`, squash merge, E11 is the only reviewer, 3 required CI checks | §7 |
+| 8 | Short task branches off `develop`, squash merge, a maintainer reviews every PR, CI checks must be green | §7 |
 | 9 | Exact version pinning (Node 26, pnpm 12.16.1, Prisma 7.10.1) | §9 |
 
 ---
 
 ## 1. Context
 
-The BS23 Training Workspace is built by 11 people: 10 full-stack developers (E01–E10), each owning
-one module end to end (UI, API, schema section, tests), and one DevOps engineer (E11).
+The BS23 Training Workspace was built by an 11-member team ([project-history.md](project-history.md)): ten
+full-stack developers who each built one module end to end (UI, API, schema section, tests), and one DevOps
+engineer. From the handover it is maintained by Brain Station 23 (L&D).
 
 Constraints from the SRS that these decisions respect:
 
@@ -44,7 +45,16 @@ Constraints from the SRS that these decisions respect:
 - **One schema:** one canonical Prisma schema and one migration history under the NestJS app.
 - **Workers:** AI, ERP/Teams sync, PDF and mail run as durable jobs with status, timeout, retry and
   stale-result checks. In-memory events alone are not enough.
-- **Outbox:** domain state and its outbox event are committed together; consumers deduplicate.
+- **No outbox:** there is no `OutboxEvent` table and no outbox module. It was removed because
+  no code ever read its rows. A change and its bell notice are committed together in one transaction
+  (`recordAccountNotice` in identity, `NotificationsService` for the others). If a consumer is needed
+  later, add the table and the reader together.
+- **Scheduled jobs:** the API itself runs four jobs with `@nestjs/schedule` (`ScheduledJobsService`):
+  the assessment sweep every 10 minutes, the archive of departed users at 00:05, the nightly
+  streak and badge check at 00:10 and the cleanup of the expired sign-in rate-limit counters at 00:20
+  (Asia/Dhaka). `SCHEDULED_JOBS=off` stops all four, and the cron texts are set in
+  `ASSESSMENT_SWEEP_CRON`, `ARCHIVE_DEPARTED_CRON`, `NIGHTLY_GROWTH_CRON` and `RATE_LIMIT_CLEANUP_CRON`.
+  There are no separate worker processes or CLI scripts for them, and the ERP sync is not scheduled.
 - **Environments:** dev / test / staging / production are isolated with separate credentials; no
   production resets or seeds; tests run on real PostgreSQL, not SQLite.
 - **Neon + Prisma:** pinned versions and lockfiles; pooled connection at runtime, direct connection
@@ -80,47 +90,48 @@ decisions below exist to reduce that friction.
 Turborepo runs `db:generate` (Prisma client) before every `build`, `typecheck`, `lint`, `test` and
 `dev` task (`turbo.json`).
 
-### 2.3 Background jobs (planned)
+### 2.3 Background jobs (the worker and Redis plan below was not built)
 
-| Option | Verdict |
+> **Not built.** The plan below (Redis + BullMQ and a second entrypoint `worker.ts`) was replaced by [ADR-0008](adr/0008-background-jobs-inside-the-api.md): the jobs run inside the API with `@nestjs/schedule`, there is no `worker.ts`, and no code uses Redis. The Redis container was removed from the local Docker Compose on 2026-12-31 (a maintainers' decision). The text of this section is kept as the history of the decision.
+
+| Option | Verdict at the time |
 |---|---|
-| **Redis + BullMQ** (`@nestjs/bullmq`): retries, backoff, timeouts, delayed jobs, job status | **Chosen** |
+| **Redis + BullMQ** (`@nestjs/bullmq`): retries, backoff, timeouts, delayed jobs, job status | Chosen then; not built |
 | pg-boss (Postgres queue): no extra service, but constant polling may keep Neon compute awake | Fallback |
 | In-memory events / `setTimeout` | Ruled out by the SRS |
 
-Workers run as a **second entrypoint inside `apps/api`** (`main.ts` = HTTP, `worker.ts` = job
+The plan was that workers run as a **second entrypoint inside `apps/api`** (`main.ts` = HTTP, `worker.ts` = job
 processors): same code and image, deployed as a separate process. A separate `apps/worker` app was
 rejected because it would duplicate modules, the Prisma client and config.
 
-> To verify before Phase 3: hosted Redis free tiers (e.g. Upstash) may limit requests, and BullMQ
-> polls Redis often. If the limits are too low, re-evaluate pg-boss or a small self-hosted Redis.
+> Moot: no Redis is used, so the question of hosted Redis limits no longer arises.
 
 ---
 
 ## 3. Modules: ownership and layering
 
-### 3.1 Ownership
+### 3.1 The modules
 
-| Owner | API module (`apps/api/src/modules/`) | Web feature (`apps/web/src/features/`) | Section in `schema.prisma` |
-|---|---|---|---|
-| E01 | `identity`, `notifications`, `outbox`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` | `E01: identity` |
-| E02 | `directory` (trainees, teams, RND feedback) | `directory` | `E02: directory` |
-| E03 | `assessment` (expertise, attempts, evaluation, AI adapter) | `assessment` | `E03: assessment` |
-| E04 (Hridrita for `course` and `course-roadmap`) | `catalog` (courses, assignments, requests), `course` (courses, modules, lessons, assigning a course to a user, AI course generation) | `catalog`, `course-roadmap` | `E04: catalog` (the `Course*` tables) |
-| E05 | `learning` (roadmap, topic state, progress) | `learning` | `E05: learning` |
-| E06 | `sprint` (tasks, sheets, DS meetings) | `sprint` | `E06: sprint` |
-| E07 | `attendance` (ERP/Teams adapters, sync, leave) | `attendance` | `E07: attendance` |
-| E08 | `reports` (versions, PDF, mail) | `reports` | `E08: reports` |
-| E09 | `growth-core` (XP ledger, rules, levels, streaks, badges) | `gamification-core` | `E09: growth-core` |
-| E10 | `engagement` (quests, leaderboard, kudos) | `engagement` + `packages/ui` | `E10: engagement` |
-| E11 | `src/health`, `src/config`, `src/prisma`, `policy` (company policy page) | `policy` | `base.prisma`, migrations, seed, `E11: policy` |
-| E11 (Isfak) | `ai-assessment` (Progress Check: a PM assigns, the user takes it with a timer and proctoring, the PM reads the report) | `ai-assessment` | `E12: ai-assessment` |
-| E11 | Root config, `infra/`, `.github/`, `scripts/`, Dockerfiles, `turbo.json`, `docs/` | | |
+| API module (`apps/api/src/modules/`) | Web feature (`apps/web/src/features/`) | Section in `schema.prisma` |
+|---|---|---|
+| `identity`, `notifications`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` | `identity` |
+| `directory` (trainees, teams, RND feedback) | `directory` | `directory` |
+| `assessment` (expertise, attempts, evaluation, AI adapter) | `assessment` | `assessment` |
+| `course` (courses, modules, lessons, assigning a course to a user, AI course generation) | `course-roadmap` | `catalog` (the `Course*` tables) |
+| `learning` (roadmap, topic state, progress) | `learning` | `learning` |
+| `sprint` (tasks, sheets, DS meetings) | `sprint` | `sprint` |
+| `attendance` (ERP/Teams adapters, sync, leave) | `attendance` | `attendance` |
+| `reports` (versions, PDF, mail) | `reports` | `reports` |
+| `growth-core` (XP ledger, rules, levels, streaks, badges) | `gamification-core` | `growth-core` |
+| `engagement` (quests, leaderboard, kudos) | `engagement` | `engagement` |
+| `src/health`, `src/config`, `src/prisma`, `policy` (company policy page) | `policy` | `base.prisma`, migrations, seed, `policy` |
+| `ai-assessment` (Progress Check: a PM assigns, the user takes it with a timer and proctoring, the PM reads the report) | `ai-assessment` | `ai-assessment` |
+| Root config, `infra/`, `.github/`, `scripts/`, Dockerfiles, `turbo.json`, `docs/` | | |
 
 Every feature module already has an empty `<m>.module.ts`, registered in `src/app.module.ts`, and an
 empty `packages/contracts/src/<m>/index.ts`, re-exported from `src/index.ts`. Owners add their code
 to those files and never edit `app.module.ts` or the contracts `index.ts`. Renaming a module folder is
-a small PR reviewed by its owner and E11.
+a small PR reviewed by a maintainer.
 
 ### 3.2 Layering (MVC on NestJS + Next.js)
 
@@ -150,18 +161,21 @@ web view ──HTTP──▶ controller ──▶ service ──▶ repository /
    repositories, never in controllers, never in `apps/web`.
 4. **The web has no business rules.** `apps/web` shows data and sends user actions to the API.
 5. **Modules talk through exports.** To use another module, import its NestJS module and call its
-   exported service, or emit an outbox event. Reading another module's tables is allowed; writing to
+   exported service. Reading another module's tables is allowed; writing to
    them is not (for example, only growth-core writes XP and awards; engagement asks growth-core).
+   A module may export a plain function that takes a transaction client, so a write can share a
+   caller's transaction; the owner module keeps the code and its tests (for example
+   `directory/user-archive-write.ts`, which the user upload calls; see ADR-0018).
 6. **Shared shapes go to `packages/contracts`.** A type both web and API need lives in
    `packages/contracts/src/<m>/`.
-7. **Identity comes only from `req.user`.** The auth guard (E01) sets `req.user`; a module reads who
+7. **Identity comes only from `req.user`.** The auth guard (identity) sets `req.user`; a module reads who
    the caller is and which workspace they belong to from it and from nothing else. No `req.user`
    means `401`. Never read identity from headers, query, or body (for example `x-actor-pm-id`,
    `x-workspace-id`): anyone can send those. Tests build `req.user` directly (unit tests) or use
-   the test auth helper once E01 provides it. Until login exists, web pages use mock data and send
+   the test auth helper once identity provides it. Until login exists, web pages use mock data and send
    no identity headers.
 
-   **Shape of `req.user`** (set by E01's `JwtAuthGuard`, read-only):
+   **Shape of `req.user`** (set by the identity module's `JwtAuthGuard`, read-only):
 
    | Field | Meaning |
    |---|---|
@@ -183,8 +197,11 @@ apps/api/src/modules/<m>/
 ├── <m>.controller.ts
 ├── <m>.service.ts
 ├── <m>.repository.ts      # optional: only when queries get long or reused
-├── <m>.service.spec.ts    # unit tests next to the service; mock PrismaService and other modules' services
 └── dto/                   # request classes; shared response types go to contracts
+
+apps/api/test/unit/modules/<m>/<m>.service.spec.ts   # unit tests: the same path as the file under src/; mock PrismaService and other modules' services
+apps/api/test/e2e/modules/<m>/                       # tests that need the database
+apps/api/test/support/modules/<m>/                   # fakes, fixtures and helpers of this module's tests
 
 apps/web/src/features/<f>/
 ├── components/            # UI
@@ -198,7 +215,7 @@ controller, service with the check, a spec for each). Copy its shape when starti
 
 ### 3.5 Enforcement
 
-- Code review by E11 checks the rules above on every PR.
+- Code review by a maintainer checks the rules above on every PR.
 - Planned: an oxlint rule so `*.controller.ts` cannot import `PrismaService`, and an import check that
   `apps/web` never imports from `apps/api`. Until then the rules rely on review.
 
@@ -229,11 +246,11 @@ That is only safe if the application keeps these rules:
 5. **One email belongs to one person.** The same email cannot be in both `Pm` and `User` (triggers
    `trg_pm_email` and `trg_user_email` in the `init` migration).
 
-| Owner | Action |
+| Who | Action |
 |---|---|
-| E01 (identity) | PMs sign in by work email and users by `userId`. Account creation validates the ID and returns `409` for duplicates across both tables, including archived accounts. |
-| E02 (directory) | The creating PM enters an available `BS` + four-digit ID in Add PM or Add User. User edits keep the original `userId`. |
-| E11 (reviewer) | Rejects any PR that updates `pmId` / `userId` or adds an ID-change path. |
+| identity | PMs sign in by work email and users by `userId`. Account creation validates the ID and returns `409` for duplicates across both tables, including archived accounts. |
+| directory | The creating PM enters an available `BS` + four-digit ID in Add PM or Add User. User edits keep the original `userId`. |
+| The reviewer | Rejects any PR that updates `pmId` / `userId` or adds an ID-change path. |
 
 Cost: if an ID ever had to change, it would be a migration touching 30+ tables. The database cannot
 stop ID reuse (rule 2); only code review can.
@@ -258,6 +275,8 @@ stop ID reuse (rule 2); only code review can.
   - Model names are PascalCase, column names camelCase.
   - Every model has `id`, `workspaceId` (relation to `Workspace`), `createdAt` and `updatedAt`.
     Models with a login ID as primary key (`Pm`, `User`) are the exception for `id` (see 4.1).
+    `AuthRateLimitBucket` (the sign-in rate-limit counters) is the one exception for `workspaceId` and `createdAt`: a request is
+    counted before anybody has signed in, so there is no workspace, and its primary key is the hash of the counter key.
   - A column called `userId` always points to `User.userId`. A column called `pmId` or ending in
     `ById` always points to `Pm.pmId`.
   - A table used by both PMs and users (`Credential`, `AuthToken`, `Session`, `Notification`,
@@ -265,21 +284,27 @@ stop ID reuse (rule 2); only code review can.
     column, both optional, and a `// DB:` CHECK that exactly one of them is set.
   - `generator` and `datasource` live only in `base.prisma`.
 
-### 4.3 Who sees and who changes users (decision of 2026-11-24, confirmed by the team lead)
+### 4.3 Who sees and who changes users (decision of 2026-11-24; the writing rule changed on 2026-12-10)
 
 - **`Pm` and `User` stay two tables in v1.** There is no shared `Account` table. A person who is both
   does not exist in v1; the email rule in 4.1 (one email in only one of the two tables) stays.
-- **Reading: every PM sees every user of the workspace** (lists, search, export, profile, XP,
-  streaks, badges, kudos, review queue). Archived users are included where the page is about
-  history (Archive, search). A user sees only their own data (and what the product shows to peers).
-- **Writing: only the managing PM** (`User.pmId`) changes a user: Edit user, feedback, XP decisions
-  and adjustments, streak freezes, badge awards and revokes, moving a user back from the Archive. Feedback is private to the managing PM (read and write).
-  Another PM gets `403` with code `FORBIDDEN_SCOPE`. Lists tell the UI which rows the caller manages
-  (for example `managedByYou`), so the UI can hide the buttons.
-- **Where the read rule lives:** directory (E02) in its own services; growth-core (E10) in
-  `visibility/pm-visible-users.ts` (`pmVisibleUsers`). If the rule changes, change those places only,
-  never a controller.
-- **Always:** every query still filters on `req.user.workspaceId` (rule 7 in 3.3).
+- **Every PM of a workspace views AND manages every user and every team of that workspace.** There is no
+  "managing PM". Reading (lists, search, export, profile, XP, streaks, badges, kudos, review queue,
+  reports, assessments, sprint, attendance, learning) and writing (Edit user, feedback, XP decisions and
+  adjustments, streak freezes, badge awards and revokes, quest verification, Skill Assessment, Progress
+  Checks, leave, manual attendance, grading, moving a user back from the Archive) are the same for every PM
+  of the workspace. Archived users are visible to every PM. Feedback is private to PMs: a user never reads it.
+- **`User.pmId` only records the PM who created the user.** It is not an access rule. A column or response
+  field that used to say "managed by you" stays for the contract: `managedByYou` is always `true`.
+- **A user sees only their own data** (and what the product shows to peers). The leaderboard is one board
+  per workspace.
+- **Notices for PMs go to every PM of the workspace**, one row each (`NotificationsService.notifyAllPms`),
+  so each PM's notification preferences still apply. The `Pm` table has no active/inactive marker, so every
+  PM of the workspace is told.
+- **Where the rule lives:** each service filters on the workspace only; growth-core keeps the user filters in
+  `visibility/pm-visible-users.ts` (`pmVisibleUsers`: active users, `pmReadableUsers`: all users of the workspace).
+- **Always:** every query still filters on `req.user.workspaceId` (rule 3.3 #7). A PM of another workspace gets
+  `404` (or `403` with code `FORBIDDEN_SCOPE` for a team) and nothing changes.
 
 ---
 
@@ -288,12 +313,12 @@ stop ID reuse (rule 2); only code review can.
 ### 5.1 One schema
 
 All models are in **one file**, `apps/api/prisma/schema/schema.prisma`, with one commented section per
-module. `base.prisma` (generator + datasource) is separate and owned by E11. Prisma 7.10.1 reads every
+module. `base.prisma` (generator + datasource) is separate and owned by the maintainers. Prisma 7.10.1 reads every
 `.prisma` file in the folder set in `prisma.config.ts`, so no other `.prisma` file may be added.
 Owners edit only their own section. Step-by-step guide: `apps/api/prisma/schema/README.md`.
 
-History: module owners drafted their models in separate files on a shared `schema/v1` branch; E11
-combined them into one file and created the `init` migration (PR #12, 2026-11-19). The `schema/v1`
+History: module owners drafted their models in separate files on a shared `schema/v1` branch; the DevOps
+engineer combined them into one file and created the `init` migration (PR #12, 2026-11-19). The `schema/v1`
 branch is retired.
 
 ### 5.2 Migration rules
@@ -305,7 +330,7 @@ branch is retired.
    migration folder, generate it again, re-test.
 4. **No cascade deletes.** `ON DELETE CASCADE` would delete historical evidence (SRS).
 5. **No destructive change without a plan.** Dropping or renaming a column goes expand → copy data →
-   contract, across separate releases, agreed with E11 first.
+   contract, across separate releases, agreed with a maintainer first.
 6. **Production migrations run only through the deploy pipeline** (`prisma migrate deploy`), never
    from a laptop.
 
@@ -329,33 +354,32 @@ The upgrade test (from the previous release's database) is added once the first 
 
 Locally both point to the same Docker database on port 5433.
 
-The shared Neon development database and how migrations reach it (only through the `Migrate Neon dev`
-workflow, after a merge and an approval by E11) are described in [neon-dev-database.md](neon-dev-database.md).
+In the MCP pilot, migrations against any shared database are run by hand; there is no migration workflow.
 
 ### 5.4 Seeds
 
 - `apps/api/prisma/seed/seed.ts` (`pnpm db:seed`) creates the demo workspace `bs23`, PMs `PM001` and
-  `PM002`, users `BS23001`–`BS23004` (one per resource type), a team, skills, an `XpRule` and two levels.
+  `PM002`, users `BS23001`–`BS23005` (one per resource type, plus a second Central R&D user with no departure date), a team, skills, an `XpRule` and two levels.
   All demo passwords are `Password123!` on a local database. On any database that is not on this
   machine the seed refuses to run unless `SEED_PASSWORD` is set to a strong value (the default is
   public because this repository is public).
 - Seeds run in **local, test and staging only**. The script refuses to run when
   `NODE_ENV=production`. Production gets no seeds and no resets.
 - Running the seed twice is safe; it does not create duplicates.
-- The seed file is owned by E11. Module owners create extra test data inside their own tests.
+- Changes to the seed file are reviewed by a maintainer. Each module creates extra test data inside its own tests.
 - Courses are not seeded yet: the real 50-course catalog is still an open decision.
 
 ---
 
 ## 6. Environments, secrets and configuration
 
-| Environment | Database | Redis | Deployed from | Purpose |
-|---|---|---|---|---|
-| **local** | Postgres 18 in Docker Compose (host port **5433**) | Redis 8 in Docker Compose (6379) | developer machine | daily development |
-| **ci/test** | Postgres 18 service container, fresh per run | added with the first Redis feature | GitHub Actions | automated checks on real PostgreSQL |
-| **shared dev** | Neon `development` branch | none | `Migrate Neon dev` workflow after a merge to `develop`, approved by E11 | team integration (see [neon-dev-database.md](neon-dev-database.md)) |
-| **staging** | Neon (separate project or branch) | hosted Redis (TBD) | auto-deploy on merge to `develop` (planned) | integration, smoke tests, restore drills |
-| **production** | Neon (separate, protected) | hosted Redis (TBD) | `develop` → `main` with manual approval (planned) | real users |
+| Environment | Database | Deployed from | Purpose |
+|---|---|---|---|
+| **local** | Postgres 18 in Docker Compose (host port **5433**) | developer machine | daily development |
+| **ci/test** | Postgres 18 service container, fresh per run | GitHub Actions | automated checks on real PostgreSQL |
+| **shared dev** | Neon `development` branch | manual migration by hand (pilot; no workflow) | team integration |
+| **staging** | Neon (separate project or branch) | auto-deploy on merge to `develop` (planned) | integration, smoke tests, restore drills |
+| **production** | Neon (separate, protected) | `develop` → `main` with manual approval (planned) | real users |
 
 - Local Postgres uses the same major version as Neon's default (18), so behavior matches.
 - Local Postgres is on host port **5433**, not 5432, so it never collides with a Postgres already
@@ -379,21 +403,38 @@ Secrets:
 
 ### 6.1 Before the first staging deploy
 
-Checklist (every item must be done or consciously decided; some items need E01's auth on `develop`):
+Checklist (every item must be done or consciously decided; some items need the identity module's auth on `develop`):
 
 1. **Seed:** a strong `SEED_PASSWORD` (the seed enforces this on non-local databases).
 2. **Dev tokens:** `IDENTITY_EXPOSE_DEV_TOKENS` is unset or `false`. It returns the password-reset
    token in API responses, and it is ignored only when `NODE_ENV=production`.
 3. **JWT secrets:** `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are two different random values of at
    least 32 characters, kept in the host's secret store, never in the repository.
-4. **Mail:** `MAIL_PROVIDER=console` is refused in production; a real provider (and sender address)
-   must be chosen before any email can be delivered.
-5. **Tokens in the browser:** the web app keeps tokens in `httpOnly`, `Secure`, `SameSite` cookies,
-   never in `localStorage`. Still to do before staging, including the Next.js proxy: for local
-   development only, the shared client (`apps/web/src/lib/api-client.ts`) uses `localStorage`
-   (E01 decision, 2026-11-26).
-6. **Rate limits:** set `trust proxy` for the chosen host and use a shared store (for example Redis)
-   when more than one API instance runs; the counters are in memory today.
+4. **Mail:** with `NODE_ENV=production` the API does not start while `MAIL_PROVIDER` is unset, and
+   `console` is refused. Set `disabled` (the pilot) or `brevo` (needs the key and a sender address).
+5. **Tokens in the browser (done, 2026-12-13):** no token is readable by page JavaScript.
+   - The browser calls the API through the web app's own `/api` path, a Next.js rewrite
+     (`/api/:path* -> API_ORIGIN/:path*`, `apps/web/next.config.ts`), so page and API are one site.
+     `API_ORIGIN` is a server-side variable of the web host.
+   - `POST /auth/login` and `POST /auth/refresh` set two cookies when the request carries
+     `X-Requested-With: bs23-web` (the web app adds it): `bs23_at` (access token, `Path=/`,
+     `Max-Age` 15 minutes) and `bs23_rt` (refresh token, `Path=/api/auth/refresh`, `Max-Age` the
+     session's remaining life). Both are `HttpOnly`, `SameSite=Lax` and `Secure` (unless
+     `NODE_ENV` is not production and `AUTH_COOKIE_SECURE` is not `true`). The response body of a
+     browser sign-in has no tokens. A caller without the header (a script, a test) still gets the
+     tokens in the body and no cookie.
+   - `JwtAuthGuard` takes the access token from `Authorization: Bearer` first, else from the
+     cookie. The MCP endpoint reads Bearer only.
+   - **CSRF:** a request signed in by a cookie that changes data (anything but GET, HEAD,
+     OPTIONS) must carry `X-Requested-With: bs23-web`, else 403. Bearer requests are exempt. The
+     refresh route has the same rule when the token comes from the cookie.
+   - `POST /auth/logout` clears both cookies and ends the session. A refused refresh clears them too.
+     (`POST /auth/password/change` keeps the current session, as before, and ends the others.)
+   - `localStorage` holds no token any more; the client deletes the old `bs23-api-tokens` value on load.
+   - The web adds a `Content-Security-Policy` (no `unsafe-eval` in production), `Strict-Transport-Security`
+     (production only) and `Permissions-Policy`.
+6. **Rate limits:** set `TRUST_PROXY` (the number of proxies in front of the API; unset ignores `X-Forwarded-For`) for the chosen host and check the `ip=` in the login log lines after deploy.
+   The sign-in counters are in the database (table `AuthRateLimitBucket`, one atomic statement per hit), so they survive a restart and are shared by every API instance: no Redis is needed for them (decided).
 7. **Mock data:** the reports web feature uses mock data only when an explicit flag is set, never by
    default.
 
@@ -404,12 +445,12 @@ Checklist (every item must be done or consciously decided; some items need E01's
 ### 7.1 Branches and PRs
 
 - **Two long-lived branches:** `develop` (integration, default branch) and `main` (production,
-  merged from `develop` at release time by E11).
-- **Short-lived task branches** (1–3 days) off `develop`, named `<type>/e<NN>-<task>`, e.g.
-  `feat/e04-course-request-api`. Types: `feat`, `fix`, `chore`, `docs`, `test`, `refactor`.
-- **Rehearsal branches** `rehearsal/e<NN>-<task>` are local only and never pushed. Owners try work
-  there first (with an AI agent, the seed data and tests), then copy only their own files to a fresh
-  task branch for the PR. The step-by-step flow is in the team beginner guide shared by E11.
+  merged from `develop` at release time by a maintainer).
+- **Short-lived task branches** (1–3 days) off `develop`, named `<type>/<short-task>`, e.g.
+  `feat/course-request-api`. Types: `feat`, `fix`, `chore`, `docs`, `test`, `refactor`.
+- **Rehearsal branches** `rehearsal/<short-task>` are local only and never pushed. Developers try work
+  there first (with an AI agent, the seed data and tests), then copy only the files of the task to a fresh
+  task branch for the PR. The step-by-step flow was in a team beginner guide that is not in this repository.
 - **PR title** follows Conventional Commits: `type(scope): description` (lowercase type, optional
   lowercase scope). It becomes the squash commit message.
 - **Squash merge** only. Remote branches are deleted automatically after merge; locally use
@@ -418,9 +459,10 @@ Checklist (every item must be done or consciously decided; some items need E01's
 
 ### 7.2 Review and merge
 
-- **E11 is the only reviewer** for every PR (decided 2026-11-16). `.github/CODEOWNERS` has active rules
-  for E11 only; module owners are kept there as a commented ownership map.
-- The PR author merges after E11's approval and green required checks.
+- **A maintainer reviews every PR.** During the pilot there was a single reviewer (decided 2026-11-16, see
+  [project-history.md](project-history.md)). The `.github/CODEOWNERS` file was removed at the handover: code owners are
+  to be set again in the new organisation once its team exists.
+- The PR author merges after the approval and green required checks.
 - Ruleset `protect-main-develop` on `main` and `develop`: PR required, 1 approval, required checks,
   no force push, no deletion. Admins can bypass; a bypass skips both approval and CI, so an admin
   merges only after checking that every job in the Actions tab is green.
@@ -449,18 +491,18 @@ Checklist (every item must be done or consciously decided; some items need E01's
 | 8 | Staging migrations / smoke | Deploy to staging → `migrate deploy` → health + smoke | Planned (Phase 3) |
 | 9 | Controlled release + recovery checks | Manual-approval production deploy; rollback + restore drill | Planned (Phase 4–6) |
 
-Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQube Cloud analysis.
+Recommended extras (not in the SRS): secret scanning and dependency audit. Both run in CI now (the `Secret scan` and `Dependency audit` jobs).
 
 ---
 
 ## 8. Local development and Docker
 
 - `pnpm setup:local` (`scripts/setup-local.sh`) does the whole local setup: locked install, creates
-  `apps/api/.env` from the example if missing, starts Postgres + Redis, applies migrations, generates
+  `apps/api/.env` from the example if missing, starts Postgres, applies migrations, generates
   the Prisma client and seeds. It is safe to run again after every `git pull`. Details: [setup.md](setup.md).
-- `infra/docker-compose.yml` runs Postgres 18 and Redis 8 (`pnpm infra:up`, `infra:down`, `infra:logs`).
-- Ports: web 3000, API 4000, Postgres 5433, Redis 6379.
-- Team machines: E11 uses macOS; everyone else uses Windows with Docker Desktop and **Git Bash** (no WSL).
+- `infra/docker-compose.yml` runs Postgres 18 (`pnpm infra:up`, `infra:down`, `infra:logs`). There is no Redis.
+- Ports: web 3000, API 4000, Postgres 5433.
+- Team machines during the pilot: macOS for DevOps, Windows with Docker Desktop and **Git Bash** (no WSL) for the others.
 - Planned (Phase 3): multi-stage Dockerfiles using `turbo prune`. `apps/api` builds one image that runs
   as `api` (`node dist/main.js`) or `worker` (`node dist/worker.js`), as a non-root user with health checks.
 
@@ -474,29 +516,36 @@ Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQub
 | pnpm | `"packageManager": "pnpm@12.16.1"` in the root `package.json` |
 | Dependencies | Exact versions + committed `pnpm-lock.yaml`; install only with pnpm |
 | Prisma | **7.10.1** exact (`prisma`, `@prisma/client`, `@prisma/adapter-pg`). Never added without a version (npm's `latest` pointed to an 8.0 release candidate on 2026-11-06). |
-| Next.js / NestJS / Postgres | Next.js 16, NestJS 12, Postgres 18. Upgrades go in their own PR, coordinated with E11. |
+| Next.js / NestJS / Postgres | Next.js 16, NestJS 12, Postgres 18. Upgrades go in their own PR, coordinated with a maintainer. |
 
 ---
 
-## 10. Observability (later phases)
+## 10. Observability
 
 - `GET /health/live` (process up) and `GET /health/ready` (database reachable, HTTP 503 if not).
-  Implemented; the Redis check is added with the first Redis feature.
-- Planned: structured JSON logs with request IDs and scrubbed private fields; job monitoring (queue depth,
-  failed jobs, retries, ERP/Teams sync freshness, mail status); error tracking and uptime alerts
-  (tools chosen in Phase 5).
+  Implemented. (A Redis check was planned for the first Redis feature; no Redis is used.)
+- **Error reports.** Implemented: the API reports its unexpected errors (no HTTP status, or 5xx) to Sentry. It is
+  on only when `SENTRY_DSN` is set, and every event is rebuilt from an allow-list of fields (route pattern instead of
+  the real address, first line of the message masked, no body, cookies, headers, query string or user). The
+  decision, the package choice (`@sentry/node` 10.60.0 with the API's own global exception filter) and what it
+  does not cover (process crashes and failed background jobs) are in [ADR-0019](adr/0019-error-reports-with-sentry.md);
+  how to turn it on and what is sent are in [apps/api/README.md](../apps/api/README.md) ("Error reports (Sentry)").
+  The code is `apps/api/src/observability/`.
+- Planned (later phases): structured JSON logs with request IDs and scrubbed private fields; job monitoring
+  (queue depth, failed jobs, retries, ERP/Teams sync freshness, mail status); alerts on the error reports and
+  uptime alerts (tools chosen in Phase 5).
 
 ---
 
 ## 11. Open questions
 
 1. Hosting for staging / production (Phase 3, after checking free-tier terms).
-2. Hosted Redis provider and its limits (Phase 3).
+2. ~~Hosted Redis provider and its limits (Phase 3).~~ Closed on 2026-12-31: Redis is not used (ADR-0008).
 3. Isolated code runner for AI-01 (code execution with resource and network limits).
 4. File storage for PDFs and profile photos.
 5. Retention, recovery (RPO/RTO) and load targets.
-6. Whether Cache Components (Next.js default) stays on (E01 to confirm).
-7. Where invitations are stored (E01; no table yet) and the E01 SRS mismatch.
+6. Whether Cache Components (Next.js default) stays on (to confirm).
+7. Where invitations are stored (identity; no table yet) and the identity SRS mismatch.
 8. Content of the 50-course seed catalog.
 9. Running the DB-backed e2e tests in CI (Postgres is already available there).
 10. The lint rule from §3.5.
@@ -518,7 +567,16 @@ Recommended extras (not in the SRS): secret scanning, dependency audit, SonarQub
 | 2026-11-24 | Web connection started: step 0 renamed each web module's `api.ts` to `mock-api.ts` (PR #41); API now allows the web origin with CORS (`WEB_ORIGIN`, PR #49); guide `docs/web-api-integration.md` added. The unused `// DB:` marker for TECHNICAL badges removed from `schema.prisma`. |
 | 2026-11-24 | Decisions recorded in 4.3: every PM reads every user, only the managing PM changes a user; `Pm` and `User` stay two tables in v1. |
 | 2026-11-25 | The login role of a user is `USER` (was `TRAINEE`): `req.user.role` is `'PM'` or `'USER'`. `TRAINEE` stays only as a resource type. |
-| 2026-11-25 | Shared Neon development database: `Migrate Neon dev` workflow applies merged migrations after E11 approves the `neon-dev` environment; guide `docs/neon-dev-database.md`. |
+| 2026-11-25 | Shared Neon development database workflow (later removed in the MCP pilot repository; migrations are run by hand there). |
 | 2026-11-26 | Web tokens: for local development the shared client keeps them in `localStorage`; `httpOnly` cookies are still required before staging (6.1). |
+| 2026-12-13 | Dead code removed: the catalog module and screens, OpenRouter, F9 assignments and F10 topic quizzes, the lesson quiz code, every mail path except identity's `MailService` (reports email, the sprint approval mail), and unused dependencies and exports. The tables they used are dropped by a separate migration PR. |
+| 2026-12-19 | Migration `20261219090000_drop_unused_tables` drops `LessonQuiz*` (5 tables), `CourseRequest`, `SectorSnapshot`, `MailDelivery` and `MailAttempt`, and their enums. It drops data on purpose (pilot, demo data only). |
+| 2026-12-13 | Web tokens moved to `HttpOnly` cookies behind a same-site `/api` rewrite, with a CSRF header and CSP/HSTS/Permissions-Policy (6.1 item 5; audit B1). |
 | 2026-11-30 | New module `policy` (E11): a PM uploads a policy PDF, reviews the extracted sections and publishes; every user reads the ACTIVE version. One ACTIVE version per workspace is a partial unique index. The original PDF is kept in the `PolicyFile` table behind a storage interface (S3 / R2 later), which is a first answer to open question 4 for this one case. |
 | 2026-12-05 | Section 3.1 lists the modules added after the first skeletons: `course` and `course-roadmap` (E04, owner Hridrita), `ai-assessment` (E11, owner Isfak) and `policy` (already listed). |
+| 2026-12-10 | 4.3 rewritten: every PM of a workspace views and manages every user and team of that workspace; `User.pmId` only records who created the user (`managedByYou` is always `true`); PM notices go to every PM of the workspace. |
+| 2026-12-13 | The browser mock store (`apps/web/src/lib/mock`, localStorage key `bs23-workspace-db`) was removed. The web shows API data only: the shell, the landing page and the dashboard read the signed-in account from `GET /auth/me`, "Reset demo data", the browser archive sweep and the browser stale-approval alert are gone, and the old localStorage keys are deleted on load. |
+| 2026-12-26 | Pilot cleanup finished (PR #67). The sprint task owner and category, the sprint notices, the outbox write of the sprint module and the unused code and schema are gone; migration `20261226090000_drop_unused_schema` drops the tables, columns and enum values and deletes the cancelled lesson quiz AI tasks. The API runs the assessment sweep, the archive of departed users and the nightly streak and badge check itself (`@nestjs/schedule`); the `assessment:worker` and the CLI scripts were removed. Completing the last lesson of a module marks it `MASTERED` and awards the module XP at once, and a confirmed course final with the verdict `READY_FOR_INDUSTRY` awards the final XP at once (each once; a PM can reverse it). Kudos XP still waits for a PM. CI also runs `knip`, `knip --production` and the license check. |
+| 2026-12-26 | The 11 partial stories were finished (E11). Four XP rules now work: the daily cap on module XP (over it the event waits for a PM), the streak milestone XP (25 XP at every 5 days of a streak, once), the PM review multiplier (applied when a PM awards XP that waited) and the Monday engagement drop alert (a new "Engagement drop" notice for the PMs). Trainees see the reports a PM published, read only and printable, and a "Report published" notice tells them. The parts that could never show data were removed: the course approval filter and `Course.isApproved`, the dashboard exam counts, the sprint meeting banner (`GET /sprint/meeting`), the report PDF record route and the outbox. Migration `20261226145800_finish_partial_stories` drops the tables `Attempt`, `Response`, `QuestionSet`, `Rubric`, `IntegrityEvent`, `DsMeeting`, `ReportFile` and `OutboxEvent`, the column `Course.isApproved` and the attempt and question set columns that pointed at them, and adds the `STREAK_MILESTONE` XP source. |
+| 2026-12-31 | Final cleanup before the move to a new repository: the team and its history are in [project-history.md](project-history.md), `.github/CODEOWNERS` was removed, and the E-numbers were replaced by module names in the documents and code comments (the ADRs and the dated rows of this table keep them). |
+| 2026-12-31 | Section 10 now describes the error reports to Sentry that PR #79 added and points to [ADR-0019](adr/0019-error-reports-with-sentry.md); the other documents were brought up to date for v2.0.0 (documents only, no code change). |

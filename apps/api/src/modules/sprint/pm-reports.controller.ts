@@ -10,9 +10,9 @@ import type { SprintReportView } from './dto/sprint-response.dto.js';
 /**
  * The PM's sprint report API (SRS 5.4, FR-DS-07).
  *
- * The route runs `SprintHttp()`: E01's `JwtAuthGuard` (checks the token, sets `req.user`),
+ * The route runs `SprintHttp()`: the `JwtAuthGuard` (checks the token, sets `req.user`),
  * then the sprint actor guard (turns `req.user` into the caller, 401 when there is nobody),
- * then E01's `RolesGuard` (403 for a user).
+ * then the `RolesGuard` (403 for a user).
  *
  * The controller is thin: it validates the query, takes the caller off the request and calls
  * the service. It never reads a header and never takes a `pmId` from the client — the PM is
@@ -31,7 +31,7 @@ export class PmReportsController {
    * report is about. Every figure says where it came from, and a missing value is shown as
    * missing (PRD NFR-09).
    *
-   * A team of another PM answers 403 `FORBIDDEN_SCOPE`.
+   * A team of another workspace answers 403 `FORBIDDEN_SCOPE`.
    */
   @Get('reports')
   getReports(
