@@ -5,7 +5,7 @@ website + API + database (with demo data).
 
 **Time needed:** about 30–60 minutes the first time (mostly downloads).
 
-If you get stuck, check [Troubleshooting](#troubleshooting) first, then ask E11 (DevOps) with
+If you get stuck, check [Troubleshooting](#troubleshooting) first, then ask a maintainer (DevOps) with
 a screenshot of the full error.
 
 Product and requirement documents: [docs/prd.md](prd.md), [docs/srs.md](srs.md),
@@ -73,7 +73,7 @@ is not needed.
 `wsl --update` in PowerShell.
 
 > ⚠ These Windows steps have not been tested on a team machine yet. If something here is wrong,
-> tell E11 so this guide can be fixed.
+> tell a maintainer so this guide can be fixed.
 
 ### Linux
 
@@ -230,12 +230,12 @@ cd ~/projects/bs23-training-workspace-mcp
 git checkout develop
 git pull
 pnpm setup:local
-git checkout -b feat/e04-your-task-name
+git checkout -b feat/your-task-name
 pnpm dev
 ```
 
 Rules for branches, commits and PRs: [CONTRIBUTING.md](../CONTRIBUTING.md). The step-by-step task flow
-(rehearsal branch, testing with seed data, push) is in the team beginner guide shared by E11.
+(rehearsal branch, testing with seed data, push) is in the team beginner guide shared by the maintainers.
 
 ### Useful commands
 
@@ -359,7 +359,7 @@ Something else is already using port 5433. Find it with:
 lsof -i :5433
 ```
 (macOS / Linux.)
-Tell E11 what is listed before stopping anything.
+Tell a maintainer what is listed before stopping anything.
 
 **Port 3000 or 4000 already in use when running `pnpm dev`**
 Another app (maybe an old `pnpm dev`) is still running. Close other terminals, or find it with
@@ -376,14 +376,14 @@ The pasted line ended with a `# comment`. Run it again without the `#` part.
 Ignore it. Everyone stays on 12.16.1.
 
 **pnpm warns that commands are "shadowed" or you have two pnpm versions**
-Run `which -a pnpm`. If more than one path is listed, tell E11. The extra one has to be removed.
+Run `which -a pnpm`. If more than one path is listed, tell a maintainer. The extra one has to be removed.
 
 **Hydration warning in the browser mentioning `data-gr-ext-installed` or similar**
 A browser extension (e.g. Grammarly) changed the page. It is not a bug in our code. Use an
 incognito window or disable the extension for localhost.
 
 **Something else**
-Send E11 the command you ran, the **full** error output (as text, not only a photo), and your
+Send a maintainer the command you ran, the **full** error output (as text, not only a photo), and your
 OS.
 
 ## Deploy checklist: variables for the same-site setup

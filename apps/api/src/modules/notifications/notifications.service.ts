@@ -23,7 +23,7 @@ export type PmNotice = NoticeText & { pmId: string };
 export type UserNotice = NoticeText & { userId: string };
 
 /**
- * The one way every module sends a bell notice (E01). The `Notification` table holds the notices of PMs and users: each row
+ * The one way every module sends a bell notice. The `Notification` table holds the notices of PMs and users: each row
  * has `pmId` or `userId`, never both. Call it with the transaction client of the change it reports, so a refused change leaves
  * no notice and a failed notice rolls the change back.
  *
@@ -32,7 +32,7 @@ export type UserNotice = NoticeText & { userId: string };
  * caller's transaction rolls back) instead of saving a notice nobody can read. The sender chooses the title, the message and the
  * link, because only the sender knows the dates, the names and the result.
  *
- * The two methods have the shape of the notification ports of the other modules (E06, E09, E10), so a module can use this
+ * The two methods have the shape of the notification ports of the other modules (sprint, growth-core, engagement), so a module can use this
  * service in place of its no-op port.
  */
 @Injectable()

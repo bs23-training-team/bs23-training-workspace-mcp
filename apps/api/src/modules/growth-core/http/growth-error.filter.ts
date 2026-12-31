@@ -51,7 +51,7 @@ const STATUS: Record<string, number> = {
 /**
  * Turns a GrowthError into `{ error: { code, message } }` with the right status. Any other
  * error is not caught here, so Nest answers 500 without leaking its message. (The shared error
- * format belongs to E01; this keeps the same envelope shape so it can be swapped later.)
+ * format belongs to identity; this keeps the same envelope shape so it can be swapped later.)
  */
 @Catch(GrowthError)
 export class GrowthErrorFilter implements ExceptionFilter {

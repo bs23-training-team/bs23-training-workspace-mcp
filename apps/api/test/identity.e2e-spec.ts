@@ -1,5 +1,5 @@
 /**
- * E01 identity integration tests against a REAL PostgreSQL database with the
+ * identity integration tests against a REAL PostgreSQL database with the
  * approved schema and migration applied.
  *
  * NOT RUN BY DEFAULT. They only run when you point them at a throw-away TEST

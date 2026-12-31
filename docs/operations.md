@@ -1,6 +1,6 @@
 # Operations: database restore
 
-For E11, who runs the hosted pilot. The hosted database (Neon, project `bs23-mcp-pilot`, branch `production`) has held real staff data since December 2026, so a bad migration or a lost database is a real loss. This page is the procedure to prevent that and to prove a restore works. Why the plan is so small: [ADR-0006](adr/0006-hosting-on-free-plans.md) (free plan: 6 hours of history and one snapshot) and [ADR-0007](adr/0007-database-change-rules.md) (one migration per PR, a snapshot before merge).
+For the maintainers, who run the hosted pilot. The hosted database (Neon, project `bs23-mcp-pilot`, branch `production`) has held real staff data since December 2026, so a bad migration or a lost database is a real loss. This page is the procedure to prevent that and to prove a restore works. Why the plan is so small: [ADR-0006](adr/0006-hosting-on-free-plans.md) (free plan: 6 hours of history and one snapshot) and [ADR-0007](adr/0007-database-change-rules.md) (one migration per PR, a snapshot before merge).
 
 **Status of the restore test: not done yet.** The last restore test was never run. Until it is, treat a restore as unproven. The first test is a pending entry criterion in [PRD section 12](prd.md).
 
@@ -43,4 +43,4 @@ The table names are those of the Prisma models in `apps/api/prisma/schema/schema
 
 ## If production data is really lost
 
-Do not use a restore test as a shortcut: never restore over `production` to "see what happens". A real restore is decided by E11 with the Owner. Because the restore has not been tested yet, expect to learn something the first time, and keep the Neon 6-hour history in mind as a second source.
+Do not use a restore test as a shortcut: never restore over `production` to "see what happens". A real restore is decided by the maintainers with the Owner. Because the restore has not been tested yet, expect to learn something the first time, and keep the Neon 6-hour history in mind as a second source.

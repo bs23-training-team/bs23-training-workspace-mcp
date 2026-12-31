@@ -1,6 +1,6 @@
 # Connecting the web UI to your API module
 
-**Audience:** every module owner (E01-E11). **Owner of this guide:** E11.
+**Audience:** everyone who works on a module. **Owner of this guide:** the maintainers.
 **Status:** the current state of the integration, checked against `develop` on 2026-12-13. Every screen reads
 and writes through the API; the browser mock store is gone.
 
@@ -15,13 +15,13 @@ shared client. This guide shows how the web talks to the API and how to add a sc
 
 ```
 apps/web/src/
-  app/**/page.tsx            thin: re-exports a page from features/ (routes are agreed with E01)
+  app/**/page.tsx            thin: re-exports a page from features/ (routes are agreed with the owner of the web shell)
   features/<module>/
     pages/                   the screens of the module
     components/              components used by those screens
     api.ts                   the REAL API client of the module (async, uses lib/api-client.ts)
     index.ts                 what other features may import
-  lib/api-client.ts          the one shared client (E01): tokens, refresh, errors
+  lib/api-client.ts          the one shared client (web shell): tokens, refresh, errors
   lib/types.ts, lib/result.ts  small shared types and the `Result` shape every api.ts returns
   components/ui/             shared building blocks
 ```
@@ -47,7 +47,7 @@ Some features have more than one client file: `directory` has `profile-parts-api
 2. **Identity comes only from `req.user`.** The web never sends `x-actor-*` or `x-workspace-id`.
 3. **Shared types go to `packages/contracts/src/<module>/`** and both sides import them.
 4. **One module per PR, only your own files.** Shared files (`components/ui`, `app/**/layout.tsx`,
-   `next.config.ts`, `package.json` dependencies) go through their owner: E01 shell, E10 ui, E11 tooling.
+   `next.config.ts`, `package.json` dependencies) go through their owner: the web shell owner, the owner of `components/ui` (engagement), and the maintainers for tooling.
 5. **Never commit `.env` files or secrets.** The repo is public. `NEXT_PUBLIC_*` variables are visible
    in the browser.
 6. The hosted pilot holds real staff data (since December 2026). Demo data is only the local seed (`pnpm db:seed`); its accounts and passwords are for local work, never for a deployed site. Never paste real data into a test, a log, a screenshot or a pull request.
@@ -92,7 +92,7 @@ Facts from the code on `develop` (verified by reading it, not by running it):
 - There is **no global route prefix**: routes are `/auth/login`, `/me/growth`, `/leaderboard`, and so on.
 - Errors come back with HTTP status and a JSON `message`.
 
-**One shared client (E01).** To avoid ten different `fetch` wrappers, E01 provides
+**One shared client (web shell).** To avoid ten different `fetch` wrappers, the web shell provides
 `apps/web/src/lib/api-client.ts`:
 
 - `request<T>(path, options)` adds the `Authorization` header, retries once after a refresh on `401`,
@@ -112,9 +112,9 @@ Connect protected routes through this client only. Every connected feature, incl
 
 ## 5. What is connected, and what to connect next
 
-The first connection order was: auth and shell (E01), directory (E02), assessment, catalog and learning
-(E03-E05), sprint and attendance (E06, E07), gamification-core, engagement and notifications (E09, E10),
-dashboards (E01), reports (E08). Most of that work is done: every feature in section 1 has a real `api.ts`.
+The first connection order was: auth and shell, directory, assessment, catalog and learning,
+sprint and attendance, gamification-core, engagement and notifications,
+dashboards, reports. Most of that work is done: every feature in section 1 has a real `api.ts`.
 
 Before you connect a
 screen, check that its API route exists on `develop`. Two things to know first:
@@ -165,7 +165,7 @@ For every new screen of your module:
 - Description: what changed, and **How was it tested?** with real command output and what you clicked.
   A screenshot of the working screen helps.
 - Required checks must be green: `Lint, typecheck, test, migrations, build`, `Migration guard`,
-  `PR title`. E11 reviews. The author squash-merges after approval. No admin bypass on someone else's PR.
+  `PR title`. A maintainer reviews. The author squash-merges after approval. No admin bypass on someone else's PR.
 - Before you ask for review run, from the repo root:
 
 ```
@@ -191,7 +191,7 @@ pnpm --filter web build
 
 | # | Decision | Owner |
 |---|---|---|
-| 1 | ~~`httpOnly` cookies and the Next.js proxy~~ done 2026-12-13 | E01 |
-| 2 | `WEB_ORIGIN` values for staging and production (local default is done) | E11 |
-| 3 | A shared data-fetching helper and loading/error pattern (today each feature may bring its own, for example `course-roadmap/useAsyncData.ts`) | E11 |
-| 4 | Whether to add a web test runner: `apps/web/package.json` has no test script yet | E11 |
+| 1 | ~~`httpOnly` cookies and the Next.js proxy~~ done 2026-12-13 | Web shell |
+| 2 | `WEB_ORIGIN` values for staging and production (local default is done) | Maintainers |
+| 3 | A shared data-fetching helper and loading/error pattern (today each feature may bring its own, for example `course-roadmap/useAsyncData.ts`) | Maintainers |
+| 4 | Whether to add a web test runner: `apps/web/package.json` has no test script yet | Maintainers |

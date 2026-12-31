@@ -41,7 +41,7 @@ const rewardStub = {
  * The point of this suite is the persistence: every write is read back with a SECOND Prisma
  * client, so a row that only exists in the service's memory cannot pass.
  *
- * The catalog rows (course, topic, lesson, assignment) are E04's tables and E05 never writes
+ * The catalog rows (course, topic, lesson, assignment) are the course module's tables and learning never writes
  * them through a service, so this test builds them itself, in its own temporary workspace, and
  * removes them again. The seed does not create any catalog rows.
  *
@@ -50,7 +50,7 @@ const rewardStub = {
 
 describe('learning roadmap (database)', () => {
     const tag = randomUUID().slice(0, 6);
-    const WS = `ws-e05-${tag}`;
+    const WS = `ws-learning-${tag}`;
     const PM = `E05PM${tag}`;
     const LEARNER = `E05U1${tag}`;
     const OTHER_LEARNER = `E05U2${tag}`;
@@ -82,14 +82,14 @@ describe('learning roadmap (database)', () => {
         }).compile();
         service = moduleRef.get(LearningService);
 
-        await prisma.workspace.create({ data: { id: WS, name: 'E05 Test', slug: WS } });
+        await prisma.workspace.create({ data: { id: WS, name: 'Learning Test', slug: WS } });
 
         await prisma.pm.create({
             data: {
                 pmId: PM,
                 workspaceId: WS,
-                email: `${PM.toLowerCase()}@e05.invalid`,
-                name: 'E05 PM',
+                email: `${PM.toLowerCase()}@learning.invalid`,
+                name: 'Learning PM',
                 mustChangePassword: false,
                 emailVerified: true,
             },
@@ -107,18 +107,18 @@ describe('learning roadmap (database)', () => {
         };
 
         await prisma.user.create({
-            data: { ...user, userId: LEARNER, email: `${LEARNER.toLowerCase()}@e05.invalid`, name: 'E05 Learner' },
+            data: { ...user, userId: LEARNER, email: `${LEARNER.toLowerCase()}@learning.invalid`, name: 'Learning Learner' },
         });
         await prisma.user.create({
-            data: { ...user, userId: OTHER_LEARNER, email: `${OTHER_LEARNER.toLowerCase()}@e05.invalid`, name: 'E05 Other' },
+            data: { ...user, userId: OTHER_LEARNER, email: `${OTHER_LEARNER.toLowerCase()}@learning.invalid`, name: 'Learning Other' },
         });
 
         const course = await prisma.course.create({
             data: {
                 workspaceId: WS,
-                title: `E05 Course ${tag}`,
-                slug: `e05-course-${tag}`,
-                description: 'A course for the E05 test.',
+                title: `Learning Course ${tag}`,
+                slug: `learning-course-${tag}`,
+                description: 'A course for the Learning test.',
                 targetSkills: [],
                 approvedById: PM,
                 createdById: PM,
@@ -130,7 +130,7 @@ describe('learning roadmap (database)', () => {
             data: {
                 workspaceId: WS,
                 courseId,
-                title: 'E05 Topic',
+                title: 'Learning Topic',
                 description: 'The first topic.',
                 order: 1,
             },
@@ -141,7 +141,7 @@ describe('learning roadmap (database)', () => {
             data: {
                 workspaceId: WS,
                 moduleId,
-                title: 'E05 Lesson One',
+                title: 'Learning Lesson One',
                 order: 1,
                 filePath: 'lessons/one.md',
                 references: [],
@@ -153,7 +153,7 @@ describe('learning roadmap (database)', () => {
             data: {
                 workspaceId: WS,
                 moduleId,
-                title: 'E05 Lesson Two',
+                title: 'Learning Lesson Two',
                 order: 2,
                 filePath: 'lessons/two.md',
                 references: [],
@@ -166,8 +166,8 @@ describe('learning roadmap (database)', () => {
         const raceCourse = await prisma.course.create({
             data: {
                 workspaceId: WS,
-                title: `E05 Race Course ${tag}`,
-                slug: `e05-race-course-${tag}`,
+                title: `Learning Race Course ${tag}`,
+                slug: `learning-race-course-${tag}`,
                 description: 'A course for the concurrent-write tests.',
                 targetSkills: [],
                 approvedById: PM,
@@ -345,7 +345,7 @@ describe('learning roadmap (database)', () => {
 
         // Reported once, after the first lesson did not and the last one did.
         expect(moduleXpCalls.filter((call) => call.moduleId === moduleId)).toEqual([
-            { workspaceId: WS, userId: LEARNER, moduleId, moduleTitle: 'E05 Topic', mastered: true, occurredAt: expect.any(Date) },
+            { workspaceId: WS, userId: LEARNER, moduleId, moduleTitle: 'Learning Topic', mastered: true, occurredAt: expect.any(Date) },
         ]);
 
         const topic = await service.getTopic(actor(), courseId, moduleId);
@@ -394,7 +394,7 @@ describe('learning roadmap (database)', () => {
                 data: {
                     workspaceId: WS,
                     courseId: raceCourseId,
-                    title: `E05 Race Topic ${raceCounter}`,
+                    title: `Learning Race Topic ${raceCounter}`,
                     description: 'A topic of the concurrent-write tests.',
                     // The lowest order of the course so far, so the first module (always open) is this one.
                     order: -raceCounter,
@@ -405,7 +405,7 @@ describe('learning roadmap (database)', () => {
                 data: {
                     workspaceId: WS,
                     moduleId: topic.id,
-                    title: `E05 Race Lesson ${raceCounter}`,
+                    title: `Learning Race Lesson ${raceCounter}`,
                     order: 1,
                     filePath: `lessons/race-${raceCounter}.md`,
                     references: [],

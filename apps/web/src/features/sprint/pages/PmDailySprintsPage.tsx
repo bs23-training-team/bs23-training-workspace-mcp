@@ -83,7 +83,7 @@ export default function DailySprintsPage() {
   const [actionError, setActionError] = useState("");
   useUnsavedWarning(Object.keys(dirty).length > 0);
 
-  // Every team of the workspace (E02's route). Any PM may work on any team's sheet.
+  // Every team of the workspace (the directory module's route). Any PM may work on any team's sheet.
   const teams = useSprintData(async () => {
     const result = await listWorkspaceTeams();
     if (!result.ok) throw new Error(result.error);

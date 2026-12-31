@@ -1,6 +1,6 @@
 # API module: `policy`
 
-**Owner:** E11 · **Requirements:** FR-POL-01 (Policy page)
+**Requirements:** FR-POL-01 (Policy page)
 
 A PM uploads a policy PDF. The API reads its text into ordered sections and saves a **draft**. The PM
 previews and corrects the draft, then **publishes** it. Every signed-in user reads the published policy.

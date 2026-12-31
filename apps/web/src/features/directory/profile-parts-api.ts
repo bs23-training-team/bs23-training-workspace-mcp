@@ -1,7 +1,7 @@
 "use client";
 
 // Read-only calls behind the Skills, Learning and Sprint parts of one user's profile (PM side). Each route is owned by another
-// module (E03 assessment, E05 learning, E06 sprint); the API decides what a PM may read, this file only asks.
+// module (assessment, learning, sprint); the API decides what a PM may read, this file only asks.
 // Every PM of the workspace may read every user (docs/architecture.md section 4.3).
 
 import type { LearnerRoadmap, SprintBoardView, SprintSummaryView, UserSkillProfile } from "@bs23/contracts";

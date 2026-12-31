@@ -1,5 +1,5 @@
 /**
- * E01 notifications: NotificationsService.notifyPm / notifyUser against a REAL PostgreSQL database (the unit tests use a
+ * notifications: NotificationsService.notifyPm / notifyUser against a REAL PostgreSQL database (the unit tests use a
  * mocked Prisma).
  *
  * NOT RUN BY DEFAULT. Same rules as directory-list.e2e-spec.ts: point it at a throw-away TEST database.

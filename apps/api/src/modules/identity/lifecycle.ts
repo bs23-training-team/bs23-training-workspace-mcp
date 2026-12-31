@@ -6,7 +6,7 @@
  * is before today (organisation time zone, see `orgToday`), ends their
  * sessions and cancels their unused password-reset links. Their records are
  * kept; a PM reactivates a user later by giving a new departure date after
- * today (FR-DIR-07, E02).
+ * today (FR-DIR-07, directory).
  *
  * Plain functions with no Nest dependency, so the scheduler (src/scheduler, through
  * AccountLifecycleService) and the tests can both use them. NOTHING here

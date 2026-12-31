@@ -92,7 +92,7 @@ export class UserEditService {
     }
 
     // One email belongs to one account: a user OR a PM (case does not matter).
-    // TODO(E01): the Pm lookup below reads E01's table until E01 exports a service for it. Read only.
+    // TODO(identity): the Pm lookup below reads the identity module's table until identity exports a service for it. Read only.
     const sameEmail = { email: { equals: email, mode: 'insensitive' as const } };
     const [otherUser, otherPm] = await Promise.all([
       this.prisma.user.findFirst({ where: { ...sameEmail, NOT: { userId } }, select: { userId: true } }),

@@ -1,6 +1,6 @@
 "use client";
 
-// The data-loading hook of the sprint module (E06).
+// The data-loading hook of the sprint module.
 //
 // The API is asynchronous, so every sprint screen shows three states: loading, error (with the
 // API's own message) and data. This hook is the one place that pattern lives.

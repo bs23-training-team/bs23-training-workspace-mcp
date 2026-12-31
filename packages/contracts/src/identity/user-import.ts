@@ -1,4 +1,4 @@
-// Owner: E01. The user upload (an .xlsx or .csv of users), shared by apps/api and apps/web.
+// The user upload (an .xlsx or .csv of users), shared by apps/api and apps/web.
 //
 // Two steps. 1) POST /auth/accounts/imports/preview (multipart, field "file", optional field "userType") reads the file, checks every
 // row and answers with every row, every problem and, with a userType, the active users of that type who are missing from the file;

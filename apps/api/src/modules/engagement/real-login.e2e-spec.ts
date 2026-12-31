@@ -12,15 +12,15 @@ import { parseDay } from '../growth-core/time/org-time.js';
 import { EngagementModule } from './engagement.module.js';
 import { configureApp } from '../../config/configure-app.js';
 
-// The engagement routes with E01's REAL login and guard (nothing replaced): a trainee and a PM log in with a
+// The engagement routes with the identity module's REAL login and guard (nothing replaced): a trainee and a PM log in with a
 // password and the access token they get is what lets them call our routes. This is the check that engagement
-// understands the req.user that E01's JwtAuthGuard really sets ({ sub, sid, workspaceId, role }).
+// understands the req.user that the JwtAuthGuard really sets ({ sub, sid, workspaceId, role }).
 // Needs the local test database. Run: TEST_DATABASE_URL=... E2E_CONFIRM_TEST_DB=yes pnpm --filter api test:e2e
 // Own temporary workspace with its own PMs, trainees, credentials and sessions, removed afterwards.
 
-ensureTestJwtSecrets(); // growth-core imports E01's IdentityModule, which needs JWT secrets to start
+ensureTestJwtSecrets(); // growth-core imports the IdentityModule, which needs JWT secrets to start
 
-// Same password format as E01's password service (scrypt, "<hex salt>:<hex hash>"), the one the seed also uses.
+// Same password format as the identity module's password service (scrypt, "<hex salt>:<hex hash>"), the one the seed also uses.
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex');
   return `${salt}:${scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex')}`;
@@ -30,8 +30,8 @@ function hashPassword(password: string): string {
 const testDatabaseUrl = useTestDatabase();
 const suite = testDatabaseUrl ? describe : describe.skip;
 
-suite('engagement HTTP routes with the real login (database, E01 guard)', () => {
-  // E01 upper-cases a trainee id when it logs in, so the ids here are upper case.
+suite('engagement HTTP routes with the real login (database, identity guard)', () => {
+  // Identity upper-cases a trainee id when it logs in, so the ids here are upper case.
   const tag = randomUUID().slice(0, 6).toUpperCase();
   const PM = `TERPM${tag}`;
   const [U1, U2] = [`TERU1${tag}`, `TERU2${tag}`];

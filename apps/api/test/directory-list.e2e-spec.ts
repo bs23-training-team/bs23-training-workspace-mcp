@@ -1,5 +1,5 @@
 /**
- * E02 All Users list against a REAL PostgreSQL database (the unit tests use a mocked Prisma).
+ * Directory All Users list against a REAL PostgreSQL database (the unit tests use a mocked Prisma).
  *
  * NOT RUN BY DEFAULT. Same rules as identity.e2e-spec.ts: point it at a throw-away TEST database.
  * It writes rows only inside its own workspace and removes them at the end.

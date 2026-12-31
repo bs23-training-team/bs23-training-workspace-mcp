@@ -28,7 +28,7 @@ import { LearningService } from './learning.service.js';
  * Thin learner HTTP controller for the learning roadmap (docs/architecture.md §3: no Prisma, no
  * business rules).
  *
- * Every route is behind E01's `JwtAuthGuard` and `RolesGuard` and is limited to the `USER` role.
+ * Every route is behind the `JwtAuthGuard` and `RolesGuard` and is limited to the `USER` role.
  * The learner is taken from `req.user` only, never from the body, the path or a query string.
  */
 @Controller('learning')

@@ -7,9 +7,9 @@ import { isWeekend, previousDaySkippingWeekend } from '../time/org-time.js';
  * The working-day rule.
  *
  * The weekend (Friday and Saturday) is settled and lives in `time/org-time.ts`. The public
- * holiday part is E07's, and E07's module is still an empty skeleton, so the holiday lookup
+ * holiday part is the attendance module's, and the attendance module is still an empty skeleton, so the holiday lookup
  * reads the `PublicHoliday` table directly — reading another module's table is allowed
- * (architecture.md section 3.3, rule 5). When E07 ships its calendar service, this
+ * (architecture.md section 3.3, rule 5). When attendance ships its calendar service, this
  * implementation is swapped for one that calls it.
  */
 @Injectable()

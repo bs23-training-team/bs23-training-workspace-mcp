@@ -43,7 +43,7 @@ class LearnerGuard implements CanActivate {
 }
 
 describe('the learning request bodies', () => {
-    // The module below imports E01's IdentityModule, which refuses to start without two different
+    // The module below imports the IdentityModule, which refuses to start without two different
     // JWT secrets of at least 32 characters each. CI sets those only for the e2e job, so the
     // unit-test job supplies its own throwaway values before the container is created.
     ensureLearningTestJwtSecrets();

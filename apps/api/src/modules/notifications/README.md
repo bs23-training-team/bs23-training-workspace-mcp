@@ -1,6 +1,6 @@
 # API module: `notifications`
 
-**Owner:** E01 · **Requirements:** SRS NOTI-01 · PRD US03
+**Requirements:** SRS NOTI-01 · PRD US03
 
 Recipient-scoped bell notifications: unread/read, mark-all-read, record links. Every module sends notifications through this module.
 
@@ -30,7 +30,7 @@ carry a removed name still load.
 - `category` must be a type of `NOTIFICATION_TYPES` and a type for that audience (a PM notice cannot use a user-only type, a user notice
   cannot use a PM-only type). A wrong call throws, so the caller's transaction rolls back.
 - The sender writes the title, message and link: only the sender knows the dates, names and results.
-- The two methods have the shape of the notification ports of E09 and E10, so a module can provide `NotificationsService` in place of
+- The two methods have the shape of the notification ports of growth-core and engagement, so a module can provide `NotificationsService` in place of
   its no-op port (`{ provide: NOTIFICATIONS, useExisting: NotificationsService }`).
 - The `Notification` table has a row per notice, with `pmId` or `userId`, never both. Reading the bell (list, unread count, mark as read)
   and the PM's check boxes come in the next steps.

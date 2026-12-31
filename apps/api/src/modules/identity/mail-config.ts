@@ -1,5 +1,5 @@
 /**
- * Mail provider selection and startup checks (E01).
+ * Mail provider selection and startup checks.
  *
  * Three providers exist:
  *

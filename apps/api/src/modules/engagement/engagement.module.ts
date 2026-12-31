@@ -13,9 +13,9 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { ENGAGEMENT_NOTIFICATIONS } from './ports/engagement-notification.port.js';
 
-// Owner: E10. Already registered in src/app.module.ts: do not edit app.module.ts.
+// Already registered in src/app.module.ts: do not edit app.module.ts.
 // Engagement talks to growth-core only through its exported services (IF-01 ledger, IF-03 rules),
-// and sends its notices through E01's NotificationsService.
+// and sends its notices through the NotificationsService.
 @Module({
   imports: [GrowthCoreModule, KudosQueryModule, NotificationsModule],
   controllers: [KudosController, QuestsController, LeaderboardController],
@@ -26,7 +26,7 @@ import { ENGAGEMENT_NOTIFICATIONS } from './ports/engagement-notification.port.j
     LeaderboardPreferenceService,
     QuestsService,
     { provide: CLOCK, useValue: systemClock },
-    // E01's service has the same two methods as the port, so it is the port.
+    // The `NotificationsService` has the same two methods as the port, so it is the port.
     { provide: ENGAGEMENT_NOTIFICATIONS, useExisting: NotificationsService },
   ],
   // KudosQueryModule exports KudosQueryService: IF-04, also used by growth-core's badge rule.

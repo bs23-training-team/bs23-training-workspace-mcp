@@ -37,7 +37,7 @@ export class MeetingsService {
     }
     const names = new Map(users.map((u) => [u.userId, u.name]));
 
-    // Cross-module read: DsSheetCell belongs to the sprint module (E06). Read only, explicit select.
+    // Cross-module read: DsSheetCell belongs to the sprint module. Read only, explicit select.
     const cells = await this.prisma.dsSheetCell.findMany({
       where: {
         workspaceId,

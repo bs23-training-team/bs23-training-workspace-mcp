@@ -95,7 +95,7 @@ Root commands: `pnpm db:validate`, `pnpm db:migrate --name <change>`, `pnpm db:s
 ### Prisma version
 
 Pinned to **7.10.1** (latest stable). npm's `latest` tag currently points to an 8.0 release
-candidate, so **never run `pnpm add prisma` without a version.** Prisma upgrades are done by E11
+candidate, so **never run `pnpm add prisma` without a version.** Prisma upgrades are done by a maintainer
 in a separate PR.
 
 ## Code layout
@@ -107,7 +107,7 @@ src/
   config/                 environment validation
   prisma/                 PrismaService (shared DB client)
   scheduler/              the background jobs (deadline sweep, departed user archive, nightly streak and badge check)
-  health/                 /health/live and /health/ready (E11)
+  health/                 /health/live and /health/ready
   modules/<module>/       your module: controller, service, DTOs, tests
   generated/              Prisma client (generated, not committed)
 ```

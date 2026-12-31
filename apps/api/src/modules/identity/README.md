@@ -1,8 +1,8 @@
 # API module: `identity`
 
-**Owner:** E01 · **Requirements:** SRS AUTH-01–03, ACCOUNT-01 · PRD US01, US02, US34
+**Requirements:** SRS AUTH-01–03, ACCOUNT-01 · PRD US01, US02, US34
 
-Login, PM signup, sessions, sign-out, password/recovery, current user (`/me`), account and photo. Account changes (account created, password changed or reset) write one bell notice in the same transaction (`account-notices.ts`); the `OutboxEvent` table that used to get an extra row was never read and was dropped (E11).
+Login, PM signup, sessions, sign-out, password/recovery, current user (`/me`), account and photo. Account changes (account created, password changed or reset) write one bell notice in the same transaction (`account-notices.ts`); the `OutboxEvent` table that used to get an extra row was never read and was dropped.
 
 There is no route that lists the sessions of an account or ends one chosen session. A session ends at sign-out, at a password change (the other sessions), at a password reset (by link or by a PM) or when a refresh replay is detected.
 
@@ -94,7 +94,7 @@ There are two ways to get back into an account. Both end with the person choosin
    The server makes a random temporary password (12 or more characters, no `0 O 1 l I`) and returns it once as `{ temporaryPassword }` with
    `Cache-Control: no-store`. The PM never types it. In one transaction it replaces the credential, sets `mustChangePassword`, ends the
    trainee's sessions, spends their open reset links and notifies the
-   trainee (`recordAccountNotice`, `account-notices.ts`; there is no outbox event any more, E11). The password is never logged, mailed, or stored in a notice. A PM id, an unknown id or a user of another workspace
+   trainee (`recordAccountNotice`, `account-notices.ts`; there is no outbox event any more). The password is never logged, mailed, or stored in a notice. A PM id, an unknown id or a user of another workspace
    gets `404 Trainee not found.`; an archived or departed user gets `409`. The route has its own rate limit, `account-password-reset`
    (`AUTH_RATE_LIMIT_ACCOUNT_PASSWORD_RESET_MAX` and `..._WINDOW_SECONDS`). The web app offers it on the trainee's profile as "Reset password".
    Two resets of the same trainee never run at once (a per-trainee advisory lock): the second answers `409 A reset for this trainee is already in

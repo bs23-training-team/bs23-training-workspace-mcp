@@ -117,7 +117,7 @@ export class IdentityService {
     ) { }
 
     // ---------------------------------------------------------------
-    // Passwords (see password.ts). Exposed on the service so E02 can hash the
+    // Passwords (see password.ts). Exposed on the service so directory can hash the
     // temporary password it sets when it creates a user or a PM.
     // ---------------------------------------------------------------
 
@@ -200,8 +200,8 @@ export class IdentityService {
         return { accessToken, refreshToken };
     }
 
-    // Finds the account a login identifier may sign in to (agreed E01 rule,
-    // E01 SRS 2.1 / 5.1 / 6; ADR 0003).
+    // Finds the account a login identifier may sign in to (agreed identity rule,
+    // Identity SRS 2.1 / 5.1 / 6; ADR 0003).
     //  - email      -> `Pm` only (a user can never sign in with an email)
     //  - Trainee ID -> `User.userId` only (a PM can never sign in with an ID)
     // Returns null for every combination that is not allowed.
@@ -213,7 +213,7 @@ export class IdentityService {
         if (parsed.kind === 'EMAIL') {
             // `Pm.email` is unique only per workspace, so the same email can
             // exist in two workspaces. Which one to sign in to is an open
-            // E10/E11 decision; until then an ambiguous email fails closed.
+            // a decision by the maintainers; until then an ambiguous email fails closed.
             const matches = await this.prisma.pm.findMany({
                 where: { email: { equals: parsed.value, mode: 'insensitive' } },
                 include: { credential: true },
@@ -223,7 +223,7 @@ export class IdentityService {
             if (matches.length > 1) {
                 // Ids only (never the email) so an operator can find and fix the rows.
                 this.logger.warn(
-                    `Sign-in refused: one email matches more than one PM account (old data from before the global email rule). Needs an E10/E11 decision. accounts=${matches.map((pm) => pm.pmId).join(',')}`,
+                    `Sign-in refused: one email matches more than one PM account (old data from before the global email rule). Needs a decision by the maintainers. accounts=${matches.map((pm) => pm.pmId).join(',')}`,
                 );
                 return null;
             }
@@ -746,10 +746,10 @@ export class IdentityService {
 
         if (candidates.length > 1) {
             // Same email in more than one account (e.g. two workspaces): do not
-            // guess whose password to reset. Needs an E10/E11 decision.
+            // guess whose password to reset. Needs a decision by the maintainers.
             // Ids only (never the email) so an operator can find and fix the rows.
             this.logger.warn(
-                `Password reset skipped: one email matches more than one account (old data from before the global email rule). Needs an E10/E11 decision. accounts=${candidates.map((candidate) => candidate.account.id).join(',')}`,
+                `Password reset skipped: one email matches more than one account (old data from before the global email rule). Needs a decision by the maintainers. accounts=${candidates.map((candidate) => candidate.account.id).join(',')}`,
             );
         }
 

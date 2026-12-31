@@ -1,5 +1,5 @@
 /**
- * E01 notifications: a PM's check boxes (NotificationPreferenceService) and their effect on the bell, against a REAL PostgreSQL
+ * notifications: a PM's check boxes (NotificationPreferenceService) and their effect on the bell, against a REAL PostgreSQL
  * database (the unit tests use a mocked Prisma).
  *
  * NOT RUN BY DEFAULT. Same rules as directory-list.e2e-spec.ts: point it at a throw-away TEST database.
@@ -84,14 +84,14 @@ suite('notification check boxes against real PostgreSQL', () => {
       },
     });
 
-    // The same four notices for each PM: two of the E03 group, one course request, one account security (always shown).
+    // The same four notices for each PM: two of the assessment group, one course request, one account security (always shown).
     for (const pmId of [pmA, pmB]) {
       await notice({ pmId, category: 'Assessment', title: 'assessment' });
       await notice({ pmId, category: 'Skill report submitted', title: 'report' });
       await notice({ pmId, category: 'Course request', title: 'course' });
       await notice({ pmId, category: 'Account security', title: 'security' });
     }
-    await notice({ userId: user, category: 'Assessment result', title: 'result' }); // a user type of the E03 group
+    await notice({ userId: user, category: 'Assessment result', title: 'result' }); // a user type of the assessment group
   }, 60_000);
 
   afterAll(async () => {
@@ -129,7 +129,7 @@ suite('notification check boxes against real PostgreSQL', () => {
 
   it('another PM and a user are not affected', async () => {
     expect(await titlesOf(b())).toEqual(['assessment', 'course', 'report', 'security']);
-    expect(await titlesOf({ workspaceId, userId: user })).toEqual(['result']); // a user has no boxes: the E03 group does not filter it
+    expect(await titlesOf({ workspaceId, userId: user })).toEqual(['result']); // a user has no boxes: the assessment group does not filter it
   });
 
   it('"mark all as read" leaves the hidden notices unread', async () => {

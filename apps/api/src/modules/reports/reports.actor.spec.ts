@@ -21,7 +21,7 @@ import { ReportsService } from './reports.service.js';
 
 describe('reports.actor', () => {
   describe('requirePmActor', () => {
-    it('accepts valid E01 PM req.user ({ sub, sid, workspaceId, role: "PM" })', () => {
+    it('accepts valid identity PM req.user ({ sub, sid, workspaceId, role: "PM" })', () => {
       const actor = requirePmActor({
         user: { sub: 'PM001', sid: 'sess-1', workspaceId: 'ws-1', role: 'PM' },
       });
@@ -52,7 +52,7 @@ describe('reports.actor', () => {
   });
 
   describe('requireUserActor', () => {
-    it('accepts valid E01 USER req.user ({ sub, sid, workspaceId, role: "USER" })', () => {
+    it('accepts valid identity USER req.user ({ sub, sid, workspaceId, role: "USER" })', () => {
       const actor = requireUserActor({
         user: { sub: 'BS23001', sid: 'sess-2', workspaceId: 'ws-1', role: 'USER' },
       });

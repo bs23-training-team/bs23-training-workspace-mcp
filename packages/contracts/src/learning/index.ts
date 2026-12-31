@@ -1,4 +1,4 @@
-// Owner: E05. Types shared by apps/api and apps/web for the learning module.
+// Types shared by apps/api and apps/web for the learning module.
 // Already re-exported from src/index.ts: do not edit that file.
 //
 // These describe the learning roadmap routes that are built on develop. Timestamps are ISO strings.

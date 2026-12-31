@@ -1,4 +1,4 @@
-// Owner: E02. Body of PUT /directory/users/:userId (Edit user). Response: UserProfileResponse.
+// Body of PUT /directory/users/:userId (Edit user). Response: UserProfileResponse.
 
 import type { CentralRndDetailsInput } from './central-rnd.js';
 import type { Position, UserResource } from './index.js';

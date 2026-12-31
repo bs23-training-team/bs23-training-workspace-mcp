@@ -78,7 +78,7 @@ export const identityConfigCheck = {
     // `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles('PM' | 'USER')`.
     // JwtModule is re-exported because JwtAuthGuard injects JwtService, so a
     // module that imports IdentityModule can instantiate the guard.
-    // E02 calls AccountProvisioningService to create PM / user logins.
+    // Directory calls AccountProvisioningService to create PM / user logins.
     // The scheduler deletes the expired rate-limit counters through AuthRateLimitStore.
     exports: [
         IdentityService,

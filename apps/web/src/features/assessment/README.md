@@ -1,7 +1,5 @@
 # Web feature: `assessment`
 
-**Owner:** E03
-
 Expertise survey, initial test/retest, Skill Analysis report, reusable exam components.
 
 ## Suggested layout
@@ -16,9 +14,9 @@ assessment/
 
 ## Rules
 
-- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with E01
+- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with the maintainers
   (shell owner).
 - No business rules here (permissions, scores, XP, approvals): the API decides, the UI shows.
 - Shared types come from `@bs23/contracts`; shared building blocks (buttons, tables, dialogs) from
-  `src/components/ui` (E10).
+  `src/components/ui`.
 - Never put a secret in a `NEXT_PUBLIC_*` variable.

@@ -1,4 +1,4 @@
-// Owner: E07. Types shared by apps/api and apps/web for the attendance module.
+// Types shared by apps/api and apps/web for the attendance module.
 // Already re-exported from src/index.ts: do not edit that file.
 //
 // These describe the routes built in apps/api/src/modules/attendance. Days are "YYYY-MM-DD" (Dhaka),

@@ -28,7 +28,7 @@ import { ScheduledJobsModule } from './scheduler/scheduled-jobs.module.js';
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     PrismaModule,
     HealthModule,
-    // Feature modules (one per owner). Registered once by E11; owners edit only their own module file.
+    // Feature modules. Each is registered once here; a change to a feature edits only its own module file.
     AiAssessmentModule,
     AssessmentModule,
     AttendanceModule,

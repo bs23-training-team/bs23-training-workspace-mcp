@@ -4,7 +4,7 @@ import { FakeKudosPort } from './fake-kudos-port.js';
 import { FakeNotificationPort } from './fake-notification-port.js';
 import { FakeSprintSource } from './fake-sprint-source.js';
 
-// The fakes stand in for modules owned by other people (E01, E06, E07) and for
+// The fakes stand in for modules owned by other teams (identity, sprint, attendance) and for
 // engagement. They never touch the database, so any value works as the db handle.
 const db = {} as Db;
 

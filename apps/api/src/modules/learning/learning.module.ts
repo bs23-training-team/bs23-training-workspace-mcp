@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 
-// Owner: E05. Already registered in src/app.module.ts: do not edit app.module.ts.
+// Already registered in src/app.module.ts: do not edit app.module.ts.
 //
 // IdentityModule exports JwtAuthGuard and RolesGuard, which protect every route here.
 // CourseModule exports CourseService, which owns the courses and the lesson markdown.

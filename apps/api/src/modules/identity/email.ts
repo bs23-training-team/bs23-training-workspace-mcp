@@ -1,5 +1,5 @@
 /**
- * Email normalisation (E01).
+ * Email normalisation.
  *
  * Every email that enters or is looked up by the identity module goes
  * through this one function, so `Name@Company.com ` and `name@company.com`

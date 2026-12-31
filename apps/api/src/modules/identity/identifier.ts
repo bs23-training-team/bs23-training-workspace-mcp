@@ -1,8 +1,8 @@
 /**
- * Login identifier rules (E01).
+ * Login identifier rules.
  *
  * One login endpoint serves both roles. The identifier decides which table
- * is looked up (agreed E01 rule, E01 SRS 2.1 / 5.1 / 6):
+ * is looked up (agreed identity rule, identity SRS 2.1 / 5.1 / 6):
  *   - contains "@"  -> a PM signs in with the registered email (normalised to
  *                      lower case) and is looked up in `Pm`
  *   - anything else -> a user signs in with the assigned Trainee ID, which is

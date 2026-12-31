@@ -20,7 +20,7 @@ import { XpReviewService } from './xp/xp-review.service.js';
 // resolve their dependencies, and a reported sprint becomes one awarded XP event.
 // Run: pnpm --filter api test:e2e (needs infra:up, db:deploy, db:seed).
 
-ensureTestJwtSecrets(); // the module imports E01's IdentityModule, which needs JWT secrets to start
+ensureTestJwtSecrets(); // the module imports the IdentityModule, which needs JWT secrets to start
 
 describe('GrowthCoreModule (wired, real database)', () => {
   let moduleRef: TestingModule;

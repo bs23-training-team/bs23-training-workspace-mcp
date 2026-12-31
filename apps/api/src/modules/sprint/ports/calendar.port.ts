@@ -4,7 +4,7 @@ import type { Tx } from './db.js';
  * The working-day rule.
  *
  * The weekend is **Friday and Saturday** and Sunday is a working day (PRD BR-01, BR-02). A
- * public holiday is also not a working day. E07 owns holidays, so the holiday lookup lives
+ * public holiday is also not a working day. Attendance owns holidays, so the holiday lookup lives
  * behind this port and the sprint module asks for "the previous working day" instead of
  * working it out itself.
  *

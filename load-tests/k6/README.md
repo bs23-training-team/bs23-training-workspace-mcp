@@ -1,6 +1,6 @@
 # k6 load tests (local only)
 
-Read-only load tests for the API: `/health/live`, trainee reads (dashboard, sprint summary and history, notifications) and PM reads (directory list, sprint weeks, sheet and reports, PM dashboard). Not in scope: AI generation, writes, E05 quiz and assignment routes, repeated logins.
+Read-only load tests for the API: `/health/live`, trainee reads (dashboard, sprint summary and history, notifications) and PM reads (directory list, sprint weeks, sheet and reports, PM dashboard). Not in scope: AI generation, writes, learning quiz and assignment routes, repeated logins.
 
 **Run these only against your own machine.** `lib.js` refuses any `BASE_URL` that is not `host.docker.internal`, `localhost` or `127.0.0.1`. Never point them at Render, Vercel or Neon.
 

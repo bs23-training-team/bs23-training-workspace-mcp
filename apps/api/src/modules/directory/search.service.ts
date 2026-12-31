@@ -12,7 +12,7 @@ import { escapeLikeText } from './like-text.js';
 export class SearchService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Decision: every PM finds every user of the workspace (see the E02 PR notes). At most 6 results. */
+  /** Decision: every PM finds every user of the workspace (see the directory PR notes). At most 6 results. */
   async searchUsers(actor: PmActor, rawText: string): Promise<UserSearchResponse> {
     const text = rawText.trim();
     if (!text) return { items: [] };

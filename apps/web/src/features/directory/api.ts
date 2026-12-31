@@ -1,6 +1,6 @@
 "use client";
 
-// Real API client for this module. Connected so far: Add PM and Add user (E01's identity routes) and the teams of
+// Real API client for this module. Connected so far: Add PM and Add user (the identity routes) and the teams of
 // the signed-in PM (GET and POST /directory/teams).
 // See docs/web-api-integration.md.
 

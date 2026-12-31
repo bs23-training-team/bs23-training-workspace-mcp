@@ -167,7 +167,7 @@ export class ExpertiseSkillResultsService {
         const correct = summary?.correct ?? 0;
         const skipped = summary?.skipped ?? 0;
         let status: SkillStatus = 'NOT_ASSESSED';
-        // E03 grading bands are STRONG at 80%, DEVELOPING at 60%, and NEEDS_REVISION below.
+        // Assessment grading bands are STRONG at 80%, DEVELOPING at 60%, and NEEDS_REVISION below.
         // Compare exact marks before rounding the percentage for display.
         const scaled = marksAwarded.times(100);
         if (total > skipped) {

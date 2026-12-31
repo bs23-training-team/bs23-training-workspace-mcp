@@ -1,5 +1,5 @@
 /**
- * E02 search text against a REAL PostgreSQL database: "%" and "_" must be ordinary characters, not SQL wildcards
+ * Directory search text against a REAL PostgreSQL database: "%" and "_" must be ordinary characters, not SQL wildcards
  * (the header search and the All Users "q" box).
  *
  * NOT RUN BY DEFAULT. Same rules as directory-list.e2e-spec.ts: point it at a throw-away TEST database.

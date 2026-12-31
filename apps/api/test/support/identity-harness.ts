@@ -1,5 +1,5 @@
 /**
- * Shared set-up for the E01 identity specs: the real IdentityService, the real
+ * Shared set-up for the identity specs: the real IdentityService, the real
  * JwtService / ConfigService, an in-memory database that follows the final v1
  * schema (identity-fake-prisma.ts) and a recording mail transport.
  *

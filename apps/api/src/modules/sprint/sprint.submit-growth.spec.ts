@@ -6,7 +6,7 @@ import type { SprintRepository } from './sprint.repository.js';
 import { SprintService } from './sprint.service.js';
 
 /**
- * What a sprint submission tells growth-core (E09): the XP of an on-time sprint, inside the
+ * What a sprint submission tells growth-core: the XP of an on-time sprint, inside the
  * submission's transaction, and the streak and badge re-check after it has committed.
  */
 

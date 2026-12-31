@@ -1,6 +1,6 @@
 # Web feature: `course-roadmap`
 
-**Owner:** E04 (Hridrita) · **API:** `courses` routes of [apps/api/src/modules/course](../../../../api/src/modules/course/README.md)
+**API:** `courses` routes of [apps/api/src/modules/course](../../../../api/src/modules/course/README.md)
 
 The course screens: the list of courses, a course as a roadmap of modules, a module, and a lesson. The same
 components serve the PM (`/pm/courses`) and the user (`/trainee/roadmap`). They take a `basePath` (where links

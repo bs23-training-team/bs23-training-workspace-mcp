@@ -16,7 +16,7 @@ import type { RequestUser } from './actor.js';
 import { configureApp } from '../../../config/configure-app.js';
 
 // GET /badges, GET /pm/growth-summary and the optional `kind` of POST /pm/badges, end to end with the real database.
-// req.user is set by the test on the request (no header says who is calling); E01's guard is replaced by one that lets
+// req.user is set by the test on the request (no header says who is calling); the identity module's guard is replaced by one that lets
 // everything through. Needs the local database. Run: pnpm --filter api test:e2e
 // Own temporary workspace. A and B belong to PM001, C to PM002 (a PM sees every active user: the directory's rule).
 

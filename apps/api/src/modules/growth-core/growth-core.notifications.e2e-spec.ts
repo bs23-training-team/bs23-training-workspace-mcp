@@ -15,13 +15,13 @@ import { manualKey } from './xp/xp-keys.js';
 import { XpLedgerService } from './xp/xp-ledger.service.js';
 import { XpReviewService } from './xp/xp-review.service.js';
 
-// Growth's notices go through E01's real notifications service, on the caller's transaction.
+// Growth's notices go through the notifications module's real notifications service, on the caller's transaction.
 // Needs the local database (pnpm infra:up, db:deploy, db:seed). Run: pnpm --filter api test:e2e
 // A rejection does not change the AWARDED total, so this file cannot disturb the specs that compare totals.
 
 ensureTestJwtSecrets();
 
-describe('GrowthCoreModule notices (E01 notifications service, real database)', () => {
+describe('GrowthCoreModule notices (notifications service, real database)', () => {
   const runTag = `[test:${randomUUID()}]`;
   let moduleRef: TestingModule;
   let prisma: PrismaService;

@@ -28,7 +28,7 @@ export class ExpertiseSkillProfileService {
     });
     if (!user) throw new NotFoundException('User not found.');
 
-    // The courses suggested to the user after the assessment (E03's recommendations), for the Learning part of the profile.
+    // The courses suggested to the user after the assessment (the assessment module's recommendations), for the Learning part of the profile.
     const recommendationRows = await this.prisma.recommendation.findMany({
       where: { userId, workspaceId },
       orderBy: [{ createdAt: 'desc' }],

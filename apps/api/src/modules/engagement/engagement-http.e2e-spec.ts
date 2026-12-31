@@ -14,15 +14,15 @@ import { parseDay } from '../growth-core/time/org-time.js';
 import { EngagementModule } from './engagement.module.js';
 import { configureApp } from '../../config/configure-app.js';
 
-// The engagement HTTP routes (kudos, quests, leaderboard) end to end, with the real database. E01's JwtAuthGuard is
+// The engagement HTTP routes (kudos, quests, leaderboard) end to end, with the real database. The JwtAuthGuard is
 // replaced by a guard that lets everything through, and the test sets req.user itself on the request in the shape
-// E01's guard produces ({ sub, sid, workspaceId, role }); no header says who is calling. The real login is in
+// The identity module's guard produces ({ sub, sid, workspaceId, role }); no header says who is calling. The real login is in
 // real-login.e2e-spec. Includes a demo that crosses both modules: a user sends kudos, the PM
 // reviews the XP through the growth-core routes, and the leaderboard moves.
 // Needs the local database. Run: pnpm --filter api test:e2e
 // Own temporary workspace. U1..U4 belong to PM001, X1 to PM002, ARCH is archived.
 
-ensureTestJwtSecrets(); // growth-core imports E01's IdentityModule, which needs JWT secrets to start
+ensureTestJwtSecrets(); // growth-core imports the IdentityModule, which needs JWT secrets to start
 
 // [userId, managedByYou] pairs, put in the order of the user id so a test does not depend on the order of the rows.
 type FlagRow = [userId: string, managedByYou: boolean];
@@ -36,7 +36,7 @@ describe('engagement HTTP routes (database, req.user set by the test)', () => {
   let prisma: PrismaService;
   let workspaceId: string;
 
-  // req.user as E01's JwtAuthGuard sets it: sub is the Pm.pmId or User.userId, every User has the role USER.
+  // req.user as the JwtAuthGuard sets it: sub is the Pm.pmId or User.userId, every User has the role USER.
   const pm = (pmId = 'PM001'): RequestUser => ({ sub: pmId, sid: 'test-session', workspaceId, role: 'PM' });
   const user = (userId: string): RequestUser => ({ sub: userId, sid: 'test-session', workspaceId, role: 'USER' });
   // Test-only: the request reaches the app with req.user already set (no header, no shared state). null = nobody signed in.
@@ -130,7 +130,7 @@ describe('engagement HTTP routes (database, req.user set by the test)', () => {
       expect(await prisma.kudos.count({ where: { workspaceId } })).toBe(0);
     });
 
-    it('treats an incomplete or unknown req.user as nobody: 401 (no sub, no workspace, a role E01 never sets, the old userId shape)', async () => {
+    it('treats an incomplete or unknown req.user as nobody: 401 (no sub, no workspace, a role identity never sets, the old userId shape)', async () => {
       for (const incomplete of [{ role: 'USER', workspaceId }, { role: 'USER', sub: U1 }, { sub: U1, workspaceId }, { role: 'TRAINEE', sub: U1, workspaceId }, { role: 'ADMIN', sub: U1, workspaceId }, { role: 'USER', sub: '', workspaceId }, { role: 'USER', userId: U1, workspaceId }]) {
         const res = await as(incomplete).get('/quests');
         expect([res.status, errorCode(res)]).toEqual([401, 'UNAUTHENTICATED']);

@@ -23,8 +23,8 @@ export default function TraineeLessonPage() {
     );
   }
 
-  // The lesson content is E04's (the roadmap renders the markdown and the references). The
-  // "Mark as done" button is E05's, and it lives in E05's own feature folder: this route only
+  // The lesson content is the course module's (the roadmap renders the markdown and the references). The
+  // "Mark as done" button is the learning module's, and it lives in the learning module's own feature folder: this route only
   // mounts it under the lesson.
   return (
     <>

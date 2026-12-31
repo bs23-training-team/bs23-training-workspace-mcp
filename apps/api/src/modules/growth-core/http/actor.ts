@@ -3,7 +3,7 @@
  * `req.user` ONLY (docs/architecture.md section 3.3, rule 7): never from a header, a query or a
  * request body, so an HTTP caller can never act as someone else.
  *
- * `req.user` is set by E01's `JwtAuthGuard` after it has checked the access token and the live
+ * `req.user` is set by the `JwtAuthGuard` after it has checked the access token and the live
  * session (apps/api/src/modules/identity/README.md): `{ sub, sid, workspaceId, role }`, where `sub`
  * is the account id (`Pm.pmId` for a PM, `User.userId` for a user) and `role` is 'PM' or 'USER'
  * (every `User`, whatever their resource type, signs in as 'USER'). Our routes run that guard
@@ -20,7 +20,7 @@ export type Actor =
 export type Role = Actor['role'];
 
 /**
- * What E01's guard puts on `req.user` (identity `AuthUserPayload`). Every field is optional here
+ * What the identity module's guard puts on `req.user` (identity `AuthUserPayload`). Every field is optional here
  * because this module trusts nothing it has not checked.
  */
 export interface RequestUser {
@@ -33,7 +33,7 @@ export interface RequestUser {
   role?: string;
 }
 
-/** The request as this module sees it: `user` comes from E01's guard, `actor` is set by our guard. */
+/** The request as this module sees it: `user` comes from the identity module's guard, `actor` is set by our guard. */
 export interface RequestWithActor {
   user?: RequestUser;
   actor?: Actor;

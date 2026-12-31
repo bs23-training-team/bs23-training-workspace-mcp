@@ -20,12 +20,12 @@ import { actorFromRequestUser, type RequestWithActor, type SprintActor } from '.
 /**
  * Turns `req.user` into the sprint module's own actor.
  *
- * E01's `JwtAuthGuard` has already checked the access token and the live session and set
+ * The `JwtAuthGuard` has already checked the access token and the live session and set
  * `req.user` (401 without a valid token). This guard only reads that object:
  * **never a header, never the query, never the body** (docs/architecture.md section 3.3,
  * rule 7). Without a usable `req.user` the answer is 401.
  *
- * The role check itself is E01's `RolesGuard`, which reads `@Roles('PM' | 'USER')` — the
+ * The role check itself is the `RolesGuard`, which reads `@Roles('PM' | 'USER')` — the
  * login role. That is the role vocabulary of the whole API, so the sprint module uses it too
  * and keeps its own actor role as an internal detail.
  */
@@ -65,9 +65,9 @@ export const CurrentActor = createParamDecorator((_data: unknown, context: Execu
 /**
  * Put on a controller.
  *
- * E01's `JwtAuthGuard` checks the access token and the live session and sets `req.user`
+ * The `JwtAuthGuard` checks the access token and the live session and sets `req.user`
  * (401 without a valid token); `SprintActorGuard` turns `req.user` into the caller (401 when
- * there is nobody); E01's `RolesGuard` checks the route's `@Roles` (403 for the wrong role);
+ * there is nobody); the `RolesGuard` checks the route's `@Roles` (403 for the wrong role);
  * the filters turn a `SprintError`, a failed DTO or an unexpected failure into the shared
  * error envelope.
  *

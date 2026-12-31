@@ -1,4 +1,4 @@
-// Owner: E02. Types of the PM header search (GET /directory/search?q=).
+// Types of the PM header search (GET /directory/search?q=).
 
 export const SEARCH_RESULT_LIMIT = 6;
 

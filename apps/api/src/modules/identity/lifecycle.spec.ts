@@ -181,7 +181,7 @@ describe('archiveDepartedUsers (departure-date job)', () => {
         expect(JSON.stringify(h.db.rows('pm'))).toBe(pmsBefore);
     });
 
-    it('after archiving, sign-in shows the PRD message and the account stays in the data (reactivation is E02)', async () => {
+    it('after archiving, sign-in shows the PRD message and the account stays in the data (reactivation is directory)', async () => {
         const { h } = await setup();
         await archiveDepartedUsers(prismaOf(h));
 

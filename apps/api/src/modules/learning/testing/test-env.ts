@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 /**
- * TEST ONLY. The learning specs boot E01's IdentityModule, which refuses to start without two
+ * TEST ONLY. The learning specs boot the IdentityModule, which refuses to start without two
  * different JWT secrets of at least 32 characters each (see `identity/jwt-config.ts`). CI sets
  * those variables only for the e2e job, so a unit-test job has to supply them itself.
  *

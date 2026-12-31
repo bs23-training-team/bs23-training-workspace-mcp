@@ -10,8 +10,8 @@
  * Services only throw this error; controllers never build a response by hand. The filter
  * (`http/sprint-error.filter.ts`) turns it into `{ error: { code, message, details? } }`.
  *
- * The shared API error format belongs to E01 and is not wired into this module yet, so this
- * envelope mirrors the one E09's `GrowthErrorFilter` produces (ASSUMPTIONS A13).
+ * The shared API error format belongs to identity and is not wired into this module yet, so this
+ * envelope mirrors the one the `GrowthErrorFilter` produces (ASSUMPTIONS A13).
  */
 
 /** Every error code this module can answer with. */
@@ -52,7 +52,7 @@ export class SprintError extends Error {
  * True when the database refused a write because of a unique index.
  *
  * Prisma raises `P2002` for a unique-constraint violation. The check is on the error's `code`
- * rather than on its class, the way E01's `isUniqueViolation` does it, so it works for the
+ * rather than on its class, the way the `isUniqueViolation` does it, so it works for the
  * error Prisma raises without depending on how that error is built.
  *
  * The sprint module uses it for the one-submission-per-day rule (PRD BR-06): the index on

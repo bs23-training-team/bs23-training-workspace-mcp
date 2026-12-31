@@ -3,7 +3,7 @@ import type { Tx } from './db.js';
 /**
  * The XP a sprint earns.
  *
- * `XpEvent` belongs to E09 (the growth-core module), so this module does not write it
+ * `XpEvent` belongs to growth-core, so this module does not write it
  * (architecture.md section 3.3, rule 5). Instead the on-time sprint event is handed over
  * through this port, inside the same transaction as the submission, so a rolled-back
  * submission awards no XP.

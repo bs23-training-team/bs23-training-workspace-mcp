@@ -29,7 +29,7 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
   // IdentityModule exports JwtAuthGuard and RolesGuard. NotificationsModule exports the bell notice sender.
   imports: [IdentityModule, NotificationsModule, AiTasksModule],
   // CourseService is the way in for the other modules: it keeps the database tables
-  // and the storage bucket private to E04.
+  // and the storage bucket private to course.
   exports: [CourseService, CourseAssessmentService, AiCourseService],
 })
 export class CourseModule {}

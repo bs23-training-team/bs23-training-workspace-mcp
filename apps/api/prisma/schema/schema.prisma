@@ -1,5 +1,5 @@
 // ============================================================================
-// ===== E01 · identity · Identity, notification =============================
+// ===== identity · Identity, notification =============================
 // ============================================================================
 
 model Workspace {
@@ -405,7 +405,7 @@ model Integration {
 }
 
 // ============================================================================
-// ===== E02 · directory · Trainee directory, team, RND ======================
+// ===== directory · Trainee directory, team, RND ======================
 // ============================================================================
 
 enum Position {
@@ -432,7 +432,7 @@ model UserSkill {
   id          String   @id @default(uuid())
   workspaceId String
   userId      String
-  skillId     String // → Skill (E03)
+  skillId     String // → Skill (assessment)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -499,7 +499,7 @@ model FeedbackVersion {
 }
 
 // ============================================================================
-// ===== E03 · assessment · Expertise, assessment, AI evaluation =============
+// ===== assessment · Expertise, assessment, AI evaluation =============
 // ============================================================================
 
 enum SkillStatus {
@@ -775,7 +775,7 @@ model Recommendation {
   id                 String               @id @default(uuid())
   workspaceId        String
   userId             String
-  courseId           String? // → Course (E04), when matched
+  courseId           String? // → Course, when matched
   expertiseVersionId String?
   proposedTitle      String?
   proposedSkill      String?
@@ -825,7 +825,7 @@ model RetakeRequest {
 
 
 // ============================================================================
-// ===== E04 · catalog · Course, assignment, request =========================
+// ===== catalog · Course, assignment, request =========================
 // ============================================================================
 
 enum AssignmentSource {
@@ -929,7 +929,7 @@ model LessonContent {
   // back-relations (generated)
   lessonProgresses LessonProgress[]
   completionEvents CompletionEvent[]
-  // E05's lesson quiz: the one quiz of this lesson, if it has one.
+  // The learning module's lesson quiz: the one quiz of this lesson, if it has one.
 
   @@unique([moduleId, order])
   @@index([workspaceId])
@@ -960,7 +960,7 @@ model CourseAssignment {
 }
 
 // ============================================================================
-// ===== E05 · learning · Learning roadmap ===================================
+// ===== learning · Learning roadmap ===================================
 // ============================================================================
 
 enum TopicStateValue {
@@ -1033,7 +1033,7 @@ model CompletionEvent {
   @@index([moduleId])
 }
 // ============================================================================
-// ===== E06 · sprint · Daily sprint, sheet ==================================
+// ===== sprint · Daily sprint, sheet ==================================
 // ============================================================================
 
 enum SheetColumn {
@@ -1164,7 +1164,7 @@ model DsSheetCellVersion {
 
 
 // ============================================================================
-// ===== E07 · attendance · Attendance, ERP/Teams, leave =====================
+// ===== attendance · Attendance, ERP/Teams, leave =====================
 // ============================================================================
 
 enum AttendanceSource {
@@ -1400,7 +1400,7 @@ model ReconciliationDate {
 }
 
 // ============================================================================
-// ===== E08 · reports · Report, versions ====================================
+// ===== reports · Report, versions ====================================
 // ============================================================================
 
 enum ReportPeriodType {
@@ -1461,7 +1461,7 @@ model ReportVersion {
 
 
 // ============================================================================
-// ===== E09 · growth-core · XP, level, streak, badge ========================
+// ===== growth-core · XP, level, streak, badge ========================
 // ============================================================================
 
 enum XpSource {
@@ -1681,7 +1681,7 @@ model BadgeAward {
 }
 
 // ============================================================================
-// ===== E10 · engagement · Quest, leaderboard, kudos ========================
+// ===== engagement · Quest, leaderboard, kudos ========================
 // ============================================================================
 
 enum KudosCategory {
@@ -1771,7 +1771,7 @@ model Kudos {
 }
 
 // ============================================================================
-// ===== E11 · policy · Company policy (PDF in, structured sections out) =====
+// ===== policy · Company policy (PDF in, structured sections out) =====
 // ============================================================================
 
 enum PolicyStatus {
@@ -1824,7 +1824,7 @@ model PolicyFile {
 }
 
 
-// ===== E12 · ai-assessment · Progress Check (PM assigns, the user takes it, the PM reads the report) ========
+// ===== ai-assessment · Progress Check (PM assigns, the user takes it, the PM reads the report) ========
 // ============================================================================
 
 enum FinalAssessmentStatus {

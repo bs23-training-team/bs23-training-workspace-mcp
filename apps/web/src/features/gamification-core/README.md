@@ -1,7 +1,5 @@
 # Web feature: `gamification-core`
 
-**Owner:** E09
-
 XP, levels, streaks, badges, XP history, PM rules and reward review. The PM rules form (`xp-rules-form.tsx`) shows five working fields with a help text each: the module XP daily cap, the streak milestone XP and days, the PM review multiplier and the engagement drop percent. `?tab=trainees&trainee=<id>` on `/pm/gamification` opens that trainee (the link of the Engagement drop notice).
 
 ## Suggested layout
@@ -16,9 +14,9 @@ gamification-core/
 
 ## Rules
 
-- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with E01
+- Pages in `src/app/...` stay thin: they import from this folder. Route folders are agreed with the maintainers
   (shell owner).
 - No business rules here (permissions, scores, XP, approvals): the API decides, the UI shows.
 - Shared types come from `@bs23/contracts`; shared building blocks (buttons, tables, dialogs) from
-  `src/components/ui` (E10).
+  `src/components/ui`.
 - Never put a secret in a `NEXT_PUBLIC_*` variable.

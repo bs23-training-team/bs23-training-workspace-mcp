@@ -1,6 +1,6 @@
 "use client";
 
-// The real API client for the sprint module (E06).
+// The real API client for the sprint module.
 // Routes: apps/api/src/modules/sprint/*.controller.ts
 //
 // Every call goes through the one shared client (@/lib/api-client), which adds the

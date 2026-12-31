@@ -2,7 +2,7 @@ import type { Db } from '../ports/db.js';
 import type { SprintSourcePort, SprintSubmissionFact } from '../ports/sprint-source.port.js';
 
 /**
- * The days a user submitted a sprint, read from the sprint module's (E06) SprintSubmission
+ * The days a user submitted a sprint, read from the sprint module's SprintSubmission
  * table. Read only (docs/architecture.md §3.3 rule 5): growth-core never writes sprint data.
  * `day` and `onTime` are what the sprint module stored when the sprint was submitted.
  */

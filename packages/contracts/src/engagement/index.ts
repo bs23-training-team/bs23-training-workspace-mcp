@@ -1,4 +1,4 @@
-// Owner: E10. Types shared by apps/api and apps/web for the engagement module.
+// Types shared by apps/api and apps/web for the engagement module.
 // Already re-exported from src/index.ts: do not edit that file.
 //
 // These describe the routes that are built on develop. Days are "YYYY-MM-DD" (Dhaka). Lists are paged: send

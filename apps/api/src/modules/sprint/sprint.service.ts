@@ -67,7 +67,7 @@ const toNumber = (value: unknown): number => Number(value ?? 0);
 /**
  * The sprint rules used when the workspace has no `XpRule` row yet.
  *
- * These are the schema's own defaults (`sprintCutoff` "10:00", `onTimeSprint` 20). E09 owns
+ * These are the schema's own defaults (`sprintCutoff` "10:00", `onTimeSprint` 20). Growth-core owns
  * `XpRule` and seeds it, so the row is normally there; the fallback keeps a workspace that
  * has not been set up yet behaving exactly as the schema says it should.
  */
@@ -299,7 +299,7 @@ export class SprintService {
    * 500. A second submit is a conflict the caller can understand, not a crash.
    *
    * **The XP award is inside the submission's transaction** (DS-03.6). The award goes through
-   * the `XpLedgerPort`, never straight to E09's `XpEvent` table (architecture.md section 3.3,
+   * the `XpLedgerPort`, never straight to the growth-core module's `XpEvent` table (architecture.md section 3.3,
    * rule 5). A rolled-back submission therefore awards no XP, and a committed one always does:
    * the two cannot disagree.
    *
@@ -317,7 +317,7 @@ export class SprintService {
     const day = orgToday(now);
 
     // The rules of the workspace: the cutoff decides on-time, the amount decides the XP.
-    // `XpRule` belongs to E09; reading it is allowed, writing it is not (rule 5).
+    // `XpRule` belongs to growth-core; reading it is allowed, writing it is not (rule 5).
     const rule = await this.repository.findXpRule(workspaceId);
     const cutoff = rule?.sprintCutoff ?? DEFAULT_SPRINT_CUTOFF;
     const xpAmount = rule?.onTimeSprint ?? DEFAULT_ON_TIME_SPRINT_XP;
@@ -374,7 +374,7 @@ export class SprintService {
    * act on. Any other database failure is left alone — it is a real error and must not be
    * dressed up as a conflict.
    *
-   * The check is on the error's `code`, the way E01's `isUniqueViolation` does it, so it works
+   * The check is on the error's `code`, the way the `isUniqueViolation` does it, so it works
    * for the error Prisma raises without depending on its class.
    */
   private asSubmissionConflict(error: unknown): unknown {

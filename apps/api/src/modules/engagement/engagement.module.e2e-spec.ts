@@ -24,7 +24,7 @@ import { KudosService } from './kudos/kudos.service.js';
 // back through engagement's IF-04 reader. Needs the local database. Run: pnpm --filter api test:e2e
 // Own temporary workspace; removed afterwards.
 
-ensureTestJwtSecrets(); // growth-core imports E01's IdentityModule, which needs JWT secrets to start
+ensureTestJwtSecrets(); // growth-core imports the IdentityModule, which needs JWT secrets to start
 
 describe('EngagementModule + GrowthCoreModule (wired, real database)', () => {
   const tag = randomUUID().slice(0, 6);
@@ -90,7 +90,7 @@ describe('EngagementModule + GrowthCoreModule (wired, real database)', () => {
     expect(moduleRef.get(KUDOS, { strict: false })).toBeInstanceOf(KudosQueryService);
   });
 
-  it('sends its notices through E01\'s real NotificationsService (not a stand-in), and a kudos saves the receiver\'s notice', async () => {
+  it('sends its notices through the real NotificationsService (not a stand-in), and a kudos saves the receiver\'s notice', async () => {
     expect(moduleRef.get(ENGAGEMENT_NOTIFICATIONS, { strict: false })).toBeInstanceOf(NotificationsService);
 
     // S3 to S2: a pair the badge test below does not use, so its cooldown and mutual checks are not affected.

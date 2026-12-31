@@ -1,6 +1,6 @@
 /**
- * API client for E08 (Reports) feature.
- * Uses the shared E01 API client (@/lib/api-client) for Bearer auth and automatic token refresh.
+ * API client for the reports feature.
+ * Uses the shared API client (@/lib/api-client) for Bearer auth and automatic token refresh.
  */
 
 import type { MyLiveReport, MyPublishedReport, MyPublishedReportList, PmReportRecord, PmReportResponse, ReportPeriodType, ReportSectionData, ReportVersionDetail, UserListItem, UserListResponse } from './types';

@@ -7,7 +7,7 @@ import { parseDay } from '../../growth-core/time/org-time.js';
 import { NotificationsService } from '../../notifications/notifications.service.js';
 import { KudosService } from './kudos.service.js';
 
-// Kudos with E01's REAL NotificationsService (the other kudos specs use a fake that records notices in memory).
+// Kudos with the notifications module's REAL NotificationsService (the other kudos specs use a fake that records notices in memory).
 // Checks that the notices are really saved in the Notification table, with the right owner, and that a refused kudos saves none.
 // Needs the local database (pnpm infra:up, db:deploy). Run: pnpm --filter api test:e2e
 // Own temporary workspace, users and notices, removed afterwards. A1, A2 and S1 (SBU) are created by the first PM, B1 by the second; a third PM sits in another workspace.

@@ -12,7 +12,7 @@ export interface TraineeActor {
   workspaceId: string;
 }
 
-/** The part of `req.user` that E01's JwtAuthGuard sets: `sub` is the PM id or the User id. */
+/** The part of `req.user` that the JwtAuthGuard sets: `sub` is the PM id or the User id. */
 export interface RequestWithUser {
   user?: { sub?: string; sid?: string; workspaceId?: string; role?: string };
 }

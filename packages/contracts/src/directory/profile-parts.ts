@@ -1,4 +1,4 @@
-// Owner: E02. What the Skills and Learning parts of a user's profile (PM side) read from the routes of E03 and E05.
+// What the Skills and Learning parts of a user's profile (PM side) read from the routes of assessment and learning.
 // The routes belong to those modules; these types describe their answers for the web.
 
 /** One skill result of the first-login Skill Assessment. */

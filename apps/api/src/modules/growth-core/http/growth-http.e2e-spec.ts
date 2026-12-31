@@ -15,13 +15,13 @@ import { XpLedgerService } from '../xp/xp-ledger.service.js';
 import type { RequestUser } from './actor.js';
 import { configureApp } from '../../../config/configure-app.js';
 
-// The growth-core HTTP routes, end to end with the real database. E01's JwtAuthGuard is replaced by a guard that lets
-// everything through, and the test sets req.user itself on the request in the shape E01's guard produces
+// The growth-core HTTP routes, end to end with the real database. The JwtAuthGuard is replaced by a guard that lets
+// everything through, and the test sets req.user itself on the request in the shape the identity module's guard produces
 // ({ sub, sid, workspaceId, role }); no header is ever used to say who is calling. The real login is in real-login.e2e-spec.
 // Needs the local database. Run: pnpm --filter api test:e2e
 // Own temporary workspace; U1 and U2 belong to PM001, X1 to PM002.
 
-ensureTestJwtSecrets(); // the module imports E01's IdentityModule, which needs JWT secrets to start
+ensureTestJwtSecrets(); // the module imports the IdentityModule, which needs JWT secrets to start
 
 describe('growth-core HTTP routes (database, req.user set by the test)', () => {
   const tag = randomUUID().slice(0, 6);
@@ -31,7 +31,7 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
   let ledger: XpLedgerService;
   let workspaceId: string;
 
-  // req.user as E01's JwtAuthGuard sets it: sub is the Pm.pmId or User.userId, every User has the role USER.
+  // req.user as the JwtAuthGuard sets it: sub is the Pm.pmId or User.userId, every User has the role USER.
   const pm = (pmId = 'PM001'): RequestUser => ({ sub: pmId, sid: 'test-session', workspaceId, role: 'PM' });
   const user = (userId: string): RequestUser => ({ sub: userId, sid: 'test-session', workspaceId, role: 'USER' });
   // Test-only: the request reaches the app with req.user already set (no header, no shared state). null = nobody signed in.
@@ -142,7 +142,7 @@ describe('growth-core HTTP routes (database, req.user set by the test)', () => {
       expect(await prisma.xpEvent.count({ where: { workspaceId } })).toBe(0);
     });
 
-    it('treats an incomplete or unknown req.user as nobody: 401 (no sub, no workspace, a role E01 never sets, the old pmId shape)', async () => {
+    it('treats an incomplete or unknown req.user as nobody: 401 (no sub, no workspace, a role identity never sets, the old pmId shape)', async () => {
       for (const incomplete of [{ role: 'PM', workspaceId }, { role: 'PM', sub: 'PM001' }, { sub: 'PM001', workspaceId }, { role: 'TRAINEE', sub: U1, workspaceId }, { role: 'ADMIN', sub: 'PM001', workspaceId }, { role: 'PM', sub: '', workspaceId }, { role: 'PM', pmId: 'PM001', workspaceId }]) {
         const res = await as(incomplete).get('/pm/xp-rules');
         expect([res.status, errorCode(res)]).toEqual([401, 'UNAUTHENTICATED']);

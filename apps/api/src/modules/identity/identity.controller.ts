@@ -46,7 +46,7 @@ const validation = (expectedType: new () => object) =>
     });
 
 /**
- * E01 authentication API (routes follow the E01 SRS section 5).
+ * Identity authentication API (routes follow the identity SRS section 5).
  *
  * There is NO public PM sign-up. Accounts are created only by a signed-in,
  * PM through the PM Dashboard's Add PM / Add Trainee workflows

@@ -10,7 +10,7 @@ import { UserProfileService } from './user-profile.service.js';
  *
  *  - any PM of the workspace may do it; a user of another workspace is "not found"
  *  - the reason and a note are required: the note says why
- *  - the user can no longer sign in and every request of the user is refused: E01's rule (identity/account.ts `isUserInactive`)
+ *  - the user can no longer sign in and every request of the user is refused: the identity module's rule (identity/account.ts `isUserInactive`)
  *    treats an archived user as inactive. This service writes only the `User` row, never the identity tables.
  *  - the reason and note are saved as a new version of the RND feedback history (no new table or column), written by the PM
  *  - moving the user back is Edit user, as for any archived user

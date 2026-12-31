@@ -3,17 +3,17 @@ import { NOTIFICATION_TYPES } from '@bs23/contracts';
 import { NotificationsService } from '../../notifications/notifications.service.js';
 import type { EngagementNoticeCategory, EngagementNotificationPort } from './engagement-notification.port.js';
 
-// Engagement sends its two notices through E01's NotificationsService (see engagement.module.ts). That service throws, and so
+// Engagement sends its two notices through the NotificationsService (see engagement.module.ts). That service throws, and so
 // undoes the caller's change, when a category is not in NOTIFICATION_TYPES or is for the other audience. These tests keep the
 // names of the port equal to the list, so a rename on either side fails here and not in production.
 
-// Compile-time check: E01's service can be used as the engagement port. The file stops compiling if the shapes drift apart.
+// Compile-time check: the `NotificationsService` can be used as the engagement port. The file stops compiling if the shapes drift apart.
 const asPort: EngagementNotificationPort = new NotificationsService();
 
 const audienceOf = (category: string) => NOTIFICATION_TYPES.find((t) => t.category === category)?.audience;
 
-describe('engagement notification port and E01 notification types', () => {
-  it('E01 service fits the engagement port', () => {
+describe('engagement notification port and the notification types', () => {
+  it('the notifications service fits the engagement port', () => {
     expect(asPort).toBeDefined();
   });
 
@@ -25,7 +25,7 @@ describe('engagement notification port and E01 notification types', () => {
     expect(audienceOf('Suspicious kudos')).toBe('PM');
   });
 
-  it('E01 accepts exactly the notices that engagement sends (a user notice and a PM notice), saving one row each', async () => {
+  it('the notifications service accepts exactly the notices that engagement sends (a user notice and a PM notice), saving one row each', async () => {
     const create = vi.fn().mockResolvedValue({});
     const db = { notification: { create } } as never;
     const service = new NotificationsService();
@@ -42,7 +42,7 @@ describe('engagement notification port and E01 notification types', () => {
     expect(create.mock.calls[1]![0].data).not.toHaveProperty('userId');
   });
 
-  it('E01 refuses a notice for the wrong audience, so a mix-up would undo the kudos instead of saving a notice nobody can read', async () => {
+  it('the notifications service refuses a notice for the wrong audience, so a mix-up would undo the kudos instead of saving a notice nobody can read', async () => {
     const db = { notification: { create: vi.fn() } } as never;
     const service = new NotificationsService();
     await expect(service.notifyPm(db, { workspaceId: 'w', pmId: 'PM001', category: 'Kudos received', title: 't', message: 'm' })).rejects.toThrow();

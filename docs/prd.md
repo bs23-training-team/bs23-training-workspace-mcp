@@ -11,7 +11,7 @@ This PRD describes the MCP pilot as it runs today: `develop` at commit `7fda055`
 | Product | BS23 Training Workspace, MCP pilot (repository `bs23-training-team/bs23-training-workspace-mcp`) |
 | Version | 1.3 |
 | Status | In review |
-| Author | ISFAK (E11, DevOps and team lead) |
+| Author | ISFAK (DevOps and team lead) |
 | Approvers | Owner |
 | Target release | Hosted pilot running since December 2026 and holding real staff data since December 2026; the entry criteria for real data in section 12 are not all met (status there) |
 | Related links | [SRS](srs.md) · [User stories and flows](user-story-flows.md) · [Architecture decisions](adr/README.md) · [Architecture](architecture.md) · [Setup](setup.md) |
@@ -72,7 +72,7 @@ The app has two sign-in roles, `USER` (trainee) and `PM`. The AI agent acts thro
 | Trainee | A new hire in a training programme (role `USER`), signs in with an employee id such as BS2203 | When I start a programme, I want to know my skill gaps, learn my assigned courses and report my daily work, so I can show progress and earn XP | Not recorded (assumption: a shared daily standup sheet, which the DS sheet copies) |
 | PM | An L&D project manager (role `PM`) who creates accounts, teams and courses and reviews trainees | When I run a batch, I want to assess trainees, assign courses, follow sprints and attendance and report on each person, so I can decide who is ready for industry | Not recorded (assumption: a manual DS sheet and separate tools) |
 | PM’s AI agent | An MCP client such as Claude, connected with a token the PM creates | When the app has AI work queued, I want to claim one task, read its context and save a result the server accepts, so the PM gets questions, grades and courses without a server LLM key | None: this replaces the server’s LLM calls |
-| Operator | E11 (DevOps), outside the app | When something breaks or a release goes out, I want a runbook, health checks and logs, so I can restore service quickly | The delivery pack’s runbook and smoke checklist |
+| Operator | The maintainer (DevOps), outside the app | When something breaks or a release goes out, I want a runbook, health checks and logs, so I can restore service quickly | The delivery pack’s runbook and smoke checklist |
 
 ## 6. Scope
 
@@ -149,7 +149,7 @@ Whether to add product analytics (screen views, funnels) is an open question.
   - The free Render instance stays awake through cron-job.org, so scheduled jobs run on time. Check: the 00:05 and 00:10 job lines in the Render logs each day.
   - The 10-minute deadline sweep keeps Neon compute within the free plan. Check: Neon Usage one day after PR #67.
   - The pilot works well enough on real staff data. Check: a pilot review with the Owner.
-- **Constraints:** free hosting tiers and one API instance; real staff data in the hosted pilot, so every migration follows ADR-0007; one migration per PR, taken with a Neon snapshot first; the team’s 11 roles (E01 to E11) own their modules; merges only after green CI with required checks.
+- **Constraints:** free hosting tiers and one API instance; real staff data in the hosted pilot, so every migration follows ADR-0007; one migration per PR, taken with a Neon snapshot first; the team’s module owners (see [project history](project-history.md)) own their modules; merges only after green CI with required checks.
 
 ## 12. Release plan
 
@@ -180,13 +180,13 @@ Likelihood and impact are the author’s estimates.
 | Risk | Likelihood | Impact | Mitigation | Owner |
 | --- | --- | --- | --- | --- |
 | PMs do not run their agent, so AI tasks wait and trainees are blocked | Medium | High | AI tasks page flags tasks with no agent activity for 10 minutes; tasks can be requeued; bell notice to PMs after 3 failed attempts | PM |
-| The free Render instance sleeps or restarts, so scheduled jobs are missed | Medium | Medium | cron-job.org pings the API; the sweep and nightly jobs catch up on their next run | E11 |
-| Reset emails go to quarantine in Microsoft 365 | High | High | Request to the IT admin to allow the sender or fix the sender domain | E11 |
-| A one-way migration damages data | Low | High | Neon snapshot before each migration, pre-merge check SQL, one migration per PR | E11 |
+| The free Render instance sleeps or restarts, so scheduled jobs are missed | Medium | Medium | cron-job.org pings the API; the sweep and nightly jobs catch up on their next run | Maintainers |
+| Reset emails go to quarantine in Microsoft 365 | High | High | Request to the IT admin to allow the sender or fix the sender domain | Maintainers |
+| A one-way migration damages data | Low | High | Neon snapshot before each migration, pre-merge check SQL, one migration per PR | Maintainers |
 | Real staff data is in the hosted pilot while the privacy review and the consent decision are pending | Happened (December 2026) | High | The draft privacy notice is public; its review by Brain Station 23 and the consent decision are requested and pending; entry criteria and their status in section 12; Sentry sends no personal data | Owner |
-| Errors in production go unnoticed | Medium | Medium | Health checks, Render logs and Sentry error reports (on when `SENTRY_DSN` is set on Render); no alerting yet | E11 |
-| The production Brevo key is shared with the pilot | Medium | Medium | The pilot's own Brevo key is pending; until then rotate the shared key on both APIs | E11 |
-| The hosted database cannot be restored, because no restore was ever tested | Medium | High | A Neon snapshot before each migration; the restore procedure in [operations](operations.md); the last restore test is "not done yet" | E11 |
+| Errors in production go unnoticed | Medium | Medium | Health checks, Render logs and Sentry error reports (on when `SENTRY_DSN` is set on Render); no alerting yet | Maintainers |
+| The production Brevo key is shared with the pilot | Medium | Medium | The pilot's own Brevo key is pending; until then rotate the shared key on both APIs | Maintainers |
+| The hosted database cannot be restored, because no restore was ever tested | Medium | High | A Neon snapshot before each migration; the restore procedure in [operations](operations.md); the last restore test is "not done yet" | Maintainers |
 | An AI result is wrong or unfair | Medium | Medium | Server rules check every result; PMs confirm course finals and can Reverse XP | PM |
 
 ## 14. Open questions

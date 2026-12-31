@@ -36,7 +36,7 @@ const STATUS: Record<SprintErrorCode, number> = {
  * of a cell on a `CELL_CONFLICT`.
  *
  * Any other error is not caught here, so Nest answers 500 without leaking its message. The shared
- * error format belongs to E01; this keeps the same envelope shape so it can be swapped later
+ * error format belongs to identity; this keeps the same envelope shape so it can be swapped later
  * (ASSUMPTIONS A13).
  */
 @Catch(SprintError)
@@ -59,19 +59,19 @@ export class SprintErrorFilter implements ExceptionFilter {
 }
 
 /**
- * Turns the exceptions Nest and E01 raise into the same envelope.
+ * Turns the exceptions Nest and identity raise into the same envelope.
  *
  * Three kinds are handled:
  * - a DTO that failed class-validator → **422** `VALIDATION_ERROR`,
- * - E01's `UnauthorizedException` → **401** `UNAUTHENTICATED`,
- * - E01's `ForbiddenException` → **403** `FORBIDDEN`.
+ * - The identity module's `UnauthorizedException` → **401** `UNAUTHENTICATED`,
+ * - The identity module's `ForbiddenException` → **403** `FORBIDDEN`.
  *
  * The status is **422** for a failed DTO, not Nest's 400. The SRS §9 lists `VALIDATION_ERROR`
  * as 422, and `errors.ts` maps it to 422 as well: the request was understood, a rule refused
  * it. A 400 would tell the caller the request was malformed, which is not what happened — a
  * task with a negative number of hours is a well-formed request for something not allowed.
  *
- * The 401 and the 403 come from E01's own guards, before any sprint code runs. They keep their
+ * The 401 and the 403 come from the identity module's own guards, before any sprint code runs. They keep their
  * status and their message, so the caller reads the same thing whichever guard answered.
  */
 @Catch(HttpException)
@@ -95,7 +95,7 @@ export class SprintValidationFilter implements ExceptionFilter {
     }
 
     // Only a failed DTO is a validation error. Any other HttpException keeps its own status,
-    // so a 403 from E01's role guard is not turned into a 422.
+    // so a 403 from the identity module's role guard is not turned into a 422.
     const isValidationFailure = error.getStatus() === 400;
     const status = isValidationFailure ? 422 : error.getStatus();
     // Only a 5xx is sent (the helper skips every other status), so a validation failure or a 403 never reaches the error reports.

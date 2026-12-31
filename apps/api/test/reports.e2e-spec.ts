@@ -1,5 +1,5 @@
 /**
- * E08 Reports module against a REAL PostgreSQL database (unit tests mock Prisma).
+ * Reports module against a REAL PostgreSQL database (unit tests mock Prisma).
  *
  * NOT RUN BY DEFAULT. Point it at a throw-away TEST database:
  *

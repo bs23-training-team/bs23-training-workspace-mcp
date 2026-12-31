@@ -3,7 +3,7 @@ import type { Prisma } from '../../../generated/prisma/client.js';
 /**
  * Which users a PM may READ about: XP totals, streaks and badge awards.
  *
- * It is the same rule as the directory (E02, GET /directory/users): every PM reads every active user of the
+ * It is the same rule as the directory (GET /directory/users): every PM reads every active user of the
  * workspace (FR-GRW-59). Writes (decisions, adjustments, freezes, awards and revokes) follow the same
  * rule: any PM of the workspace.
  */

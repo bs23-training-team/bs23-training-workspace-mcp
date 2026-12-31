@@ -5,7 +5,7 @@ import { RolesGuard } from '../identity/guards/roles.guard.js';
 import { Roles } from '../identity/decorators/access.decorators.js';
 import { NotificationPreferenceService, type PreferenceOwner } from './notification-preference.service.js';
 
-/** The part of `req.user` that E01's JwtAuthGuard sets: `sub` is the PM id. */
+/** The part of `req.user` that the JwtAuthGuard sets: `sub` is the PM id. */
 interface RequestWithUser {
   user?: { sub?: string; workspaceId?: string; role?: string };
 }

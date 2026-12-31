@@ -1,5 +1,5 @@
 /**
- * E01 notifications: the bell (NotificationBellService) against a REAL PostgreSQL database (the unit tests use a mocked Prisma).
+ * notifications: the bell (NotificationBellService) against a REAL PostgreSQL database (the unit tests use a mocked Prisma).
  *
  * NOT RUN BY DEFAULT. Same rules as directory-list.e2e-spec.ts: point it at a throw-away TEST database.
  * It writes rows only inside its own workspaces and removes them at the end.

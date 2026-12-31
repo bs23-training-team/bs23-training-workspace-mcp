@@ -1,4 +1,4 @@
-// Owner: E02. The Central R&D details of a user, shared by apps/api and apps/web.
+// The Central R&D details of a user, shared by apps/api and apps/web.
 // The values are kept exactly as a PM wrote them (trimmed at both ends; an empty value is saved as null). There are no fixed lists.
 
 /** Longest value of each text field. The API refuses more; the web forms use the same numbers. */

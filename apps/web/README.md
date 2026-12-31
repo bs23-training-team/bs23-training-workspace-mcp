@@ -19,16 +19,16 @@ browser, so never put a secret there.
 
 ```
 src/
-├── app/                    # routes (pages and layouts), App Router. Shell and route folders: E01
-└── features/<module>/      # one folder per module, owned by its developer (see its README)
+├── app/                    # routes (pages and layouts), App Router. Route folders are agreed with the maintainers
+└── features/<module>/      # one folder per module (see its README)
 public/                     # static files (images, icons)
 ```
 
 Pages in `src/app` stay thin and import from `src/features/<module>`. Shared components come from
-`src/components/ui` (E10), shared types from `@bs23/contracts`.
+`src/components/ui`, shared types from `@bs23/contracts`.
 
-The SVGs in `public/` and the content of `src/app/page.tsx` are create-next-app placeholders. E01
-replaces them when building the shell.
+The SVGs in `public/` and the content of `src/app/page.tsx` are create-next-app placeholders. They are replaced when the
+shell is built.
 
 ## Commands
 

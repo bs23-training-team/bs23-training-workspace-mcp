@@ -6,9 +6,9 @@ import { actorFromRequestUser, pmIdOf, userIdOf, type Actor, type RequestWithAct
 import { ActorGuard, GamificationHttp } from './actor.guard.js';
 
 // Rule 7 (docs/architecture.md section 3.3): the caller comes from req.user only. No header, query or body.
-// req.user is the one E01's JwtAuthGuard sets: { sub, sid, workspaceId, role: 'PM' | 'USER' }.
+// req.user is the one the JwtAuthGuard sets: { sub, sid, workspaceId, role: 'PM' | 'USER' }.
 
-describe('actorFromRequestUser (E01 req.user -> the signed-in person)', () => {
+describe('actorFromRequestUser (identity req.user -> the signed-in person)', () => {
   it('reads a PM: role PM, sub is the pmId', () => {
     expect(actorFromRequestUser({ sub: 'PM001', sid: 's1', workspaceId: 'w1', role: 'PM' })).toEqual({ role: 'PM', pmId: 'PM001', workspaceId: 'w1' });
   });
@@ -34,7 +34,7 @@ describe('actorFromRequestUser (E01 req.user -> the signed-in person)', () => {
     expect(actorFromRequestUser({ role: 'USER', sub: 'BS23001', workspaceId: '' })).toBeNull();
   });
 
-  it('is nobody without a role, or with a role E01 never sets (including the old name TRAINEE)', () => {
+  it('is nobody without a role, or with a role identity never sets (including the old name TRAINEE)', () => {
     expect(actorFromRequestUser({ sub: 'PM001', workspaceId: 'w1' })).toBeNull();
     expect(actorFromRequestUser({ role: 'TRAINEE', sub: 'BS23001', workspaceId: 'w1' })).toBeNull();
     expect(actorFromRequestUser({ role: 'ADMIN', sub: 'PM001', workspaceId: 'w1' })).toBeNull();
@@ -120,7 +120,7 @@ describe('ActorGuard', () => {
 });
 
 describe('GamificationHttp', () => {
-  it("runs E01's JwtAuthGuard first (it sets req.user) and our ActorGuard second", () => {
+  it("runs the JwtAuthGuard first (it sets req.user) and our ActorGuard second", () => {
     class Demo {}
     GamificationHttp()(Demo);
     expect(Reflect.getMetadata('__guards__', Demo)).toEqual([JwtAuthGuard, ActorGuard]);

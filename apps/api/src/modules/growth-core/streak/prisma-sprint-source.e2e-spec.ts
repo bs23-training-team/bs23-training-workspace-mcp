@@ -9,7 +9,7 @@ import { NO_STREAK_MILESTONES } from '../testing/no-streak-milestones.js';
 
 // Needs the local database (pnpm infra:up, db:deploy). Run: pnpm --filter api test:e2e
 // Own temporary workspace and users, removed afterwards. The sprint rows are written here as the
-// sprint module (E06) would store them. Calendar used (Dhaka weekend = Fri + Sat):
+// sprint module would store them. Calendar used (Dhaka weekend = Fri + Sat):
 //   Sun 15  Mon 16  Tue 17  Wed 18  Thu 19  (Nov 2026)
 
 const d = (n: string) => `2026-11-${n}`;

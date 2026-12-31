@@ -159,7 +159,7 @@ describe('SprintValidationFilter', () => {
     });
   });
 
-  it('answers 401 with UNAUTHENTICATED for E01\'s own guard', () => {
+  it('answers 401 with UNAUTHENTICATED for the identity module\'s own guard', () => {
     const { host, response } = hostFor();
     filter.catch(new HttpException('Access token is required.', 401), host);
     expect(response.statusCode).toBe(401);
@@ -168,7 +168,7 @@ describe('SprintValidationFilter', () => {
     });
   });
 
-  it('answers 403 with FORBIDDEN for E01\'s role guard', () => {
+  it('answers 403 with FORBIDDEN for the identity module\'s role guard', () => {
     const { host, response } = hostFor();
     filter.catch(
       new HttpException('You do not have permission to perform this action.', 403),

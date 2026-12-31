@@ -1,6 +1,6 @@
 # Upload users (`identity/user-import`)
 
-**Owner:** E11 · **Stories:** DIR-18, DIR-19, DIR-20 · **Requirements:** SRS FR-DIR-015 to FR-DIR-019 · **Decisions:** [ADR-0017](../../../../../../docs/adr/0017-user-upload-in-two-steps.md) (two steps, all or nothing) and [ADR-0018](../../../../../../docs/adr/0018-monthly-user-upload.md) (the monthly sync: defaults, warnings, missing users)
+**Stories:** DIR-18, DIR-19, DIR-20 · **Requirements:** SRS FR-DIR-015 to FR-DIR-019 · **Decisions:** [ADR-0017](../../../../../../docs/adr/0017-user-upload-in-two-steps.md) (two steps, all or nothing) and [ADR-0018](../../../../../../docs/adr/0018-monthly-user-upload.md) (the monthly sync: defaults, warnings, missing users)
 
 A PM sends one .xlsx or .csv file of users, optionally for one user type (for example Central RND). The server reads it and answers with every row, its errors
 and its warnings, saving nothing. The PM fixes the rows (the Upload users screen on All Users shows them, with the user type, the warnings and the missing users) and sends the rows back. The server checks them again; if any new row still has an error nothing is saved, otherwise all rows are saved in one

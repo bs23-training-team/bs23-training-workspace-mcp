@@ -19,12 +19,12 @@ import { configureApp } from '../../config/configure-app.js';
 /**
  * Route-level tests for the PM's team sheet.
  *
- * Real HTTP requests (supertest) through the REAL `PmSheetController`, the REAL E01
+ * Real HTTP requests (supertest) through the REAL `PmSheetController`, the REAL identity
  * `JwtAuthGuard` and `RolesGuard`, the REAL sprint actor guard, the REAL validation pipe and
  * the REAL error filters. Only the database is fake.
  *
  * The token is real: it is signed with the real `JwtService` and checked against a fake
- * session row, exactly as E01's guard does it in production.
+ * session row, exactly as the identity module's guard does it in production.
  */
 
 /** 2026-11-23 04:00:00Z is 2026-11-23 10:00 in Dhaka. */

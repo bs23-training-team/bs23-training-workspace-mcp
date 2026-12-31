@@ -1,4 +1,4 @@
-// Owner: E11. Response of GET /health/live and GET /health/ready.
+// Response of GET /health/live and GET /health/ready.
 
 type HealthCheckState = 'up' | 'down';
 

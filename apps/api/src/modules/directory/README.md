@@ -1,6 +1,6 @@
 # API module: `directory`
 
-**Owner:** E02 · **Requirements:** SRS DIR-01–05 · PRD US04–US06 · FR-DIR-010 to FR-DIR-014 of `docs/srs.md`
+**Requirements:** SRS DIR-01–05 · PRD US04–US06 · FR-DIR-010 to FR-DIR-014 of `docs/srs.md`
 
 Users, teams, memberships, the user profile, RND feedback versions, the Archive, the header search, the own profile and the kudos
 peer list. Shared types: `packages/contracts/src/directory/`.
@@ -22,7 +22,7 @@ and `managedByYou` is always `true`. A user or team of another workspace is "not
 | `GET /directory/archive` | PM | Archived users (`archivedAt` set). `managedByYou` per row |
 | `GET /directory/export/users` | PM | Rows for "Export all user info" (the web builds the XLSX) |
 | `GET /directory/search?q=` | PM | Header search: name or User ID (never email), active and archived, a few results |
-| `GET /directory/skills` | PM | Skill names for the "All skills" filter (reads E03's `Skill` table) |
+| `GET /directory/skills` | PM | Skill names for the "All skills" filter (reads the assessment module's `Skill` table) |
 | `GET /directory/teams` | PM | Every active team of the workspace. `managedByYou` per team |
 | `POST /directory/teams` | PM | Creates a team. The caller becomes its PM |
 | `PATCH /directory/teams/:id` | PM | Renames a team |
@@ -39,9 +39,9 @@ and `managedByYou` is always `true`. A user or team of another workspace is "not
 - Check role, workspace and record access on every route.
 - The search text (`q`, header search) finds by name or User ID only, never by email (PRD FR-DIR-02). `%` and `_` are ordinary
   characters in it, not SQL wildcards (real-database test `apps/api/test/directory-search-wildcards.e2e-spec.ts`).
-- A user is archived in two ways. The departure-date job of E01 (`identity/lifecycle.ts` and its CLI) archives users whose
+- A user is archived in two ways. The departure-date job of identity (`identity/lifecycle.ts` and its CLI) archives users whose
   departure date has passed. A PM archives a user by hand with `POST /directory/users/:userId/archive` (a reason and a note
-  are required; an archived user cannot sign in, by E01's `isUserInactive`). Both set `archivedAt`; nothing is deleted. A PM brings a user back
+  are required; an archived user cannot sign in, by the `isUserInactive`). Both set `archivedAt`; nothing is deleted. A PM brings a user back
   with Edit user or `POST /directory/users/:userId/activate`; a departure date after today is needed when the old one has passed.
 - The write of an archive is the plain function `archiveUserInTransaction` in `user-archive-write.ts` (with `checkArchiveInput`). `UserArchiveService`
   calls it for one user by hand, and the user upload of `identity/user-import` calls it with its own transaction client for the users a PM chose

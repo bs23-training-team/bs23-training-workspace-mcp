@@ -1,6 +1,6 @@
 # API module: `ai-assessment`
 
-**Owner:** E11 (Isfak) · **Web:** [apps/web/src/features/ai-assessment](../../../../web/src/features/ai-assessment)
+**Web:** [apps/web/src/features/ai-assessment](../../../../web/src/features/ai-assessment)
 
 The **Progress Check**. The AI suggests questions on what a user did in the last week or month (sprint tasks
 and assigned courses). The PM keeps the ones they want and **assigns** them. The user takes the assessment with a

@@ -33,9 +33,9 @@ import type {
 /**
  * The user-side sprint API (SRS 5.3).
  *
- * Every route runs `SprintHttp()`, which is E01's `JwtAuthGuard` (it checks the token and sets
+ * Every route runs `SprintHttp()`, which is the `JwtAuthGuard` (it checks the token and sets
  * `req.user`), then the sprint actor guard (it turns `req.user` into the caller, 401 when
- * there is nobody), then E01's `RolesGuard` (403 for the wrong role).
+ * there is nobody), then the `RolesGuard` (403 for the wrong role).
  *
  * The controller is thin: it validates the input, takes the caller off the request, and calls
  * the service. It never reads a header, and it never takes a `userId` from the client — the

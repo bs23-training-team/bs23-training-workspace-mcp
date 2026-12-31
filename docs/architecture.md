@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Owner | E11 (DevOps, architecture owner) |
+| Owner | Brain Station 23 (L&D); see [project-history.md](project-history.md) for the team that built it |
 | Last updated | 2026-11-23 |
 | Replaces | ADR 0001 (monorepo structure), ADR 0002 (module layering), ADR 0003 (login IDs as primary keys) |
 | Status | §2–§9 implemented. ADR 0001's parts were presented at the kickoff (2026-11-06); ADR 0002 and 0003 were accepted (2026-11-20 and 2026-11-19). |
@@ -13,28 +13,29 @@ Folder-by-folder layout: [repo-structure.md](repo-structure.md). Machine setup: 
 Day-to-day team rules: [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 The PRD and SRS are no longer stored in this repository (removed 2026-11-23). References below such
-as "SRS" or user-story IDs (US13, COURSE-02) point to those documents; ask E11 for the current version.
+as "SRS" or user-story IDs (US13, COURSE-02) point to those documents; ask a maintainer for the current version.
 
 ## Decisions at a glance
 
 | # | Decision | Section |
 |---|---|---|
 | 1 | One monorepo with pnpm workspaces + Turborepo | §2 |
-| 2 | Each of E01–E10 owns one module end to end; modules talk only through exported services | §3 |
+| 2 | Each module is one folder with its own API, web and schema parts; modules talk only through exported services | §3 |
 | 3 | Inside a module: thin controller → service with the rules → Prisma; web has no business rules | §3 |
 | 4 | Login IDs (`PM002`, `BS23001`) are primary keys and never change or get reused | §4 |
 | 5 | One `schema.prisma`, one migration history, at most one new migration per PR, no cascade deletes | §5 |
 | 6 | Seeds only in local / test / staging, never production | §5 |
 | 7 | Separate environments with separate credentials; secrets never in the repo | §6 |
-| 8 | Short task branches off `develop`, squash merge, E11 is the only reviewer, 3 required CI checks | §7 |
+| 8 | Short task branches off `develop`, squash merge, a maintainer reviews every PR, CI checks must be green | §7 |
 | 9 | Exact version pinning (Node 26, pnpm 12.16.1, Prisma 7.10.1) | §9 |
 
 ---
 
 ## 1. Context
 
-The BS23 Training Workspace is built by 11 people: 10 full-stack developers (E01–E10), each owning
-one module end to end (UI, API, schema section, tests), and one DevOps engineer (E11).
+The BS23 Training Workspace was built by an 11-member team ([project-history.md](project-history.md)): ten
+full-stack developers who each built one module end to end (UI, API, schema section, tests), and one DevOps
+engineer. From the handover it is maintained by Brain Station 23 (L&D).
 
 Constraints from the SRS that these decisions respect:
 
@@ -44,7 +45,7 @@ Constraints from the SRS that these decisions respect:
 - **One schema:** one canonical Prisma schema and one migration history under the NestJS app.
 - **Workers:** AI, ERP/Teams sync, PDF and mail run as durable jobs with status, timeout, retry and
   stale-result checks. In-memory events alone are not enough.
-- **No outbox:** there is no `OutboxEvent` table and no outbox module. It was removed (E11) because
+- **No outbox:** there is no `OutboxEvent` table and no outbox module. It was removed because
   no code ever read its rows. A change and its bell notice are committed together in one transaction
   (`recordAccountNotice` in identity, `NotificationsService` for the others). If a consumer is needed
   later, add the table and the reader together.
@@ -91,7 +92,7 @@ Turborepo runs `db:generate` (Prisma client) before every `build`, `typecheck`, 
 
 ### 2.3 Background jobs (the worker and Redis plan below was not built)
 
-> **Not built.** The plan below (Redis + BullMQ and a second entrypoint `worker.ts`) was replaced by [ADR-0008](adr/0008-background-jobs-inside-the-api.md): the jobs run inside the API with `@nestjs/schedule`, there is no `worker.ts`, and no code uses Redis. The Redis container was removed from the local Docker Compose on 2026-12-31 (decided by E11). The text of this section is kept as the history of the decision.
+> **Not built.** The plan below (Redis + BullMQ and a second entrypoint `worker.ts`) was replaced by [ADR-0008](adr/0008-background-jobs-inside-the-api.md): the jobs run inside the API with `@nestjs/schedule`, there is no `worker.ts`, and no code uses Redis. The Redis container was removed from the local Docker Compose on 2026-12-31 (a maintainers' decision). The text of this section is kept as the history of the decision.
 
 | Option | Verdict at the time |
 |---|---|
@@ -109,28 +110,28 @@ rejected because it would duplicate modules, the Prisma client and config.
 
 ## 3. Modules: ownership and layering
 
-### 3.1 Ownership
+### 3.1 The modules
 
-| Owner | API module (`apps/api/src/modules/`) | Web feature (`apps/web/src/features/`) | Section in `schema.prisma` |
-|---|---|---|---|
-| E01 | `identity`, `notifications`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` | `E01: identity` |
-| E02 | `directory` (trainees, teams, RND feedback) | `directory` | `E02: directory` |
-| E03 | `assessment` (expertise, attempts, evaluation, AI adapter) | `assessment` | `E03: assessment` |
-| E04 (Hridrita for `course` and `course-roadmap`) | `course` (courses, modules, lessons, assigning a course to a user, AI course generation) | `course-roadmap` | `E04: catalog` (the `Course*` tables) |
-| E05 | `learning` (roadmap, topic state, progress) | `learning` | `E05: learning` |
-| E06 | `sprint` (tasks, sheets, DS meetings) | `sprint` | `E06: sprint` |
-| E07 | `attendance` (ERP/Teams adapters, sync, leave) | `attendance` | `E07: attendance` |
-| E08 | `reports` (versions, PDF, mail) | `reports` | `E08: reports` |
-| E09 | `growth-core` (XP ledger, rules, levels, streaks, badges) | `gamification-core` | `E09: growth-core` |
-| E10 | `engagement` (quests, leaderboard, kudos) | `engagement` | `E10: engagement` |
-| E11 | `src/health`, `src/config`, `src/prisma`, `policy` (company policy page) | `policy` | `base.prisma`, migrations, seed, `E11: policy` |
-| E11 (Isfak) | `ai-assessment` (Progress Check: a PM assigns, the user takes it with a timer and proctoring, the PM reads the report) | `ai-assessment` | `E12: ai-assessment` |
-| E11 | Root config, `infra/`, `.github/`, `scripts/`, Dockerfiles, `turbo.json`, `docs/` | | |
+| API module (`apps/api/src/modules/`) | Web feature (`apps/web/src/features/`) | Section in `schema.prisma` |
+|---|---|---|
+| `identity`, `notifications`, `dashboard` | `shell`, `auth`, `dashboard`, `notifications` | `identity` |
+| `directory` (trainees, teams, RND feedback) | `directory` | `directory` |
+| `assessment` (expertise, attempts, evaluation, AI adapter) | `assessment` | `assessment` |
+| `course` (courses, modules, lessons, assigning a course to a user, AI course generation) | `course-roadmap` | `catalog` (the `Course*` tables) |
+| `learning` (roadmap, topic state, progress) | `learning` | `learning` |
+| `sprint` (tasks, sheets, DS meetings) | `sprint` | `sprint` |
+| `attendance` (ERP/Teams adapters, sync, leave) | `attendance` | `attendance` |
+| `reports` (versions, PDF, mail) | `reports` | `reports` |
+| `growth-core` (XP ledger, rules, levels, streaks, badges) | `gamification-core` | `growth-core` |
+| `engagement` (quests, leaderboard, kudos) | `engagement` | `engagement` |
+| `src/health`, `src/config`, `src/prisma`, `policy` (company policy page) | `policy` | `base.prisma`, migrations, seed, `policy` |
+| `ai-assessment` (Progress Check: a PM assigns, the user takes it with a timer and proctoring, the PM reads the report) | `ai-assessment` | `ai-assessment` |
+| Root config, `infra/`, `.github/`, `scripts/`, Dockerfiles, `turbo.json`, `docs/` | | |
 
 Every feature module already has an empty `<m>.module.ts`, registered in `src/app.module.ts`, and an
 empty `packages/contracts/src/<m>/index.ts`, re-exported from `src/index.ts`. Owners add their code
 to those files and never edit `app.module.ts` or the contracts `index.ts`. Renaming a module folder is
-a small PR reviewed by its owner and E11.
+a small PR reviewed by a maintainer.
 
 ### 3.2 Layering (MVC on NestJS + Next.js)
 
@@ -167,14 +168,14 @@ web view ──HTTP──▶ controller ──▶ service ──▶ repository /
    `directory/user-archive-write.ts`, which the user upload calls; see ADR-0018).
 6. **Shared shapes go to `packages/contracts`.** A type both web and API need lives in
    `packages/contracts/src/<m>/`.
-7. **Identity comes only from `req.user`.** The auth guard (E01) sets `req.user`; a module reads who
+7. **Identity comes only from `req.user`.** The auth guard (identity) sets `req.user`; a module reads who
    the caller is and which workspace they belong to from it and from nothing else. No `req.user`
    means `401`. Never read identity from headers, query, or body (for example `x-actor-pm-id`,
    `x-workspace-id`): anyone can send those. Tests build `req.user` directly (unit tests) or use
-   the test auth helper once E01 provides it. Until login exists, web pages use mock data and send
+   the test auth helper once identity provides it. Until login exists, web pages use mock data and send
    no identity headers.
 
-   **Shape of `req.user`** (set by E01's `JwtAuthGuard`, read-only):
+   **Shape of `req.user`** (set by the identity module's `JwtAuthGuard`, read-only):
 
    | Field | Meaning |
    |---|---|
@@ -211,7 +212,7 @@ controller, service with the check, a spec for each). Copy its shape when starti
 
 ### 3.5 Enforcement
 
-- Code review by E11 checks the rules above on every PR.
+- Code review by a maintainer checks the rules above on every PR.
 - Planned: an oxlint rule so `*.controller.ts` cannot import `PrismaService`, and an import check that
   `apps/web` never imports from `apps/api`. Until then the rules rely on review.
 
@@ -242,11 +243,11 @@ That is only safe if the application keeps these rules:
 5. **One email belongs to one person.** The same email cannot be in both `Pm` and `User` (triggers
    `trg_pm_email` and `trg_user_email` in the `init` migration).
 
-| Owner | Action |
+| Who | Action |
 |---|---|
-| E01 (identity) | PMs sign in by work email and users by `userId`. Account creation validates the ID and returns `409` for duplicates across both tables, including archived accounts. |
-| E02 (directory) | The creating PM enters an available `BS` + four-digit ID in Add PM or Add User. User edits keep the original `userId`. |
-| E11 (reviewer) | Rejects any PR that updates `pmId` / `userId` or adds an ID-change path. |
+| identity | PMs sign in by work email and users by `userId`. Account creation validates the ID and returns `409` for duplicates across both tables, including archived accounts. |
+| directory | The creating PM enters an available `BS` + four-digit ID in Add PM or Add User. User edits keep the original `userId`. |
+| The reviewer | Rejects any PR that updates `pmId` / `userId` or adds an ID-change path. |
 
 Cost: if an ID ever had to change, it would be a migration touching 30+ tables. The database cannot
 stop ID reuse (rule 2); only code review can.
@@ -309,12 +310,12 @@ stop ID reuse (rule 2); only code review can.
 ### 5.1 One schema
 
 All models are in **one file**, `apps/api/prisma/schema/schema.prisma`, with one commented section per
-module. `base.prisma` (generator + datasource) is separate and owned by E11. Prisma 7.10.1 reads every
+module. `base.prisma` (generator + datasource) is separate and owned by the maintainers. Prisma 7.10.1 reads every
 `.prisma` file in the folder set in `prisma.config.ts`, so no other `.prisma` file may be added.
 Owners edit only their own section. Step-by-step guide: `apps/api/prisma/schema/README.md`.
 
-History: module owners drafted their models in separate files on a shared `schema/v1` branch; E11
-combined them into one file and created the `init` migration (PR #12, 2026-11-19). The `schema/v1`
+History: module owners drafted their models in separate files on a shared `schema/v1` branch; the DevOps
+engineer combined them into one file and created the `init` migration (PR #12, 2026-11-19). The `schema/v1`
 branch is retired.
 
 ### 5.2 Migration rules
@@ -326,7 +327,7 @@ branch is retired.
    migration folder, generate it again, re-test.
 4. **No cascade deletes.** `ON DELETE CASCADE` would delete historical evidence (SRS).
 5. **No destructive change without a plan.** Dropping or renaming a column goes expand → copy data →
-   contract, across separate releases, agreed with E11 first.
+   contract, across separate releases, agreed with a maintainer first.
 6. **Production migrations run only through the deploy pipeline** (`prisma migrate deploy`), never
    from a laptop.
 
@@ -362,7 +363,7 @@ In the MCP pilot, migrations against any shared database are run by hand; there 
 - Seeds run in **local, test and staging only**. The script refuses to run when
   `NODE_ENV=production`. Production gets no seeds and no resets.
 - Running the seed twice is safe; it does not create duplicates.
-- The seed file is owned by E11. Module owners create extra test data inside their own tests.
+- Changes to the seed file are reviewed by a maintainer. Each module creates extra test data inside its own tests.
 - Courses are not seeded yet: the real 50-course catalog is still an open decision.
 
 ---
@@ -399,7 +400,7 @@ Secrets:
 
 ### 6.1 Before the first staging deploy
 
-Checklist (every item must be done or consciously decided; some items need E01's auth on `develop`):
+Checklist (every item must be done or consciously decided; some items need the identity module's auth on `develop`):
 
 1. **Seed:** a strong `SEED_PASSWORD` (the seed enforces this on non-local databases).
 2. **Dev tokens:** `IDENTITY_EXPOSE_DEV_TOKENS` is unset or `false`. It returns the password-reset
@@ -441,12 +442,12 @@ Checklist (every item must be done or consciously decided; some items need E01's
 ### 7.1 Branches and PRs
 
 - **Two long-lived branches:** `develop` (integration, default branch) and `main` (production,
-  merged from `develop` at release time by E11).
-- **Short-lived task branches** (1–3 days) off `develop`, named `<type>/e<NN>-<task>`, e.g.
-  `feat/e04-course-request-api`. Types: `feat`, `fix`, `chore`, `docs`, `test`, `refactor`.
-- **Rehearsal branches** `rehearsal/e<NN>-<task>` are local only and never pushed. Owners try work
-  there first (with an AI agent, the seed data and tests), then copy only their own files to a fresh
-  task branch for the PR. The step-by-step flow is in the team beginner guide shared by E11.
+  merged from `develop` at release time by a maintainer).
+- **Short-lived task branches** (1–3 days) off `develop`, named `<type>/<short-task>`, e.g.
+  `feat/course-request-api`. Types: `feat`, `fix`, `chore`, `docs`, `test`, `refactor`.
+- **Rehearsal branches** `rehearsal/<short-task>` are local only and never pushed. Developers try work
+  there first (with an AI agent, the seed data and tests), then copy only the files of the task to a fresh
+  task branch for the PR. The step-by-step flow was in a team beginner guide that is not in this repository.
 - **PR title** follows Conventional Commits: `type(scope): description` (lowercase type, optional
   lowercase scope). It becomes the squash commit message.
 - **Squash merge** only. Remote branches are deleted automatically after merge; locally use
@@ -455,9 +456,10 @@ Checklist (every item must be done or consciously decided; some items need E01's
 
 ### 7.2 Review and merge
 
-- **E11 is the only reviewer** for every PR (decided 2026-11-16). `.github/CODEOWNERS` has active rules
-  for E11 only; module owners are kept there as a commented ownership map.
-- The PR author merges after E11's approval and green required checks.
+- **A maintainer reviews every PR.** During the pilot there was a single reviewer (decided 2026-11-16, see
+  [project-history.md](project-history.md)). The `.github/CODEOWNERS` file was removed at the handover: code owners are
+  to be set again in the new organisation once its team exists.
+- The PR author merges after the approval and green required checks.
 - Ruleset `protect-main-develop` on `main` and `develop`: PR required, 1 approval, required checks,
   no force push, no deletion. Admins can bypass; a bypass skips both approval and CI, so an admin
   merges only after checking that every job in the Actions tab is green.
@@ -497,7 +499,7 @@ Recommended extras (not in the SRS): secret scanning and dependency audit. Both 
   the Prisma client and seeds. It is safe to run again after every `git pull`. Details: [setup.md](setup.md).
 - `infra/docker-compose.yml` runs Postgres 18 (`pnpm infra:up`, `infra:down`, `infra:logs`). There is no Redis.
 - Ports: web 3000, API 4000, Postgres 5433.
-- Team machines: E11 uses macOS; everyone else uses Windows with Docker Desktop and **Git Bash** (no WSL).
+- Team machines during the pilot: macOS for DevOps, Windows with Docker Desktop and **Git Bash** (no WSL) for the others.
 - Planned (Phase 3): multi-stage Dockerfiles using `turbo prune`. `apps/api` builds one image that runs
   as `api` (`node dist/main.js`) or `worker` (`node dist/worker.js`), as a non-root user with health checks.
 
@@ -511,7 +513,7 @@ Recommended extras (not in the SRS): secret scanning and dependency audit. Both 
 | pnpm | `"packageManager": "pnpm@12.16.1"` in the root `package.json` |
 | Dependencies | Exact versions + committed `pnpm-lock.yaml`; install only with pnpm |
 | Prisma | **7.10.1** exact (`prisma`, `@prisma/client`, `@prisma/adapter-pg`). Never added without a version (npm's `latest` pointed to an 8.0 release candidate on 2026-11-06). |
-| Next.js / NestJS / Postgres | Next.js 16, NestJS 12, Postgres 18. Upgrades go in their own PR, coordinated with E11. |
+| Next.js / NestJS / Postgres | Next.js 16, NestJS 12, Postgres 18. Upgrades go in their own PR, coordinated with a maintainer. |
 
 ---
 
@@ -532,8 +534,8 @@ Recommended extras (not in the SRS): secret scanning and dependency audit. Both 
 3. Isolated code runner for AI-01 (code execution with resource and network limits).
 4. File storage for PDFs and profile photos.
 5. Retention, recovery (RPO/RTO) and load targets.
-6. Whether Cache Components (Next.js default) stays on (E01 to confirm).
-7. Where invitations are stored (E01; no table yet) and the E01 SRS mismatch.
+6. Whether Cache Components (Next.js default) stays on (to confirm).
+7. Where invitations are stored (identity; no table yet) and the identity SRS mismatch.
 8. Content of the 50-course seed catalog.
 9. Running the DB-backed e2e tests in CI (Postgres is already available there).
 10. The lint rule from §3.5.
@@ -566,3 +568,4 @@ Recommended extras (not in the SRS): secret scanning and dependency audit. Both 
 | 2026-12-13 | The browser mock store (`apps/web/src/lib/mock`, localStorage key `bs23-workspace-db`) was removed. The web shows API data only: the shell, the landing page and the dashboard read the signed-in account from `GET /auth/me`, "Reset demo data", the browser archive sweep and the browser stale-approval alert are gone, and the old localStorage keys are deleted on load. |
 | 2026-12-26 | Pilot cleanup finished (PR #67). The sprint task owner and category, the sprint notices, the outbox write of the sprint module and the unused code and schema are gone; migration `20261226090000_drop_unused_schema` drops the tables, columns and enum values and deletes the cancelled lesson quiz AI tasks. The API runs the assessment sweep, the archive of departed users and the nightly streak and badge check itself (`@nestjs/schedule`); the `assessment:worker` and the CLI scripts were removed. Completing the last lesson of a module marks it `MASTERED` and awards the module XP at once, and a confirmed course final with the verdict `READY_FOR_INDUSTRY` awards the final XP at once (each once; a PM can reverse it). Kudos XP still waits for a PM. CI also runs `knip`, `knip --production` and the license check. |
 | 2026-12-26 | The 11 partial stories were finished (E11). Four XP rules now work: the daily cap on module XP (over it the event waits for a PM), the streak milestone XP (25 XP at every 5 days of a streak, once), the PM review multiplier (applied when a PM awards XP that waited) and the Monday engagement drop alert (a new "Engagement drop" notice for the PMs). Trainees see the reports a PM published, read only and printable, and a "Report published" notice tells them. The parts that could never show data were removed: the course approval filter and `Course.isApproved`, the dashboard exam counts, the sprint meeting banner (`GET /sprint/meeting`), the report PDF record route and the outbox. Migration `20261226145800_finish_partial_stories` drops the tables `Attempt`, `Response`, `QuestionSet`, `Rubric`, `IntegrityEvent`, `DsMeeting`, `ReportFile` and `OutboxEvent`, the column `Course.isApproved` and the attempt and question set columns that pointed at them, and adds the `STREAK_MILESTONE` XP source. |
+| 2026-12-31 | Final cleanup before the move to a new repository: the team and its history are in [project-history.md](project-history.md), `.github/CODEOWNERS` was removed, and the E-numbers were replaced by module names in the documents and code comments (the ADRs and the dated rows of this table keep them). |

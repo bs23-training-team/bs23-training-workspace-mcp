@@ -1,7 +1,7 @@
 /**
  * What the sprint module tells growth-core once a sprint is saved.
  *
- * Growth-core (E09) derives a user's streak and automatic badges from the sprint rows, so it has
+ * Growth-core derives a user's streak and automatic badges from the sprint rows, so it has
  * to re-check them after a submission. It can only read the rows once the submission's
  * transaction has committed, so this is called AFTER the transaction, never inside it.
  *

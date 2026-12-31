@@ -13,11 +13,11 @@ import { actorFromRequest, SprintActorGuard, SprintHttp } from './actor.guard.js
 
 /**
  * Rule 7 (docs/architecture.md section 3.3): the caller comes from `req.user` only. No header,
- * no query, no body. `req.user` is the one E01's JwtAuthGuard sets:
+ * no query, no body. `req.user` is the one the JwtAuthGuard sets:
  * `{ sub, sid, workspaceId, role: 'PM' | 'USER' }`.
  */
 
-describe('actorFromRequestUser (E01 req.user -> the signed-in person)', () => {
+describe('actorFromRequestUser (identity req.user -> the signed-in person)', () => {
   it('reads a PM: role PM, sub is the pmId', () => {
     expect(
       actorFromRequestUser({ sub: 'PM001', sid: 's1', workspaceId: 'w1', role: 'PM' }),
@@ -49,7 +49,7 @@ describe('actorFromRequestUser (E01 req.user -> the signed-in person)', () => {
     expect(actorFromRequestUser({ role: 'USER', sub: 'BS23001', workspaceId: '' })).toBeNull();
   });
 
-  it('is nobody without a role, or with a role E01 never sets', () => {
+  it('is nobody without a role, or with a role identity never sets', () => {
     expect(actorFromRequestUser({ sub: 'PM001', workspaceId: 'w1' })).toBeNull();
     expect(actorFromRequestUser({ role: 'TRAINEE', sub: 'BS23001', workspaceId: 'w1' })).toBeNull();
     expect(actorFromRequestUser({ role: 'ADMIN', sub: 'PM001', workspaceId: 'w1' })).toBeNull();
@@ -192,7 +192,7 @@ describe('actorFromRequest (the value behind @CurrentActor)', () => {
 });
 
 describe('SprintHttp', () => {
-  it("runs E01's JwtAuthGuard first (it sets req.user), then the sprint guard, then E01's RolesGuard", () => {
+  it("runs the JwtAuthGuard first (it sets req.user), then the sprint guard, then the RolesGuard", () => {
     class Demo {}
     SprintHttp()(Demo);
     expect(Reflect.getMetadata('__guards__', Demo)).toEqual([
